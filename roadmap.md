@@ -74,3 +74,5 @@
 - [x] Acesso do Thiago ao dashboard Financeiro
 - [ ] Auditoria de acessos automáticos (Marcelo Negro / Solicitações)
 - [ ] (aguarda resposta) extinguir grupos de acesso
+- [x] Corrigir e conferir submenus no celular sem abrir dashboards.
+- [x] Verificar escalação automática do efetivo do ADM: regra ativa; 16 pessoas de 30/11 já distribuídas em Administração.

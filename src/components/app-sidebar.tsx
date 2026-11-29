@@ -236,7 +236,7 @@ export function AppSidebar() {
                 const tone = worstTone(g.items.map((i) => badges[i.url]));
                 return (
                   <SidebarMenuItem key={g.label} className="menu-stagger" style={{ animationDelay: `${modules.indexOf(g) * 35}ms` }}>
-                    <SidebarMenuButton onClick={() => { if (g.overview && !open) { void navigate({ to: g.overview as never }); closeMobile(); } setOpenMod(open ? null : g.label); }} aria-expanded={open}
+                    <SidebarMenuButton onClick={() => { if (!isMobile && g.overview && !open) { void navigate({ to: g.overview as never }); } setOpenMod(open ? null : g.label); }} aria-expanded={open}
                       className={`h-9 rounded-lg text-sidebar-foreground ${open ? "font-semibold" : ""}`}>
                       <g.icon className="h-4 w-4 opacity-90" />
                       <span className="truncate">{g.label}</span>

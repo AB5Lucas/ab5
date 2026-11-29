@@ -48,7 +48,6 @@ export function RailMenu() {
   const { profile, role } = useCurrentUser();
   const [, setStyle] = useMenuStyle();
   const [open, setOpen] = useState<string | null>(null);
-  const navigateM = useNavigate();
   useEffect(() => setOpen(null), [current]);
 
   const all = loading ? [] : MENU_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => canAccess(i.url)) })).filter((g) => g.items.length);
@@ -67,11 +66,11 @@ export function RailMenu() {
       {modules.map((g) => {
         const tone = worstTone(g.items.map((i) => badges[i.url]));
         return (
-          <Popover key={g.label} open={open === g.label} onOpenChange={(o) => { setOpen(o ? g.label : null); if (o && g.overview) void navigateM({ to: g.overview as never }); }}>
+          <Popover key={g.label} open={open === g.label} onOpenChange={(o) => setOpen(o ? g.label : null)}>
             <PopoverTrigger asChild>
               <span><RailButton label={g.label} active={open ? open === g.label : g.label === currentMod} dot={tone}><g.icon className="h-4 w-4" /></RailButton></span>
             </PopoverTrigger>
-            <PopoverContent side="right" align="center" sideOffset={14} className={cn("rail-pop w-60 rounded-2xl p-1.5", GLASS_POP)}>
+            <PopoverContent side="top" align="center" sideOffset={14} className={cn("rail-pop max-h-[var(--radix-popover-content-available-height)] w-60 overflow-y-auto rounded-2xl p-1.5", GLASS_POP)}>
               <p className="px-2.5 pb-1.5 pt-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{g.label}</p>
               <div className="grid gap-px">
                 {g.items.map((i) => {
