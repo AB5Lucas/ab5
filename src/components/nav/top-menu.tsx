@@ -4,7 +4,7 @@
  * logo abaixo do cabeçalho, um painel de vidro com as páginas do módulo entrando em sequência.
  * No celular usa a barra de baixo do menu flutuante (renderizada pelo layout).
  */
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { LayoutList, Search, Settings } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MENU_GROUPS, menuUrlFor } from "@/lib/menu";
@@ -33,7 +33,9 @@ export function TopMenu() {
   // Barra de páginas: abre ao clicar no título do módulo, numa linha única embaixo dele.
   const [hover, setHover] = useState<string | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  useEffect(() => setHover(null), [current]);
+  const navigate = useNavigate();
+  const keepOpen = useRef(false);
+  useEffect(() => { if (keepOpen.current) { keepOpen.current = false; return; } setHover(null); }, [current]);
   useEffect(() => {
     if (!hover) return;
     const down = (e: MouseEvent) => { if (!rootRef.current?.contains(e.target as Node)) setHover(null); };
@@ -96,7 +98,12 @@ export function TopMenu() {
             return (
               <button key={g.label} type="button" role="menuitem"
                 ref={(el) => { if (el) btnRefs.current.set(g.label, el); else btnRefs.current.delete(g.label); }}
-                onClick={() => setHover(hover === g.label ? null : g.label)}
+                onClick={() => {
+                  if (hover === g.label) { setHover(null); return; }
+                  setHover(g.label);
+                  // Título com dashboard: abre o dashboard e mantém a barra de páginas aberta.
+                  if (g.overview && current !== g.overview) { keepOpen.current = true; navigate({ to: g.overview as never }); }
+                }}
                 className={cn("relative z-10 flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium transition-colors duration-300",
                   active ? "text-background" : hover === g.label ? "text-foreground" : "text-foreground/65 hover:text-foreground")}>
                 {g.label}
