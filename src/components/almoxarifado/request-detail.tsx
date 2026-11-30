@@ -1,0 +1,95 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { useClientsList, useScUsers } from "@/components/compras/sc-shared";
+import { itemStatusClass, pendingForSc, requestStatus } from "@/lib/almoxarifado";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { almRpc, useAlmPerms, useAlmRequest, useWarehouses } from "./use-alm";
+
+const br = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "—");
+const brDt = (d: string) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+
+export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => void }) {
+  const q = useAlmRequest(id); const qc = useQueryClient(); const whs = useWarehouses(); const users = useScUsers(); const clients = useClientsList();
+  const perms = useAlmPerms();
+  const [serve, setServe] = useState<{ id: string; qty: string; restock: boolean } | null>(null);
+  const [cancel, setCancel] = useState<{ id: string | null; reason: string } | null>(null);
+  const [confirmSc, setConfirmSc] = useState(false);
+  const [addItem, setAddItem] = useState<{ quantity: string; unit: string; description: string } | null>(null);
+  const done = () => { qc.invalidateQueries({ queryKey: ["alm-request", id] }); qc.invalidateQueries({ queryKey: ["alm-requests"] }); };
+  const act = useMutation({ mutationFn: ({ fn, args }: { fn: string; args: Record<string, unknown> }) => almRpc(fn, args),
+    onSuccess: (_d, v) => { done(); setServe(null); setCancel(null); setConfirmSc(false); setAddItem(null); if (v.fn === "alm_generate_sc") toast.success("SC gerada em rascunho do requisitante."); },
+    onError: (e: Error) => toast.error(e.message) });
+  const r = q.data?.request; const items = q.data?.items ?? [];
+  if (!r) return <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent><DialogHeader><DialogTitle>Requisição</DialogTitle><DialogDescription>{q.isLoading ? "Carregando…" : "Requisição não encontrada ou sem acesso."}</DialogDescription></DialogHeader></DialogContent></Dialog>;
+  const wh = (whs.data ?? []).find((w) => w.id === r.warehouse_id);
+  const canServe = !!wh && (perms.userId === wh.titular_id || perms.userId === wh.substitute_id || perms.generalEdit || perms.manager);
+  const mine = perms.userId === r.requester_id;
+  const names = new Map((users.data ?? []).map((u) => [u.id, u.full_name || u.email || "—"]));
+  const scItem = new Map((q.data?.scItems ?? []).map((s) => [s.id, s]));
+  const scById = new Map((q.data?.scs ?? []).map((s) => [s.id, s]));
+  const toSc = pendingForSc(items);
+  const status = requestStatus(items, r.cancelled);
+  const open = !r.cancelled;
+  return <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent className="max-h-[92dvh] max-w-5xl overflow-y-auto">
+    <DialogHeader><DialogTitle>{r.number} · {status}</DialogTitle><DialogDescription>{wh?.name ?? "—"} · aberta em {brDt(r.created_at)} por {names.get(r.requester_id) ?? r.requester_name}</DialogDescription></DialogHeader>
+    <div className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+      {[["Cliente", (clients.data ?? []).find((c) => c.id === r.client_id)?.name ?? "—"], ["Categoria", r.category], ["Natureza", r.nature], ["Prioridade", r.priority],
+        ["Prazo Almoxarifado", br(r.warehouse_due)], ["Prazo dos itens", br(r.items_due)], ["Entrega", r.delivery_kind === "outro" ? r.delivery_place ?? "—" : r.delivery_kind.toUpperCase()],
+        ["Observadores", r.observer_ids.map((o) => names.get(o) ?? "…").join(", ") || "—"], ["SCs geradas", ""]].map(([k, v]) => <div key={k}><p className="text-xs text-muted-foreground">{k}</p>
+        {k === "SCs geradas" ? <div className="flex flex-wrap gap-2">{r.purchase_request_ids.length ? r.purchase_request_ids.map((s) => <Link key={s} to="/compras/solicitacoes/$id" params={{ id: s }} className="font-medium underline">{scById.get(s)?.number ?? "SC"}</Link>) : "—"}</div> : <p className="font-medium">{v}</p>}</div>)}
+      <div className="sm:col-span-3"><p className="text-xs text-muted-foreground">Justificativa</p><p>{r.justification}</p>{r.notes && <p className="mt-1 text-muted-foreground">{r.notes}</p>}{r.cancelled && <p className="mt-1 text-destructive">Cancelada: {r.cancel_reason}</p>}</div>
+    </div>
+    <div className="overflow-x-auto rounded-md border border-border"><Table className="text-xs"><TableHeader><TableRow>{["Item", "Qtd", "Un.", "Descrição", "Observações", "Status", "Atendida", "Repor estoque", "Ações"].map((c) => <TableHead key={c} className="whitespace-nowrap">{c}</TableHead>)}</TableRow></TableHeader>
+      <TableBody>{items.map((i) => { const sc = i.purchase_item_id ? scItem.get(i.purchase_item_id) : undefined; const locked = !!i.purchase_item_id || i.status === "CANCELADO";
+        return <TableRow key={i.id}>
+          <TableCell>{i.item_no}</TableCell><TableCell>{Number(i.quantity).toLocaleString("pt-BR")}</TableCell><TableCell>{i.unit}</TableCell>
+          <TableCell className="min-w-48">{i.description}{i.split_from && <span className="block text-muted-foreground">saldo de atendimento parcial</span>}</TableCell>
+          <TableCell className="min-w-32 text-muted-foreground">{i.notes ?? ""}{i.cancel_reason && <span className="block text-destructive">{i.cancel_reason}</span>}</TableCell>
+          <TableCell><span className={`whitespace-nowrap rounded px-2 py-0.5 ${itemStatusClass(i.status)}`}>{i.status}</span>{sc && <span className="mt-1 block whitespace-nowrap text-muted-foreground" title="Status do item na SC">{scById.get(sc.request_id)?.number}: {sc.status}</span>}</TableCell>
+          <TableCell>{i.served_qty != null ? Number(i.served_qty).toLocaleString("pt-BR") : "—"}</TableCell>
+          <TableCell>{i.status === "ALMOXARIFADO" ? <Switch checked={i.restock} disabled={!canServe || locked || !open} aria-label="Repor estoque" onCheckedChange={(v) => act.mutate({ fn: "alm_item_set", args: { _id: i.id, _p: { restock: v } } })} /> : "—"}</TableCell>
+          <TableCell className="whitespace-nowrap">{open && !locked && <div className="flex gap-1">
+            {canServe && <Button size="sm" variant="outline" onClick={() => setServe({ id: i.id, qty: String(i.quantity), restock: i.restock })}>Almoxarifado</Button>}
+            {canServe && i.status !== "COMPRAR" && <Button size="sm" variant="outline" onClick={() => act.mutate({ fn: "alm_item_set", args: { _id: i.id, _p: { status: "COMPRAR" } } })}>Comprar</Button>}
+            {(canServe || mine) && <Button size="sm" variant="ghost" onClick={() => setCancel({ id: i.id, reason: "" })}>Cancelar</Button>}
+          </div>}</TableCell>
+        </TableRow>; })}</TableBody></Table></div>
+    {open && (mine || canServe) && (addItem ? <div className="grid gap-2 sm:grid-cols-[5rem_5rem_minmax(0,1fr)_auto_auto] sm:items-center">
+      <Input type="number" placeholder="Qtd" value={addItem.quantity} onChange={(e) => setAddItem({ ...addItem, quantity: e.target.value })} />
+      <Input placeholder="Un." value={addItem.unit} onChange={(e) => setAddItem({ ...addItem, unit: e.target.value.toUpperCase() })} />
+      <Input placeholder="Descrição" value={addItem.description} onChange={(e) => setAddItem({ ...addItem, description: e.target.value })} />
+      <Button size="sm" disabled={!addItem.description.trim() || !(Number(addItem.quantity) > 0) || !addItem.unit.trim()} onClick={() => act.mutate({ fn: "alm_item_add", args: { _req: id, _i: { ...addItem, quantity: Number(addItem.quantity) } } })}>Incluir</Button>
+      <Button size="sm" variant="ghost" onClick={() => setAddItem(null)}>Cancelar</Button></div>
+      : <Button size="sm" variant="outline" className="w-fit" onClick={() => setAddItem({ quantity: "", unit: "UN", description: "" })}>Incluir item</Button>)}
+    <details className="text-xs"><summary className="cursor-pointer font-medium">Histórico ({q.data?.events.length ?? 0})</summary><ul className="mt-2 space-y-1">{(q.data?.events ?? []).map((e) => <li key={e.id} className="border-b border-border pb-1"><span className="text-muted-foreground">{brDt(e.at)} · {names.get(e.actor_id ?? "") ?? "Sistema"}</span> — {e.action}{e.item_id && ` (item ${items.find((x) => x.id === e.item_id)?.item_no ?? "?"})`}
+      {e.before != null && <span className="block text-muted-foreground">antes: {summary(e.before)} → depois: {summary(e.after)}</span>}</li>)}</ul></details>
+    <DialogFooter className="gap-2">
+      {open && (mine || canServe) && !r.purchase_request_ids.length && <Button variant="ghost" onClick={() => setCancel({ id: null, reason: "" })}>Cancelar requisição</Button>}
+      <Button variant="outline" onClick={onClose}>Fechar</Button>
+      {open && (mine || canServe) && <Button disabled={!toSc.length} title={toSc.length ? "" : "Nenhum item novo para comprar ou repor"} onClick={() => setConfirmSc(true)}>Enviar ao Validador ({toSc.length})</Button>}
+    </DialogFooter>
+
+    {serve && <Dialog open onOpenChange={(o) => !o && setServe(null)}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Atender pelo almoxarifado</DialogTitle><DialogDescription>Quantidade menor que a pedida divide o item: o saldo fica como COMPRAR.</DialogDescription></DialogHeader>
+      <Input type="number" min="0" step="any" value={serve.qty} onChange={(e) => setServe({ ...serve, qty: e.target.value })} aria-label="Quantidade atendida" />
+      <label className="flex items-center gap-2 text-sm"><Switch checked={serve.restock} onCheckedChange={(v) => setServe({ ...serve, restock: v })} />Repor estoque (entra na SC)</label>
+      <DialogFooter><Button disabled={!(Number(serve.qty) > 0) || act.isPending} onClick={() => act.mutate({ fn: "alm_item_set", args: { _id: serve.id, _p: { status: "ALMOXARIFADO", served_qty: Number(serve.qty), restock: serve.restock } } })}>Confirmar</Button></DialogFooter></DialogContent></Dialog>}
+    {cancel && <Dialog open onOpenChange={(o) => !o && setCancel(null)}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>{cancel.id ? "Cancelar item" : "Cancelar requisição"}</DialogTitle><DialogDescription>O motivo fica no histórico.</DialogDescription></DialogHeader>
+      <Input placeholder="Motivo *" value={cancel.reason} onChange={(e) => setCancel({ ...cancel, reason: e.target.value })} />
+      <DialogFooter><Button variant="destructive" disabled={!cancel.reason.trim() || act.isPending} onClick={() => act.mutate(cancel.id ? { fn: "alm_item_set", args: { _id: cancel.id, _p: { status: "CANCELADO", reason: cancel.reason } } } : { fn: "alm_request_cancel", args: { _req: id, _reason: cancel.reason } })}>Cancelar</Button></DialogFooter></DialogContent></Dialog>}
+    {confirmSc && <Dialog open onOpenChange={(o) => !o && setConfirmSc(false)}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>Gerar SC</DialogTitle><DialogDescription>A SC nasce em rascunho em nome de {names.get(r.requester_id) ?? r.requester_name}, com o prazo dos itens. O requisitante preenche a verba e envia para validação.</DialogDescription></DialogHeader>
+      <ul className="space-y-1 text-sm">{toSc.map((i) => <li key={i.id}>• {Number(i.status === "ALMOXARIFADO" ? i.served_qty : i.quantity).toLocaleString("pt-BR")} {i.unit} — {i.description}{i.status === "ALMOXARIFADO" && <span className="text-muted-foreground"> (Repor estoque)</span>}</li>)}</ul>
+      <DialogFooter><Button disabled={act.isPending} onClick={() => act.mutate({ fn: "alm_generate_sc", args: { _req: id } })}>{act.isPending ? "Gerando…" : "Gerar SC"}</Button></DialogFooter></DialogContent></Dialog>}
+  </DialogContent></Dialog>;
+}
+
+function summary(v: unknown) {
+  if (!v || typeof v !== "object") return "—";
+  const o = v as Record<string, unknown>;
+  return ["status", "quantity", "served_qty", "restock", "cancel_reason", "sc", "itens", "motivo"].filter((k) => k in o && o[k] != null).map((k) => `${k}: ${String(o[k])}`).join(", ") || "—";
+}

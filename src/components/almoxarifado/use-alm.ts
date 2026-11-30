@@ -1,0 +1,54 @@
+import { useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { useCurrentUser } from "@/hooks/use-auth";
+
+const rpc = supabase.rpc as any;
+export async function almRpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
+  const { data, error } = await rpc(fn, args);
+  if (error) throw new Error(error.message);
+  return data as T;
+}
+
+export function useWarehouses() {
+  return useQuery({ queryKey: ["alm-warehouses"], staleTime: 60_000,
+    queryFn: async () => (await supabase.from("alm_warehouses").select("*").order("name")).data ?? [] });
+}
+
+/** Papéis do usuário no módulo (a RLS e as funções decidem de verdade). */
+export function useAlmPerms() {
+  const { user } = useCurrentUser();
+  const q = useQuery({ queryKey: ["alm-perms", user?.id], enabled: !!user, staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const [m, ge] = await Promise.all([rpc("alm_is_manager"), rpc("alm_general", { _edit: true })]);
+      return { manager: !!m.data, generalEdit: !!ge.data };
+    } });
+  return { manager: !!q.data?.manager, generalEdit: !!q.data?.generalEdit, userId: user?.id ?? null };
+}
+
+export function useAlmRequests() {
+  return useQuery({ queryKey: ["alm-requests"],
+    queryFn: async () => {
+      const [r, i] = await Promise.all([
+        supabase.from("alm_requests").select("*").order("created_at", { ascending: false }),
+        supabase.from("alm_request_items").select("id, request_id, status, restock, purchase_item_id"),
+      ]);
+      if (r.error) throw r.error;
+      return { requests: r.data ?? [], items: i.data ?? [] };
+    } });
+}
+
+export function useAlmRequest(id: string | null) {
+  return useQuery({ queryKey: ["alm-request", id], enabled: !!id,
+    queryFn: async () => {
+      const [r, items, ev] = await Promise.all([
+        supabase.from("alm_requests").select("*").eq("id", id!).maybeSingle(),
+        supabase.from("alm_request_items").select("*").eq("request_id", id!).order("item_no"),
+        supabase.from("alm_events").select("*").eq("request_id", id!).order("at", { ascending: false }),
+      ]);
+      const pis = (items.data ?? []).map((x) => x.purchase_item_id).filter(Boolean) as string[];
+      const scItems = pis.length ? (await supabase.from("purchase_request_items").select("id, status, request_id").in("id", pis)).data ?? [] : [];
+      const scIds = [...new Set([...(r.data?.purchase_request_ids ?? []), ...scItems.map((s) => s.request_id)])];
+      const scs = scIds.length ? (await supabase.from("purchase_requests").select("id, number, status, stage").in("id", scIds)).data ?? [] : [];
+      return { request: r.data, items: items.data ?? [], events: ev.data ?? [], scItems, scs };
+    } });
+}

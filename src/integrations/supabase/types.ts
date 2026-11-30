@@ -70,6 +70,299 @@ export type Database = {
         }
         Relationships: []
       }
+      alm_access: {
+        Row: {
+          can_edit: boolean
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          can_edit?: boolean
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          can_edit?: boolean
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      alm_events: {
+        Row: {
+          action: string
+          actor_id: string | null
+          after: Json | null
+          at: string
+          before: Json | null
+          id: string
+          item_id: string | null
+          request_id: string
+        }
+        Insert: {
+          action: string
+          actor_id?: string | null
+          after?: Json | null
+          at?: string
+          before?: Json | null
+          id?: string
+          item_id?: string | null
+          request_id: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          after?: Json | null
+          at?: string
+          before?: Json | null
+          id?: string
+          item_id?: string | null
+          request_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alm_events_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "alm_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      alm_req_seq: {
+        Row: {
+          last_number: number
+          requester_key: string
+        }
+        Insert: {
+          last_number?: number
+          requester_key: string
+        }
+        Update: {
+          last_number?: number
+          requester_key?: string
+        }
+        Relationships: []
+      }
+      alm_request_items: {
+        Row: {
+          cancel_reason: string | null
+          cc_code: string | null
+          created_at: string
+          description: string
+          id: string
+          item_no: number
+          notes: string | null
+          photo_path: string | null
+          purchase_item_id: string | null
+          quantity: number
+          request_id: string
+          restock: boolean
+          served_qty: number | null
+          split_from: string | null
+          status: string
+          unit: string
+          updated_at: string
+          work_id: string | null
+        }
+        Insert: {
+          cancel_reason?: string | null
+          cc_code?: string | null
+          created_at?: string
+          description: string
+          id?: string
+          item_no: number
+          notes?: string | null
+          photo_path?: string | null
+          purchase_item_id?: string | null
+          quantity: number
+          request_id: string
+          restock?: boolean
+          served_qty?: number | null
+          split_from?: string | null
+          status?: string
+          unit: string
+          updated_at?: string
+          work_id?: string | null
+        }
+        Update: {
+          cancel_reason?: string | null
+          cc_code?: string | null
+          created_at?: string
+          description?: string
+          id?: string
+          item_no?: number
+          notes?: string | null
+          photo_path?: string | null
+          purchase_item_id?: string | null
+          quantity?: number
+          request_id?: string
+          restock?: boolean
+          served_qty?: number | null
+          split_from?: string | null
+          status?: string
+          unit?: string
+          updated_at?: string
+          work_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alm_request_items_purchase_item_id_fkey"
+            columns: ["purchase_item_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_request_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_request_items_request_id_fkey"
+            columns: ["request_id"]
+            isOneToOne: false
+            referencedRelation: "alm_requests"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_request_items_work_id_fkey"
+            columns: ["work_id"]
+            isOneToOne: false
+            referencedRelation: "works"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      alm_requests: {
+        Row: {
+          cancel_reason: string | null
+          cancelled: boolean
+          category: string
+          client_id: string
+          created_at: string
+          delivery_kind: string
+          delivery_place: string | null
+          id: string
+          items_due: string
+          justification: string
+          nature: string
+          notes: string | null
+          number: string
+          observer_ids: string[]
+          priority: string
+          purchase_request_ids: string[]
+          requester_id: string
+          requester_name: string
+          seq: number
+          warehouse_due: string
+          warehouse_id: string
+        }
+        Insert: {
+          cancel_reason?: string | null
+          cancelled?: boolean
+          category: string
+          client_id: string
+          created_at?: string
+          delivery_kind?: string
+          delivery_place?: string | null
+          id?: string
+          items_due: string
+          justification: string
+          nature: string
+          notes?: string | null
+          number: string
+          observer_ids?: string[]
+          priority: string
+          purchase_request_ids?: string[]
+          requester_id: string
+          requester_name: string
+          seq: number
+          warehouse_due: string
+          warehouse_id: string
+        }
+        Update: {
+          cancel_reason?: string | null
+          cancelled?: boolean
+          category?: string
+          client_id?: string
+          created_at?: string
+          delivery_kind?: string
+          delivery_place?: string | null
+          id?: string
+          items_due?: string
+          justification?: string
+          nature?: string
+          notes?: string | null
+          number?: string
+          observer_ids?: string[]
+          priority?: string
+          purchase_request_ids?: string[]
+          requester_id?: string
+          requester_name?: string
+          seq?: number
+          warehouse_due?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alm_requests_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_requests_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "alm_warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      alm_warehouses: {
+        Row: {
+          active: boolean
+          cc_code: string | null
+          client_id: string | null
+          created_at: string
+          id: string
+          kind: string
+          name: string
+          substitute_id: string | null
+          titular_id: string
+          updated_at: string
+        }
+        Insert: {
+          active?: boolean
+          cc_code?: string | null
+          client_id?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          name: string
+          substitute_id?: string | null
+          titular_id: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          cc_code?: string | null
+          client_id?: string | null
+          created_at?: string
+          id?: string
+          kind?: string
+          name?: string
+          substitute_id?: string | null
+          titular_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alm_warehouses_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       andam_asset_values: {
         Row: {
           acquired_at: string | null
@@ -8889,6 +9182,39 @@ export type Database = {
         Returns: undefined
       }
       access_group_by_cargo: { Args: { _user: string }; Returns: string }
+      alm_access_set: {
+        Args: { _level: string; _user: string }
+        Returns: undefined
+      }
+      alm_can_serve: { Args: { _wh: string }; Returns: boolean }
+      alm_general: { Args: { _edit: boolean }; Returns: boolean }
+      alm_generate_sc: { Args: { _req: string }; Returns: string }
+      alm_is_manager: { Args: never; Returns: boolean }
+      alm_is_resp: { Args: { _wh: string }; Returns: boolean }
+      alm_item_add: { Args: { _i: Json; _req: string }; Returns: string }
+      alm_item_insert: {
+        Args: { _i: Json; _no: number; _req: string }
+        Returns: string
+      }
+      alm_item_set: { Args: { _id: string; _p: Json }; Returns: undefined }
+      alm_log: {
+        Args: {
+          _action: string
+          _after: Json
+          _before: Json
+          _item: string
+          _req: string
+        }
+        Returns: undefined
+      }
+      alm_notify_deadlines: { Args: never; Returns: undefined }
+      alm_req_visible: { Args: { _req: string }; Returns: boolean }
+      alm_request_cancel: {
+        Args: { _reason: string; _req: string }
+        Returns: undefined
+      }
+      alm_request_create: { Args: { _items: Json; _p: Json }; Returns: string }
+      alm_warehouse_save: { Args: { _p: Json }; Returns: string }
       andam_adjust: {
         Args: {
           _client: string

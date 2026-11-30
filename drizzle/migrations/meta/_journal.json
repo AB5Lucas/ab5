@@ -1415,6 +1415,13 @@
       "when": 1796056204173,
       "tag": "0201_prize_hours_individual_access",
       "breakpoints": true
+    },
+    {
+      "idx": 202,
+      "version": "7",
+      "when": 1796056967101,
+      "tag": "0202_almoxarifado_fase_1",
+      "breakpoints": true
     }
   ]
 }
