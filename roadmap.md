@@ -81,5 +81,5 @@
 - [x] Documentos: novos gráficos de Conferência e Certificados.
 - [x] Unificar nomes curtos com palavras de ligação, testar e verificar telas.
 
-- [ ] Dashboard Financeiro demorando para carregar (investigar)
-- [ ] Lista do radar rolar com a roda do mouse
+- [ ] Dashboard Financeiro lento (~13 s, ~580 leituras): aguarda o usuário aprovar o resultado guardado por mês
+- [x] Lista do radar rolar com a roda do mouse
