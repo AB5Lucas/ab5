@@ -202,6 +202,21 @@ function split(total: number, ids: string[], hours: Map<string, number>) {
   });
 }
 
+const nameKey = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+/**
+ * Cliente pelo nome do centro de custo, quando o prefixo não é de nenhum cliente
+ * (ex.: "ALMOXARIFADO PRO LINE" → PROLINE). Só com um único cliente cujo nome (4+ letras, sem espaços/acentos)
+ * aparece no nome do CC; o de nome mais longo vence quando um contém o outro.
+ */
+export function clientFromCcName(ccName: string | null | undefined, clients: { id: string; name: string }[]): string | null {
+  const cc = nameKey(ccName ?? "");
+  if (!cc) return null;
+  const hits = clients.map((c) => ({ id: c.id, key: nameKey(c.name) })).filter((c) => c.key.length >= 4 && cc.includes(c.key));
+  const top = hits.filter((h) => !hits.some((o) => o !== h && o.key.length > h.key.length && o.key.includes(h.key)));
+  const ids = [...new Set(top.map((h) => h.id))];
+  return ids.length === 1 ? ids[0]! : null;
+}
+
 /**
  * 1) Direcionamento manual para um serviço: valor total nele.
  * 2) Prefixo + sufixo cadastrados: rateio por horas entre os serviços com esse sufixo.

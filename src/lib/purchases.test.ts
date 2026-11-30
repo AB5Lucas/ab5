@@ -176,3 +176,13 @@ describe("parsePurchaseReport, CC sem rótulo", () => {
     expect(r.map((l) => [l.cc, l.name, l.amount])).toEqual([["1001000", "ADM", 10], ["1001001", "PINTURA PO", 5]]);
   });
 });
+
+import { clientFromCcName } from "./purchases";
+describe("clientFromCcName", () => {
+  const clients = [{ id: "p", name: "PROLINE" }, { id: "t", name: "TRÊS CORAÇÕES" }, { id: "a", name: "ADM" }, { id: "m", name: "MARS" }, { id: "mm", name: "MARS MM" }];
+  it("acha o cliente pelo nome do CC sem espaços", () => expect(clientFromCcName("ALMOXARIFADO PRO LINE", clients)).toBe("p"));
+  it("ignora acentos", () => expect(clientFromCcName("EXECUCAO TRES CORACOES", clients)).toBe("t"));
+  it("não usa nomes curtos", () => expect(clientFromCcName("ADM GERAL", clients)).toBeNull());
+  it("nome mais longo vence", () => expect(clientFromCcName("ALMOX MARS MM", clients)).toBe("mm"));
+  it("sem casamento", () => expect(clientFromCcName("PINTURA PO", clients)).toBeNull());
+});

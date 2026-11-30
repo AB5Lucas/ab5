@@ -20,7 +20,7 @@ import { directPurchase, syncPurchasesNow, reprocessPurchasesNow, savePurchaseAs
 import { PurchaseRules } from "@/components/purchase-rules";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { assetCategory, installmentPlan, normalizePurchaseText, type PurchaseItemState } from "@/lib/purchase-policy";
-import { PURCHASE_CATEGORIES, isIndustryClient, purchaseCategory, type CcItem, type PurchaseCategory } from "@/lib/purchases";
+import { clientFromCcName, PURCHASE_CATEGORIES, isIndustryClient, purchaseCategory, type CcItem, type PurchaseCategory } from "@/lib/purchases";
 import { fetchAll } from "@/lib/fetch-all";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -233,7 +233,8 @@ function ComprasPage() {
   }
   // Centro de custo sem cliente (prefixo desconhecido) e sem direcionamento: a decisão precisa escolher o cliente.
   const assetNeedsClient = !!asset && assetMode !== "pending" && assetClient === ALL && !asset.line.target_client_id && !asset.line.target_work_id
-    && !(d?.clients ?? []).some((c) => { const pre = asset.line.cc_code.slice(0, 4); return c.cc_prefix === pre || ((c as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []).includes(pre); });
+    && !(d?.clients ?? []).some((c) => { const pre = asset.line.cc_code.slice(0, 4); return c.cc_prefix === pre || ((c as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []).includes(pre); })
+    && !clientFromCcName(asset.line.cc_name, d?.clients ?? []);
   let preview: ReturnType<typeof installmentPlan> = [];
   let previewError = "";
   if (asset && assetMode === "installments") { try { preview = installmentPlan(asset.item.amount, asset.line.ref_month, assetMonths, assetMonthly); } catch (e) { previewError = e instanceof Error ? e.message : "Parcelas inválidas"; } }

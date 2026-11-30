@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
 
-const rpc = supabase.rpc as any;
+// Chamar pelo objeto: solta, a função perde o this (this.rest) e toda chamada falhava.
+const rpc = (fn: string, args?: Record<string, unknown>) => (supabase as any).rpc(fn, args);
 export async function almRpc<T = unknown>(fn: string, args: Record<string, unknown>): Promise<T> {
   const { data, error } = await rpc(fn, args);
   if (error) throw new Error(error.message);

@@ -2,7 +2,7 @@ import * as XLSX from "xlsx";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
-import { STOCK_REASON, STOCK_WORK_NAME, allocatePurchase, isIndustryClient, parsePurchaseReportChecked, purchaseFileMonth, purchaseItemEntries, type CcItem, type PClient, type PWork } from "./purchases";
+import { STOCK_REASON, STOCK_WORK_NAME, allocatePurchase, clientFromCcName, isIndustryClient, parsePurchaseReportChecked, purchaseFileMonth, purchaseItemEntries, type CcItem, type PClient, type PWork } from "./purchases";
 import { assetCategory, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, installmentPlan, purchaseItemKeys, purchaseDecisionRequired, matchPurchaseDecisions, adjustDecisionAmount, type AssetDecision, type ExclusionRule, type PurchaseItemState } from "./purchase-policy";
 import { purchaseMonthHours } from "./purchase-hours";
 
@@ -108,6 +108,15 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
   const cc = effectivePurchaseCc(line.cc_code, r.redirects, !!(line.target_client_id || line.target_work_id));
   let direction = { client_id: line.target_client_id, work_id: line.target_work_id };
   let alloc = allocatePurchase(cc, Number(line.amount), r.clients, r.works, hours, direction);
+  // Prefixo de nenhum cliente: identifica o cliente pelo nome do CC (ex.: "ALMOXARIFADO PRO LINE") e direciona a linha.
+  if (alloc.status === "pending" && !direction.client_id && !direction.work_id) {
+    const byName = clientFromCcName(line.cc_name, [...r.clientNames].map(([id, name]) => ({ id, name })));
+    if (byName) {
+      direction = { client_id: byName, work_id: null };
+      alloc = allocatePurchase(cc, Number(line.amount), r.clients, r.works, hours, direction);
+      await supabaseAdmin.from("purchase_cc_lines").update({ target_client_id: byName }).eq("id", line.id);
+    }
+  }
   // Cliente sem serviço com movimentação: cria o Almoxarifado do cliente (serviço fictício) e lança nele.
   if (alloc.status === "pending" && alloc.reason === STOCK_REASON) {
     const clientId = direction.client_id ?? (r.clients.find((c) => c.prefix === cc.slice(0, 4)) ?? r.clients.find((c) => (c.altPrefixes ?? []).includes(cc.slice(0, 4))))?.id;
