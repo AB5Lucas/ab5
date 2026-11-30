@@ -53,7 +53,7 @@ export function useNotificationsRealtime() {
   useEffect(() => {
     if (!uid) return;
     const ch = supabase
-      .channel(`notifications:${uid}`)
+      .channel(`notifications:${uid}:${Math.random().toString(36).slice(2)}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${uid}` }, (payload) => {
         qc.invalidateQueries({ queryKey: NOTIF_KEY });
         if (payload.eventType === "INSERT") {
