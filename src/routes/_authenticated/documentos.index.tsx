@@ -215,13 +215,13 @@ function Overview() {
 
           <OverviewCard title={`Certificados — ${pLabel}`} to="/demandas/certificados" linkLabel="Abrir Certificados" hint="Certificados e listas de presença emitidos no período" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-baseline gap-2"><Big value={d.cert} /><span className="text-xs text-muted-foreground">emitidos · {d.lists} {d.lists === 1 ? "lista" : "listas"} de presença</span></div>
-            <div className="mt-2 min-h-0 flex-1 space-y-1.5 overflow-hidden">
+            <div className="mt-1 flex min-h-0 flex-1 flex-col justify-evenly gap-0.5 overflow-hidden">
               {d.certTop.slice(0, 4).map(([label, value], i) => {
                 const max = Math.max(1, ...d.certTop.map(([, v]) => v));
-                return <div key={label} className="ov-fade grid grid-cols-[1.25rem_minmax(0,1fr)_auto] items-center gap-2 text-xs" style={{ animationDelay: `${i * 90}ms` }} title={`${label}: ${value} certificados`}>
-                  <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-semibold", i === 0 ? "bg-foreground text-background" : "bg-muted")}>{i + 1}</span>
+                return <div key={label} className="ov-fade grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 text-[11px]" style={{ animationDelay: `${i * 90}ms` }} title={`${label}: ${value} certificados`}>
+                  <span className={cn("flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-semibold", i === 0 ? "bg-foreground text-background" : "bg-muted")}>{i + 1}</span>
                   <div className="min-w-0"><p className="truncate leading-tight">{label}</p>
-                    <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-foreground" style={{ width: `${(value / max) * 100}%`, opacity: 1 - i * 0.18, animationDelay: `${i * 90}ms` }} /></div></div>
+                    <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-foreground" style={{ width: `${(value / max) * 100}%`, opacity: 1 - i * 0.18, animationDelay: `${i * 90}ms` }} /></div></div>
                   <b className="tabular-nums">{value}</b>
                 </div>;
               })}
