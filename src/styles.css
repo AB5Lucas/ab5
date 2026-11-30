@@ -427,3 +427,8 @@
 @keyframes top-menu-panel-in { from { clip-path: inset(0 0 100% 0 round 24px); } to { clip-path: inset(0 0 0 0 round 24px); } }
 .top-menu-panel { animation: top-menu-panel-in 0.42s cubic-bezier(0.32, 0.72, 0, 1) both; }
 @media (prefers-reduced-motion: reduce) { .top-menu-item, .top-menu-panel { animation: none; } }
+
+/* Radar de vencimentos (dashboard de Documentos): feixe girando. */
+@keyframes radar-sweep { to { transform: rotate(360deg); } }
+.radar-sweep { animation: radar-sweep 6s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .radar-sweep { animation: none; } }

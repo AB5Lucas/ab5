@@ -34,6 +34,8 @@ export function DashboardWarmup() {
     const list = [
       { path: "/planejamento", ok: anyOf("/planejamento") },
       { path: "/funcionarios", ok: anyOf("/funcionarios") },
+      { path: "/documentos", ok: anyOf("/documentos") },
+      { path: "/remuneracao", ok: anyOf("/remuneracao") },
       { path: "/atividades", ok: role === "admin" || role === "coordenador" },
       { path: "/frota", ok: anyOf("/frota") },
     ].filter((x) => x.ok).map((x) => x.path);

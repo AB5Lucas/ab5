@@ -26,6 +26,7 @@ import { Route as AuthenticatedHubRouteImport } from './routes/_authenticated/hu
 import { Route as AuthenticatedLogisticaRouteImport } from './routes/_authenticated/logistica'
 import { Route as AuthenticatedNotificacoesRouteImport } from './routes/_authenticated/notificacoes'
 import { Route as AuthenticatedPlanejamentoRouteImport } from './routes/_authenticated/planejamento'
+import { Route as AuthenticatedRemuneracaoRouteImport } from './routes/_authenticated/remuneracao'
 import { Route as AuthenticatedTreinamentosRouteImport } from './routes/_authenticated/treinamentos'
 import { Route as AuthenticatedAdminAcessosRouteImport } from './routes/_authenticated/admin.acessos'
 import { Route as AuthenticatedAdminConfiguracoesRouteImport } from './routes/_authenticated/admin.configuracoes'
@@ -52,6 +53,7 @@ import { Route as AuthenticatedComprasAprovacaoCompraRouteImport } from './route
 import { Route as AuthenticatedComprasCompradorRouteImport } from './routes/_authenticated/compras.comprador'
 import { Route as AuthenticatedDemandasCertificadosRouteImport } from './routes/_authenticated/demandas.certificados'
 import { Route as AuthenticatedDemandasContratacoesRouteImport } from './routes/_authenticated/demandas.contratacoes'
+import { Route as AuthenticatedDocumentosIndexRouteImport } from './routes/_authenticated/documentos.index'
 import { Route as AuthenticatedDocumentosAgendamentosRouteImport } from './routes/_authenticated/documentos.agendamentos'
 import { Route as AuthenticatedExternoRelatorioDiarioRouteImport } from './routes/_authenticated/externo.relatorio-diario'
 import { Route as AuthenticatedFechamentosFinanceiroRouteImport } from './routes/_authenticated/fechamentos.financeiro'
@@ -168,6 +170,12 @@ const AuthenticatedPlanejamentoRoute =
   AuthenticatedPlanejamentoRouteImport.update({
     id: '/planejamento',
     path: '/planejamento',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedRemuneracaoRoute =
+  AuthenticatedRemuneracaoRouteImport.update({
+    id: '/remuneracao',
+    path: '/remuneracao',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedTreinamentosRoute =
@@ -324,6 +332,12 @@ const AuthenticatedDemandasContratacoesRoute =
   AuthenticatedDemandasContratacoesRouteImport.update({
     id: '/demandas/contratacoes',
     path: '/demandas/contratacoes',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedDocumentosIndexRoute =
+  AuthenticatedDocumentosIndexRouteImport.update({
+    id: '/documentos/',
+    path: '/documentos/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedDocumentosAgendamentosRoute =
@@ -509,6 +523,7 @@ export interface FileRoutesByFullPath {
   '/logistica': typeof AuthenticatedLogisticaRoute
   '/notificacoes': typeof AuthenticatedNotificacoesRoute
   '/planejamento': typeof AuthenticatedPlanejamentoRoute
+  '/remuneracao': typeof AuthenticatedRemuneracaoRoute
   '/treinamentos': typeof AuthenticatedTreinamentosRoute
   '/admin/acessos': typeof AuthenticatedAdminAcessosRoute
   '/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
@@ -554,6 +569,7 @@ export interface FileRoutesByFullPath {
   '/veiculos/transporte': typeof AuthenticatedVeiculosTransporteRoute
   '/ausencias/': typeof AuthenticatedAusenciasIndexRoute
   '/colaboradores/': typeof AuthenticatedColaboradoresIndexRoute
+  '/documentos/': typeof AuthenticatedDocumentosIndexRoute
   '/frota/': typeof AuthenticatedFrotaIndexRoute
   '/obras/': typeof AuthenticatedObrasIndexRoute
   '/relatorios/': typeof AuthenticatedRelatoriosIndexRoute
@@ -581,6 +597,7 @@ export interface FileRoutesByTo {
   '/logistica': typeof AuthenticatedLogisticaRoute
   '/notificacoes': typeof AuthenticatedNotificacoesRoute
   '/planejamento': typeof AuthenticatedPlanejamentoRoute
+  '/remuneracao': typeof AuthenticatedRemuneracaoRoute
   '/treinamentos': typeof AuthenticatedTreinamentosRoute
   '/admin/acessos': typeof AuthenticatedAdminAcessosRoute
   '/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
@@ -626,6 +643,7 @@ export interface FileRoutesByTo {
   '/veiculos/transporte': typeof AuthenticatedVeiculosTransporteRoute
   '/ausencias': typeof AuthenticatedAusenciasIndexRoute
   '/colaboradores': typeof AuthenticatedColaboradoresIndexRoute
+  '/documentos': typeof AuthenticatedDocumentosIndexRoute
   '/frota': typeof AuthenticatedFrotaIndexRoute
   '/obras': typeof AuthenticatedObrasIndexRoute
   '/relatorios': typeof AuthenticatedRelatoriosIndexRoute
@@ -655,6 +673,7 @@ export interface FileRoutesById {
   '/_authenticated/logistica': typeof AuthenticatedLogisticaRoute
   '/_authenticated/notificacoes': typeof AuthenticatedNotificacoesRoute
   '/_authenticated/planejamento': typeof AuthenticatedPlanejamentoRoute
+  '/_authenticated/remuneracao': typeof AuthenticatedRemuneracaoRoute
   '/_authenticated/treinamentos': typeof AuthenticatedTreinamentosRoute
   '/_authenticated/admin/acessos': typeof AuthenticatedAdminAcessosRoute
   '/_authenticated/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
@@ -700,6 +719,7 @@ export interface FileRoutesById {
   '/_authenticated/veiculos/transporte': typeof AuthenticatedVeiculosTransporteRoute
   '/_authenticated/ausencias/': typeof AuthenticatedAusenciasIndexRoute
   '/_authenticated/colaboradores/': typeof AuthenticatedColaboradoresIndexRoute
+  '/_authenticated/documentos/': typeof AuthenticatedDocumentosIndexRoute
   '/_authenticated/frota/': typeof AuthenticatedFrotaIndexRoute
   '/_authenticated/obras/': typeof AuthenticatedObrasIndexRoute
   '/_authenticated/relatorios/': typeof AuthenticatedRelatoriosIndexRoute
@@ -729,6 +749,7 @@ export interface FileRouteTypes {
     | '/logistica'
     | '/notificacoes'
     | '/planejamento'
+    | '/remuneracao'
     | '/treinamentos'
     | '/admin/acessos'
     | '/admin/configuracoes'
@@ -774,6 +795,7 @@ export interface FileRouteTypes {
     | '/veiculos/transporte'
     | '/ausencias/'
     | '/colaboradores/'
+    | '/documentos/'
     | '/frota/'
     | '/obras/'
     | '/relatorios/'
@@ -801,6 +823,7 @@ export interface FileRouteTypes {
     | '/logistica'
     | '/notificacoes'
     | '/planejamento'
+    | '/remuneracao'
     | '/treinamentos'
     | '/admin/acessos'
     | '/admin/configuracoes'
@@ -846,6 +869,7 @@ export interface FileRouteTypes {
     | '/veiculos/transporte'
     | '/ausencias'
     | '/colaboradores'
+    | '/documentos'
     | '/frota'
     | '/obras'
     | '/relatorios'
@@ -874,6 +898,7 @@ export interface FileRouteTypes {
     | '/_authenticated/logistica'
     | '/_authenticated/notificacoes'
     | '/_authenticated/planejamento'
+    | '/_authenticated/remuneracao'
     | '/_authenticated/treinamentos'
     | '/_authenticated/admin/acessos'
     | '/_authenticated/admin/configuracoes'
@@ -919,6 +944,7 @@ export interface FileRouteTypes {
     | '/_authenticated/veiculos/transporte'
     | '/_authenticated/ausencias/'
     | '/_authenticated/colaboradores/'
+    | '/_authenticated/documentos/'
     | '/_authenticated/frota/'
     | '/_authenticated/obras/'
     | '/_authenticated/relatorios/'
@@ -1059,6 +1085,13 @@ declare module '@tanstack/react-router' {
       path: '/planejamento'
       fullPath: '/planejamento'
       preLoaderRoute: typeof AuthenticatedPlanejamentoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/remuneracao': {
+      id: '/_authenticated/remuneracao'
+      path: '/remuneracao'
+      fullPath: '/remuneracao'
+      preLoaderRoute: typeof AuthenticatedRemuneracaoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/treinamentos': {
@@ -1241,6 +1274,13 @@ declare module '@tanstack/react-router' {
       path: '/demandas/contratacoes'
       fullPath: '/demandas/contratacoes'
       preLoaderRoute: typeof AuthenticatedDemandasContratacoesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/documentos/': {
+      id: '/_authenticated/documentos/'
+      path: '/documentos'
+      fullPath: '/documentos/'
+      preLoaderRoute: typeof AuthenticatedDocumentosIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/documentos/agendamentos': {
@@ -1456,6 +1496,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedLogisticaRoute: typeof AuthenticatedLogisticaRoute
   AuthenticatedNotificacoesRoute: typeof AuthenticatedNotificacoesRoute
   AuthenticatedPlanejamentoRoute: typeof AuthenticatedPlanejamentoRoute
+  AuthenticatedRemuneracaoRoute: typeof AuthenticatedRemuneracaoRoute
   AuthenticatedTreinamentosRoute: typeof AuthenticatedTreinamentosRoute
   AuthenticatedAdminAcessosRoute: typeof AuthenticatedAdminAcessosRoute
   AuthenticatedAdminConfiguracoesRoute: typeof AuthenticatedAdminConfiguracoesRoute
@@ -1501,6 +1542,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedVeiculosTransporteRoute: typeof AuthenticatedVeiculosTransporteRoute
   AuthenticatedAusenciasIndexRoute: typeof AuthenticatedAusenciasIndexRoute
   AuthenticatedColaboradoresIndexRoute: typeof AuthenticatedColaboradoresIndexRoute
+  AuthenticatedDocumentosIndexRoute: typeof AuthenticatedDocumentosIndexRoute
   AuthenticatedFrotaIndexRoute: typeof AuthenticatedFrotaIndexRoute
   AuthenticatedObrasIndexRoute: typeof AuthenticatedObrasIndexRoute
   AuthenticatedRelatoriosIndexRoute: typeof AuthenticatedRelatoriosIndexRoute
@@ -1523,6 +1565,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedLogisticaRoute: AuthenticatedLogisticaRoute,
   AuthenticatedNotificacoesRoute: AuthenticatedNotificacoesRoute,
   AuthenticatedPlanejamentoRoute: AuthenticatedPlanejamentoRoute,
+  AuthenticatedRemuneracaoRoute: AuthenticatedRemuneracaoRoute,
   AuthenticatedTreinamentosRoute: AuthenticatedTreinamentosRoute,
   AuthenticatedAdminAcessosRoute: AuthenticatedAdminAcessosRoute,
   AuthenticatedAdminConfiguracoesRoute: AuthenticatedAdminConfiguracoesRoute,
@@ -1583,6 +1626,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedVeiculosTransporteRoute: AuthenticatedVeiculosTransporteRoute,
   AuthenticatedAusenciasIndexRoute: AuthenticatedAusenciasIndexRoute,
   AuthenticatedColaboradoresIndexRoute: AuthenticatedColaboradoresIndexRoute,
+  AuthenticatedDocumentosIndexRoute: AuthenticatedDocumentosIndexRoute,
   AuthenticatedFrotaIndexRoute: AuthenticatedFrotaIndexRoute,
   AuthenticatedObrasIndexRoute: AuthenticatedObrasIndexRoute,
   AuthenticatedRelatoriosIndexRoute: AuthenticatedRelatoriosIndexRoute,

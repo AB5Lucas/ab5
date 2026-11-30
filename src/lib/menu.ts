@@ -78,6 +78,7 @@ const RAW_GROUPS: MenuGroup[] = [
   {
     label: "Documentos",
     icon: ShieldCheck,
+    overview: "/documentos",
     items: [
       { title: "Agendamentos", url: "/documentos/agendamentos", icon: CalendarClock },
       { title: "Documentação", url: "/agendamentos", icon: FileCheck },
@@ -88,6 +89,7 @@ const RAW_GROUPS: MenuGroup[] = [
   {
     label: "Remuneração",
     icon: Wallet,
+    overview: "/remuneracao",
     items: [
       { title: "Premiações", url: "/fechamento", icon: Award },
       { title: "Vale Alimentação", url: "/relatorios/vale-alimentacao", icon: Utensils },

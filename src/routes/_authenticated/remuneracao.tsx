@@ -1,0 +1,171 @@
+import { MENU_GROUPS } from "@/lib/menu";
+import { FitScreen } from "@/components/overview/fit-screen";
+import { useEffect, useMemo, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
+import { useAccess } from "@/hooks/use-access";
+import { Big, HoverBars, LineArea, OverviewCard, RankBars } from "@/components/overview/charts";
+import { CountUp } from "@/components/count-up";
+import { BenefitTreemap } from "@/components/overview/benefit-treemap";
+import { DashboardSkeleton } from "@/components/dashboard-skeleton";
+import { loadClosing, periodOf } from "@/lib/closing";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authenticated/remuneracao")({
+  pendingComponent: DashboardSkeleton,
+  head: () => ({ meta: [{ title: "Remuneração | AB5 Hub" }, { name: "description", content: "Visão geral da remuneração: VT, prêmios, refeições, vale alimentação e alocações do ciclo." }] }),
+  component: RemuneracaoOverview,
+});
+
+const STATIC = 5 * 60_000;
+const pad = (n: number) => String(n).padStart(2, "0");
+const todayIso = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
+const brDay = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+/** Mês do ciclo (26 a 25) que contém o dia: depois do dia 25 já é o ciclo do mês seguinte. */
+function cycleMonth(today: string, back: number) {
+  let y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)) + (Number(today.slice(8, 10)) > 25 ? 1 : 0) - back;
+  while (m > 12) { m -= 12; y++; } while (m < 1) { m += 12; y--; }
+  return `${y}-${pad(m)}`;
+}
+type Period = "atual" | "anterior";
+const PERIODS: { key: Period; label: string }[] = [{ key: "atual", label: "Ciclo atual" }, { key: "anterior", label: "Ciclo anterior" }];
+
+/** Visão geral do módulo Remuneração (30/11): benefícios do ciclo de fechamento (26 a 25), vale alimentação e alocações. */
+function RemuneracaoOverview() {
+  const { canAccess, loading } = useAccess();
+  const nav = useNavigate();
+  const allowed = (MENU_GROUPS.find((g) => g.overview === "/remuneracao")?.items ?? []).some((i) => canAccess(i.url));
+  useEffect(() => { if (!loading && !allowed) nav({ to: "/dashboard", replace: true }); }, [loading, allowed]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (loading) return <DashboardSkeleton />;
+  if (!allowed) return null;
+  return <Overview />;
+}
+
+function Overview() {
+  const today = todayIso();
+  const [period, setPeriod] = useState<Period>("atual");
+  const month = cycleMonth(today, period === "atual" ? 0 : 1);
+  const { start, end } = periodOf(month);
+  const last = addDays(end, -1);
+
+  // Mesma chave do Fechamento: abrir a página depois aproveita o cálculo.
+  const closeQ = useQuery({ queryKey: ["closing", month], staleTime: 60_000, placeholderData: keepPreviousData, queryFn: () => loadClosing(month) });
+  const vaQ = useQuery({
+    queryKey: ["overview", "rem-va"], staleTime: STATIC,
+    queryFn: async () => {
+      const [co, st] = await Promise.all([
+        supabase.from("collaborators").select("id", { count: "exact", head: true }).eq("status", "active").or("contract_type.is.null,contract_type.eq.efetivo"),
+        supabase.from("va_settings").select("base_value").maybeSingle(),
+      ]);
+      return { people: co.count ?? 0, base: Number(st.data?.base_value ?? 0) };
+    },
+  });
+  const alQ = useQuery({
+    queryKey: ["overview", "rem-al", start, last], staleTime: 60_000, placeholderData: keepPreviousData,
+    queryFn: async () => fetchAll<any>((a, b) => supabase.from("daily_allocations").select("id, collaborator_id, daily_schedules!inner(schedule_date)")
+      .gte("daily_schedules.schedule_date", start).lte("daily_schedules.schedule_date", last).order("id").range(a, b)),
+  });
+
+  const d = useMemo(() => {
+    if (!closeQ.data || !vaQ.data || !alQ.data) return null;
+    const rows = closeQ.data;
+    let vt = 0, prize = 0, meals = 0, manual = 0;
+    const days = new Map<string, { vt: number; prize: number }>();
+    for (let x = start; x < end; x = addDays(x, 1)) days.set(x, { vt: 0, prize: 0 });
+    const tree = [];
+    const ranking: { label: string; value: number }[] = [];
+    for (const r of rows) {
+      const v = r.vtAuto + r.vtManual, p = r.prizeAuto + r.prizeManual;
+      vt += v; prize += p; meals += r.meals; manual += r.vtManual + r.prizeManual;
+      for (const x of r.vtRows) if (x.pays) { const t = days.get(x.date); if (t) t.vt += x.value; }
+      for (const x of r.prizeRows) { const t = days.get(x.date); if (t) t.prize += x.value; }
+      if (v + p > 0) tree.push({ id: r.id, label: r.name.split(" ").slice(0, 2).join(" "), value: v + p, share: (v + p) ? p / (v + p) : 0, sub: `VT ${brl(v)} · prêmios ${brl(p)} · ${r.meals} refeições` });
+      if (p > 0) ranking.push({ label: r.name.split(" ").slice(0, 2).join(" "), value: p });
+    }
+    tree.sort((a, b) => b.value - a.value);
+    ranking.sort((a, b) => b.value - a.value);
+    const people = rows.filter((r) => r.meals > 0).length;
+    const alDays = new Map<string, number>();
+    for (const a of alQ.data) { const k = a.daily_schedules?.schedule_date; if (k) alDays.set(k, (alDays.get(k) ?? 0) + 1); }
+    const alSeries = [...days.keys()].map((k) => ({ label: brDay(k), value: alDays.get(k) ?? 0, tip: brDay(k) }));
+    const alPeople = new Set(alQ.data.map((a: any) => a.collaborator_id)).size;
+    const series = [...days.entries()].map(([k, v]) => ({ label: brDay(k), a: v.vt, b: v.prize, tip: brDay(k) }));
+    return { vt, prize, meals, manual, people, tree, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
+  }, [closeQ.data, vaQ.data, alQ.data, start, end]);
+
+  const title = `${MONTHS[Number(month.slice(5, 7)) - 1]} de ${month.slice(0, 4)}`;
+  return (
+    <FitScreen>
+    <div className={cn("flex flex-col gap-3 transition-opacity duration-300 lg:h-full", (closeQ.isPlaceholderData || alQ.isPlaceholderData) && "opacity-70")}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-baseline gap-3">
+          <h1 className="font-display text-xl font-semibold tracking-tight">Remuneração</h1>
+          <p className="hidden text-xs text-muted-foreground md:block">Ciclo de {title}: {brDay(start)} a {brDay(last)}. Clique em um quadro para abrir a página.</p>
+        </div>
+        <div className="flex rounded-full border bg-muted/40 p-0.5 text-xs">
+          {PERIODS.map((p) => (
+            <button key={p.key} type="button" onClick={() => setPeriod(p.key)}
+              className={cn("rounded-full px-3 py-1 transition-colors duration-300", period === p.key ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>{p.label}</button>
+          ))}
+        </div>
+      </div>
+      {!d ? <DashboardSkeleton /> : (
+        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]">
+          <OverviewCard dark title="Benefícios do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="VT + prêmios (viagem, pernoite, motorista) do Fechamento, com ajustes manuais" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
+            <Big dark value={brl(d.vt + d.prize)} />
+            <div className="mt-auto">
+              <div className="flex h-2.5 overflow-hidden rounded-full bg-background/10">
+                <div className="ov-widen h-full bg-background" style={{ width: `${(d.vt / Math.max(1, d.vt + d.prize)) * 100}%` }} />
+                <div className="ov-widen h-full bg-background/40" style={{ width: `${(d.prize / Math.max(1, d.vt + d.prize)) * 100}%`, animationDelay: "90ms" }} />
+              </div>
+              <div className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-background/60">
+                <div><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-background" />VT</span><b className="font-display text-base text-background tabular-nums"><CountUp value={brl(d.vt)} /></b></div>
+                <div><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-background/40" />Prêmios</span><b className="font-display text-base text-background tabular-nums"><CountUp value={brl(d.prize)} /></b></div>
+                <div><span>Ajustes</span><b className="block font-display text-base text-background tabular-nums"><CountUp value={brl(d.manual)} /></b></div>
+              </div>
+            </div>
+          </OverviewCard>
+
+          <OverviewCard title="Refeições do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Dias trabalhados que contam refeição no Fechamento" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
+            <div className="flex items-baseline gap-2"><Big value={d.meals} /><span className="text-xs text-muted-foreground">{d.people} pessoas</span></div>
+            <div className="mt-auto">
+              <p className="text-[11px] text-muted-foreground">Média por pessoa</p>
+              <p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={(d.people ? d.meals / d.people : 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} /></p>
+            </div>
+          </OverviewCard>
+
+          <OverviewCard title="Vale Alimentação" to="/relatorios/vale-alimentacao" linkLabel="Abrir Vale Alimentação" hint="Efetivos ativos com direito ao VA × valor base; descontos por faltas e atrasos saem das folhas de ponto na página" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
+            <div className="flex items-baseline gap-2"><Big value={d.va.people} /><span className="text-xs text-muted-foreground">efetivos com direito</span></div>
+            <div className="mt-auto grid grid-cols-2 gap-2">
+              <div className="rounded-xl bg-muted/50 p-2"><p className="text-[10px] text-muted-foreground">Valor base</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brl(d.va.base)} /></p></div>
+              <div className="rounded-xl bg-muted/50 p-2"><p className="text-[10px] text-muted-foreground">Máximo do mês</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brl(d.va.base * d.va.people)} /></p></div>
+            </div>
+          </OverviewCard>
+
+          <OverviewCard title="Alocações do ciclo" to="/relatorios" linkLabel="Abrir Alocações" hint="Diárias escaladas em obras por dia no ciclo" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
+            <div className="flex items-baseline gap-2"><Big value={d.alTotal} /><span className="text-xs text-muted-foreground">diárias · {d.alPeople} pessoas</span></div>
+            <div className="mt-auto"><HoverBars data={d.alSeries} format={(v) => `${v} diárias`} height="h-14" /></div>
+          </OverviewCard>
+
+          <OverviewCard dark title="Quem recebe o quê — VT e prêmios por pessoa" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada bloco é uma pessoa, do tamanho do que recebe no ciclo; mais claro = mais prêmio" className="min-h-0 lg:col-span-2 lg:row-span-2" bodyClassName="min-h-0">
+            <BenefitTreemap items={d.tree} format={brl} />
+          </OverviewCard>
+
+          <OverviewCard title="VT × prêmios por dia" to="/fechamento" linkLabel="Abrir Premiações" hint="Valores automáticos do Fechamento por dia (sem ajustes manuais)" className="min-h-0 lg:col-span-2" bodyClassName="flex min-h-0 flex-col justify-end">
+            <LineArea data={d.series} format={(x) => `VT ${brl(x.a)} · prêmios ${brl(x.b ?? 0)}`} height="h-full" className="min-h-0 flex-1" />
+          </OverviewCard>
+
+          <OverviewCard title="Maiores prêmios do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Pessoas com mais prêmios (viagem, pernoite, motorista e ajustes)" className="min-h-0 lg:col-span-2" bodyClassName="min-h-0 overflow-hidden">
+            {d.ranking.length ? <RankBars rows={d.ranking} format={brl} /> : <p className="text-xs text-muted-foreground">Nenhum prêmio no ciclo.</p>}
+          </OverviewCard>
+        </div>
+      )}
+    </div>
+    </FitScreen>
+  );
+}
