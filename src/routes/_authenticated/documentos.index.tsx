@@ -216,62 +216,54 @@ function Overview() {
         </div>
         <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-2">
 
-          <OverviewCard dark title="Radar — 90 dias" to="/agendamentos" linkLabel="Abrir Documentação" hint="ASO, integrações e treinamentos dos colaboradores ativos: distância do centro = dias até vencer" className="min-h-0 lg:col-start-1 lg:row-start-1 lg:row-span-2" bodyClassName="min-h-0">
-            <DocRadar docs={d.radar} />
+          <OverviewCard dark title="Vencimentos por semana — próximas 12 semanas" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem em cada semana a partir de hoje" className="min-h-0 lg:col-span-2 lg:col-start-1 lg:row-start-1" bodyClassName="flex min-h-0 flex-col">
+            <div className="mb-3 flex items-baseline gap-2"><Big dark value={d.weeks.reduce((s, w) => s + w.value, 0)} /><span className="text-xs text-background/60">documentos a vencer</span></div>
+            <div className="min-h-0 flex-1"><HoverBars dark data={d.weeks} format={(v) => `${v} ${v === 1 ? "documento" : "documentos"}`} height="h-32 xl:h-36" /></div>
           </OverviewCard>
 
-          <OverviewCard title="Vencimentos por semana — próximas 12 semanas" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem em cada semana a partir de hoje" className="min-h-0 lg:col-span-2 lg:col-start-2 lg:row-start-1" bodyClassName="flex min-h-0 flex-col justify-end">
-            <div className="mb-2 flex items-baseline gap-2"><Big value={d.weeks.reduce((s, w) => s + w.value, 0)} /><span className="text-xs text-muted-foreground">documentos vencem nas próximas 12 semanas</span></div>
-            <HoverBars data={d.weeks} format={(v) => `${v} ${v === 1 ? "documento" : "documentos"}`} height="h-[calc(100%-4rem)] min-h-16" />
-          </OverviewCard>
-
-          <OverviewCard title="Situação da documentação" to="/agendamentos" linkLabel="Abrir Documentação" hint="Último documento de cada colaborador ativo por tipo: em dia, vencendo (30 dias) e vencido" className="min-h-0 lg:col-start-2 lg:row-start-2" bodyClassName="flex min-h-0 flex-col justify-center gap-4">
-            {(["aso", "integracao", "treinamento"] as const).map((k, i) => {
-              const s = d.status[k], tot = Math.max(1, s.ok + s.soon + s.late);
-              return (
-                <div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-xs">
-                  <span className="font-medium">{TYPE_LABEL[k]}</span>
-                  <div className="col-span-2 row-start-2 flex h-3 overflow-hidden rounded-full bg-muted">
-                    <span className="ov-widen h-full bg-foreground" style={{ width: `${(s.ok / tot) * 100}%`, animationDelay: `${i * 100}ms` }} title={`Em dia: ${s.ok}`} />
-                    <span className="ov-widen h-full bg-foreground/45" style={{ width: `${(s.soon / tot) * 100}%`, animationDelay: `${i * 100 + 60}ms` }} title={`Vencendo: ${s.soon}`} />
-                    <span className="ov-widen h-full bg-destructive/70" style={{ width: `${(s.late / tot) * 100}%`, animationDelay: `${i * 100 + 120}ms` }} title={`Vencidos: ${s.late}`} />
+          <OverviewCard dark title="Situação da documentação" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos válidos por tipo e colaboradores com documentos vencidos" className="min-h-0 lg:col-span-2 lg:col-start-1 lg:row-start-2" bodyClassName="min-h-0">
+            <div className="invert-scope grid h-full min-h-0 grid-cols-3 gap-4 xl:grid-cols-[repeat(3,minmax(0,1fr))_1.2fr]">
+              {(["aso", "integracao", "treinamento"] as const).map((k) => {
+                const s = d.status[k], total = s.ok + s.soon + s.late;
+                return <div key={k} className="flex min-w-0 flex-col items-center justify-center gap-2">
+                  <p className="text-xs font-medium">{TYPE_LABEL[k]}</p>
+                  <Donut frac={total ? s.ok / total : 0} center={`${total ? Math.round(s.ok / total * 100) : 0}%`} sub="em dia" size="h-24 w-24 xl:h-28 xl:w-28" />
+                  <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                    <span title="Em dia"><CountUp value={s.ok} /> válidos</span>
+                    <span title="Vencendo em até 30 dias"><CountUp value={s.soon} /> a vencer</span>
+                    <span className="text-destructive"><CountUp value={s.late} /> vencidos</span>
                   </div>
-                  <span className="text-right tabular-nums text-muted-foreground">{s.ok} · {s.soon} · <span className="text-destructive">{s.late}</span></span>
+                </div>;
+              })}
+              <div className="hidden min-h-0 flex-col justify-center border-l border-border pl-4 xl:flex">
+                <p className="mb-3 text-xs text-muted-foreground">Vencidos por pessoa</p>
+                <div className="space-y-2">
+                  {d.latePeople.slice(0, 4).map((person, i) => <div key={person.label} className="text-[10px]">
+                    <div className="flex justify-between gap-2"><span className="truncate">{person.label}</span><span className="tabular-nums text-destructive">{person.value}</span></div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-foreground" style={{ width: `${person.value / Math.max(1, d.latePeople[0]?.value ?? 1) * 100}%`, animationDelay: `${i * 90}ms` }} /></div>
+                  </div>)}
+                  {!d.latePeople.length && <p className="text-xs text-muted-foreground">Nenhum vencido.</p>}
                 </div>
-              );
-            })}
-            <div className="flex gap-4 text-[10px] text-muted-foreground">
-              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-foreground" />Em dia</span>
-              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-foreground/45" />Vencendo</span>
-              <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-destructive/70" />Vencidos</span>
+              </div>
             </div>
           </OverviewCard>
 
-          <OverviewCard title="Documentação em dia" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos (ASO, integrações e treinamentos) dentro da validade" className="min-h-0 lg:col-start-4 lg:row-start-1" bodyClassName="flex min-h-0 items-center justify-center">
-            <Donut frac={d.totAll ? d.okAll / d.totAll : 0} center={`${d.totAll ? Math.round((d.okAll / d.totAll) * 100) : 0}%`} sub={`${d.okAll} de ${d.totAll}`} size="h-32 w-32" />
-          </OverviewCard>
-
-          <OverviewCard title="Vencidos por pessoa" to="/agendamentos" linkLabel="Abrir Documentação" hint="Colaboradores ativos com mais documentos vencidos" className="min-h-0 lg:col-start-3 lg:row-start-2" bodyClassName="min-h-0 overflow-hidden">
-            <div className="mb-1 flex items-baseline gap-2"><Big value={d.latePeople.length} /><span className="text-xs text-muted-foreground">pessoas</span></div>
-            <div className="space-y-1">
-              {d.latePeople.slice(0, 5).map((p, i) => (
-                <div key={p.label} className="ov-fade grid grid-cols-[minmax(0,1fr)_auto] gap-2 text-[11px]" style={{ animationDelay: `${i * 60}ms` }}>
-                  <span className="truncate">{p.label}</span><span className="tabular-nums text-destructive">{p.value}</span>
+          <OverviewCard title="Radar — 90 dias" to="/agendamentos" linkLabel="Abrir Documentação" hint="ASO, integrações e treinamentos dos colaboradores ativos: distância do centro = dias até vencer" className="min-h-0 lg:col-span-2 lg:col-start-3 lg:row-start-1 lg:row-span-2" bodyClassName="flex min-h-0 gap-4">
+            <div className="min-h-0 min-w-0 flex-1"><DocRadar docs={d.radar} /></div>
+            <div className="hidden w-36 shrink-0 flex-col gap-4 border-l border-border pl-4 xl:flex">
+              <div className="shrink-0 text-center">
+                <p className="mb-2 text-xs text-muted-foreground">Documentação em dia</p>
+                <Donut frac={d.totAll ? d.okAll / d.totAll : 0} center={`${d.totAll ? Math.round(d.okAll / d.totAll * 100) : 0}%`} sub={`${d.okAll} de ${d.totAll}`} size="h-28 w-28" />
+              </div>
+              <div className="min-h-0 overflow-hidden border-t border-border pt-3">
+                <p className="mb-3 text-xs font-medium">Próximos a vencer</p>
+                <div className="space-y-3">
+                  {d.upcoming.slice(0, 6).map((x, i) => <div key={x.id} className="ov-fade flex items-center gap-2" style={{ animationDelay: `${i * 70}ms` }}>
+                    <span className="shrink-0 font-display text-sm font-semibold tabular-nums">{x.days}<span className="text-[10px] text-muted-foreground">d</span></span>
+                    <div className="min-w-0 text-[10px] leading-tight"><p className="truncate font-medium">{x.person.split(" ").slice(0, 2).join(" ")}</p><p className="truncate text-muted-foreground">{x.doc}</p></div>
+                  </div>)}
                 </div>
-              ))}
-              {!d.latePeople.length && <p className="text-xs text-muted-foreground">Ninguém com documento vencido.</p>}
-            </div>
-          </OverviewCard>
-
-          <OverviewCard title="Próximos a vencer" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem primeiro a partir de hoje" className="min-h-0 lg:col-start-4 lg:row-start-2" bodyClassName="min-h-0 overflow-hidden">
-            <div className="space-y-2">
-              {d.upcoming.map((x, i) => (
-                <div key={x.id} className="ov-fade grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-2" style={{ animationDelay: `${i * 50}ms` }}>
-                  <span className={cn("rounded-lg py-1 text-center font-display text-sm font-semibold tabular-nums", x.days <= 7 ? "bg-foreground text-background" : "bg-muted")}>{x.days}d</span>
-                  <div className="min-w-0 text-[11px] leading-tight"><p className="truncate font-medium">{x.person.split(" ").slice(0, 2).join(" ")}</p><p className="truncate text-muted-foreground">{x.doc} · {brDay(x.expires)}</p></div>
-                </div>
-              ))}
-              {!d.upcoming.length && <p className="text-xs text-muted-foreground">Nada vence nos próximos 90 dias.</p>}
+              </div>
             </div>
           </OverviewCard>
         </div>
