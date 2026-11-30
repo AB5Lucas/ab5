@@ -22,7 +22,7 @@ const toneFill = (tone: number, side = false) =>
  * Clicar numa fatia: a pizza encolhe para o canto, as outras fatias somem e a lista entra; clicar de novo na fatia
  * (pizza pequena) faz o caminho inverso.
  */
-export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], badge, compact }: {
+export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], badge, compact, listSide }: {
   total: number; totalLabel: string; parts: PiePart[];
   /** Singular e plural do que está na lista. */
   unit?: [string, string];
@@ -30,6 +30,8 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
   badge?: (name: string) => string;
   /** Sem altura mínima (quadro baixo). */
   compact?: boolean;
+  /** Lista abre à direita da pizza (a pizza fica no lugar), textos mais compactos e para cima. */
+  listSide?: boolean;
 }) {
   const [sel, setSel] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -63,8 +65,8 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
     <div className={cn("relative flex-1 overflow-hidden", compact ? "min-h-[10rem]" : "min-h-[14rem]")} onClick={stop}>
       {/* Pizza: no centro com a legenda; com fatia escolhida, encolhe para o canto de cima. */}
       <div className={cn("absolute flex items-center gap-4 transition-all duration-700 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]",
-        "left-0 top-0", cur ? "h-16 w-16" : "h-full w-full")}>
-        <div className={cn("relative aspect-[100/82] shrink-0 transition-all duration-700", cur ? "h-14 max-w-16 cursor-pointer" : compact ? "h-[80%] max-w-[50%]" : "h-full max-w-[60%]")}
+        "left-0 top-0", listSide && "items-start", cur && !listSide ? "h-16 w-16" : "h-full w-full")}>
+        <div className={cn("relative aspect-[100/82] shrink-0 transition-all duration-700", cur && !listSide ? "h-14 max-w-16 cursor-pointer" : listSide ? cn("h-[80%] max-w-[48%] self-center", cur && "cursor-pointer") : compact ? "h-[80%] max-w-[50%]" : "h-full max-w-[60%]")}
           title={cur ? "Clique para voltar à pizza" : undefined} onClick={cur ? (e) => { stop(e); setSel(null); } : undefined}>
           {!sum ? (
             <div className="flex h-full items-center justify-center rounded-full border border-dashed text-xs text-muted-foreground">Ninguém fora</div>
@@ -96,7 +98,7 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
             </svg>
           )}
         </div>
-        <div className={cn("min-w-0 space-y-2 transition-opacity duration-300", cur ? "pointer-events-none opacity-0" : "opacity-100 delay-300")}>
+        <div className={cn("min-w-0 transition-opacity duration-300", listSide ? "space-y-1 pb-3" : "space-y-2", cur ? "pointer-events-none opacity-0" : "opacity-100 delay-300")}>
           <div><span className="font-display text-3xl font-semibold tabular-nums"><CountUp value={total} /></span><p className="text-xs text-muted-foreground">{totalLabel}</p></div>
           {parts.map((p, i) => (
             <button key={p.key} type="button" disabled={!p.n} onMouseEnter={() => setHover(p.key)} onMouseLeave={() => setHover(null)}
@@ -106,19 +108,20 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
               <span className="flex-1">{p.label}</span><b className="tabular-nums">{p.n}</b>
             </button>
           ))}
-          <p className="text-[10px] text-muted-foreground">Clique numa fatia para ver a lista.</p>
+          <p className={cn("text-[10px] text-muted-foreground", listSide && "pt-1")}>Clique numa fatia para ver a lista.</p>
         </div>
       </div>
       {/* Pessoas da fatia escolhida. */}
-      <div className={cn("absolute inset-0 flex flex-col transition-all duration-700 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]",
+      <div className={cn("absolute flex flex-col transition-all", listSide ? "inset-y-0 left-[52%] right-0" : "inset-0",
+        " duration-700 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]",
         cur ? "translate-x-0 opacity-100" : "pointer-events-none translate-x-8 opacity-0")}>
-        <div className="flex h-16 items-center gap-3 pl-20">
+        <div className={cn("flex items-center gap-3", listSide ? "" : "h-16 pl-20")}>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold">{view?.label}</p>
             <p className="text-xs text-muted-foreground">{view?.n} {view?.n === 1 ? unit[0] : unit[1]}{sum ? ` · ${Math.round(((view?.n ?? 0) / sum) * 100)}%` : ""} · clique na fatia para voltar</p>
           </div>
         </div>
-        <ul className="mt-2 min-h-0 flex-1 space-y-1 overflow-y-auto pr-1 text-xs">
+        <ul className="mt-1.5 min-h-0 flex-1 space-y-1 overflow-y-auto pr-1 text-xs">
           {(view?.names ?? []).map((n, i) => (
             <li key={`${n}-${i}`} className="flex items-center gap-2 rounded-md border border-border/60 px-2 py-1"
               style={{ transition: "opacity 400ms, transform 400ms", transitionDelay: cur ? `${200 + Math.min(i, 20) * 25}ms` : "0ms", opacity: cur ? 1 : 0, transform: cur ? "none" : "translateY(6px)" }}>

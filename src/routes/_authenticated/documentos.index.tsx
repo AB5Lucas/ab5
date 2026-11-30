@@ -89,7 +89,7 @@ function Overview() {
     queryKey: ["overview", "doc-pending", today], staleTime: 30_000, refetchInterval: 30_000,
     queryFn: async () => {
       const [appointments, allocations, works] = await Promise.all([
-        fetchAll<any>((a, b) => supabase.from("appointments").select("id, collaborator_id, client_id, training_id, type, status, scheduled_date").or(`status.eq.agendado,and(status.eq.realizado,scheduled_date.gte.${today})`).order("id").range(a, b)),
+        fetchAll<any>((a, b) => supabase.from("appointments").select("id, collaborator_id, client_id, training_id, type, status, scheduled_date").or(`status.eq.agendado,and(status.eq.realizado,scheduled_date.gte.${addDays(today, -90)})`).order("id").range(a, b)),
         fetchAll<any>((a, b) => supabase.from("daily_allocations").select("id, collaborator_id, work_id, daily_schedules!inner(schedule_date)").gte("daily_schedules.schedule_date", addDays(today, -30)).lte("daily_schedules.schedule_date", today).order("id").range(a, b)),
         fetchAll<any>((a, b) => supabase.from("works").select("id, client_id, name").order("id").range(a, b)),
       ]);
@@ -209,7 +209,7 @@ function Overview() {
           </OverviewCard>
 
           <OverviewCard title="Documentação em dia" to="/agendamentos" linkLabel="Abrir Documentação" hint="ASO, integrações e treinamentos dos colaboradores ativos: em dia, próximos do vencimento e vencidos" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
-            <Pie3D total={d.totAll} totalLabel={`em dia: ${d.totAll ? Math.round(d.okAll / d.totAll * 100) : 0}%`} parts={d.pieParts} unit={["documento", "documentos"]} badge={(name) => name.slice(0, 2).toUpperCase()} compact />
+            <Pie3D total={d.totAll} totalLabel={`em dia: ${d.totAll ? Math.round(d.okAll / d.totAll * 100) : 0}%`} parts={d.pieParts} unit={["documento", "documentos"]} badge={(name) => name.slice(0, 2).toUpperCase()} compact listSide />
           </OverviewCard>
 
           <OverviewCard title={`Certificados — ${pLabel}`} to="/demandas/certificados" linkLabel="Abrir Certificados" hint="Certificados e listas de presença emitidos no período" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
