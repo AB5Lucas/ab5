@@ -113,8 +113,16 @@ function AuthenticatedLayout() {
         <MenuSearch />
         <div className={`flex min-w-0 flex-1 flex-col ${rail ? "pb-20 md:pb-0" : ""}`}>
           {/* Cabeçalho de vidro (mesmo liquid glass do menu) na largura toda; a página rola por baixo. */}
-          <header className={`liquid-glass liquid-glass-bar sticky top-0 z-30 flex h-14 items-center gap-3 px-3 ${rail && !top ? "md:pl-20" : ""}`}>
+          <header className={`liquid-glass liquid-glass-bar sticky top-0 z-30 flex h-14 items-center gap-3 px-3 ${rail && !top ? "md:pl-20" : ""} ${top ? "md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]" : ""}`}>
+            <div className="flex min-w-0 items-center gap-3">
             {!rail && <SidebarTrigger />}
+            {top && (
+              <div className="hidden items-center gap-3 md:flex">
+                <ReloadButton />
+                <ThemeToggle />
+                <NotificationsBell showMenuAlerts />
+              </div>
+            )}
             {isForeman ? (
               <span className="font-display text-sm uppercase tracking-widest">Relatório Diário</span>
             ) : (
@@ -122,11 +130,14 @@ function AuthenticatedLayout() {
                 Programação Operacional
               </Link>
             )}
+            </div>
             {top && <TopMenu />}
-            <div className="ml-auto flex items-center gap-3">
-              <ReloadButton />
-              <ThemeToggle />
-              <NotificationsBell showMenuAlerts />
+            <div className="ml-auto flex items-center justify-end gap-3">
+              <div className={top ? "flex items-center gap-3 md:hidden" : "contents"}>
+                <ReloadButton />
+                <ThemeToggle />
+                <NotificationsBell showMenuAlerts />
+              </div>
               <Badge variant="secondary" className="hidden sm:inline-flex">
                 {ROLE_LABEL[role]}
               </Badge>
