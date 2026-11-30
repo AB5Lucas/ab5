@@ -73,6 +73,7 @@ describe("indústria", () => {
   it("ignora Tenneco (faturada em Serviços)", () => {
     const row = (nf: string, c: string) => { const r: unknown[] = Array(44).fill(""); r[1] = nf; r[7] = 46303; r[12] = c; r[16] = "027544"; r[43] = 100; return r; };
     expect(parseInvoices([row("1592", "TENNECO MOGI MIRIM"), row("1593", "PINHALENSE")]).map(i => i.invoice)).toEqual(["1593"]);
+    expect(parseInvoices([row("1978", "MOINHO GUACU MIRIM L"), row("1979", "PINHALENSE")]).map(i => i.invoice)).toEqual(["1979"]);
   });
 });
 

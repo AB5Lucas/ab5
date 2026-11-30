@@ -165,7 +165,7 @@ export function parseWorksBillingRows(rows: unknown[][]): BillingNote[] {
   return [...notes.values()];
 }
 /** Clientes faturados pela aba Serviços: nunca entram no faturamento da Indústria. */
-export const SERVICES_ONLY_CLIENTS = ["TENNECO"];
+export const SERVICES_ONLY_CLIENTS = ["TENNECO", "MOINHO"];
 export function isServicesClient(client: unknown) {
   const c = String(client ?? "").toUpperCase();
   return SERVICES_ONLY_CLIENTS.some(k => c.includes(k));
