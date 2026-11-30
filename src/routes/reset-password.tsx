@@ -8,6 +8,7 @@ import { clearMustChangePassword } from "@/lib/users.functions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { loginRequest } from "@/lib/login-request";
 
 export const Route = createFileRoute("/reset-password")({
   ssr: false,
@@ -18,6 +19,8 @@ export const Route = createFileRoute("/reset-password")({
       { property: "og:title", content: "Redefinir senha | Programação Operacional" },
       { property: "og:description", content: "Defina uma nova senha de acesso ao sistema." },
       { name: "robots", content: "noindex" },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: ResetPasswordPage,
@@ -33,25 +36,22 @@ function ResetPasswordPage() {
     e.preventDefault();
     const parsed = z.string().min(6, "A senha deve ter ao menos 6 caracteres").max(72).safeParse(password);
     if (!parsed.success) {
-      toast.error(parsed.error.issues[0]!.message);
+      toast.error(parsed.error.issues[0]?.message ?? "Confira a nova senha.");
       return;
     }
     setLoading(true);
-    const { error } = await supabase.auth.updateUser({ password });
-    if (error) {
-      setLoading(false);
-      toast.error(error.message);
-      return;
-    }
     try {
-      await clearMustChange();
-      await supabase.auth.refreshSession();
-    } catch {
-      /* ignora */
+      const { error } = await loginRequest(supabase.auth.updateUser({ password }));
+      if (error) throw error;
+      await loginRequest(clearMustChange());
+      await loginRequest(supabase.auth.refreshSession());
+      toast.success("Senha atualizada com sucesso.");
+      await navigate({ to: "/dashboard", replace: true });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível concluir. Tente novamente.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-    toast.success("Senha atualizada com sucesso.");
-    navigate({ to: "/programacao/diaria" });
   }
 
   return (

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { loginRequest } from "@/lib/login-request";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({
@@ -23,6 +24,8 @@ export const Route = createFileRoute("/auth")({
         property: "og:description",
         content: "Login do sistema integrado de programação operacional de obras e equipes.",
       },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: AuthPage,
@@ -37,34 +40,41 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [fullName, setFullName] = useState("");
+  const [signInError, setSignInError] = useState("");
 
   // Já logado (ex.: recarregou a página): vai direto para o sistema.
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       if (data.session) navigate({ to: "/dashboard", replace: true });
-    });
+    }).catch(() => { /* A entrada manual permanece disponível se a sessão salva falhar. */ });
   }, [navigate]);
 
   async function handleSignIn(e: React.FormEvent) {
     e.preventDefault();
+    if (loading) return;
+    setSignInError("");
     const parsed = z.object({ email: emailSchema, password: passwordSchema }).safeParse({ email, password });
     if (!parsed.success) {
-      toast.error(parsed.error.issues[0]!.message);
+      setSignInError(parsed.error.issues[0]?.message ?? "Confira o e-mail e a senha.");
       return;
     }
     setLoading(true);
-    const { data: signed, error } = await supabase.auth.signInWithPassword({ email: parsed.data.email.toLowerCase(), password: password.trim() });
-    setLoading(false);
-    if (error) {
-      toast.error("Não foi possível entrar: " + error.message);
-      return;
+    try {
+      const { data: signed, error } = await loginRequest(supabase.auth.signInWithPassword({ email: parsed.data.email.toLowerCase(), password: password.trim() }));
+      if (error) throw error;
+      if (!signed.session) throw new Error("A entrada não foi concluída. Tente novamente.");
+      if (signed.user?.app_metadata?.["must_change_password"]) {
+        toast.info("Sua senha foi resetada. Defina uma nova senha.");
+        await navigate({ to: "/reset-password" });
+        return;
+      }
+      await navigate({ to: "/dashboard", replace: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Confira sua conexão e tente novamente.";
+      setSignInError(/invalid login credentials/i.test(message) ? "E-mail ou senha incorretos. Confira os dados ou use Esqueci minha senha." : "Não foi possível entrar: " + message);
+    } finally {
+      setLoading(false);
     }
-    if (signed.user?.app_metadata?.["must_change_password"]) {
-      toast.info("Sua senha foi resetada. Defina uma nova senha.");
-      navigate({ to: "/reset-password" });
-      return;
-    }
-    navigate({ to: "/dashboard" });
   }
 
   async function handleSignUp(e: React.FormEvent) {
@@ -73,19 +83,19 @@ function AuthPage() {
       .object({ email: emailSchema, password: passwordSchema, fullName: z.string().trim().min(3, "Informe o nome completo").max(120) })
       .safeParse({ email, password, fullName });
     if (!parsed.success) {
-      toast.error(parsed.error.issues[0]!.message);
+      toast.error(parsed.error.issues[0]?.message ?? "Confira os dados do cadastro.");
       return;
     }
     setLoading(true);
-    const { data, error } = await supabase.auth.signUp({
+    try {
+    const { data, error } = await loginRequest(supabase.auth.signUp({
       email: parsed.data.email,
       password,
       options: {
         emailRedirectTo: window.location.origin,
         data: { full_name: parsed.data.fullName },
       },
-    });
-    setLoading(false);
+    }));
     if (error) {
       toast.error("Não foi possível cadastrar: " + error.message);
       return;
@@ -95,6 +105,11 @@ function AuthPage() {
       return;
     }
     toast.success("Cadastro criado. Confirme o e-mail para acessar o sistema.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível cadastrar. Tente novamente.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function handleReset() {
@@ -103,14 +118,18 @@ function AuthPage() {
       toast.error("Informe um e-mail válido para recuperar a senha");
       return;
     }
-    const { error } = await supabase.auth.resetPasswordForEmail(parsed.data, {
+    try {
+    const { error } = await loginRequest(supabase.auth.resetPasswordForEmail(parsed.data, {
       redirectTo: `${window.location.origin}/reset-password`,
-    });
+    }));
     if (error) {
       toast.error(error.message);
       return;
     }
     toast.success("Enviamos um link de recuperação para o seu e-mail.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível enviar o link. Tente novamente.");
+    }
   }
 
 
@@ -146,6 +165,7 @@ function AuthPage() {
               <Button type="submit" className="w-full" disabled={loading}>
                 {loading ? "Entrando..." : "Entrar"}
               </Button>
+              {signInError && <p role="alert" className="text-sm text-destructive">{signInError}</p>}
               <button type="button" onClick={handleReset} className="w-full text-xs text-muted-foreground underline">
                 Esqueci minha senha
               </button>

@@ -16,6 +16,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { THEME_BOOT_SCRIPT } from "@/components/nav/theme-toggle";
 import { createPreloadRecoveryHandler } from "@/lib/route-preload-recovery";
+import { deferAuthRefresh } from "@/lib/login-request";
 
 
 function NotFoundComponent() {
@@ -157,17 +158,21 @@ function RootComponent() {
     // O supabase manda SIGNED_IN toda vez que a aba volta a ficar visível: só recarrega tudo se o usuário mudou
     // (antes recarregava todas as consultas a cada volta à aba).
     let lastUser: string | null | undefined;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       const uid = session?.user?.id ?? null;
       const first = lastUser === undefined;
       const changed = !first && uid !== lastUser;
       lastUser = uid;
       if (event === "SIGNED_OUT" || event === "USER_UPDATED" || (event === "SIGNED_IN" && changed)) {
-        router.invalidate();
-        if (event !== "SIGNED_OUT") queryClient.invalidateQueries();
+        clearTimeout(refreshTimer);
+        refreshTimer = deferAuthRefresh(() => {
+          void router.invalidate();
+          if (event !== "SIGNED_OUT") void queryClient.invalidateQueries();
+        });
       }
     });
-    return () => sub.subscription.unsubscribe();
+    return () => { clearTimeout(refreshTimer); sub.subscription.unsubscribe(); };
   }, [router, queryClient]);
 
   return (
