@@ -256,12 +256,7 @@ function Overview() {
         </div>
         <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-2">
 
-          <OverviewCard dark title="Vencimentos por semana — próximas 12 semanas" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem em cada semana a partir de hoje" className="min-h-0 lg:col-span-2 lg:col-start-1 lg:row-start-1" bodyClassName="flex min-h-0 flex-col">
-            <div className="mb-3 flex items-baseline gap-2"><Big dark value={d.weeks.reduce((s, w) => s + w.value, 0)} /><span className="text-xs text-background/60">documentos a vencer</span></div>
-            <div className="min-h-0 flex-1"><HoverBars dark data={d.weeks} format={(v) => `${v} ${v === 1 ? "documento" : "documentos"}`} height="h-32 xl:h-36" /></div>
-          </OverviewCard>
-
-          <OverviewCard dark title="Situação da documentação" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos válidos por tipo e colaboradores com documentos vencidos" className="min-h-0 lg:col-span-2 lg:col-start-1 lg:row-start-2" bodyClassName="min-h-0">
+          <OverviewCard dark title="Situação da documentação" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos válidos por tipo e colaboradores com documentos vencidos" className="min-h-0 lg:col-span-2 lg:col-start-1 lg:row-start-1" bodyClassName="min-h-0">
             <div className="invert-scope grid h-full min-h-0 grid-cols-3 gap-4 xl:grid-cols-[repeat(3,minmax(0,1fr))_1.2fr]">
               {(["aso", "integracao", "treinamento"] as const).map((k) => {
                 const s = d.status[k], total = s.ok + s.soon + s.late;
@@ -286,6 +281,11 @@ function Overview() {
                 </div>
               </div>
             </div>
+          </OverviewCard>
+
+          <OverviewCard dark title="Vencimentos por semana — próximas 12 semanas" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem em cada semana a partir de hoje" className="min-h-0 lg:col-span-2 lg:col-start-1 lg:row-start-2" bodyClassName="flex min-h-0 flex-col">
+            <div className="mb-3 flex items-baseline gap-2"><Big dark value={d.weeks.reduce((s, w) => s + w.value, 0)} /><span className="text-xs text-background/60">documentos a vencer</span></div>
+            <div className="min-h-0 flex-1"><HoverBars dark data={d.weeks} format={(v) => `${v} ${v === 1 ? "documento" : "documentos"}`} height="h-32 xl:h-36" /></div>
           </OverviewCard>
 
           <OverviewCard title="Radar — 90 dias" to="/agendamentos" linkLabel="Abrir Documentação" hint="ASO, integrações e treinamentos dos colaboradores ativos: distância do centro = dias até vencer" className="min-h-0 lg:col-span-2 lg:col-start-3 lg:row-start-1 lg:row-span-2" bodyClassName="flex min-h-0 gap-4">
