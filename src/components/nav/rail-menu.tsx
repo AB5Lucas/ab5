@@ -14,7 +14,7 @@ import { MENU_GROUPS, menuUrlFor } from "@/lib/menu";
 import { useAccess } from "@/hooks/use-access";
 import { useMenuBadges } from "@/hooks/use-nav-badges";
 import { useCurrentUser, ROLE_LABEL } from "@/hooks/use-auth";
-import { BadgePill, openMenuSearch, useMenuStyle, worstTone } from "@/components/nav/menu-prefs";
+import { BadgePill, openMenuSearch, useMenuStyle, worstTone, nextMenuStyle } from "@/components/nav/menu-prefs";
 import { cn } from "@/lib/utils";
 
 const dotClass = (tone: string) => (tone === "red" ? "bg-destructive" : "bg-warning");
@@ -116,8 +116,7 @@ export function RailMenu() {
           )}
           <Link to="/notificacoes" search={{ aba: "preferencias" } as never} onClick={() => setOpen(null)} className={pageLink}><Bell className="h-4 w-4 text-muted-foreground" /> Notificações</Link>
           <button type="button" onClick={() => { setOpen(null); openMenuSearch(); }} className={cn(pageLink, "w-full")}><Search className="h-4 w-4 text-muted-foreground" /> Buscar <span className="ml-auto text-xs text-muted-foreground">Ctrl K</span></button>
-          <button type="button" onClick={() => setStyle("modern")} className={cn(pageLink, "w-full")}><LayoutList className="h-4 w-4 text-muted-foreground" /> Usar menu lateral</button>
-            <button type="button" onClick={() => setStyle("top")} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm hover:bg-white/60 dark:hover:bg-white/10"><LayoutList className="h-4 w-4 text-muted-foreground" /> Usar menu superior</button>
+          <button type="button" onClick={() => setStyle(nextMenuStyle("rail"))} className={cn(pageLink, "w-full")}><LayoutList className="h-4 w-4 text-muted-foreground" /> Trocar menu</button>
         </PopoverContent>
       </Popover>
     </nav>
@@ -263,8 +262,7 @@ function DesktopRail({ modules, adminItems, current, currentMod, badges }: {
               </>
             )}
             <Link to="/notificacoes" search={{ aba: "preferencias" } as never} className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm hover:bg-white/60 dark:hover:bg-white/10"><Bell className="h-4 w-4 text-muted-foreground" /> Notificações</Link>
-            <button type="button" onClick={() => setStyle("modern")} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm hover:bg-white/60 dark:hover:bg-white/10"><LayoutList className="h-4 w-4 text-muted-foreground" /> Usar menu lateral</button>
-            <button type="button" onClick={() => setStyle("top")} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm hover:bg-white/60 dark:hover:bg-white/10"><LayoutList className="h-4 w-4 text-muted-foreground" /> Usar menu superior</button>
+            <button type="button" onClick={() => setStyle(nextMenuStyle("rail"))} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm hover:bg-white/60 dark:hover:bg-white/10"><LayoutList className="h-4 w-4 text-muted-foreground" /> Trocar menu</button>
           </PopoverContent>
         </Popover>
       </nav>

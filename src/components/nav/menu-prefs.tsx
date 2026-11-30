@@ -6,7 +6,7 @@ import type { MenuBadge } from "@/hooks/use-nav-badges";
  * "classic" antigo (menu descartado) é lido como lateral.
  */
 export type MenuStyle = "modern" | "rail" | "top";
-const STYLE_KEY = "menu-style-v2";
+const STYLE_KEY = "menu-style-v3";
 const FAV_KEY = (uid: string | undefined) => `menu-favorites:${uid ?? "anon"}`;
 const EVENT = "menu-prefs";
 
@@ -30,11 +30,13 @@ function useStored<T>(key: string, fallback: T): [T, (v: T) => void] {
   return [value, useCallback((v: T) => write(key, v), [key])];
 }
 
-/** Menu flutuante é o principal para todos (24/11); a escolha antiga (chave "menu-style") não vale mais. */
+/** Menu superior é o principal para todos (30/11); escolhas antigas (menu-style-v2) não valem mais. */
 export const useMenuStyle = (): [MenuStyle, (v: MenuStyle) => void] => {
-  const [v, set] = useStored<string>(STYLE_KEY, "rail");
-  return [v === "modern" || v === "top" ? v : "rail", set as (v: MenuStyle) => void];
+  const [v, set] = useStored<string>(STYLE_KEY, "top");
+  return [v === "modern" || v === "rail" ? v : "top", set as (v: MenuStyle) => void];
 };
+/** Botão único "Trocar menu": superior → flutuante → lateral → superior. */
+export const nextMenuStyle = (s: MenuStyle): MenuStyle => (s === "top" ? "rail" : s === "rail" ? "modern" : "top");
 
 export function useFavorites(uid: string | undefined) {
   const [favs, setFavs] = useStored<string[]>(FAV_KEY(uid), []);

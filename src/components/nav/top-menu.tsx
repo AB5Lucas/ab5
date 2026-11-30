@@ -5,15 +5,17 @@
  * No celular usa a barra de baixo do menu flutuante (renderizada pelo layout).
  */
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Bell, LayoutList, PanelLeft, Search, Settings } from "lucide-react";
+import { LayoutList, Search, Settings } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MENU_GROUPS, menuUrlFor } from "@/lib/menu";
 import { useAccess } from "@/hooks/use-access";
 import { useMenuBadges } from "@/hooks/use-nav-badges";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { BadgePill, openMenuSearch, useMenuStyle, worstTone } from "@/components/nav/menu-prefs";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { BadgePill, nextMenuStyle, openMenuSearch, useMenuStyle, worstTone } from "@/components/nav/menu-prefs";
 import { cn } from "@/lib/utils";
+
+const ADMIN = "Administração";
+const NOTIF_ITEM = { url: "/notificacoes", title: "Notificações", to: undefined as string | undefined, search: { aba: "preferencias" } };
 
 export function TopMenu() {
   const pathname = useRouterState({ select: (r) => r.location.pathname });
@@ -21,7 +23,7 @@ export function TopMenu() {
   const { canAccess, loading } = useAccess();
   const badges = useMenuBadges();
   const isMobile = useIsMobile();
-  const [, setStyle] = useMenuStyle();
+  const [style, setStyle] = useMenuStyle();
 
   const all = loading ? [] : MENU_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => canAccess(i.url)) })).filter((g) => g.items.length);
   const modules = all.filter((g) => !g.userMenu);
@@ -56,7 +58,8 @@ export function TopMenu() {
     return () => ro.disconnect();
   }, [currentMod]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openGroup = modules.find((g) => g.label === hover) ?? null;
+  const adminGroup = { label: ADMIN, icon: Settings, overview: undefined as string | undefined, items: [...adminItems, NOTIF_ITEM] };
+  const openGroup = hover === ADMIN ? adminGroup : modules.find((g) => g.label === hover) ?? null;
   // Mantém o último conteúdo enquanto o painel fecha, para a saída ser suave.
   const [shown, setShown] = useState(openGroup);
   useEffect(() => { if (openGroup) setShown(openGroup); }, [openGroup?.label]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -106,28 +109,13 @@ export function TopMenu() {
             className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full text-foreground/65 hover:text-foreground">
             <Search className="h-4 w-4" />
           </button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button type="button" aria-label="Configurações" className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full text-foreground/65 hover:text-foreground">
-                <Settings className="h-4 w-4" />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-              {adminItems.length > 0 && <DropdownMenuLabel>Administração</DropdownMenuLabel>}
-              {adminItems.map((i) => (
-                <DropdownMenuItem key={i.url} asChild>
-                  <Link to={(i.to ?? i.url) as never}>{i.icon && <i.icon className="h-4 w-4" />} {i.title}</Link>
-                </DropdownMenuItem>
-              ))}
-              {adminItems.length > 0 && <DropdownMenuSeparator />}
-              <DropdownMenuItem asChild>
-                <Link to="/notificacoes" search={{ aba: "preferencias" } as never}><Bell className="h-4 w-4" /> Notificações</Link>
-              </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => setStyle("rail")}><LayoutList className="h-4 w-4" /> Usar menu flutuante</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setStyle("modern")}><PanelLeft className="h-4 w-4" /> Usar menu lateral</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <button type="button" aria-label="Configurações" title="Configurações"
+            ref={(el) => { if (el) btnRefs.current.set(ADMIN, el); else btnRefs.current.delete(ADMIN); }}
+            onClick={() => setHover(hover === ADMIN ? null : ADMIN)}
+            className={cn("relative z-10 flex h-8 w-8 items-center justify-center rounded-full transition-colors",
+              hover === ADMIN ? "bg-foreground/[0.08] text-foreground" : "text-foreground/65 hover:text-foreground")}>
+            <Settings className="h-4 w-4" />
+          </button>
         </div>
       </div>
 
@@ -151,7 +139,7 @@ export function TopMenu() {
               const b = badges[i.url];
               const active = i.url === current;
               return (
-                <Link key={i.url} to={(i.to ?? i.url) as never} style={{ animationDelay: `${idx * 35}ms` }}
+                <Link key={i.url} to={(i.to ?? i.url) as never} search={("search" in i ? i.search : undefined) as never} style={{ animationDelay: `${idx * 35}ms` }}
                   className={cn("top-menu-item flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] transition-colors",
                     active ? "bg-foreground text-background" : "text-foreground/75 hover:bg-foreground/[0.06] hover:text-foreground")}>
                   {i.title}
@@ -159,6 +147,15 @@ export function TopMenu() {
                 </Link>
               );
             })}
+            {shown.label === ADMIN && (
+              <>
+                <span className="mx-0.5 h-4 w-px bg-foreground/10" />
+                <button type="button" onClick={() => { setHover(null); setStyle(nextMenuStyle(style)); }}
+                  className="top-menu-item flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] text-foreground/75 transition-colors hover:bg-foreground/[0.06] hover:text-foreground">
+                  <LayoutList className="h-4 w-4" /> Trocar menu
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>

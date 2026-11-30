@@ -14,7 +14,7 @@ import { companyRoleMatch, positionWithoutLevel } from "@/lib/company-role";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
-import { BadgePill, openMenuSearch, useFavorites, useMenuStyle, worstTone } from "@/components/nav/menu-prefs";
+import { BadgePill, openMenuSearch, useFavorites, useMenuStyle, worstTone, nextMenuStyle } from "@/components/nav/menu-prefs";
 
 const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.platform);
 const dotClass = (tone: string) => (tone === "red" ? "bg-destructive" : "bg-warning");
@@ -139,8 +139,7 @@ export function AppSidebar() {
           <Link to="/notificacoes" search={{ aba: "preferencias" }} onClick={closeMobile}><Bell className="h-4 w-4" /> Notificações</Link>
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={openMenuSearch}><Search className="h-4 w-4" /> Buscar <span className="ml-auto text-xs text-muted-foreground">{isMac ? "⌘" : "Ctrl"} K</span></DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setStyle("rail")}><LayoutList className="h-4 w-4" /> Usar menu flutuante</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => setStyle("top")}><LayoutList className="h-4 w-4" /> Usar menu superior</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => setStyle(nextMenuStyle("modern"))}><LayoutList className="h-4 w-4" /> Trocar menu</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
