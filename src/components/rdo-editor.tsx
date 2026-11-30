@@ -439,6 +439,17 @@ function AddWorker({ rdoId, night, work, date, existing }: { rdoId: string; nigh
   const add = useMutation({
     mutationFn: async (p: { id: string; position_id: string | null }) => {
       const exit = (wd === 0 || wd === 5 || wd === 6) && work.exit_time_weekend ? work.exit_time_weekend : work.exit_time;
+      // Uma escala por pessoa/dia: se já está em outro serviço no dia, leva a escala para este (se não está no RDO de lá).
+      const { data: other } = await supabase.from("daily_allocations")
+        .select("id, work_id, works(name), daily_schedules!inner(schedule_date)")
+        .eq("collaborator_id", p.id).eq("daily_schedules.schedule_date", date).neq("work_id", work.id).limit(1);
+      const o = (other ?? [])[0] as unknown as { id: string; works: { name: string } | null } | undefined;
+      if (o) {
+        const { data: inRdo } = await supabase.from("rdo_workforce").select("id").eq("collaborator_id", p.id).eq("report_date", date).neq("rdo_id", rdoId).limit(1);
+        if (inRdo?.length) throw new Error(`Esta pessoa já está no RDO de ${o.works?.name ?? "outro serviço"} neste dia`);
+        const { error: mvErr } = await supabase.rpc("move_allocation_service" as never, { _alloc_id: o.id, _work_id: work.id } as never);
+        if (mvErr) throw mvErr;
+      }
       const { error } = await supabase.rpc("rdo_add_worker" as never, {
         _rdo_id: rdoId,
         _collaborator_id: p.id,
