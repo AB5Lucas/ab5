@@ -231,6 +231,9 @@ function ComprasPage() {
     catch (e) { toast.error(e instanceof Error ? e.message : "Falha ao salvar decisão"); }
     finally { setBusy(false); }
   }
+  // Centro de custo sem cliente (prefixo desconhecido) e sem direcionamento: a decisão precisa escolher o cliente.
+  const assetNeedsClient = !!asset && assetMode !== "pending" && assetClient === ALL && !asset.line.target_client_id && !asset.line.target_work_id
+    && !(d?.clients ?? []).some((c) => { const pre = asset.line.cc_code.slice(0, 4); return c.cc_prefix === pre || ((c as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []).includes(pre); });
   let preview: ReturnType<typeof installmentPlan> = [];
   let previewError = "";
   if (asset && assetMode === "installments") { try { preview = installmentPlan(asset.item.amount, asset.line.ref_month, assetMonths, assetMonthly); } catch (e) { previewError = e instanceof Error ? e.message : "Parcelas inválidas"; } }
@@ -335,7 +338,8 @@ function ComprasPage() {
         {assetMode === "installments" && <div className="grid grid-cols-2 gap-3"><div className="space-y-1"><Label>Meses</Label><Input aria-label="Meses do ativo" type="number" min={1} max={120} value={assetMonths} onChange={(e) => { const n = Number(e.target.value); setAssetMonths(n); setAssetMonthly(asset && n > 0 ? Math.round(asset.item.amount * 100 / n) / 100 : 0); }} /></div><div className="space-y-1"><Label>Valor mensal</Label><Input aria-label="Valor mensal do ativo" type="number" step="0.01" value={assetMonthly} onChange={(e) => setAssetMonthly(Number(e.target.value))} /></div></div>}
         <div className="space-y-1"><Label>Categoria</Label><Select value={assetCat} onValueChange={setAssetCat}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{PURCHASE_CATEGORIES.map((c) => <SelectItem key={c.key} value={c.key}>{c.key === "andaimes" ? "Insumos / Andaimes" : c.label}</SelectItem>)}</SelectContent></Select></div>
         {previewError ? <p className="text-sm text-destructive">{previewError}</p> : preview.length > 0 && <div className="max-h-40 overflow-auto text-sm">{preview.map((p) => <div key={p.month} className="flex justify-between"><span>{p.month.slice(5)}/{p.month.slice(0, 4)}</span><span>{brl(p.amount)}</span></div>)}</div>}
-        <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setAsset(null)}>Cancelar</Button><Button disabled={busy || !!previewError} onClick={() => decideAsset()}>Salvar decisão</Button></DialogFooter>
+        {assetNeedsClient && <p className="text-sm text-destructive">Nenhum cliente usa o prefixo {asset?.line.cc_code.slice(0, 4)} deste centro de custo: escolha o cliente (e, se quiser, o serviço) de destino.</p>}
+        <DialogFooter><Button variant="outline" disabled={busy} onClick={() => setAsset(null)}>Cancelar</Button><Button disabled={busy || !!previewError || assetNeedsClient} onClick={() => decideAsset()}>{busy ? "Salvando…" : "Salvar"}</Button></DialogFooter>
       </DialogContent></Dialog>
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent>

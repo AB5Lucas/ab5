@@ -101,6 +101,8 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
   const { data: line, error } = await supabaseAdmin.from("purchase_cc_lines").select("*").eq("id", lineId).single();
   if (error) throw error;
   const r = refs ?? (await loadRefs());
+  // Sem cache de fora (decisão de um item), usa um local: senão cada parcela relia as horas do mês.
+  hoursCache ??= new Map();
   let hours = hoursCache?.get(line.ref_month);
   if (!hours) { hours = await monthHours(line.ref_month); hoursCache?.set(line.ref_month, hours); }
   const cc = effectivePurchaseCc(line.cc_code, r.redirects, !!(line.target_client_id || line.target_work_id));
@@ -152,7 +154,8 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
     let a = allocatePurchase(destCc, amount, r.clients, r.works, h, dest);
     // Search the latest actual movement month for the relevant CC, not global hours.
     const [sy, sm] = ym.split("-").map(Number);
-    for (let back = 1; back <= 120 && !a.parts.some((part) => (h.get(part.work_id) ?? 0) > 0); back++) {
+    // Sem destino (nenhum cliente/serviço) voltar meses não muda nada; e só até 12 meses (antes eram 120, ~9 tabelas por mês, e travava).
+    for (let back = 1; back <= 12 && a.parts.length > 0 && !a.parts.some((part) => (h.get(part.work_id) ?? 0) > 0); back++) {
       const prevMonth = new Date(Date.UTC(sy ?? 0, (sm ?? 1) - 1 - back, 1)).toISOString().slice(0, 7);
       h = await cachedHours(prevMonth);
       a = allocatePurchase(destCc, amount, r.clients, r.works, h, dest);
