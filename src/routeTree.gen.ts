@@ -31,6 +31,8 @@ import { Route as AuthenticatedTreinamentosRouteImport } from './routes/_authent
 import { Route as AuthenticatedAdminAcessosRouteImport } from './routes/_authenticated/admin.acessos'
 import { Route as AuthenticatedAdminConfiguracoesRouteImport } from './routes/_authenticated/admin.configuracoes'
 import { Route as AuthenticatedAdminUsuariosRouteImport } from './routes/_authenticated/admin.usuarios'
+import { Route as AuthenticatedAlmoxarifadoCadastrosRouteImport } from './routes/_authenticated/almoxarifado.cadastros'
+import { Route as AuthenticatedAlmoxarifadoRequisicoesRouteImport } from './routes/_authenticated/almoxarifado.requisicoes'
 import { Route as AuthenticatedAndaimesAcompanhamentoRouteImport } from './routes/_authenticated/andaimes.acompanhamento'
 import { Route as AuthenticatedAndaimesEstoqueRouteImport } from './routes/_authenticated/andaimes.estoque'
 import { Route as AuthenticatedAndaimesInventarioRouteImport } from './routes/_authenticated/andaimes.inventario'
@@ -200,6 +202,18 @@ const AuthenticatedAdminUsuariosRoute =
   AuthenticatedAdminUsuariosRouteImport.update({
     id: '/admin/usuarios',
     path: '/admin/usuarios',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAlmoxarifadoCadastrosRoute =
+  AuthenticatedAlmoxarifadoCadastrosRouteImport.update({
+    id: '/almoxarifado/cadastros',
+    path: '/almoxarifado/cadastros',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAlmoxarifadoRequisicoesRoute =
+  AuthenticatedAlmoxarifadoRequisicoesRouteImport.update({
+    id: '/almoxarifado/requisicoes',
+    path: '/almoxarifado/requisicoes',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedAndaimesAcompanhamentoRoute =
@@ -528,6 +542,8 @@ export interface FileRoutesByFullPath {
   '/admin/acessos': typeof AuthenticatedAdminAcessosRoute
   '/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
   '/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
+  '/almoxarifado/cadastros': typeof AuthenticatedAlmoxarifadoCadastrosRoute
+  '/almoxarifado/requisicoes': typeof AuthenticatedAlmoxarifadoRequisicoesRoute
   '/andaimes/acompanhamento': typeof AuthenticatedAndaimesAcompanhamentoRoute
   '/andaimes/estoque': typeof AuthenticatedAndaimesEstoqueRoute
   '/andaimes/inventario': typeof AuthenticatedAndaimesInventarioRoute
@@ -602,6 +618,8 @@ export interface FileRoutesByTo {
   '/admin/acessos': typeof AuthenticatedAdminAcessosRoute
   '/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
   '/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
+  '/almoxarifado/cadastros': typeof AuthenticatedAlmoxarifadoCadastrosRoute
+  '/almoxarifado/requisicoes': typeof AuthenticatedAlmoxarifadoRequisicoesRoute
   '/andaimes/acompanhamento': typeof AuthenticatedAndaimesAcompanhamentoRoute
   '/andaimes/estoque': typeof AuthenticatedAndaimesEstoqueRoute
   '/andaimes/inventario': typeof AuthenticatedAndaimesInventarioRoute
@@ -678,6 +696,8 @@ export interface FileRoutesById {
   '/_authenticated/admin/acessos': typeof AuthenticatedAdminAcessosRoute
   '/_authenticated/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
   '/_authenticated/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
+  '/_authenticated/almoxarifado/cadastros': typeof AuthenticatedAlmoxarifadoCadastrosRoute
+  '/_authenticated/almoxarifado/requisicoes': typeof AuthenticatedAlmoxarifadoRequisicoesRoute
   '/_authenticated/andaimes/acompanhamento': typeof AuthenticatedAndaimesAcompanhamentoRoute
   '/_authenticated/andaimes/estoque': typeof AuthenticatedAndaimesEstoqueRoute
   '/_authenticated/andaimes/inventario': typeof AuthenticatedAndaimesInventarioRoute
@@ -754,6 +774,8 @@ export interface FileRouteTypes {
     | '/admin/acessos'
     | '/admin/configuracoes'
     | '/admin/usuarios'
+    | '/almoxarifado/cadastros'
+    | '/almoxarifado/requisicoes'
     | '/andaimes/acompanhamento'
     | '/andaimes/estoque'
     | '/andaimes/inventario'
@@ -828,6 +850,8 @@ export interface FileRouteTypes {
     | '/admin/acessos'
     | '/admin/configuracoes'
     | '/admin/usuarios'
+    | '/almoxarifado/cadastros'
+    | '/almoxarifado/requisicoes'
     | '/andaimes/acompanhamento'
     | '/andaimes/estoque'
     | '/andaimes/inventario'
@@ -903,6 +927,8 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/acessos'
     | '/_authenticated/admin/configuracoes'
     | '/_authenticated/admin/usuarios'
+    | '/_authenticated/almoxarifado/cadastros'
+    | '/_authenticated/almoxarifado/requisicoes'
     | '/_authenticated/andaimes/acompanhamento'
     | '/_authenticated/andaimes/estoque'
     | '/_authenticated/andaimes/inventario'
@@ -1120,6 +1146,20 @@ declare module '@tanstack/react-router' {
       path: '/admin/usuarios'
       fullPath: '/admin/usuarios'
       preLoaderRoute: typeof AuthenticatedAdminUsuariosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/almoxarifado/cadastros': {
+      id: '/_authenticated/almoxarifado/cadastros'
+      path: '/almoxarifado/cadastros'
+      fullPath: '/almoxarifado/cadastros'
+      preLoaderRoute: typeof AuthenticatedAlmoxarifadoCadastrosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/almoxarifado/requisicoes': {
+      id: '/_authenticated/almoxarifado/requisicoes'
+      path: '/almoxarifado/requisicoes'
+      fullPath: '/almoxarifado/requisicoes'
+      preLoaderRoute: typeof AuthenticatedAlmoxarifadoRequisicoesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/andaimes/acompanhamento': {
@@ -1501,6 +1541,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminAcessosRoute: typeof AuthenticatedAdminAcessosRoute
   AuthenticatedAdminConfiguracoesRoute: typeof AuthenticatedAdminConfiguracoesRoute
   AuthenticatedAdminUsuariosRoute: typeof AuthenticatedAdminUsuariosRoute
+  AuthenticatedAlmoxarifadoCadastrosRoute: typeof AuthenticatedAlmoxarifadoCadastrosRoute
+  AuthenticatedAlmoxarifadoRequisicoesRoute: typeof AuthenticatedAlmoxarifadoRequisicoesRoute
   AuthenticatedAndaimesAcompanhamentoRoute: typeof AuthenticatedAndaimesAcompanhamentoRoute
   AuthenticatedAndaimesEstoqueRoute: typeof AuthenticatedAndaimesEstoqueRoute
   AuthenticatedAndaimesInventarioRoute: typeof AuthenticatedAndaimesInventarioRoute
@@ -1570,6 +1612,10 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminAcessosRoute: AuthenticatedAdminAcessosRoute,
   AuthenticatedAdminConfiguracoesRoute: AuthenticatedAdminConfiguracoesRoute,
   AuthenticatedAdminUsuariosRoute: AuthenticatedAdminUsuariosRoute,
+  AuthenticatedAlmoxarifadoCadastrosRoute:
+    AuthenticatedAlmoxarifadoCadastrosRoute,
+  AuthenticatedAlmoxarifadoRequisicoesRoute:
+    AuthenticatedAlmoxarifadoRequisicoesRoute,
   AuthenticatedAndaimesAcompanhamentoRoute:
     AuthenticatedAndaimesAcompanhamentoRoute,
   AuthenticatedAndaimesEstoqueRoute: AuthenticatedAndaimesEstoqueRoute,

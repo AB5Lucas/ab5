@@ -84,3 +84,8 @@
 - [x] Dashboard Financeiro abre com o último cálculo guardado
 - [x] Lista do radar rolar com a roda do mouse
 - [x] Notificações de Documentos: 2 itens e sem Documentação
+- [x] Almoxarifado: menu entre Compras e Veículos e formulários preparados; acesso inicial testado, telas conferidas em computador/celular.
+- [ ] Almoxarifado fase 1: ativar Responsáveis e acesso geral (bloqueado pela colisão de snapshots no mecanismo de migrações).
+- [ ] Almoxarifado fase 1: persistir requisições, atendimento parcial, histórico e geração de SC vinculada (mesmo bloqueio).
+- [ ] Almoxarifado fase 1: avisos e testes do fluxo/RLS com registros reais (depende da ativação da estrutura).
+- [ ] Almoxarifado: atribuir Helder a CD/Indústria, Alex à MARS MM e Marcelo Henrique Nery à Três Corações (bloqueado pela criação dos registros).

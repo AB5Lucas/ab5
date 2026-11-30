@@ -7,6 +7,7 @@ export const CONFIG_ROLES: AppRole[] = ["admin", "coordenador", "encarregado", "
 
 /** Sem configuração salva: perfis antigos mantêm acesso total; Coordenador começa sem nada. */
 export function defaultAllowed(role: AppRole, url: string) {
+  if (url.startsWith("/almoxarifado/")) return role === "admin";
   if (role === "encarregado") return url.startsWith("/externo");
   if (role === "coordenador") return false;
   if (role === "cliente") return url === "/externo/relatorio-diario";

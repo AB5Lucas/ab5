@@ -129,6 +129,14 @@ const RAW_GROUPS: MenuGroup[] = [
     ],
   },
   {
+    label: "Almoxarifado",
+    icon: Boxes,
+    items: [
+      { title: "Requisições", url: "/almoxarifado/requisicoes", icon: ClipboardList },
+      { title: "Cadastros", url: "/almoxarifado/cadastros", icon: Settings },
+    ],
+  },
+  {
     label: "Veículos",
     icon: Truck,
     overview: "/frota",
