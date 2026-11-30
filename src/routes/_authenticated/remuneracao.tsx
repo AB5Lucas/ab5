@@ -8,7 +8,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
 import { Big, HoverBars, LineArea, OverviewCard, RankBars } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
-import { BenefitTreemap } from "@/components/overview/benefit-treemap";
+import { CycleClock } from "@/components/overview/cycle-clock";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { loadClosing, periodOf } from "@/lib/closing";
 import { cn } from "@/lib/utils";
@@ -77,17 +77,18 @@ function Overview() {
     let vt = 0, prize = 0, meals = 0, manual = 0;
     const days = new Map<string, { vt: number; prize: number }>();
     for (let x = start; x < end; x = addDays(x, 1)) days.set(x, { vt: 0, prize: 0 });
-    const tree = [];
+    const works = new Map<string, number>();
     const ranking: { label: string; value: number }[] = [];
     for (const r of rows) {
       const v = r.vtAuto + r.vtManual, p = r.prizeAuto + r.prizeManual;
       vt += v; prize += p; meals += r.meals; manual += r.vtManual + r.prizeManual;
-      for (const x of r.vtRows) if (x.pays) { const t = days.get(x.date); if (t) t.vt += x.value; }
-      for (const x of r.prizeRows) { const t = days.get(x.date); if (t) t.prize += x.value; }
-      if (v + p > 0) tree.push({ id: r.id, label: r.name.split(" ").slice(0, 2).join(" "), value: v + p, share: (v + p) ? p / (v + p) : 0, sub: `VT ${brl(v)} · prêmios ${brl(p)} · ${r.meals} refeições` });
+      for (const x of r.vtRows) if (x.pays) { const t = days.get(x.date); if (t) t.vt += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
+      for (const x of r.prizeRows) { const t = days.get(x.date); if (t) t.prize += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
       if (p > 0) ranking.push({ label: r.name.split(" ").slice(0, 2).join(" "), value: p });
     }
-    tree.sort((a, b) => b.value - a.value);
+    const byWork = [...works.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([label, value]) => ({ label, value }));
+    const paid = rows.filter((r) => r.vtAuto + r.vtManual + r.prizeAuto + r.prizeManual > 0).length;
+    const clock = [...days.entries()].map(([k, v]) => ({ date: k, label: brDay(k), vt: v.vt, prize: v.prize }));
     ranking.sort((a, b) => b.value - a.value);
     const people = rows.filter((r) => r.meals > 0).length;
     const alDays = new Map<string, number>();
@@ -95,7 +96,7 @@ function Overview() {
     const alSeries = [...days.keys()].map((k) => ({ label: brDay(k), value: alDays.get(k) ?? 0, tip: brDay(k) }));
     const alPeople = new Set(alQ.data.map((a: any) => a.collaborator_id)).size;
     const series = [...days.entries()].map(([k, v]) => ({ label: brDay(k), a: v.vt, b: v.prize, tip: brDay(k) }));
-    return { vt, prize, meals, manual, people, tree, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
+    return { vt, prize, meals, manual, people, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
   }, [closeQ.data, vaQ.data, alQ.data, start, end]);
 
   const title = `${MONTHS[Number(month.slice(5, 7)) - 1]} de ${month.slice(0, 4)}`;
@@ -115,8 +116,8 @@ function Overview() {
         </div>
       </div>
       {!d ? <DashboardSkeleton /> : (
-        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]">
-          <OverviewCard dark title="Benefícios do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="VT + prêmios (viagem, pernoite, motorista) do Fechamento, com ajustes manuais" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
+        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-6 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]">
+          <OverviewCard dark title="Benefícios do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="VT + prêmios (viagem, pernoite, motorista) do Fechamento, com ajustes manuais" className="min-h-0 lg:col-span-2" bodyClassName="flex min-h-0 flex-col">
             <Big dark value={brl(d.vt + d.prize)} />
             <div className="mt-auto">
               <div className="flex h-2.5 overflow-hidden rounded-full bg-background/10">
@@ -147,21 +148,34 @@ function Overview() {
             </div>
           </OverviewCard>
 
-          <OverviewCard title="Alocações do ciclo" to="/relatorios" linkLabel="Abrir Alocações" hint="Diárias escaladas em obras por dia no ciclo" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
+          <OverviewCard title="Alocações do ciclo" to="/relatorios" linkLabel="Abrir Alocações" hint="Diárias escaladas em obras por dia no ciclo" className="min-h-0 lg:col-span-2" bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-baseline gap-2"><Big value={d.alTotal} /><span className="text-xs text-muted-foreground">diárias · {d.alPeople} pessoas</span></div>
             <div className="mt-auto"><HoverBars data={d.alSeries} format={(v) => `${v} diárias`} height="h-14" /></div>
           </OverviewCard>
 
-          <OverviewCard dark title="Quem recebe o quê — VT e prêmios por pessoa" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada bloco é uma pessoa, do tamanho do que recebe no ciclo; mais claro = mais prêmio" className="min-h-0 lg:col-span-2 lg:row-span-2" bodyClassName="min-h-0">
-            <BenefitTreemap items={d.tree} format={brl} />
+          <OverviewCard dark title="Relógio do ciclo — VT e prêmios por dia" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada raio é um dia do ciclo (26 a 25): VT por dentro, prêmios por fora; passe o mouse para ver o dia" className="min-h-0 lg:col-span-2 lg:row-span-2" bodyClassName="min-h-0">
+            <CycleClock days={d.clock} format={brl} total={d.vt + d.prize} />
           </OverviewCard>
 
-          <OverviewCard title="VT × prêmios por dia" to="/fechamento" linkLabel="Abrir Premiações" hint="Valores automáticos do Fechamento por dia (sem ajustes manuais)" className="min-h-0 lg:col-span-2" bodyClassName="flex min-h-0 flex-col justify-end">
+          <OverviewCard title="VT × prêmios por dia" to="/fechamento" linkLabel="Abrir Premiações" hint="Valores automáticos do Fechamento por dia (sem ajustes manuais)" className="min-h-0 lg:col-span-3" bodyClassName="flex min-h-0 flex-col justify-end">
             <LineArea data={d.series} format={(x) => `VT ${brl(x.a)} · prêmios ${brl(x.b ?? 0)}`} height="h-full" className="min-h-0 flex-1" />
+          </OverviewCard>
+
+          <OverviewCard title="Média por pessoa" to="/fechamento" linkLabel="Abrir Premiações" hint="VT + prêmios do ciclo divididos por quem recebeu algum benefício" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
+            <Big value={brl(d.paid ? (d.vt + d.prize) / d.paid : 0)} />
+            <div className="mt-auto space-y-1 text-[11px] text-muted-foreground">
+              <p className="flex justify-between"><span>Recebem</span><b className="tabular-nums text-foreground">{d.paid} pessoas</b></p>
+              <p className="flex justify-between"><span>VT médio</span><b className="tabular-nums text-foreground">{brl(d.paid ? d.vt / d.paid : 0)}</b></p>
+              <p className="flex justify-between"><span>Prêmio médio</span><b className="tabular-nums text-foreground">{brl(d.paid ? d.prize / d.paid : 0)}</b></p>
+            </div>
           </OverviewCard>
 
           <OverviewCard title="Maiores prêmios do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Pessoas com mais prêmios (viagem, pernoite, motorista e ajustes)" className="min-h-0 lg:col-span-2" bodyClassName="min-h-0 overflow-hidden">
             {d.ranking.length ? <RankBars rows={d.ranking} format={brl} /> : <p className="text-xs text-muted-foreground">Nenhum prêmio no ciclo.</p>}
+          </OverviewCard>
+
+          <OverviewCard title="Benefícios por obra" to="/fechamento" linkLabel="Abrir Premiações" hint="VT e prêmios automáticos somados pela obra do dia" className="min-h-0 lg:col-span-2" bodyClassName="min-h-0 overflow-hidden">
+            {d.byWork.length ? <RankBars rows={d.byWork} format={brl} /> : <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
           </OverviewCard>
         </div>
       )}

@@ -29,8 +29,8 @@ export function DocRadar({ docs }: { docs: RadarDoc[] }) {
   };
   const late = docs.filter((d) => d.days < 0).length;
   return (
-    <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_13rem] gap-4">
-      <div className="relative flex min-h-0 items-center justify-center">
+    <div className="flex h-full min-h-0 flex-col gap-3">
+      <div className="relative flex min-h-0 flex-1 items-center justify-center">
         <svg viewBox="0 0 400 400" className="h-full max-h-full w-auto max-w-full overflow-visible">
           {[30, 60, 90].map((dd) => <circle key={dd} cx={C} cy={C} r={R0 + (dd / MAXD) * (R1 - R0)} fill="none" className="stroke-background/20" strokeDasharray={dd === 90 ? undefined : "2 4"} />)}
           <circle cx={C} cy={C} r={R0 - 4} className="fill-destructive/15 stroke-destructive/50" />
@@ -59,14 +59,14 @@ export function DocRadar({ docs }: { docs: RadarDoc[] }) {
           <text x={C} y={C + 13} textAnchor="middle" className="fill-background/60 text-[9px]">vencidos</text>
         </svg>
       </div>
-      <div className="flex min-h-0 flex-col justify-between gap-3 border-l border-background/15 pl-4">
-        <div className="space-y-3">
+      <div className="flex shrink-0 flex-col gap-2 border-t border-background/15 pt-3">
+        <div className="space-y-2">
           {KINDS.map((k, i) => {
             const c = count(k.key);
             return (
               <div key={k.key} className="ov-fade" style={{ animationDelay: `${i * 120}ms` }}>
-                <p className="text-xs font-medium">{k.label}</p>
-                <div className="mt-1 grid grid-cols-3 gap-1 text-[10px] text-background/60">
+                <div className="grid grid-cols-[5.5rem_repeat(3,minmax(0,1fr))] items-end gap-1 text-[10px] text-background/60">
+                  <p className="self-center text-xs font-medium text-background">{k.label}</p>
                   <span><b className="block font-display text-lg text-destructive tabular-nums">{c.late}</b>vencidos</span>
                   <span><b className="block font-display text-lg text-background tabular-nums">{c.soon}</b>até 30d</span>
                   <span><b className="block font-display text-lg text-background/70 tabular-nums">{c.mid}</b>31–90d</span>
@@ -75,7 +75,7 @@ export function DocRadar({ docs }: { docs: RadarDoc[] }) {
             );
           })}
         </div>
-        <div className="min-h-[4.5rem] rounded-xl bg-background/10 p-2.5 text-[11px]">
+        <div className="min-h-[3.75rem] rounded-xl bg-background/10 p-2.5 text-[11px]">
           {hover ? (<>
             <p className="truncate font-medium">{hover.person}</p>
             <p className="truncate text-background/70">{hover.doc}</p>

@@ -126,7 +126,13 @@ function Overview() {
     const certBy = new Map<string, number>();
     for (const c of perQ.data.cert) certBy.set(trName.get(c.training_id) ?? "Treinamento", (certBy.get(trName.get(c.training_id) ?? "Treinamento") ?? 0) + 1);
     const certTop = [...certBy.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
-    return { radar, status, weeks, apTypes, apTotal: ap.length, apDone: ap.filter((a: any) => a.status === "realizado").length, apLate,
+    const upcoming = radar.filter((x) => x.days >= 0).sort((a, b) => a.days - b.days).slice(0, 12);
+    const lateBy = new Map<string, number>();
+    for (const x of radar) if (x.days < 0) lateBy.set(x.person, (lateBy.get(x.person) ?? 0) + 1);
+    const latePeople = [...lateBy.entries()].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label: label.split(" ").slice(0, 2).join(" "), value }));
+    const okAll = status.aso.ok + status.integracao.ok + status.treinamento.ok;
+    const totAll = okAll + status.aso.soon + status.integracao.soon + status.treinamento.soon + status.aso.late + status.integracao.late + status.treinamento.late;
+    return { upcoming, latePeople, okAll, totAll, radar, status, weeks, apTypes, apTotal: ap.length, apDone: ap.filter((a: any) => a.status === "realizado").length, apLate,
       conf: docsQ.data.conf.length, confOld, confTypes, onbPend: onbPend.length, onbLate, onbFree: docsQ.data.onb.length - onbPend.length,
       cert: perQ.data.cert.length, lists: perQ.data.lists.length, certTop };
   }, [cadQ.data, docsQ.data, perQ.data, today]);
@@ -150,7 +156,7 @@ function Overview() {
         </div>
       </div>
       {!d ? <DashboardSkeleton /> : (
-        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]">
+        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-5 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]">
           <OverviewCard dark title={`Agendamentos — ${pLabel}`} to="/documentos/agendamentos" linkLabel="Abrir Agendamentos" hint="ASO, integrações e treinamentos agendados ou realizados no período (cancelados fora)" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-baseline justify-between gap-2"><Big dark value={d.apTotal} /><span className="text-[11px] text-background/60">{d.apDone} realizados{d.apLate > 0 && ` · ${d.apLate} atrasados`}</span></div>
             <div className="mt-auto space-y-1.5">
@@ -206,16 +212,20 @@ function Overview() {
             })()}
           </OverviewCard>
 
-          <OverviewCard dark title="Radar de vencimentos — próximos 90 dias" to="/agendamentos" linkLabel="Abrir Documentação" hint="ASO, integrações e treinamentos dos colaboradores ativos: distância do centro = dias até vencer" className="min-h-0 lg:col-span-2 lg:row-span-2" bodyClassName="min-h-0">
+          <OverviewCard title="Documentação em dia" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos (ASO, integrações e treinamentos) dentro da validade" className="min-h-0" bodyClassName="flex min-h-0 items-center justify-center">
+            <Donut frac={d.totAll ? d.okAll / d.totAll : 0} center={`${d.totAll ? Math.round((d.okAll / d.totAll) * 100) : 0}%`} sub={`${d.okAll} de ${d.totAll}`} size="h-32 w-32" />
+          </OverviewCard>
+
+          <OverviewCard dark title="Radar — 90 dias" to="/agendamentos" linkLabel="Abrir Documentação" hint="ASO, integrações e treinamentos dos colaboradores ativos: distância do centro = dias até vencer" className="min-h-0 lg:col-start-1 lg:row-start-2 lg:row-span-2" bodyClassName="min-h-0">
             <DocRadar docs={d.radar} />
           </OverviewCard>
 
-          <OverviewCard title="Vencimentos por semana — próximas 12 semanas" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem em cada semana a partir de hoje" className="min-h-0 lg:col-span-2" bodyClassName="flex min-h-0 flex-col justify-end">
+          <OverviewCard title="Vencimentos por semana — próximas 12 semanas" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem em cada semana a partir de hoje" className="min-h-0 lg:col-span-3" bodyClassName="flex min-h-0 flex-col justify-end">
             <div className="mb-2 flex items-baseline gap-2"><Big value={d.weeks.reduce((s, w) => s + w.value, 0)} /><span className="text-xs text-muted-foreground">documentos vencem nas próximas 12 semanas</span></div>
             <HoverBars data={d.weeks} format={(v) => `${v} ${v === 1 ? "documento" : "documentos"}`} height="h-[calc(100%-4rem)] min-h-16" />
           </OverviewCard>
 
-          <OverviewCard title="Situação da documentação" to="/agendamentos" linkLabel="Abrir Documentação" hint="Último documento de cada colaborador ativo por tipo: em dia, vencendo (30 dias) e vencido" className="min-h-0 lg:col-span-2" bodyClassName="flex min-h-0 flex-col justify-center gap-4">
+          <OverviewCard title="Situação da documentação" to="/agendamentos" linkLabel="Abrir Documentação" hint="Último documento de cada colaborador ativo por tipo: em dia, vencendo (30 dias) e vencido" className="min-h-0 lg:col-span-2 lg:col-start-2 lg:row-start-3" bodyClassName="flex min-h-0 flex-col justify-center gap-4">
             {(["aso", "integracao", "treinamento"] as const).map((k, i) => {
               const s = d.status[k], tot = Math.max(1, s.ok + s.soon + s.late);
               return (
@@ -234,6 +244,30 @@ function Overview() {
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-foreground" />Em dia</span>
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-foreground/45" />Vencendo</span>
               <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-full bg-destructive/70" />Vencidos</span>
+            </div>
+          </OverviewCard>
+
+          <OverviewCard title="Vencidos por pessoa" to="/agendamentos" linkLabel="Abrir Documentação" hint="Colaboradores ativos com mais documentos vencidos" className="min-h-0 lg:col-start-4 lg:row-start-3" bodyClassName="min-h-0 overflow-hidden">
+            <div className="mb-1 flex items-baseline gap-2"><Big value={d.latePeople.length} /><span className="text-xs text-muted-foreground">pessoas</span></div>
+            <div className="space-y-1">
+              {d.latePeople.slice(0, 5).map((p, i) => (
+                <div key={p.label} className="ov-fade grid grid-cols-[minmax(0,1fr)_auto] gap-2 text-[11px]" style={{ animationDelay: `${i * 60}ms` }}>
+                  <span className="truncate">{p.label}</span><span className="tabular-nums text-destructive">{p.value}</span>
+                </div>
+              ))}
+              {!d.latePeople.length && <p className="text-xs text-muted-foreground">Ninguém com documento vencido.</p>}
+            </div>
+          </OverviewCard>
+
+          <OverviewCard title="Próximos a vencer" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem primeiro a partir de hoje" className="min-h-0 lg:col-start-5 lg:row-start-2 lg:row-span-2" bodyClassName="min-h-0 overflow-hidden">
+            <div className="space-y-2">
+              {d.upcoming.map((x, i) => (
+                <div key={x.id} className="ov-fade grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-2" style={{ animationDelay: `${i * 50}ms` }}>
+                  <span className={cn("rounded-lg py-1 text-center font-display text-sm font-semibold tabular-nums", x.days <= 7 ? "bg-foreground text-background" : "bg-muted")}>{x.days}d</span>
+                  <div className="min-w-0 text-[11px] leading-tight"><p className="truncate font-medium">{x.person.split(" ").slice(0, 2).join(" ")}</p><p className="truncate text-muted-foreground">{x.doc} · {brDay(x.expires)}</p></div>
+                </div>
+              ))}
+              {!d.upcoming.length && <p className="text-xs text-muted-foreground">Nada vence nos próximos 90 dias.</p>}
             </div>
           </OverviewCard>
         </div>
