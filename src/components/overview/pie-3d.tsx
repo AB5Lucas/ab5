@@ -112,10 +112,10 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
         </div>
       </div>
       {/* Pessoas da fatia escolhida. */}
-      <div className={cn("absolute flex flex-col transition-all", listSide ? "inset-y-0 left-[52%] right-0" : "inset-0",
+      <div className={cn("absolute flex flex-col transition-all", listSide ? "-top-9 bottom-0 left-[52%] right-0" : "inset-0",
         " duration-700 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]",
         cur ? "translate-x-0 opacity-100" : "pointer-events-none translate-x-8 opacity-0")}>
-        <div className={cn("flex items-center gap-3", listSide ? "" : "h-16 pl-20")}>
+        <div className={cn("flex items-center gap-3", listSide ? "pr-10" : "h-16 pl-20")}>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold">{view?.label}</p>
             <p className="text-xs text-muted-foreground">{view?.n} {view?.n === 1 ? unit[0] : unit[1]}{sum ? ` · ${Math.round(((view?.n ?? 0) / sum) * 100)}%` : ""} · clique na fatia para voltar</p>
