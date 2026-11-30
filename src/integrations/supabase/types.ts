@@ -146,6 +146,7 @@ export type Database = {
       }
       alm_request_items: {
         Row: {
+          budget: number | null
           cancel_reason: string | null
           cc_code: string | null
           created_at: string
@@ -166,6 +167,7 @@ export type Database = {
           work_id: string | null
         }
         Insert: {
+          budget?: number | null
           cancel_reason?: string | null
           cc_code?: string | null
           created_at?: string
@@ -186,6 +188,7 @@ export type Database = {
           work_id?: string | null
         }
         Update: {
+          budget?: number | null
           cancel_reason?: string | null
           cc_code?: string | null
           created_at?: string

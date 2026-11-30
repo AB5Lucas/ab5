@@ -15,13 +15,14 @@ import { almRpc, useAlmPerms, useAlmRequest, useWarehouses } from "./use-alm";
 const br = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "—");
 const brDt = (d: string) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const q = useAlmRequest(id); const qc = useQueryClient(); const whs = useWarehouses(); const users = useScUsers(); const clients = useClientsList();
   const perms = useAlmPerms();
   const [serve, setServe] = useState<{ id: string; qty: string; restock: boolean } | null>(null);
   const [cancel, setCancel] = useState<{ id: string | null; reason: string } | null>(null);
   const [confirmSc, setConfirmSc] = useState(false);
-  const [addItem, setAddItem] = useState<{ quantity: string; unit: string; description: string } | null>(null);
+  const [addItem, setAddItem] = useState<{ quantity: string; unit: string; description: string; budget: string } | null>(null);
   const done = () => { qc.invalidateQueries({ queryKey: ["alm-request", id] }); qc.invalidateQueries({ queryKey: ["alm-requests"] }); };
   // Diz qual caminho a SC gerada tomou (último registro do histórico da requisição).
   async function scOutcome() {
@@ -53,11 +54,17 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
         {k === "SCs geradas" ? <div className="flex flex-wrap gap-2">{r.purchase_request_ids.length ? r.purchase_request_ids.map((s) => <Link key={s} to="/compras/solicitacoes/$id" params={{ id: s }} className="font-medium underline">{scById.get(s)?.number ?? "SC"}</Link>) : "—"}</div> : <p className="font-medium">{v}</p>}</div>)}
       <div className="sm:col-span-3"><p className="text-xs text-muted-foreground">Justificativa</p><p>{r.justification}</p>{r.notes && <p className="mt-1 text-muted-foreground">{r.notes}</p>}{r.cancelled && <p className="mt-1 text-destructive">Cancelada: {r.cancel_reason}</p>}</div>
     </div>
-    <div className="overflow-x-auto rounded-md border border-border"><Table className="text-xs"><TableHeader><TableRow>{["Item", "Qtd", "Un.", "Descrição", "Observações", "Status", "Atendida", "Repor estoque", "Ações"].map((c) => <TableHead key={c} className="whitespace-nowrap">{c}</TableHead>)}</TableRow></TableHeader>
+    <div className="overflow-x-auto rounded-md border border-border"><Table className="text-xs"><TableHeader><TableRow>{["Item", "Qtd", "Un.", "Descrição", "Verba", "Observações", "Status", "Atendida", "Repor estoque", "Ações"].map((c) => <TableHead key={c} className="whitespace-nowrap">{c}</TableHead>)}</TableRow></TableHeader>
       <TableBody>{items.map((i) => { const sc = i.purchase_item_id ? scItem.get(i.purchase_item_id) : undefined; const locked = !!i.purchase_item_id || i.status === "CANCELADO";
         return <TableRow key={i.id}>
           <TableCell>{i.item_no}</TableCell><TableCell>{Number(i.quantity).toLocaleString("pt-BR")}</TableCell><TableCell>{i.unit}</TableCell>
           <TableCell className="min-w-48">{i.description}{i.split_from && <span className="block text-muted-foreground">saldo de atendimento parcial</span>}</TableCell>
+          <TableCell className="min-w-28">{open && !locked && (mine || canServe)
+            ? <Input key={`${i.id}-${i.budget ?? ""}`} type="number" min="0" step="0.01" defaultValue={i.budget ?? ""} aria-label={`Verba do item ${i.item_no}`}
+                className={`h-8 w-28 ${i.status === "COMPRAR" && i.budget == null ? "border-destructive bg-destructive/10" : ""}`} title={i.status === "COMPRAR" && i.budget == null ? "Sem verba: a SC ficará em rascunho" : ""}
+                onBlur={(e) => { const v = e.target.value.trim(); const n = v ? Number(v) : null; if ((n ?? null) === (i.budget == null ? null : Number(i.budget))) return; if (n != null && !(n > 0)) { toast.error("A verba deve ser maior que zero"); return; } act.mutate({ fn: "alm_item_set", args: { _id: i.id, _p: { budget: n } } }); }} />
+            : i.budget != null ? brl(Number(i.budget)) : <span className={i.status === "COMPRAR" ? "text-destructive" : "text-muted-foreground"}>—</span>}
+            {i.status === "COMPRAR" && i.budget == null && <span className="mt-0.5 block text-destructive">Sem verba</span>}</TableCell>
           <TableCell className="min-w-32 text-muted-foreground">{i.notes ?? ""}{i.cancel_reason && <span className="block text-destructive">{i.cancel_reason}</span>}</TableCell>
           <TableCell><span className={`whitespace-nowrap rounded px-2 py-0.5 ${itemStatusClass(i.status)}`}>{i.status}</span>{sc && <span className="mt-1 block whitespace-nowrap text-muted-foreground" title="Status do item na SC">{scById.get(sc.request_id)?.number}: {sc.status}</span>}</TableCell>
           <TableCell>{i.served_qty != null ? Number(i.served_qty).toLocaleString("pt-BR") : "—"}</TableCell>
@@ -72,9 +79,10 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
       <Input type="number" placeholder="Qtd" value={addItem.quantity} onChange={(e) => setAddItem({ ...addItem, quantity: e.target.value })} />
       <Input placeholder="Un." value={addItem.unit} onChange={(e) => setAddItem({ ...addItem, unit: e.target.value.toUpperCase() })} />
       <Input placeholder="Descrição" value={addItem.description} onChange={(e) => setAddItem({ ...addItem, description: e.target.value })} />
-      <Button size="sm" disabled={!addItem.description.trim() || !(Number(addItem.quantity) > 0) || !addItem.unit.trim()} onClick={() => act.mutate({ fn: "alm_item_add", args: { _req: id, _i: { ...addItem, quantity: Number(addItem.quantity) } } })}>Incluir</Button>
+      <Input type="number" min="0" step="0.01" placeholder="Verba (R$)" aria-label="Verba (R$)" value={addItem.budget} onChange={(e) => setAddItem({ ...addItem, budget: e.target.value })} />
+      <Button size="sm" disabled={!addItem.description.trim() || !(Number(addItem.quantity) > 0) || !addItem.unit.trim() || (!!addItem.budget.trim() && !(Number(addItem.budget) > 0))} onClick={() => act.mutate({ fn: "alm_item_add", args: { _req: id, _i: { ...addItem, quantity: Number(addItem.quantity), budget: addItem.budget.trim() ? Number(addItem.budget) : null } } })}>Incluir</Button>
       <Button size="sm" variant="ghost" onClick={() => setAddItem(null)}>Cancelar</Button></div>
-      : <Button size="sm" variant="outline" className="w-fit" onClick={() => setAddItem({ quantity: "", unit: "UN", description: "" })}>Incluir item</Button>)}
+      : <Button size="sm" variant="outline" className="w-fit" onClick={() => setAddItem({ quantity: "", unit: "UN", description: "", budget: "" })}>Incluir item</Button>)}
     <details className="text-xs"><summary className="cursor-pointer font-medium">Histórico ({q.data?.events.length ?? 0})</summary><ul className="mt-2 space-y-1">{(q.data?.events ?? []).map((e) => <li key={e.id} className="border-b border-border pb-1"><span className="text-muted-foreground">{brDt(e.at)} · {names.get(e.actor_id ?? "") ?? "Sistema"}</span> — {e.action}{e.item_id && ` (item ${items.find((x) => x.id === e.item_id)?.item_no ?? "?"})`}
       {e.before != null && <span className="block text-muted-foreground">antes: {summary(e.before)} → depois: {summary(e.after)}</span>}</li>)}</ul></details>
     <DialogFooter className="gap-2">
@@ -91,7 +99,8 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
       <Input placeholder="Motivo *" value={cancel.reason} onChange={(e) => setCancel({ ...cancel, reason: e.target.value })} />
       <DialogFooter><Button variant="destructive" disabled={!cancel.reason.trim() || act.isPending} onClick={() => act.mutate(cancel.id ? { fn: "alm_item_set", args: { _id: cancel.id, _p: { status: "CANCELADO", reason: cancel.reason } } } : { fn: "alm_request_cancel", args: { _req: id, _reason: cancel.reason } })}>Cancelar</Button></DialogFooter></DialogContent></Dialog>}
     {confirmSc && <Dialog open onOpenChange={(o) => !o && setConfirmSc(false)}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>Gerar SC</DialogTitle><DialogDescription>A SC é gerada em nome de {names.get(r.requester_id) ?? r.requester_name}, com o prazo dos itens. Se o requisitante tem validador e a SC já tem tudo o que o envio exige (como a verba), ela vai direto para a validação. Senão fica em rascunho do requisitante, e o aviso dele diz o que falta preencher.</DialogDescription></DialogHeader>
-      <ul className="space-y-1 text-sm">{toSc.map((i) => <li key={i.id}>• {Number(i.status === "ALMOXARIFADO" ? i.served_qty : i.quantity).toLocaleString("pt-BR")} {i.unit} — {i.description}{i.status === "ALMOXARIFADO" && <span className="text-muted-foreground"> (Repor estoque)</span>}</li>)}</ul>
+      <ul className="space-y-1 text-sm">{toSc.map((i) => <li key={i.id}>• {Number(i.status === "ALMOXARIFADO" ? i.served_qty : i.quantity).toLocaleString("pt-BR")} {i.unit} — {i.description}{i.status === "ALMOXARIFADO" && <span className="text-muted-foreground"> (Repor estoque)</span>} · {i.budget != null ? <span className="font-medium">{brl(Number(i.budget))}</span> : <span className="font-medium text-destructive">sem verba</span>}</li>)}</ul>
+      {toSc.some((i) => i.budget == null) && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-2 text-sm text-destructive">{toSc.filter((i) => i.budget == null).length} item(ns) sem verba: a SC vai ficar em rascunho do requisitante até a verba ser preenchida (salvo natureza PROGRAMADA ou verba total na SC).</p>}
       <DialogFooter><Button disabled={act.isPending} onClick={() => act.mutate({ fn: "alm_generate_sc", args: { _req: id } })}>{act.isPending ? "Gerando…" : "Gerar e enviar SC"}</Button></DialogFooter></DialogContent></Dialog>}
   </DialogContent></Dialog>;
 }
@@ -99,5 +108,5 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
 function summary(v: unknown) {
   if (!v || typeof v !== "object") return "—";
   const o = v as Record<string, unknown>;
-  return ["status", "quantity", "served_qty", "restock", "cancel_reason", "sc", "itens", "motivo"].filter((k) => k in o && o[k] != null).map((k) => `${k}: ${String(o[k])}`).join(", ") || "—";
+  return ["status", "quantity", "served_qty", "budget", "verba", "restock", "cancel_reason", "sc", "itens", "motivo"].filter((k) => k in o && o[k] != null).map((k) => `${k}: ${String(o[k])}`).join(", ") || "—";
 }

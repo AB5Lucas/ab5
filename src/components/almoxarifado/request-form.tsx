@@ -16,8 +16,8 @@ import { AlmField, AlmSelect } from "./fields";
 import { almRpc, useWarehouses } from "./use-alm";
 
 const DELIVERY = { AB5: "ab5", Cliente: "cliente", Retirar: "retirar", Outro: "outro" } as const;
-type Line = { k: number; quantity: string; unit: string; description: string; notes: string; work_id: string };
-const blank = (k: number): Line => ({ k, quantity: "", unit: "UN", description: "", notes: "", work_id: "" });
+type Line = { k: number; quantity: string; unit: string; description: string; notes: string; work_id: string; budget: string };
+const blank = (k: number): Line => ({ k, quantity: "", unit: "UN", description: "", notes: "", work_id: "", budget: "" });
 
 export function AlmRequestForm({ onClose, onCreated }: { onClose: () => void; onCreated?: (id: string) => void }) {
   const clients = useClientsList(); const users = useScUsers(); const whs = useWarehouses(); const qc = useQueryClient();
@@ -36,12 +36,12 @@ export function AlmRequestForm({ onClose, onCreated }: { onClose: () => void; on
   const today = todayISO();
   const due = dueError(f.warehouseDue, f.itemsDue, today);
   const full = lines.filter((l) => l.description.trim() && Number(l.quantity) > 0 && l.unit.trim());
-  const missing = !wh ? "Escolha o almoxarifado" : !f.category || !f.nature || !f.priority || !f.client || !f.justification.trim() || (f.delivery === "Outro" && !f.place.trim()) ? "Preencha os campos obrigatórios (*)" : due ?? (!full.length ? "Inclua ao menos um item completo" : full.length < lines.filter((l) => l.description || l.quantity).length ? "Há item incompleto (quantidade, unidade e descrição)" : null);
+  const missing = !wh ? "Escolha o almoxarifado" : !f.category || !f.nature || !f.priority || !f.client || !f.justification.trim() || (f.delivery === "Outro" && !f.place.trim()) ? "Preencha os campos obrigatórios (*)" : due ?? (!full.length ? "Inclua ao menos um item completo" : full.length < lines.filter((l) => l.description || l.quantity).length ? "Há item incompleto (quantidade, unidade e descrição)" : full.some((l) => l.budget.trim() && !(Number(l.budget.replace(",", ".")) > 0)) ? "A verba do item deve ser maior que zero" : null);
   const create = useMutation({
     mutationFn: () => almRpc<string>("alm_request_create", {
       _p: { warehouse_id: wh!.id, category: f.category, nature: f.nature, priority: f.priority, client_id: f.client, delivery_kind: DELIVERY[f.delivery as keyof typeof DELIVERY],
         delivery_place: f.place, warehouse_due: f.warehouseDue, items_due: f.itemsDue, justification: f.justification, notes: f.notes, observer_ids: observers },
-      _items: full.map((l) => ({ quantity: Number(l.quantity), unit: l.unit, description: l.description, notes: l.notes, work_id: l.work_id })),
+      _items: full.map((l) => ({ quantity: Number(l.quantity), unit: l.unit, description: l.description, notes: l.notes, work_id: l.work_id, budget: l.budget.trim() ? Number(l.budget.replace(",", ".")) : null })),
     }),
     onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["alm-requests"] }); toast.success("Requisição enviada ao almoxarifado."); onClose(); onCreated?.(id); },
     onError: (e: Error) => toast.error(e.message),
@@ -65,14 +65,15 @@ export function AlmRequestForm({ onClose, onCreated }: { onClose: () => void; on
     </div>
     <AlmField label="Observadores em cópia"><div className="mb-2 flex flex-wrap gap-2">{[...fixed, ...observers].map((id) => <span key={id} className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-1 text-xs">{names.get(id) ?? "…"}{fixed.includes(id) ? <Lock className="h-3 w-3" /> : <Button size="icon" variant="ghost" className="h-4 w-4" aria-label={`Remover ${names.get(id) ?? "observador"}`} onClick={() => setObservers((s) => s.filter((x) => x !== id))}>×</Button>}</span>)}</div><SearchSelect value="" onChange={(v) => setObservers((s) => [...s, v])} options={(users.data ?? []).filter((u) => u.active && u.id !== user?.id && !fixed.includes(u.id) && !observers.includes(u.id)).map((u) => ({ value: u.id, label: u.full_name || u.email || "—" }))} placeholder="Incluir observador" /></AlmField>
     <div className="space-y-2"><div className="flex items-center justify-between"><h3 className="text-sm font-semibold">Itens</h3><Button size="sm" variant="outline" onClick={() => setLines((s) => [...s, blank(Math.max(0, ...s.map((l) => l.k)) + 1)])}><Plus className="h-4 w-4" />Item</Button></div>
-      {lines.map((l, i) => <div key={l.k} className="grid gap-2 rounded-md border border-border p-2 sm:grid-cols-[2.5rem_5rem_5rem_minmax(0,1fr)_minmax(0,12rem)_auto] sm:items-end">
+      {lines.map((l, i) => <div key={l.k} className="grid gap-2 rounded-md border border-border p-2 sm:grid-cols-[2.5rem_5rem_5rem_minmax(0,1fr)_7rem_minmax(0,12rem)_auto] sm:items-end">
         <span className="pb-2 text-xs text-muted-foreground">{i + 1}</span>
         <AlmField label="Qtd *"><Input type="number" min="0" step="any" value={l.quantity} onChange={(e) => upd(l.k, { quantity: e.target.value })} /></AlmField>
         <AlmField label="Un. *"><Input value={l.unit} onChange={(e) => upd(l.k, { unit: e.target.value.toUpperCase() })} /></AlmField>
         <AlmField label="Descrição *"><Input value={l.description} onChange={(e) => upd(l.k, { description: e.target.value })} /></AlmField>
+        <AlmField label="Verba (R$)"><Input type="number" min="0" step="0.01" value={l.budget} onChange={(e) => upd(l.k, { budget: e.target.value })} /></AlmField>
         <AlmField label="Serviço / CC"><SearchSelect value={l.work_id} onChange={(v) => upd(l.k, { work_id: v })} options={(works.data ?? []).map((w) => ({ value: w.id, label: w.name }))} placeholder={f.client ? "Rateio" : "Escolha o cliente"} /></AlmField>
         <Button size="icon" variant="ghost" aria-label="Remover item" disabled={lines.length === 1} onClick={() => setLines((s) => s.filter((x) => x.k !== l.k))}><Trash2 className="h-4 w-4" /></Button>
-        <div className="sm:col-span-6"><Input placeholder="Observações do item" value={l.notes} onChange={(e) => upd(l.k, { notes: e.target.value })} /></div>
+        <div className="sm:col-span-7"><Input placeholder="Observações do item" value={l.notes} onChange={(e) => upd(l.k, { notes: e.target.value })} /></div>
       </div>)}
     </div>
     <DialogFooter className="items-center gap-2">{missing && <span className="mr-auto text-xs text-muted-foreground">{missing}</span>}<Button variant="outline" onClick={onClose}>Cancelar</Button><Button disabled={!!missing || create.isPending} onClick={() => create.mutate()}>{create.isPending ? "Enviando…" : "Enviar requisição"}</Button></DialogFooter>
