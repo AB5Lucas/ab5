@@ -81,5 +81,6 @@
 - [x] Documentos: novos gráficos de Conferência e Certificados.
 - [x] Unificar nomes curtos com palavras de ligação, testar e verificar telas.
 
-- [ ] Dashboard Financeiro lento (~13 s, ~580 leituras): aguarda o usuário aprovar o resultado guardado por mês
+- [x] Dashboard Financeiro abre com o último cálculo guardado
 - [x] Lista do radar rolar com a roda do mouse
+- [x] Notificações de Documentos: 2 itens e sem Documentação

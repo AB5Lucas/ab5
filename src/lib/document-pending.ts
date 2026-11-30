@@ -23,6 +23,7 @@ export type DocumentAppointment = {
 /** Only expired or near-expiry documents, until an appointment exists for that exact document. */
 export function pendingDocuments(documents: PendingDocument[], appointments: DocumentAppointment[], today: string) {
   return documents.filter((document) => {
+    if (document.documentation) return false; // já em "Documentação": fora das notificações
     if (docStatus(document.expires, today) === "valid") return false;
     return !appointments.some((appointment) => {
       if (appointment.status !== "agendado" && appointment.status !== "realizado") return false;

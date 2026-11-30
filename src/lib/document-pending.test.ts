@@ -14,6 +14,9 @@ describe("pendingDocuments", () => {
   it("cancelled appointments do not remove pending documents", () => {
     expect(pendingDocuments([document], [{ ...appointment, status: "cancelado" }], "2026-11-30")).toHaveLength(1);
   });
+  it("hides documents with status Documentação even when expired", () => {
+    expect(pendingDocuments([{ ...document, documentation: true }], [], "2026-11-30")).toEqual([]);
+  });
   it("ignores documentation flag when the document is not near expiry", () => {
     expect(pendingDocuments([{ ...document, expires: "2027-06-30", documentation: true }], [], "2026-11-30")).toEqual([]);
   });

@@ -217,10 +217,10 @@ function Overview() {
             <div className="mt-auto"><HoverBars data={d.certTop.map(([label, value]) => ({ label, value }))} format={(value) => `${value} certificados`} height="h-20" /></div>
           </OverviewCard>
 
-          <OverviewCard title="Notificações — documentos pendentes" to="/agendamentos" linkLabel="Abrir Documentação" hint="Pendências documentais ainda sem agendamento, independentemente do período selecionado" className="min-h-0" bodyClassName="min-h-0 overflow-hidden">
-            <div className="mb-2 flex items-baseline gap-2"><Big value={d.pending.length} /><span className="text-xs text-muted-foreground">sem agendamento</span></div>
-            <div className="max-h-28 overflow-y-auto pr-1">
-              {d.pending.map((row) => <div key={row.id} className="border-b border-border py-2 text-xs last:border-0" title={`${row.person} · ${row.work} · ${row.label}`}>
+          <OverviewCard title="Notificações — documentos pendentes" to="/agendamentos" linkLabel="Abrir Documentação" hint="Pendências documentais ainda sem agendamento, independentemente do período selecionado" className="min-h-0" bodyClassName="flex min-h-0 flex-col overflow-hidden">
+            <div className="mb-1 flex shrink-0 items-baseline gap-2"><Big value={d.pending.length} /><span className="text-xs text-muted-foreground">sem agendamento</span></div>
+            <div className="min-h-0 flex-1 overflow-y-auto pr-1">
+              {d.pending.map((row) => <div key={row.id} className="border-b border-border py-1 text-xs leading-tight last:border-0" title={`${row.person} · ${row.work} · ${row.label}`}>
                 <div className="flex justify-between gap-2"><span className="truncate font-medium">{shortPersonName(row.person)}</span><span className={cn("shrink-0 tabular-nums", row.expires && row.expires < today ? "text-destructive" : "text-muted-foreground")}>{row.expires ? brDay(row.expires) : "Sem vencimento"}</span></div>
                 <p className="truncate text-[10px] text-muted-foreground">{row.work}</p><p className="truncate text-[10px] text-muted-foreground">{row.label}</p>
               </div>)}

@@ -105,16 +105,34 @@ function Overview() {
   // Conta feita em pedaços (sem travar a tela); mantém o resultado anterior enquanto refaz.
   const [groups, setGroups] = useState<NonNullable<Awaited<ReturnType<typeof buildFinanceGroupsAsync>>>>([]);
   const [computing, setComputing] = useState(false);
+  const [groupsKey, setGroupsKey] = useState("");
+  // Último cálculo guardado por pessoa e seleção de meses (finance_dash_cache): abre na hora e refaz por trás.
+  const cacheKey = `v1:${yms.join(",")}`;
+  const cached = useQuery({
+    queryKey: ["fin-dash-cache", cacheKey], staleTime: Infinity,
+    queryFn: async () => {
+      const { data } = await supabase.from("finance_dash_cache" as never).select("data").eq("key", cacheKey).maybeSingle();
+      return ((data as { data?: unknown } | null)?.data ?? null) as typeof groups | null;
+    },
+  });
+  const fromCache = groupsKey !== cacheKey && !!cached.data?.length;
+  const groupsShown = fromCache ? cached.data! : groups;
   useEffect(() => {
     if (!raws.data) return;
     let cancelled = false;
     setComputing(true);
     void buildFinanceGroupsAsync(list, raws.data, yms, year, holidays.data ?? NO_DATES, works.data ?? NO_WORKS, () => cancelled).then((g) => {
-      if (!cancelled && g) { setGroups(g); setComputing(false); }
+      if (!cancelled && g) {
+        setGroups(g); setGroupsKey(cacheKey); setComputing(false);
+        // Guarda só o que a tela usa (sem o cálculo pesado "full" e só os faturamentos do raw).
+        const slim = g.map((gr: any) => ({ ...gr, lines: gr.lines.map((l: any) => ({ ...l, full: null,
+          raw: { entries: (l.raw?.entries ?? []).filter((e: any) => e.category === "faturamento").map((e: any) => ({ category: e.category, entry_date: e.entry_date, amount: e.amount })) } })) }));
+        void supabase.from("finance_dash_cache" as never).upsert({ key: cacheKey, data: slim, computed_at: new Date().toISOString() } as never, { onConflict: "user_id,key" }).then(() => undefined);
+      }
     });
     return () => { cancelled = true; };
-  }, [list, raws.data, yms, year, holidays.data, works.data]);
-  const shown = useMemo(() => groups.filter((g) => !hidden.includes(g.key)), [groups, hidden]);
+  }, [list, raws.data, yms, year, holidays.data, works.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => groupsShown.filter((g) => !hidden.includes(g.key)), [groupsShown, hidden]);
 
   const d = useMemo(() => {
     const lines = shown.flatMap((g) => g.lines);
@@ -133,8 +151,8 @@ function Overview() {
   }, [shown, end]);
 
   const years = Array.from({ length: 5 }, (_, i) => String(now.getFullYear() - 3 + i));
-  const loading = !scope.ready || !works.data || !active.data || (list.length > 0 && (!raws.data || (computing && !groups.length)));
-  const stale = raws.isPlaceholderData || active.isPlaceholderData || computing;
+  const loading = !fromCache && (!scope.ready || !works.data || !active.data || (list.length > 0 && (!raws.data || (computing && !groups.length))));
+  const stale = fromCache || raws.isPlaceholderData || active.isPlaceholderData || computing;
   const when = !yms.length ? "Selecione ao menos um mês" : yms.length === 1 ? `${MONTHS[months[0]! - 1]}/${year}` : `${yms.length} meses de ${year}`;
   const maxBilled = Math.max(1, ...shown.map((g) => g.lines.reduce((a, l) => a + l.billed, 0)));
 
@@ -159,8 +177,8 @@ function Overview() {
               <FinanceMonthPicker value={months} onChange={setMonths} />
             </div>
             <MultiFilter title="Clientes" mode="show" hint="Marque os clientes considerados nos quadros e na tabela."
-              options={groups.map((g) => ({ value: g.key, label: g.name }))}
-              values={groups.filter((g) => !hidden.includes(g.key)).map((g) => g.key)}
+              options={groupsShown.map((g) => ({ value: g.key, label: g.name }))}
+              values={groupsShown.filter((g) => !hidden.includes(g.key)).map((g) => g.key)}
               onChange={(vis) => saveHidden([...hidden.filter((k) => !groups.some((g) => g.key === k)), ...groups.filter((g) => !vis.includes(g.key)).map((g) => g.key)])} />
           </div>
         </div>
