@@ -8,7 +8,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
 import { Big, HoverBars, LineArea, OverviewCard, RankBars } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
-import { CycleClock } from "@/components/overview/cycle-clock";
+import { BenefitCalendar } from "@/components/overview/benefit-calendar";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { loadClosing, periodOf } from "@/lib/closing";
 import { cn } from "@/lib/utils";
@@ -116,8 +116,9 @@ function Overview() {
         </div>
       </div>
       {!d ? <DashboardSkeleton /> : (
-        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-6 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]">
-          <OverviewCard dark title="Benefícios do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="VT + prêmios (viagem, pernoite, motorista) do Fechamento, com ajustes manuais" className="min-h-0 lg:col-span-2" bodyClassName="flex min-h-0 flex-col">
+        <div className="flex flex-col gap-3 lg:min-h-0 lg:flex-1">
+        <div className="grid gap-3 md:grid-cols-2 lg:h-[13.25rem] lg:shrink-0 lg:grid-cols-4">
+          <OverviewCard dark title="Benefícios do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="VT + prêmios (viagem, pernoite, motorista) do Fechamento, com ajustes manuais" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
             <Big dark value={brl(d.vt + d.prize)} />
             <div className="mt-auto">
               <div className="flex h-2.5 overflow-hidden rounded-full bg-background/10">
@@ -148,13 +149,15 @@ function Overview() {
             </div>
           </OverviewCard>
 
-          <OverviewCard title="Alocações do ciclo" to="/relatorios" linkLabel="Abrir Alocações" hint="Diárias escaladas em obras por dia no ciclo" className="min-h-0 lg:col-span-2" bodyClassName="flex min-h-0 flex-col">
+          <OverviewCard title="Alocações do ciclo" to="/relatorios" linkLabel="Abrir Alocações" hint="Diárias escaladas em obras por dia no ciclo" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-baseline gap-2"><Big value={d.alTotal} /><span className="text-xs text-muted-foreground">diárias · {d.alPeople} pessoas</span></div>
             <div className="mt-auto"><HoverBars data={d.alSeries} format={(v) => `${v} diárias`} height="h-14" /></div>
           </OverviewCard>
 
-          <OverviewCard dark title="Relógio do ciclo — VT e prêmios por dia" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada raio é um dia do ciclo (26 a 25): VT por dentro, prêmios por fora; passe o mouse para ver o dia" className="min-h-0 lg:col-span-2 lg:row-span-2" bodyClassName="min-h-0">
-            <CycleClock days={d.clock} format={brl} total={d.vt + d.prize} />
+        </div>
+        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-6 lg:grid-rows-2">
+          <OverviewCard dark title="Calendário de benefícios" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada pastilha é um dia do ciclo (26 a 25), preenchida pelo valor pago: VT embaixo, prêmios em cima" className="min-h-0 lg:col-span-2 lg:row-span-2" bodyClassName="min-h-0">
+            <BenefitCalendar days={d.clock} format={brl} total={d.vt + d.prize} />
           </OverviewCard>
 
           <OverviewCard title="VT × prêmios por dia" to="/fechamento" linkLabel="Abrir Premiações" hint="Valores automáticos do Fechamento por dia (sem ajustes manuais)" className="min-h-0 lg:col-span-3" bodyClassName="flex min-h-0 flex-col justify-end">
@@ -177,6 +180,7 @@ function Overview() {
           <OverviewCard title="Benefícios por obra" to="/fechamento" linkLabel="Abrir Premiações" hint="VT e prêmios automáticos somados pela obra do dia" className="min-h-0 lg:col-span-2" bodyClassName="min-h-0 overflow-hidden">
             {d.byWork.length ? <RankBars rows={d.byWork} format={brl} /> : <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
           </OverviewCard>
+        </div>
         </div>
       )}
     </div>
