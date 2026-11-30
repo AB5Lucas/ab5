@@ -1,3 +1,4 @@
+import { BanknoteDollar } from "@/components/icons/banknote-dollar";
 import {
   Award,
   Bus,
@@ -105,7 +106,7 @@ const RAW_GROUPS: MenuGroup[] = [
   },
   {
     label: "Financeiro",
-    icon: Receipt,
+    icon: BanknoteDollar,
     overview: "/financeiro",
     items: [
       { title: "Fechamento", url: "/fechamentos/financeiro", icon: Calculator },
