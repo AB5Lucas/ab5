@@ -133,9 +133,10 @@ function Overview() {
         const clientId = kind === "integracao" ? x.client_id : assigned?.client_id ?? null;
         const clientName = clName.get(clientId) ?? "Sem obra vinculada";
         notices.push({ id: `${kind}:${x.id}`, kind, collaboratorId: x.collaborator_id, clientId, trainingId: x.training_id ?? null, person: active.get(x.collaborator_id) ?? "—", work: assigned?.client_id === clientId ? `${clientName} · ${assigned.name}` : clientName, label: doc(x), expires: x.expires_at, documentation: !!x.documentation });
-        if (st === "expired" && clientId) lateClients.set(clientName, (lateClients.get(clientName) ?? 0) + 1);
+        if (st === "expired" && clientId && !x.documentation) lateClients.set(clientName, (lateClients.get(clientName) ?? 0) + 1);
 
-        status[kind][st === "valid" ? "ok" : st === "expiring" ? "soon" : "late"]++;
+        // Marcados "Documentação" ficam fora da Situação da documentação.
+        if (!x.documentation || st === "valid") status[kind][st === "valid" ? "ok" : st === "expiring" ? "soon" : "late"]++;
         pieNames[st === "valid" ? "ok" : st === "expiring" ? "soon" : "late"].push(`${shortPersonName(active.get(x.collaborator_id) ?? "—")} · ${doc(x)}`);
         if (!x.expires_at || x.expires_at > limit) continue;
         const days = diffDays(today, x.expires_at);
