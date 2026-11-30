@@ -80,3 +80,6 @@
 - [x] Documentos: resumo de vencimentos por cliente e lista de pendências até agendamento.
 - [x] Documentos: novos gráficos de Conferência e Certificados.
 - [x] Unificar nomes curtos com palavras de ligação, testar e verificar telas.
+
+- [ ] Dashboard Financeiro demorando para carregar (investigar)
+- [ ] Lista do radar rolar com a roda do mouse

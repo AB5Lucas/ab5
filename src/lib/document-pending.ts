@@ -20,10 +20,10 @@ export type DocumentAppointment = {
   status: string;
 };
 
-/** A pending row remains visible until an appointment exists for that exact document. */
+/** Only expired or near-expiry documents, until an appointment exists for that exact document. */
 export function pendingDocuments(documents: PendingDocument[], appointments: DocumentAppointment[], today: string) {
   return documents.filter((document) => {
-    if (!document.documentation && docStatus(document.expires, today) === "valid") return false;
+    if (docStatus(document.expires, today) === "valid") return false;
     return !appointments.some((appointment) => {
       if (appointment.status !== "agendado" && appointment.status !== "realizado") return false;
       if (appointment.collaborator_id !== document.collaboratorId) return false;

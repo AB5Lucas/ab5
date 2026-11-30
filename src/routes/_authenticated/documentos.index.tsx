@@ -10,7 +10,8 @@ import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
 import { Big, Donut, HoverBars, OverviewCard } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
-import { DocRadar, type RadarDoc } from "@/components/overview/doc-radar";
+import { Pie3D } from "@/components/overview/pie-3d";
+import { DocRadar, RadarSummary, type RadarDoc } from "@/components/overview/doc-radar";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { latestByKey, docStatus } from "@/lib/doc-status";
 import { cn } from "@/lib/utils";
@@ -122,6 +123,7 @@ function Overview() {
     const lateClients = new Map<string, number>();
     const limit = addDays(today, 90);
     const radar: RadarDoc[] = [];
+    const pieNames = { ok: [] as string[], soon: [] as string[], late: [] as string[] };
     const status = { aso: { ok: 0, soon: 0, late: 0 }, integracao: { ok: 0, soon: 0, late: 0 }, treinamento: { ok: 0, soon: 0, late: 0 } };
     const weeks = Array.from({ length: 12 }, (_, i) => ({ label: brDay(addDays(today, i * 7)), value: 0, tip: `${brDay(addDays(today, i * 7))} a ${brDay(addDays(today, i * 7 + 6))}` }));
     const add = (kind: RadarDoc["kind"], list: any[], key: (x: any) => string, doc: (x: any) => string) => {
@@ -134,6 +136,7 @@ function Overview() {
         if (st === "expired" && clientId) lateClients.set(clientName, (lateClients.get(clientName) ?? 0) + 1);
 
         status[kind][st === "valid" ? "ok" : st === "expiring" ? "soon" : "late"]++;
+        pieNames[st === "valid" ? "ok" : st === "expiring" ? "soon" : "late"].push(`${shortPersonName(active.get(x.collaborator_id) ?? "—")} · ${doc(x)}`);
         if (!x.expires_at || x.expires_at > limit) continue;
         const days = diffDays(today, x.expires_at);
         if (days >= 0 && days < 84) weeks[Math.floor(days / 7)]!.value++;
@@ -154,17 +157,16 @@ function Overview() {
     for (const c of perQ.data.cert) certBy.set(trName.get(c.training_id) ?? "Treinamento", (certBy.get(trName.get(c.training_id) ?? "Treinamento") ?? 0) + 1);
     const certTop = [...certBy.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
     const upcoming = radar.filter((x) => x.days >= 0).sort((a, b) => a.days - b.days).slice(0, 12);
-    for (const onboarding of docsQ.data.onb) {
-      if (onboarding.status !== "pendente" || !active.has(onboarding.collaborator_id)) continue;
-      const existing = notices.find((row) => row.kind === "integracao" && row.collaboratorId === onboarding.collaborator_id && row.clientId === onboarding.client_id);
-      if (existing) existing.documentation = true;
-      else notices.push({ id: `onboarding:${onboarding.id}`, kind: "integracao", collaboratorId: onboarding.collaborator_id, clientId: onboarding.client_id, trainingId: null, person: active.get(onboarding.collaborator_id) ?? "—", work: clName.get(onboarding.client_id) ?? "—", label: "Documentação para integração", expires: null, documentation: true });
-    }
     const pending = pendingDocuments(notices, pendingQ.data.appointments, today);
     const lateByClient = [...lateClients.entries()].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }));
     const okAll = status.aso.ok + status.integracao.ok + status.treinamento.ok;
     const totAll = okAll + status.aso.soon + status.integracao.soon + status.treinamento.soon + status.aso.late + status.integracao.late + status.treinamento.late;
-    return { upcoming, lateByClient, pending, okAll, totAll, radar, status, weeks, apTypes, apTotal: ap.length, apDone: ap.filter((a: any) => a.status === "realizado").length, apLate,
+    const pieParts = [
+      { key: "ok", label: "Em dia", n: pieNames.ok.length, names: pieNames.ok.sort() },
+      { key: "soon", label: "Próximos do vencimento", n: pieNames.soon.length, names: pieNames.soon.sort() },
+      { key: "late", label: "Vencidos", n: pieNames.late.length, names: pieNames.late.sort() },
+    ];
+    return { pieParts, upcoming, lateByClient, pending, okAll, totAll, radar, status, weeks, apTypes, apTotal: ap.length, apDone: ap.filter((a: any) => a.status === "realizado").length, apLate,
       conf: docsQ.data.conf.length, confOld, confTypes, onbPend: onbPend.length, onbLate, onbFree: docsQ.data.onb.length - onbPend.length,
       cert: perQ.data.cert.length, lists: perQ.data.lists.length, certTop };
   }, [cadQ.data, docsQ.data, perQ.data, pendingQ.data, today]);
@@ -206,12 +208,8 @@ function Overview() {
             </div>
           </OverviewCard>
 
-          <OverviewCard title="Conferência" to="/conferencia" linkLabel="Abrir Conferência" hint="Documentos aguardando conferência (concluídos fora)" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
-            <div className="flex items-baseline gap-2"><Big value={d.conf} /><span className="text-xs text-muted-foreground">pendentes{d.confOld > 0 && ` · ${d.confOld} há mais de 3 dias`}</span></div>
-            <div className="mt-auto flex min-h-0 items-center justify-between gap-3">
-              <div className="space-y-1.5 text-xs">{d.confTypes.map((type) => <div key={type.label} className="flex justify-between gap-6"><span className="text-muted-foreground">{type.label}</span><span className="font-semibold tabular-nums"><CountUp value={type.n} /></span></div>)}</div>
-              <Donut frac={d.conf ? d.confOld / d.conf : 0} center={`${d.conf ? Math.round(d.confOld / d.conf * 100) : 0}%`} sub="há mais de 3 dias" size="h-28 w-28" />
-            </div>
+          <OverviewCard title="Documentação em dia" to="/agendamentos" linkLabel="Abrir Documentação" hint="ASO, integrações e treinamentos dos colaboradores ativos: em dia, próximos do vencimento e vencidos" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
+            <Pie3D total={d.totAll} totalLabel={`em dia: ${d.totAll ? Math.round(d.okAll / d.totAll * 100) : 0}%`} parts={d.pieParts} unit={["documento", "documentos"]} badge={(name) => name.slice(0, 2).toUpperCase()} compact />
           </OverviewCard>
 
           <OverviewCard title={`Certificados — ${pLabel}`} to="/demandas/certificados" linkLabel="Abrir Certificados" hint="Certificados e listas de presença emitidos no período" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
@@ -266,12 +264,9 @@ function Overview() {
           </OverviewCard>
 
           <OverviewCard title="Radar — 90 dias" to="/agendamentos" linkLabel="Abrir Documentação" hint="ASO, integrações e treinamentos dos colaboradores ativos: distância do centro = dias até vencer" className="min-h-0 lg:col-span-2 lg:col-start-3 lg:row-start-1 lg:row-span-2" bodyClassName="flex min-h-0 gap-4">
-            <div className="min-h-0 min-w-0 flex-1"><DocRadar docs={d.radar} /></div>
-            <div className="hidden w-52 shrink-0 flex-col gap-4 border-l border-border pl-4 xl:flex">
-              <div className="shrink-0 text-center">
-                <p className="mb-2 text-xs text-muted-foreground">Documentação em dia</p>
-                <Donut frac={d.totAll ? d.okAll / d.totAll : 0} center={`${d.totAll ? Math.round(d.okAll / d.totAll * 100) : 0}%`} sub={`${d.okAll} de ${d.totAll}`} size="h-32 w-32" />
-              </div>
+            <div className="min-h-0 min-w-0 flex-1"><DocRadar docs={d.radar} summary={false} /></div>
+            <div className="hidden w-60 shrink-0 flex-col gap-4 border-l border-border pl-4 xl:flex">
+              <RadarSummary docs={d.radar} />
               <div className="min-h-0 overflow-hidden border-t border-border pt-3">
                 <p className="mb-3 text-xs font-medium">Próximos a vencer</p>
                 <div className="space-y-3">

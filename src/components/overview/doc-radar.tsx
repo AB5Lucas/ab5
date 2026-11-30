@@ -3,7 +3,7 @@
  * ponto; o setor diz o tipo (ASO, Integração, Treinamento) e a distância do centro, quantos dias faltam (0 a 90).
  * Vencidos ficam no núcleo. Um feixe gira como num radar. Cores semânticas para o quadro claro.
  */
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export type RadarDoc = { id: string; kind: "aso" | "integracao" | "treinamento"; person: string; doc: string; days: number; expires: string };
@@ -14,8 +14,55 @@ const C = 200, R0 = 46, R1 = 186, MAXD = 90;
 const hash = (s: string) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
 const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-export function DocRadar({ docs }: { docs: RadarDoc[] }) {
-  const [hover, setHover] = useState<RadarDoc | null>(null);
+const countOf = (docs: RadarDoc[], k: RadarDoc["kind"]) => {
+  const l = docs.filter((d) => d.kind === k);
+  return { late: l.filter((d) => d.days < 0).length, soon: l.filter((d) => d.days >= 0 && d.days <= 30).length, mid: l.filter((d) => d.days > 30).length };
+};
+
+/** Resumo por tipo (vencidos / até 30d / 31–90d), usado ao lado do radar. */
+export function RadarSummary({ docs }: { docs: RadarDoc[] }) {
+  return (
+    <div className="shrink-0">
+      <div className="mb-1.5 grid grid-cols-[minmax(0,1fr)_repeat(3,2.6rem)] gap-1 text-right text-[10px] text-muted-foreground">
+        <span className="text-left">Documento</span><span>Vencidos</span><span>Até 30d</span><span>31–90d</span>
+      </div>
+      <div className="space-y-1.5">
+        {KINDS.map((k, i) => {
+          const c = countOf(docs, k.key);
+          return (
+            <div key={k.key} className="ov-fade grid grid-cols-[minmax(0,1fr)_repeat(3,2.6rem)] items-center gap-1 text-right text-sm tabular-nums" style={{ animationDelay: `${i * 120}ms` }}>
+              <p className="truncate text-left text-xs font-medium text-foreground">{k.label}</p>
+              <b className="font-display text-destructive" title="Vencidos">{c.late}</b>
+              <b className="font-display text-foreground" title="Vencem em até 30 dias">{c.soon}</b>
+              <b className="font-display text-foreground/70" title="Vencem entre 31 e 90 dias">{c.mid}</b>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+const HIT = 9; // raio (unidades do SVG) para juntar pontos aglomerados
+
+export function DocRadar({ docs, summary = true }: { docs: RadarDoc[]; summary?: boolean }) {
+  const [hover, setHover] = useState<RadarDoc[] | null>(null);
+  const [pinned, setPinned] = useState<RadarDoc[] | null>(null);
+  const svgRef = useRef<SVGSVGElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  // Roda do mouse sobre o radar rola a lista aberta (o balão não recebe o mouse enquanto é só "hover").
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const onWheel = (e: WheelEvent) => {
+      const l = listRef.current;
+      if (!l || l.scrollHeight <= l.clientHeight) return;
+      e.preventDefault();
+      l.scrollTop += e.deltaY;
+    };
+    svg.addEventListener("wheel", onWheel, { passive: false });
+    return () => svg.removeEventListener("wheel", onWheel);
+  }, []);
   const pts = useMemo(() => docs.map((d) => {
     const k = KINDS.find((x) => x.key === d.kind);
     if (!k) return null;
@@ -24,15 +71,22 @@ export function DocRadar({ docs }: { docs: RadarDoc[] }) {
     const r = d.days < 0 ? 8 + ((h >> 3) % 30) : R0 + (Math.min(d.days, MAXD) / MAXD) * (R1 - R0);
     return { d, x: C + r * Math.cos(ang), y: C + r * Math.sin(ang), ang };
   }).filter((point) => point !== null), [docs]);
-  const count = (k: RadarDoc["kind"]) => {
-    const l = docs.filter((d) => d.kind === k);
-    return { late: l.filter((d) => d.days < 0).length, soon: l.filter((d) => d.days >= 0 && d.days <= 30).length, mid: l.filter((d) => d.days > 30).length };
+  const near = (e: React.MouseEvent<SVGSVGElement>) => {
+    const svg = svgRef.current; const m = svg?.getScreenCTM();
+    if (!svg || !m) return [];
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    return pts.map((p) => ({ p, dist: Math.hypot(p.x - pt.x, p.y - pt.y) })).filter((x) => x.dist <= HIT)
+      .sort((a, b) => a.dist - b.dist).map((x) => x.p.d);
   };
+  const shown = pinned ?? hover;
+  const ids = new Set((shown ?? []).map((x) => x.id));
   const late = docs.filter((d) => d.days < 0).length;
   return (
     <div className="relative flex h-full min-h-0 flex-col gap-2">
       <div className="relative flex min-h-0 flex-1 items-center justify-center">
-        <svg viewBox="0 0 400 400" className="h-full max-h-full w-auto max-w-full overflow-visible">
+        <svg ref={svgRef} viewBox="0 0 400 400" className="h-full max-h-full w-auto max-w-full cursor-crosshair overflow-visible"
+          onMouseMove={(e) => { const l = near(e); setHover(l.length ? l : null); }} onMouseLeave={() => setHover(null)}
+          onClick={(e) => { const l = near(e); setPinned(l.length ? l : null); }}>
           {[30, 60, 90].map((dd) => <circle key={dd} cx={C} cy={C} r={R0 + (dd / MAXD) * (R1 - R0)} fill="none" className="stroke-foreground/20" strokeDasharray={dd === 90 ? undefined : "2 4"} />)}
           <circle cx={C} cy={C} r={R0 - 4} className="fill-destructive/15 stroke-destructive/50" />
           {KINDS.map((k) => {
@@ -51,40 +105,26 @@ export function DocRadar({ docs }: { docs: RadarDoc[] }) {
             <line x1={C} y1={C} x2={C + R1} y2={C} className="stroke-foreground/60" />
           </g>
           {pts.map(({ d, x, y, ang }) => (
-            <circle key={d.id} cx={x} cy={y} r={hover?.id === d.id ? 6 : d.days < 0 ? 4 : 3.2}
-              className={cn("ov-fade cursor-pointer transition-all", d.days < 0 ? "fill-destructive" : d.days <= 30 ? "fill-foreground" : "fill-foreground/45")}
+            <circle key={d.id} cx={x} cy={y} r={ids.has(d.id) ? 5.5 : d.days < 0 ? 4 : 3.2}
+              className={cn("ov-fade pointer-events-none transition-all", ids.has(d.id) && "stroke-background stroke-[1.5]", d.days < 0 ? "fill-destructive" : d.days <= 30 ? "fill-foreground" : "fill-foreground/45")}
               style={{ animationDelay: `${Math.round((((ang * 180) / Math.PI + 450) % 360) * 4)}ms` }}
-              onMouseEnter={() => setHover(d)} onMouseLeave={() => setHover(null)} />
+              />
           ))}
           <text x={C} y={C - 2} textAnchor="middle" className="fill-foreground font-display text-[22px] font-semibold">{late}</text>
           <text x={C} y={C + 13} textAnchor="middle" className="fill-foreground/60 text-[9px]">vencidos</text>
         </svg>
       </div>
-      <div className="shrink-0 border-t border-foreground/15 pt-2">
-        <div className="mb-1 grid grid-cols-[minmax(0,1fr)_repeat(3,2.5rem)] gap-1 text-right text-[9px] text-muted-foreground">
-          <span className="text-left">Documento</span><span>Vencidos</span><span>Até 30d</span><span>31–90d</span>
-        </div>
-        <div className="space-y-1">
-          {KINDS.map((k, i) => {
-            const c = count(k.key);
-            return (
-              <div key={k.key} className="ov-fade" style={{ animationDelay: `${i * 120}ms` }}>
-                <div className="grid grid-cols-[minmax(0,1fr)_repeat(3,2.5rem)] items-center gap-1 text-right text-xs tabular-nums">
-                  <p className="truncate text-left font-medium text-foreground">{k.label}</p>
-                  <b className="font-display text-destructive" title="Vencidos">{c.late}</b>
-                  <b className="font-display text-foreground" title="Vencem em até 30 dias">{c.soon}</b>
-                  <b className="font-display text-foreground/70" title="Vencem entre 31 e 90 dias">{c.mid}</b>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-      {hover && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-20 rounded-lg border border-foreground/20 bg-background p-2.5 text-[11px] shadow-lg" role="tooltip">
-            <p className="truncate font-medium">{hover.person}</p>
-            <p className="truncate text-foreground/70">{hover.doc}</p>
-            <p className={cn("tabular-nums", hover.days < 0 ? "text-destructive" : "text-foreground/70")}>{hover.days < 0 ? `Venceu em ${br(hover.expires)}` : `Vence em ${br(hover.expires)} · ${hover.days} d`}</p>
+      {summary && <div className="border-t border-foreground/15 pt-2"><RadarSummary docs={docs} /></div>}
+      {shown && (
+        <div ref={listRef} className={cn("absolute inset-x-0 bottom-2 max-h-48 overflow-y-auto rounded-lg border border-foreground/20 bg-background p-2.5 text-[11px] shadow-lg", !pinned && "pointer-events-none")} role="tooltip">
+          {shown.length > 1 && <p className="mb-1 flex justify-between text-[10px] text-muted-foreground"><span>{shown.length} documentos neste ponto</span>{pinned && <button type="button" className="hover:text-foreground" onClick={() => setPinned(null)}>Fechar</button>}</p>}
+          {shown.map((x) => (
+            <div key={x.id} className="border-b border-border py-1 last:border-0">
+              <p className="truncate font-medium">{x.person}</p>
+              <p className="truncate text-foreground/70">{x.doc}</p>
+              <p className={cn("tabular-nums", x.days < 0 ? "text-destructive" : "text-foreground/70")}>{x.days < 0 ? `Venceu em ${br(x.expires)}` : `Vence em ${br(x.expires)} · ${x.days} d`}</p>
+            </div>
+          ))}
         </div>
       )}
     </div>
