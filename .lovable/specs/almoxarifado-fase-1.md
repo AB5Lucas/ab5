@@ -2,7 +2,7 @@
 
 Fonte: PDF “Módulo Almoxarifado do Hub — Especificação para o Lovable”, enviado em 30/11/2026.
 
-Verificação dos formulários preparados: sessão de Lucas, computador 1594×997 e celular 390×844, sem erros de execução; criação explicitamente desabilitada. Dois testes de acesso inicial passaram. Helder Oliveira (1e516051-19f2-40f0-8ac7-7dd4c90ead4e) e Alex Aparecido Queiroga (09c31f34-ac4b-4967-8108-f36f66dad2b7) encontrados ativos; Marcelo Carvalho (64ef9fbc-5110-4306-bf48-19df5aafeaee) aguarda confirmação como Marcelo Henrique Nery. Nenhuma atribuição foi gravada.
+Verificação dos formulários preparados: sessão de Lucas, computador 1594×997 e celular 390×844, sem erros de execução; criação explicitamente desabilitada. Dois testes de acesso inicial passaram. Helder Oliveira (1e516051-19f2-40f0-8ac7-7dd4c90ead4e) e Alex Aparecido Queiroga (09c31f34-ac4b-4967-8108-f36f66dad2b7) encontrados ativos; Marcelo Carvalho (64ef9fbc-5110-4306-bf48-19df5aafeaee) confirmado pelo usuário como Marcelo Henrique Nery em 30/11/2026. Nenhuma atribuição foi gravada.
 
 ## Situação
 
@@ -20,7 +20,7 @@ Menu e formulários preparados, mas sem persistência ou dados simulados. `lov_d
 - Sem validador: SC rascunho do requisitante, preencher verba antes de enviar. Com validador: SC em validação do gestor/substituto vigente, verba de TODOS os itens obrigatória antes de validar. Não flexibilizar demais SCs nem alterar `purchase.rpc`/autoria.
 - Notificar responsável criação e D-1 sem resposta; requisitante quando atendido; requisitante/validador quando SC gerada. Central existente e entrega conforme canais configurados; não simular WhatsApp. Avisos de menu pessoais.
 - Testar regras/RLS/concorrência e fluxo real em computador/celular.
-- Responsáveis iniciais informados pelo usuário: CD e Indústria = Helder; MARS MM = Alex; Três Corações = Marcelo Henrique Nery. Resolver cada pessoa ao usuário ativo único antes de gravar; não escolher por nome ambíguo.
+- Responsáveis iniciais informados pelo usuário: CD e Indústria = Helder Oliveira; MARS MM = Alex Aparecido Queiroga; Três Corações = Marcelo Carvalho (confirmado como Marcelo Henrique Nery). Usar os IDs verificados acima ao ativar os registros.
 
 ## Fora desta fase
 
