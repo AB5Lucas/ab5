@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useWorkScope } from "@/hooks/use-work-scope";
-import { useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { CornerDownRight, RefreshCw, Landmark } from "lucide-react";
@@ -45,6 +45,20 @@ const CAT_LABEL = Object.fromEntries(PURCHASE_CATEGORIES.map((c) => [c.key, c.la
 
 type Line = { id: string; ref_month: string; cc_code: string; cc_name: string | null; amount: number; status: string; reason: string | null; target_client_id: string | null; target_work_id: string | null; items: unknown; excluded_amount: number; pending_amount: number; launched_amount: number; effective_cc: string | null; item_states: unknown };
 
+const PAGE_SIZE = 100;
+type EntryRow = { purchase_cc_id: string | null; purchase_item_key: string | null; work_id: string; amount: number };
+/** Lançamentos das linhas indicadas (até 200 ids), paginados de 1000 em 1000. */
+async function fetchEntries(ids: string[]): Promise<EntryRow[]> {
+  const out: EntryRow[] = [];
+  for (let page = 0; ; page++) {
+    const { data: e, error } = await supabase.from("work_entries").select("purchase_cc_id, purchase_item_key, work_id, amount").in("purchase_cc_id", ids).order("id").range(page * 1000, page * 1000 + 999);
+    if (error) throw error;
+    out.push(...(e ?? []));
+    if (!e || e.length < 1000) break;
+  }
+  return out;
+}
+
 function ComprasPage() {
   const qc = useQueryClient();
   const sync = useServerFn(syncPurchasesNow);
@@ -88,14 +102,9 @@ function ComprasPage() {
       const l = { data: lRows }, w = { data: wRows }, decisions = { data: decRows };
       const ids = l.data.map((x) => x.id);
       const entries: { purchase_cc_id: string | null; purchase_item_key: string | null; work_id: string; amount: number }[] = [];
-      for (let i = 0; i < ids.length; i += 200) {
-        for (let page = 0; ; page++) {
-          const { data: e, error } = await supabase.from("work_entries").select("purchase_cc_id, purchase_item_key, work_id, amount").in("purchase_cc_id", ids.slice(i, i + 200)).order("id").range(page * 1000, page * 1000 + 999);
-          if (error) throw error;
-          entries.push(...(e ?? []));
-          if (!e || e.length < 1000) break;
-        }
-      }
+      const chunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+      for (const part of await Promise.all(chunks.map((chunk) => fetchEntries(chunk)))) entries.push(...part);
       const prefOk = (cc: string | null | undefined) => {
         if (!scope.scoped) return true;
         const cl = c.data.find((x) => x.cc_prefix && String(cc ?? "").startsWith(x.cc_prefix)) ?? c.data.find((x) => ((x as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []).includes(String(cc ?? "").slice(0, 4)));
@@ -107,13 +116,34 @@ function ComprasPage() {
   });
 
   const d = data.data;
+  const dataKey = ["purchase-lines", scope.scoped, [...scope.clientIds].join(",")];
+  const [page, setPage] = useState(0);
+  const dq = useDeferredValue(q);
+  // Índices: evita .filter/.find por linha (milhares de itens × lançamentos).
+  const idx = useMemo(() => {
+    const entriesBy = new Map<string, Map<string, EntryRow>>();
+    for (const e of d?.entries ?? []) {
+      const k = `${e.purchase_cc_id}|${e.purchase_item_key}`;
+      let m = entriesBy.get(k); if (!m) entriesBy.set(k, (m = new Map()));
+      m.set(e.work_id, e);
+    }
+    const worksById = new Map((d?.works ?? []).map((w) => [w.id, w]));
+    const clientsById = new Map((d?.clients ?? []).map((c) => [c.id, c]));
+    const byPrefix = new Map<string, NonNullable<typeof d>["clients"][number]>();
+    const byAlt = new Map<string, NonNullable<typeof d>["clients"][number]>();
+    for (const c of d?.clients ?? []) {
+      if (c.cc_prefix && !byPrefix.has(c.cc_prefix)) byPrefix.set(c.cc_prefix, c);
+      for (const a of (c as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []) if (!byAlt.has(a)) byAlt.set(a, c);
+    }
+    return { entriesBy, worksById, clientsById, byPrefix, byAlt };
+  }, [d]);
   const workName = useMemo(() => {
     const cn = new Map((d?.clients ?? []).map((c) => [c.id, c.name]));
     return new Map((d?.works ?? []).map((w) => [w.id, `${cn.get(w.client_id ?? "") ?? "—"} · ${w.name}`]));
   }, [d]);
   const months = useMemo(() => [...new Set((d?.lines ?? []).map((l) => l.ref_month))], [d]);
   const items = useMemo(() => {
-    const s = normalizePurchaseText(q);
+    const s = normalizePurchaseText(dq);
     const out: { line: Line; code: string; desc: string; qty: number; amount: number; date: string | null; cat: PurchaseCategory; state: PurchaseItemState }[] = [];
     for (const l of d?.lines ?? []) {
       if (month !== ALL && l.ref_month !== month) continue;
@@ -124,9 +154,10 @@ function ComprasPage() {
         const ref = date ?? `${l.ref_month}-01`;
         if (from && ref < from) continue;
         if (to && (date ?? `${l.ref_month}-01`) > to) continue;
-        const targetWork = d?.works.find((w) => w.id === l.target_work_id);
+        const targetWork = l.target_work_id ? idx.worksById.get(l.target_work_id) : undefined;
         const clientId = targetWork?.client_id ?? l.target_client_id;
-        const client = clientId ? d?.clients.find((c) => c.id === clientId) : (d?.clients.find((c) => c.cc_prefix === (l.effective_cc ?? l.cc_code).slice(0, 4)) ?? d?.clients.find((c) => ((c as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []).includes((l.effective_cc ?? l.cc_code).slice(0, 4))));
+        const pre = (l.effective_cc ?? l.cc_code).slice(0, 4);
+        const client = clientId ? idx.clientsById.get(clientId) : (idx.byPrefix.get(pre) ?? idx.byAlt.get(pre));
         const cat = (state.category ?? purchaseCategory(it.code, isIndustryClient(client?.name))) as PurchaseCategory;
         if (hiddenCats.has(cat)) continue;
         if (s && !normalizePurchaseText(`${it.code} ${it.desc} ${l.cc_code} ${l.cc_name ?? ""}`).includes(s)) continue;
@@ -134,7 +165,31 @@ function ComprasPage() {
       }
     }
     return out.sort((a, b) => (b.date ?? b.line.ref_month).localeCompare(a.date ?? a.line.ref_month) || a.line.cc_code.localeCompare(b.line.cc_code));
-  }, [d, month, status, q, from, to, hiddenCats]);
+  }, [d, idx, month, status, dq, from, to, hiddenCats]);
+  useEffect(() => setPage(0), [month, status, dq, from, to, hiddenCats]);
+  const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const curPage = Math.min(page, pageCount - 1);
+  const pageItems = items.slice(curPage * PAGE_SIZE, curPage * PAGE_SIZE + PAGE_SIZE);
+  const itemsTotal = useMemo(() => items.reduce((a, i) => a + i.amount, 0), [items]);
+
+  /** Relê só a linha afetada (linha, lançamentos e decisões) e troca no cache; o resto atualiza por trás. */
+  async function refreshLine(lineId: string) {
+    try {
+      const [l, e, dec] = await Promise.all([
+        supabase.from("purchase_cc_lines").select("*").eq("id", lineId).maybeSingle(),
+        fetchEntries([lineId]),
+        supabase.from("purchase_asset_decisions").select("*").eq("purchase_cc_id", lineId),
+      ]);
+      if (l.error || dec.error) throw l.error ?? dec.error;
+      qc.setQueryData(dataKey, (old: typeof d) => old && ({
+        ...old,
+        lines: l.data ? old.lines.map((x) => (x.id === lineId ? (l.data as unknown as Line) : x)) : old.lines.filter((x) => x.id !== lineId),
+        entries: [...old.entries.filter((x) => x.purchase_cc_id !== lineId), ...e],
+        decisions: [...old.decisions.filter((x) => x.purchase_cc_id !== lineId), ...(dec.data ?? [])],
+      }));
+    } catch { /* a releitura completa abaixo corrige */ }
+    void qc.invalidateQueries({ queryKey: ["purchase-lines"] });
+  }
   const totals = useMemo(() => {
     const base = (d?.lines ?? []).filter((l) => month === ALL || l.ref_month === month);
     const sum = (key: "amount" | "launched_amount" | "pending_amount" | "excluded_amount") => base.reduce((a, l) => a + Number(l[key]), 0);
@@ -172,7 +227,7 @@ function ComprasPage() {
   async function decideAsset() {
     if (!asset || busy) return;
     setBusy(true);
-    try { await saveAsset({ data: { line_id: asset.line.id, item_key: asset.state.key, is_asset: assetIsAsset, mode: assetMode, months: assetMonths, monthly_amount: assetMonthly, category: assetCat, target_client_id: assetClient === ALL ? null : assetClient, target_work_id: assetWork === ALL ? null : assetWork } }); await qc.invalidateQueries({ queryKey: ["purchase-lines"] }); setAsset(null); toast.success("Decisão salva e lançamentos atualizados"); }
+    try { await saveAsset({ data: { line_id: asset.line.id, item_key: asset.state.key, is_asset: assetIsAsset, mode: assetMode, months: assetMonths, monthly_amount: assetMonthly, category: assetCat, target_client_id: assetClient === ALL ? null : assetClient, target_work_id: assetWork === ALL ? null : assetWork } }); const lineId = asset.line.id; setAsset(null); toast.success("Decisão salva e lançamentos atualizados"); void refreshLine(lineId); }
     catch (e) { toast.error(e instanceof Error ? e.message : "Falha ao salvar decisão"); }
     finally { setBusy(false); }
   }
@@ -190,8 +245,9 @@ function ComprasPage() {
     try {
       const st = await direct({ data: { id: editing.id, client_id: selClient, work_id: selWork === ALL ? null : selWork } });
       toast[st === "launched" ? "success" : "warning"](st === "launched" ? "Compra lançada" : "Destino salvo; ainda há itens pendentes de decisão ou destino.");
+      const lineId = editing.id;
       if (st === "launched") setEditing(null);
-      qc.invalidateQueries({ queryKey: ["purchase-lines"] });
+      void refreshLine(lineId);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Falha ao direcionar"); }
   }
 
@@ -231,7 +287,7 @@ function ComprasPage() {
           <Button key={k} size="sm" variant={status === k ? "default" : "outline"} onClick={() => setStatus(k)}>{v}</Button>
         ))}</div>
       </div>
-      <p className="text-sm text-muted-foreground">{items.length} itens · {brl(items.reduce((a, i) => a + i.amount, 0))}</p>
+      <p className="text-sm text-muted-foreground">{items.length} itens · {brl(itemsTotal)}</p>
       <div className="rounded-lg border border-border">
         <Table>
           <TableHeader><TableRow>
@@ -242,11 +298,11 @@ function ComprasPage() {
           <TableBody>
             {data.isLoading && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Carregando…</TableCell></TableRow>}
             {!data.isLoading && !items.length && <TableRow><TableCell colSpan={9} className="text-center text-muted-foreground">Nenhum item. Clique em Sincronizar.</TableCell></TableRow>}
-            {items.map((it, idx) => {
+            {pageItems.map((it, i) => {
               const l = it.line;
-              const parts = [...new Map((d?.entries ?? []).filter((e) => e.purchase_cc_id === l.id && e.purchase_item_key === it.state.key).map((e) => [e.work_id, e])).values()];
+              const parts = [...(idx.entriesBy.get(`${l.id}|${it.state.key}`)?.values() ?? [])];
               return (
-                <TableRow key={`${l.id}-${idx}`}>
+                <TableRow key={`${l.id}-${curPage * PAGE_SIZE + i}`}>
                   <TableCell className="whitespace-nowrap">{it.date ? it.date.split("-").reverse().join("/") : `${l.ref_month.slice(5)}/${l.ref_month.slice(0, 4)}`}</TableCell>
                   <TableCell><span className="font-mono text-xs">{l.cc_code}</span> <span className="text-xs text-muted-foreground">{l.cc_name}</span>{l.effective_cc && l.effective_cc !== l.cc_code && <div className="text-xs text-primary">Redirecionado → {l.effective_cc}</div>}</TableCell>
                   <TableCell><span className="font-mono text-xs">{it.code}</span> <span className="text-sm">{it.desc}</span></TableCell>
@@ -264,6 +320,11 @@ function ComprasPage() {
           </TableBody>
         </Table>
       </div>
+      {items.length > PAGE_SIZE && <div className="flex items-center justify-end gap-2 text-sm">
+        <span className="text-muted-foreground">{curPage * PAGE_SIZE + 1}–{Math.min(items.length, (curPage + 1) * PAGE_SIZE)} de {items.length}</span>
+        <Button size="sm" variant="outline" disabled={curPage === 0} onClick={() => setPage(curPage - 1)}>Anterior</Button>
+        <Button size="sm" variant="outline" disabled={curPage >= pageCount - 1} onClick={() => setPage(curPage + 1)}>Próxima</Button>
+      </div>}
 
       <Dialog open={!!asset} onOpenChange={(o) => !o && setAsset(null)}><DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogHeader><DialogTitle>Decisão do item · {asset?.item.code}</DialogTitle></DialogHeader>
         <p className="text-sm">{asset?.item.desc} · {asset ? brl(asset.item.amount) : ""}</p>
