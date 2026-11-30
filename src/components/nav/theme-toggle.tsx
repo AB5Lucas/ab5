@@ -35,14 +35,21 @@ export function ThemeToggle() {
     t.ready.then(() => {
       document.documentElement.animate(
         { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-        { duration: 550, easing: "cubic-bezier(0.32, 0.72, 0, 1)", pseudoElement: "::view-transition-new(root)" },
+        { duration: 900, easing: "cubic-bezier(0.65, 0, 0.35, 1)", pseudoElement: "::view-transition-new(root)" },
+      );
+      document.documentElement.animate(
+        { opacity: [1, 0.85], filter: ["blur(0px)", "blur(1.5px)"], transform: ["scale(1)", "scale(0.985)"] },
+        { duration: 900, easing: "cubic-bezier(0.65, 0, 0.35, 1)", pseudoElement: "::view-transition-old(root)" },
       );
     }).catch(() => { /* animação cancelada: o tema já foi trocado */ });
   };
   return (
     <Button variant="ghost" size="icon" className="h-9 w-9 rounded-full" onClick={toggle}
       title={dark ? "Usar modo claro" : "Usar modo escuro"} aria-label={dark ? "Usar modo claro" : "Usar modo escuro"}>
-      {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+      <span className="relative h-4 w-4">
+        <Sun className={`absolute inset-0 h-4 w-4 transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${dark ? "rotate-0 scale-100 opacity-100" : "-rotate-90 scale-0 opacity-0"}`} />
+        <Moon className={`absolute inset-0 h-4 w-4 transition-all duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${dark ? "rotate-90 scale-0 opacity-0" : "rotate-0 scale-100 opacity-100"}`} />
+      </span>
     </Button>
   );
 }
