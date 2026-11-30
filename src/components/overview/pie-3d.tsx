@@ -98,17 +98,17 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
             </svg>
           )}
         </div>
-        <div className={cn("min-w-0 transition-opacity duration-300", listSide ? "space-y-1 pb-3" : "space-y-2", cur ? "pointer-events-none opacity-0" : "opacity-100 delay-300")}>
+        <div className={cn("min-w-0 transition-opacity duration-300", listSide ? "flex flex-1 flex-col justify-evenly self-stretch pr-1" : "space-y-2", cur ? "pointer-events-none opacity-0" : "opacity-100 delay-300")}>
           <div><span className="font-display text-3xl font-semibold tabular-nums"><CountUp value={total} /></span><p className="text-xs text-muted-foreground">{totalLabel}</p></div>
           {parts.map((p, i) => (
             <button key={p.key} type="button" disabled={!p.n} onMouseEnter={() => setHover(p.key)} onMouseLeave={() => setHover(null)}
               onClick={(e) => { stop(e); setHover(null); setSel(p.key); }}
-              className="flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left text-xs hover:bg-muted disabled:opacity-50">
+              className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs hover:bg-muted disabled:opacity-50">
               <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-foreground" style={{ opacity: PIE_TONES[i] }} />
               <span className="flex-1">{p.label}</span><b className="tabular-nums">{p.n}</b>
             </button>
           ))}
-          <p className={cn("text-[10px] text-muted-foreground", listSide && "pt-1")}>Clique numa fatia para ver a lista.</p>
+          <p className={cn("text-[10px] text-muted-foreground", listSide && "")}>Clique numa fatia para ver a lista.</p>
         </div>
       </div>
       {/* Pessoas da fatia escolhida. */}
