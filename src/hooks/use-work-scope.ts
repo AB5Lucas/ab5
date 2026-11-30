@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
@@ -21,14 +22,17 @@ export function useWorkScope() {
       return data ?? [];
     },
   });
-  const workIds = new Set((q.data ?? []).map((l) => l.work_id));
-  const clientIds = new Set((q.data ?? []).map((l) => (l.works as { client_id: string | null } | null)?.client_id).filter((x): x is string => !!x));
   const byClient = role === "coordenador";
-  const allowWork = (w: { id: string; client_id?: string | null } | null | undefined) =>
-    !scoped || (!!w && (workIds.has(w.id) || (byClient && !!w.client_id && clientIds.has(w.client_id))));
-  const allowClient = (clientId: string | null | undefined) =>
-    !scoped || (!!clientId && (clientIds.has(clientId)));
-  /** Só as obras vinculadas à pessoa (sem estender ao cliente inteiro). Usado no dashboard Financeiro. */
-  const allowLinkedWork = (w: { id: string } | null | undefined) => !scoped || (!!w && workIds.has(w.id));
+  const fns = useMemo(() => {
+    const workIds = new Set((q.data ?? []).map((l) => l.work_id));
+    const clientIds = new Set((q.data ?? []).map((l) => (l.works as { client_id: string | null } | null)?.client_id).filter((x): x is string => !!x));
+    const allowWork = (w: { id: string; client_id?: string | null } | null | undefined) =>
+      !scoped || (!!w && (workIds.has(w.id) || (byClient && !!w.client_id && clientIds.has(w.client_id))));
+    const allowClient = (clientId: string | null | undefined) => !scoped || (!!clientId && clientIds.has(clientId));
+    /** Só as obras vinculadas à pessoa (sem estender ao cliente inteiro). Usado no dashboard Financeiro. */
+    const allowLinkedWork = (w: { id: string } | null | undefined) => !scoped || (!!w && workIds.has(w.id));
+    return { workIds, clientIds, allowWork, allowClient, allowLinkedWork };
+  }, [q.data, scoped, byClient]);
+  const { workIds, clientIds, allowWork, allowClient, allowLinkedWork } = fns;
   return { scoped, allowLinkedWork, ready: !loading && (!scoped || !q.isLoading), allowWork, allowClient, workIds, clientIds };
 }
