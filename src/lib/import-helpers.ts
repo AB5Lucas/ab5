@@ -1,7 +1,7 @@
 import type { ImportResult } from "@/components/import-dialog";
 
-export const normText = (v: string) =>
-  v
+export const normText = (v: string | null | undefined) =>
+  (v ?? "")
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .trim()
