@@ -116,19 +116,19 @@ function AuthenticatedLayout() {
           <header className={`liquid-glass liquid-glass-bar sticky top-0 z-30 flex h-14 items-center gap-3 px-3 ${rail && !top ? "md:pl-20" : ""} ${top ? "md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]" : ""}`}>
             <div className="flex min-w-0 items-center gap-3">
             {!rail && <SidebarTrigger />}
-            {top && (
-              <div className="hidden items-center gap-3 md:flex">
-                <ReloadButton />
-                <ThemeToggle />
-                <NotificationsBell showMenuAlerts />
-              </div>
-            )}
             {isForeman ? (
               <span className="font-display text-sm uppercase tracking-widest">Relatório Diário</span>
             ) : (
               <Link to="/programacao/diaria" className="font-display text-sm uppercase tracking-widest">
                 Programação Operacional
               </Link>
+            )}
+            {top && (
+              <div className="hidden items-center gap-3 md:flex">
+                <ReloadButton />
+                <ThemeToggle />
+                <NotificationsBell showMenuAlerts />
+              </div>
             )}
             </div>
             {top && <TopMenu />}
