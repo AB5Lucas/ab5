@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/remuneracao")({
   pendingComponent: DashboardSkeleton,
-  head: () => ({ meta: [{ title: "Remuneração | AB5 Hub" }, { name: "description", content: "Visão geral da remuneração: VT, prêmios, refeições, vale alimentação e alocações do ciclo." }] }),
+  head: () => ({ meta: [{ title: "Remuneração | AB5 Hub" }, { name: "description", content: "Visão geral da remuneração: VT, prêmios, refeições, vale alimentação e alocações do ciclo." }, { property: "og:title", content: "Remuneração | AB5 Hub" }, { property: "og:description", content: "Visão geral da remuneração: VT, prêmios, refeições, vale alimentação e alocações do ciclo." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: RemuneracaoOverview,
 });
 
@@ -155,16 +155,16 @@ function Overview() {
           </OverviewCard>
 
         </div>
-        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-6 lg:grid-rows-2">
-          <OverviewCard dark title="Calendário de benefícios" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada pastilha é um dia do ciclo (26 a 25), preenchida pelo valor pago: VT embaixo, prêmios em cima" className="min-h-0 lg:col-span-2 lg:row-span-2" bodyClassName="min-h-0">
+        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-2">
+          <OverviewCard dark title="Calendário de benefícios" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada pastilha é um dia do ciclo (26 a 25), preenchida pelo valor pago: VT embaixo, prêmios em cima" className="min-h-0 lg:col-start-1 lg:row-start-1 lg:row-span-2" bodyClassName="min-h-0">
             <BenefitCalendar days={d.clock} format={brl} total={d.vt + d.prize} />
           </OverviewCard>
 
-          <OverviewCard title="VT × prêmios por dia" to="/fechamento" linkLabel="Abrir Premiações" hint="Valores automáticos do Fechamento por dia (sem ajustes manuais)" className="min-h-0 lg:col-span-3" bodyClassName="flex min-h-0 flex-col justify-end">
+          <OverviewCard title="VT × prêmios por dia" to="/fechamento" linkLabel="Abrir Premiações" hint="Valores automáticos do Fechamento por dia (sem ajustes manuais)" className="min-h-0 lg:col-span-2 lg:col-start-2 lg:row-start-1" bodyClassName="flex min-h-0 flex-col justify-end">
             <LineArea data={d.series} format={(x) => `VT ${brl(x.a)} · prêmios ${brl(x.b ?? 0)}`} height="h-full" className="min-h-0 flex-1" />
           </OverviewCard>
 
-          <OverviewCard title="Média por pessoa" to="/fechamento" linkLabel="Abrir Premiações" hint="VT + prêmios do ciclo divididos por quem recebeu algum benefício" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
+          <OverviewCard title="Média por pessoa" to="/fechamento" linkLabel="Abrir Premiações" hint="VT + prêmios do ciclo divididos por quem recebeu algum benefício" className="min-h-0 lg:col-start-4 lg:row-start-1" bodyClassName="flex min-h-0 flex-col">
             <Big value={brl(d.paid ? (d.vt + d.prize) / d.paid : 0)} />
             <div className="mt-auto space-y-1 text-[11px] text-muted-foreground">
               <p className="flex justify-between"><span>Recebem</span><b className="tabular-nums text-foreground">{d.paid} pessoas</b></p>
@@ -173,11 +173,11 @@ function Overview() {
             </div>
           </OverviewCard>
 
-          <OverviewCard title="Maiores prêmios do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Pessoas com mais prêmios (viagem, pernoite, motorista e ajustes)" className="min-h-0 lg:col-span-2" bodyClassName="min-h-0 overflow-hidden">
+          <OverviewCard title="Maiores prêmios do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Pessoas com mais prêmios (viagem, pernoite, motorista e ajustes)" className="min-h-0 lg:col-start-2 lg:row-start-2" bodyClassName="min-h-0 overflow-hidden">
             {d.ranking.length ? <RankBars rows={d.ranking} format={brl} /> : <p className="text-xs text-muted-foreground">Nenhum prêmio no ciclo.</p>}
           </OverviewCard>
 
-          <OverviewCard title="Benefícios por obra" to="/fechamento" linkLabel="Abrir Premiações" hint="VT e prêmios automáticos somados pela obra do dia" className="min-h-0 lg:col-span-2" bodyClassName="min-h-0 overflow-hidden">
+          <OverviewCard title="Benefícios por obra" to="/fechamento" linkLabel="Abrir Premiações" hint="VT e prêmios automáticos somados pela obra do dia" className="min-h-0 lg:col-span-2 lg:col-start-3 lg:row-start-2" bodyClassName="min-h-0 overflow-hidden">
             {d.byWork.length ? <RankBars rows={d.byWork} format={brl} /> : <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
           </OverviewCard>
         </div>

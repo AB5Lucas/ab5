@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/documentos/")({
   pendingComponent: DashboardSkeleton,
-  head: () => ({ meta: [{ title: "Documentos | AB5 Hub" }, { name: "description", content: "Visão geral dos documentos: agendamentos, vencimentos, conferência e certificados." }] }),
+  head: () => ({ meta: [{ title: "Documentos | AB5 Hub" }, { name: "description", content: "Visão geral dos documentos: agendamentos, vencimentos, conferência e certificados." }, { property: "og:title", content: "Documentos | AB5 Hub" }, { property: "og:description", content: "Visão geral dos documentos: agendamentos, vencimentos, conferência e certificados." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
   component: DocumentosOverview,
 });
 
@@ -214,7 +214,7 @@ function Overview() {
           </OverviewCard>
 
         </div>
-        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-5 lg:grid-rows-2">
+        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-2">
 
           <OverviewCard dark title="Radar — 90 dias" to="/agendamentos" linkLabel="Abrir Documentação" hint="ASO, integrações e treinamentos dos colaboradores ativos: distância do centro = dias até vencer" className="min-h-0 lg:col-start-1 lg:row-start-1 lg:row-span-2" bodyClassName="min-h-0">
             <DocRadar docs={d.radar} />
@@ -225,13 +225,13 @@ function Overview() {
             <HoverBars data={d.weeks} format={(v) => `${v} ${v === 1 ? "documento" : "documentos"}`} height="h-[calc(100%-4rem)] min-h-16" />
           </OverviewCard>
 
-          <OverviewCard title="Situação da documentação" to="/agendamentos" linkLabel="Abrir Documentação" hint="Último documento de cada colaborador ativo por tipo: em dia, vencendo (30 dias) e vencido" className="min-h-0 lg:col-span-2 lg:col-start-2 lg:row-start-2" bodyClassName="flex min-h-0 flex-col justify-center gap-4">
+          <OverviewCard title="Situação da documentação" to="/agendamentos" linkLabel="Abrir Documentação" hint="Último documento de cada colaborador ativo por tipo: em dia, vencendo (30 dias) e vencido" className="min-h-0 lg:col-start-2 lg:row-start-2" bodyClassName="flex min-h-0 flex-col justify-center gap-4">
             {(["aso", "integracao", "treinamento"] as const).map((k, i) => {
               const s = d.status[k], tot = Math.max(1, s.ok + s.soon + s.late);
               return (
-                <div key={k} className="grid grid-cols-[6rem_minmax(0,1fr)_9rem] items-center gap-3 text-xs">
+                <div key={k} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-xs">
                   <span className="font-medium">{TYPE_LABEL[k]}</span>
-                  <div className="flex h-3 overflow-hidden rounded-full bg-muted">
+                  <div className="col-span-2 row-start-2 flex h-3 overflow-hidden rounded-full bg-muted">
                     <span className="ov-widen h-full bg-foreground" style={{ width: `${(s.ok / tot) * 100}%`, animationDelay: `${i * 100}ms` }} title={`Em dia: ${s.ok}`} />
                     <span className="ov-widen h-full bg-foreground/45" style={{ width: `${(s.soon / tot) * 100}%`, animationDelay: `${i * 100 + 60}ms` }} title={`Vencendo: ${s.soon}`} />
                     <span className="ov-widen h-full bg-destructive/70" style={{ width: `${(s.late / tot) * 100}%`, animationDelay: `${i * 100 + 120}ms` }} title={`Vencidos: ${s.late}`} />
@@ -251,7 +251,7 @@ function Overview() {
             <Donut frac={d.totAll ? d.okAll / d.totAll : 0} center={`${d.totAll ? Math.round((d.okAll / d.totAll) * 100) : 0}%`} sub={`${d.okAll} de ${d.totAll}`} size="h-32 w-32" />
           </OverviewCard>
 
-          <OverviewCard title="Vencidos por pessoa" to="/agendamentos" linkLabel="Abrir Documentação" hint="Colaboradores ativos com mais documentos vencidos" className="min-h-0 lg:col-start-4 lg:row-start-2" bodyClassName="min-h-0 overflow-hidden">
+          <OverviewCard title="Vencidos por pessoa" to="/agendamentos" linkLabel="Abrir Documentação" hint="Colaboradores ativos com mais documentos vencidos" className="min-h-0 lg:col-start-3 lg:row-start-2" bodyClassName="min-h-0 overflow-hidden">
             <div className="mb-1 flex items-baseline gap-2"><Big value={d.latePeople.length} /><span className="text-xs text-muted-foreground">pessoas</span></div>
             <div className="space-y-1">
               {d.latePeople.slice(0, 5).map((p, i) => (
@@ -263,7 +263,7 @@ function Overview() {
             </div>
           </OverviewCard>
 
-          <OverviewCard title="Próximos a vencer" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem primeiro a partir de hoje" className="min-h-0 lg:col-start-5 lg:row-start-1 lg:row-span-2" bodyClassName="min-h-0 overflow-hidden">
+          <OverviewCard title="Próximos a vencer" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem primeiro a partir de hoje" className="min-h-0 lg:col-start-4 lg:row-start-2" bodyClassName="min-h-0 overflow-hidden">
             <div className="space-y-2">
               {d.upcoming.map((x, i) => (
                 <div key={x.id} className="ov-fade grid grid-cols-[2.25rem_minmax(0,1fr)] items-center gap-2" style={{ animationDelay: `${i * 50}ms` }}>
