@@ -106,8 +106,8 @@ export function DocRadar({ docs, summary = true }: { docs: RadarDoc[]; summary?:
           </g>
           {pts.map(({ d, x, y, ang }) => (
             <circle key={d.id} cx={x} cy={y} r={ids.has(d.id) ? 5.5 : d.days < 0 ? 4 : 3.2}
-              className={cn("ov-fade pointer-events-none transition-all", ids.has(d.id) && "stroke-background stroke-[1.5]", d.days < 0 ? "fill-destructive" : d.days <= 30 ? "fill-foreground" : "fill-foreground/45")}
-              style={{ animationDelay: `${Math.round((((ang * 180) / Math.PI + 450) % 360) * 4)}ms` }}
+              className={cn("radar-dot pointer-events-none transition-all", ids.has(d.id) && "stroke-background stroke-[1.5]", d.days < 0 ? "fill-destructive" : d.days <= 30 ? "fill-foreground" : "fill-foreground/45")}
+              style={{ animationDelay: `${Math.round(((((ang * 180) / Math.PI) % 360) + 360) % 360 * (6000 / 360))}ms` }}
               />
           ))}
           <text x={C} y={C - 2} textAnchor="middle" className="fill-foreground font-display text-[22px] font-semibold">{late}</text>

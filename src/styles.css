@@ -431,4 +431,7 @@
 /* Radar de vencimentos (dashboard de Documentos): feixe girando. */
 @keyframes radar-sweep { to { transform: rotate(360deg); } }
 .radar-sweep { animation: radar-sweep 6s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .radar-sweep { animation: none; } }
+/* Bolinhas acendem quando o ponteiro do radar passa por elas na 1ª volta (mesmos 6 s por volta). */
+@keyframes radar-dot-in { 0% { opacity: 0; transform: scale(0.2); } 60% { opacity: 1; transform: scale(1.6); } 100% { opacity: 1; transform: scale(1); } }
+.radar-dot { opacity: 0; transform-box: fill-box; transform-origin: center; animation: radar-dot-in 0.45s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .radar-sweep { animation: none; } .radar-dot { animation: none; opacity: 1; } }
