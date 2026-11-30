@@ -98,7 +98,7 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
             </svg>
           )}
         </div>
-        <div className={cn("min-w-0 transition-opacity duration-300", listSide ? "flex flex-1 flex-col justify-evenly self-stretch pr-1" : "space-y-2", cur ? "pointer-events-none opacity-0" : "opacity-100 delay-300")}>
+        <div className={cn("min-w-0 transition-opacity duration-300", listSide ? "flex flex-1 flex-col justify-start gap-2 self-stretch pb-6 pr-1" : "space-y-2", cur ? "pointer-events-none opacity-0" : "opacity-100 delay-300")}>
           <div><span className="font-display text-3xl font-semibold tabular-nums"><CountUp value={total} /></span><p className="text-xs text-muted-foreground">{totalLabel}</p></div>
           {parts.map((p, i) => (
             <button key={p.key} type="button" disabled={!p.n} onMouseEnter={() => setHover(p.key)} onMouseLeave={() => setHover(null)}
