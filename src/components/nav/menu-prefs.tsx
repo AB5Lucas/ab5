@@ -5,7 +5,7 @@ import type { MenuBadge } from "@/hooks/use-nav-badges";
  * Preferências do menu guardadas neste navegador: estilo (lateral ou flutuante) e páginas favoritas.
  * "classic" antigo (menu descartado) é lido como lateral.
  */
-export type MenuStyle = "modern" | "rail";
+export type MenuStyle = "modern" | "rail" | "top";
 const STYLE_KEY = "menu-style-v2";
 const FAV_KEY = (uid: string | undefined) => `menu-favorites:${uid ?? "anon"}`;
 const EVENT = "menu-prefs";
@@ -33,7 +33,7 @@ function useStored<T>(key: string, fallback: T): [T, (v: T) => void] {
 /** Menu flutuante é o principal para todos (24/11); a escolha antiga (chave "menu-style") não vale mais. */
 export const useMenuStyle = (): [MenuStyle, (v: MenuStyle) => void] => {
   const [v, set] = useStored<string>(STYLE_KEY, "rail");
-  return [v === "modern" ? "modern" : "rail", set as (v: MenuStyle) => void];
+  return [v === "modern" || v === "top" ? v : "rail", set as (v: MenuStyle) => void];
 };
 
 export function useFavorites(uid: string | undefined) {

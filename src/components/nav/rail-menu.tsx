@@ -117,6 +117,7 @@ export function RailMenu() {
           <Link to="/notificacoes" search={{ aba: "preferencias" } as never} onClick={() => setOpen(null)} className={pageLink}><Bell className="h-4 w-4 text-muted-foreground" /> Notificações</Link>
           <button type="button" onClick={() => { setOpen(null); openMenuSearch(); }} className={cn(pageLink, "w-full")}><Search className="h-4 w-4 text-muted-foreground" /> Buscar <span className="ml-auto text-xs text-muted-foreground">Ctrl K</span></button>
           <button type="button" onClick={() => setStyle("modern")} className={cn(pageLink, "w-full")}><LayoutList className="h-4 w-4 text-muted-foreground" /> Usar menu lateral</button>
+            <button type="button" onClick={() => setStyle("top")} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm hover:bg-white/60 dark:hover:bg-white/10"><LayoutList className="h-4 w-4 text-muted-foreground" /> Usar menu superior</button>
         </PopoverContent>
       </Popover>
     </nav>

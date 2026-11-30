@@ -420,3 +420,10 @@
 @keyframes gauge-needle { from { transform: rotate(-90deg); } }
 .gauge-needle { animation: gauge-needle 1.2s cubic-bezier(0.32, 0.72, 0, 1) both; }
 @media (prefers-reduced-motion: reduce) { .gauge-needle { animation: none; } }
+
+/* Menu superior: páginas do módulo entram em sequência */
+@keyframes top-menu-item-in { from { opacity: 0; transform: translateY(6px) scale(0.98); } to { opacity: 1; transform: none; } }
+.top-menu-item { animation: top-menu-item-in 0.38s cubic-bezier(0.32, 0.72, 0, 1) both; }
+@keyframes top-menu-panel-in { from { clip-path: inset(0 0 100% 0 round 24px); } to { clip-path: inset(0 0 0 0 round 24px); } }
+.top-menu-panel { animation: top-menu-panel-in 0.42s cubic-bezier(0.32, 0.72, 0, 1) both; }
+@media (prefers-reduced-motion: reduce) { .top-menu-item, .top-menu-panel { animation: none; } }
