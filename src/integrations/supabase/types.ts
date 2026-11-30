@@ -4058,6 +4058,27 @@ export type Database = {
           },
         ]
       }
+      finance_dash_cache: {
+        Row: {
+          computed_at: string
+          data: Json
+          key: string
+          user_id: string
+        }
+        Insert: {
+          computed_at?: string
+          data: Json
+          key: string
+          user_id?: string
+        }
+        Update: {
+          computed_at?: string
+          data?: Json
+          key?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       finance_history: {
         Row: {
           andaimes: number
