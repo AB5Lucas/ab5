@@ -79,7 +79,7 @@ function Overview() {
         fetchAll<any>((a, b) => supabase.from("asos").select("id, collaborator_id, expires_at").order("id").range(a, b)),
         fetchAll<any>((a, b) => supabase.from("client_integrations").select("id, collaborator_id, client_id, expires_at, documentation").order("id").range(a, b)),
         fetchAll<any>((a, b) => supabase.from("collaborator_trainings").select("id, collaborator_id, training_id, expires_at").order("id").range(a, b)),
-        fetchAll<any>((a, b) => supabase.from("conference_items").select("id, type, status, created_at").neq("status", "concluido").order("id").range(a, b)),
+        fetchAll<any>((a, b) => supabase.from("conference_items").select("id, collaborator_id, client_id, training_id, type, status, created_at").neq("status", "concluido").order("id").range(a, b)),
         fetchAll<any>((a, b) => supabase.from("client_onboardings").select("id, collaborator_id, client_id, status, next_check_date").in("status", ["pendente", "liberado"]).order("id").range(a, b)),
       ]);
       return { aso, integ, trn, conf, onb };
@@ -159,6 +159,18 @@ function Overview() {
     const certTop = [...certBy.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
     const upcoming = radar.filter((x) => x.days >= 0).sort((a, b) => a.days - b.days).slice(0, 12);
     const pending = pendingDocuments(notices, pendingQ.data.appointments, today);
+    // Demais avisos de Documentos: agendamento vencido, conferência parada há 3+ dias, Novos Clientes com conferência hoje/vencida.
+    const typeName = (t: string, x: any) => t.startsWith("integ") ? `Integração · ${clName.get(x.client_id) ?? "cliente"}` : t.startsWith("trein") ? (trName.get(x.training_id) ?? "Treinamento") : "ASO";
+    const workOf = (cid: string, clientId?: string | null) => { const w = recentWork.get(cid); return clientId ? (clName.get(clientId) ?? "—") : w ? `${clName.get(w.client_id) ?? ""} · ${w.name}` : "Sem obra vinculada"; };
+    const extra: (PendingDocument & { tag: string })[] = [];
+    for (const a of pendingQ.data.appointments) if (a.status === "agendado" && a.scheduled_date < today && active.has(a.collaborator_id))
+      extra.push({ id: `ap:${a.id}`, kind: "aso", collaboratorId: a.collaborator_id, clientId: a.client_id, trainingId: a.training_id, person: active.get(a.collaborator_id)!, work: workOf(a.collaborator_id, a.client_id), label: `Agendamento vencido · ${typeName(String(a.type).toLowerCase(), a)}`, expires: a.scheduled_date, tag: "Agendamento" });
+    for (const c of docsQ.data.conf) if (String(c.created_at).slice(0, 10) <= addDays(today, -3) && active.has(c.collaborator_id))
+      extra.push({ id: `cf:${c.id}`, kind: "aso", collaboratorId: c.collaborator_id, clientId: c.client_id, trainingId: c.training_id, person: active.get(c.collaborator_id)!, work: workOf(c.collaborator_id, c.client_id), label: `Conferência pendente · ${typeName(String(c.type).toLowerCase(), c)}`, expires: String(c.created_at).slice(0, 10), tag: "Conferência" });
+    for (const o of docsQ.data.onb) if (o.status === "pendente" && o.next_check_date && o.next_check_date <= today && active.has(o.collaborator_id))
+      extra.push({ id: `on:${o.id}`, kind: "aso", collaboratorId: o.collaborator_id, clientId: o.client_id, trainingId: null, person: active.get(o.collaborator_id)!, work: clName.get(o.client_id) ?? "—", label: "Novos Clientes · conferência", expires: o.next_check_date, tag: "Novos Clientes" });
+    pending.push(...extra);
+    pending.sort((a, b) => (a.expires ?? "").localeCompare(b.expires ?? "") || a.person.localeCompare(b.person, "pt-BR"));
     const lateByClient = [...lateClients.entries()].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }));
     const okAll = status.aso.ok + status.integracao.ok + status.treinamento.ok;
     const totAll = okAll + status.aso.soon + status.integracao.soon + status.treinamento.soon + status.aso.late + status.integracao.late + status.treinamento.late;
@@ -229,14 +241,14 @@ function Overview() {
             </div>
           </OverviewCard>
 
-          <OverviewCard title="Notificações — documentos pendentes" to="/agendamentos" linkLabel="Abrir Documentação" hint="Pendências documentais ainda sem agendamento, independentemente do período selecionado" className="min-h-0" bodyClassName="flex min-h-0 flex-col overflow-hidden">
-            <div className="mb-1 flex shrink-0 items-baseline gap-2"><Big value={d.pending.length} /><span className="text-xs text-muted-foreground">sem agendamento</span></div>
+          <OverviewCard title="Notificações — documentos pendentes" to="/agendamentos" linkLabel="Abrir Documentação" hint="Tudo que gera aviso em Documentos: documentos vencidos/próximos sem agendamento, agendamentos vencidos, conferências paradas e Novos Clientes com conferência hoje ou vencida" className="min-h-0" bodyClassName="flex min-h-0 flex-col overflow-hidden">
+            <div className="mb-1 flex shrink-0 items-baseline gap-2"><Big value={d.pending.length} /><span className="text-xs text-muted-foreground">pendências</span></div>
             <div className="min-h-0 flex-1 overflow-y-auto pr-1">
               {d.pending.map((row) => <div key={row.id} className="border-b border-border py-1 text-xs leading-tight last:border-0" title={`${row.person} · ${row.work} · ${row.label}`}>
-                <div className="flex justify-between gap-2"><span className="truncate font-medium">{shortPersonName(row.person)}</span><span className={cn("shrink-0 tabular-nums", row.expires && row.expires < today ? "text-destructive" : "text-muted-foreground")}>{row.expires ? brDay(row.expires) : "Sem vencimento"}</span></div>
+                <div className="flex justify-between gap-2"><span className="truncate font-medium">{shortPersonName(row.person)}</span><span className={cn("shrink-0 tabular-nums", row.expires && row.expires <= today ? "text-destructive" : "text-muted-foreground")}>{row.expires ? brDay(row.expires) : "Sem vencimento"}</span></div>
                 <p className="truncate text-[10px] text-muted-foreground">{row.work}</p><p className="truncate text-[10px] text-muted-foreground">{row.label}</p>
               </div>)}
-              {!d.pending.length && <p className="py-3 text-xs text-muted-foreground">Nenhuma pendência sem agendamento.</p>}
+              {!d.pending.length && <p className="py-3 text-xs text-muted-foreground">Nenhuma pendência.</p>}
             </div>
           </OverviewCard>
 
