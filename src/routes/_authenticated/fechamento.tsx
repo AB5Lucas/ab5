@@ -19,7 +19,7 @@ import { DriverBonusPage } from "@/components/premiacoes/premio-motorista";
 import { BonusPage } from "@/components/premiacoes/premio-viagem";
 import { VoucherPage } from "@/components/premiacoes/vale-transporte";
 import { PrizeHoursPage } from "@/components/premiacoes/horas-premio";
-import { canManagePrizeHours } from "@/lib/prize-hours";
+import { useCanPrizeHours } from "@/hooks/use-can-prize-hours";
 import { loadClosing, periodOf, type Adjustment, type ClosingRow } from "@/lib/closing";
 
 /** xlsx (~480 KB) só é baixado ao exportar. */
@@ -52,7 +52,7 @@ type Tab = (typeof TABS)[number]["v"];
 
 function PrizesPage() {
   const { role } = useCurrentUser();
-  const canHP = canManagePrizeHours(role);
+  const canHP = useCanPrizeHours();
   const { tab = "fechamento" } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (

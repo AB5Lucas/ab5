@@ -11,7 +11,8 @@ import { PageHeader } from "@/components/page-header";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { canManagePrizeHours, prizeAmount, prizeDates, prizeMultiplier, prizePeriod } from "@/lib/prize-hours";
+import { useCanPrizeHours } from "@/hooks/use-can-prize-hours";
+import { prizeAmount, prizeDates, prizeMultiplier, prizePeriod } from "@/lib/prize-hours";
 
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const br = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
@@ -23,7 +24,7 @@ function initialMonth() {
 
 export function PrizeHoursPage() {
   const { role } = useCurrentUser();
-  const allowed = canManagePrizeHours(role);
+  const allowed = useCanPrizeHours();
   const client = useQueryClient();
   const [month, setMonth] = useState(initialMonth);
   const [search, setSearch] = useState("");

@@ -39,6 +39,7 @@ const ALL_PATHS = MODULES.flatMap((m) => m.items.map((i) => i.url));
 /** Marcações individuais que não são páginas (gravadas em user_page_access com "@"). */
 const FLAGS = [
   { path: "@salario", title: "Ver e editar salário (Colaboradores)" },
+  { path: "@horas-premio", title: "Lançar Horas Prêmio (Fechamento)" },
   { path: "@aviso-contratacoes", title: "Receber o aviso de Contratações" },
 ];
 const FLAG_PATHS = FLAGS.map((f) => f.path);

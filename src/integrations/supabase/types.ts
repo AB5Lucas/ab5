@@ -8973,6 +8973,7 @@ export type Database = {
       can_access_rdo: { Args: { _rdo_id: string }; Returns: boolean }
       can_access_work: { Args: { _work_id: string }; Returns: boolean }
       can_edit_rdo: { Args: { _rdo_id: string }; Returns: boolean }
+      can_manage_prize_hours: { Args: never; Returns: boolean }
       can_write: { Args: never; Returns: boolean }
       city_holiday_on: {
         Args: {
