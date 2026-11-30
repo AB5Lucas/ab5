@@ -55,9 +55,52 @@ export function isPurchasePpe(item: CcItem): boolean {
 }
 
 export function purchaseDecisionRequired(item: CcItem, decision?: AssetDecision): boolean {
-  // Existing user decisions remain authoritative; automatic retention is PPE-only.
-  const controlled = !!decision || (isPurchasePpe(item) && Math.round(item.amount * 100) >= 2000000);
-  return controlled && (!decision || decision.mode === "pending" || Math.round(decision.decided_amount * 100) !== Math.round(item.amount * 100));
+  // Decisão do usuário (não "pending") vale mesmo com qtd/valor mudando no relatório reexportado do mês; EPI ≥ 20 mil só sem decisão.
+  if (decision) return decision.mode === "pending";
+  return isPurchasePpe(item) && Math.round(item.amount * 100) >= 2000000;
+}
+
+/** Identidade estável do item (sem qtd e valor): código + descrição + data (se houver) + ocorrência. */
+export function purchaseStableKeys(items: CcItem[]): string[] {
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const base = JSON.stringify([normalizePurchaseText(item.code), normalizePurchaseText(item.desc), item.date ?? null]);
+    const occurrence = seen.get(base) ?? 0;
+    seen.set(base, occurrence + 1);
+    return `${base}#${occurrence}`;
+  });
+}
+
+/** Converte um item_key gravado ([code, desc, qty, date]#n) na identidade estável; null se não der para ler. */
+export function stableKeyOf(itemKey: string): string | null {
+  const m = itemKey.match(/^(.*)#(\d+)$/);
+  if (!m) return null;
+  try {
+    const arr = JSON.parse(m[1] ?? "") as unknown[];
+    if (!Array.isArray(arr) || arr.length < 4) return null;
+    return `${JSON.stringify([arr[0], arr[1], arr[3] ?? null])}#${m[2]}`;
+  } catch { return null; }
+}
+
+/** Liga as decisões aos itens: primeiro pelo item_key exato, depois pela identidade estável (sem qtd/valor). */
+export function matchPurchaseDecisions<D extends { item_key: string }>(items: CcItem[], decisions: D[]): (D | undefined)[] {
+  const keys = purchaseItemKeys(items), stable = purchaseStableKeys(items);
+  const used = new Set<D>();
+  const out: (D | undefined)[] = keys.map((k) => { const d = decisions.find((x) => x.item_key === k); if (d) used.add(d); return d; });
+  return out.map((d, i) => {
+    if (d) return d;
+    const f = decisions.find((x) => !used.has(x) && stableKeyOf(x.item_key) === stable[i]);
+    if (f) used.add(f);
+    return f;
+  });
+}
+
+/** Decisão aplicada ao valor atual: guarda o novo valor e, em parcelas, mantém os meses e recalcula a mensal. */
+export function adjustDecisionAmount<D extends AssetDecision>(decision: D, amount: number): D {
+  if (Math.round(decision.decided_amount * 100) === Math.round(amount * 100)) return decision;
+  const next = { ...decision, decided_amount: amount };
+  if (decision.mode === "installments" && decision.monthly_amount != null) next.monthly_amount = Math.round((amount * 100) / Math.max(1, decision.months)) / 100;
+  return next;
 }
 
 export function effectivePurchaseCc(cc: string, redirects: CcRedirect[], manual: boolean): string {

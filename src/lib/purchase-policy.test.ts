@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_EXCLUSION_RULES, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, filterPurchaseEntries, installmentPlan, purchaseItemKeys, purchaseDecisionRequired } from "./purchase-policy";
+import { DEFAULT_EXCLUSION_RULES, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, filterPurchaseEntries, installmentPlan, purchaseItemKeys, purchaseDecisionRequired, matchPurchaseDecisions, adjustDecisionAmount } from "./purchase-policy";
 
 describe("exclusões em todos os clientes", () => {
   it("SA00038 sempre é excluído na MARS porque já está na MO", () => expect(clientPurchaseExclusionReason("SA00038", "MARS MM")).toBe("Gestão de contrato já inclusa na MO"));
@@ -20,7 +20,7 @@ describe("aquisições", () => {
   it("ativo identificado não fica retido automaticamente", () => expect(purchaseDecisionRequired(item("VC00805", "VOLKSWAGEN KOMBI 2011/2012", 55000))).toBe(false));
   it("pendência manual de item não EPI permanece", () => expect(purchaseDecisionRequired(item("MF001", "COMPRESSOR", 25000), { item_key: "k", is_asset: true, mode: "pending", months: 12, monthly_amount: null, category: "materiais", decided_amount: 25000 })).toBe(true));
   it("Kombi mantém decisão em parcelas sem nova pendência", () => expect(purchaseDecisionRequired(item("VC00805", "VOLKSWAGEN KOMBI 2011/2012", 55000), { item_key: "k", is_asset: true, mode: "installments", months: 12, monthly_amount: 4583.33, category: "transporte", decided_amount: 55000 })).toBe(false));
-  it("valor diferente de decisão manual exige revisão", () => expect(purchaseDecisionRequired(item("MF001", "COMPRESSOR", 26000), { item_key: "k", is_asset: true, mode: "integral", months: 1, monthly_amount: null, category: "materiais", decided_amount: 25000 })).toBe(true));
+  it("valor diferente não volta a pendente se já decidido", () => expect(purchaseDecisionRequired(item("MF001", "COMPRESSOR", 26000), { item_key: "k", is_asset: true, mode: "integral", months: 1, monthly_amount: null, category: "materiais", decided_amount: 25000 })).toBe(false));
   it("decisão integral de consumo permanece válida", () => expect(purchaseDecisionRequired(item("EP00474", "MACACÃO TYVEK", 20286), { item_key: "k", is_asset: false, mode: "integral", months: 1, monthly_amount: null, category: "materiais", decided_amount: 20286 })).toBe(false));
   it("Kombi 55000 é ativo antes da exclusão VC", () => expect(detectPurchaseAsset(item("VC00805", "VOLKSWAGEN KOMBI 2011/2012", 55000))).toBe("vehicle"));
   it("limite é inclusivo em 20000", () => { expect(detectPurchaseAsset(item("MF001", "COMPRESSOR", 20000))).toBe("equipment"); expect(detectPurchaseAsset(item("MF001", "COMPRESSOR", 19999.99))).toBeNull(); });
@@ -40,4 +40,26 @@ describe("filtros de lançamentos", () => {
   it("período inclusivo", () => expect(filterPurchaseEntries(entries, { from: "2026-10-01", to: "2026-10-31", category: "", description: "" })).toHaveLength(2));
   it("tipo Transporte inclui terceiros", () => expect(filterPurchaseEntries(entries, { from: "", to: "", category: "transporte", description: "" })).toEqual([entries[1]]));
   it("descrição ignora acentos e maiúsculas", () => expect(filterPurchaseEntries(entries, { from: "2026-10-01", to: "", category: "materiais", description: "AQUISICAO ELETRICA" })).toEqual([entries[0]]));
+});
+describe("decisões entre sincronizações do mesmo mês", () => {
+  const dec = (item_key: string, extra: Partial<Parameters<typeof adjustDecisionAmount>[0]> = {}) => ({ item_key, is_asset: false, mode: "integral" as const, months: 1, monthly_amount: null, category: "materiais", decided_amount: 20286, ...extra });
+  it("qtd/valor crescendo mantém a decisão", () => {
+    const before = [{ code: "EP00474", desc: "MACACÃO TYVEK", qty: 10, amount: 20286 }];
+    const after = [{ code: "EP00474", desc: "MACACÃO TYVEK", qty: 15, amount: 30429 }];
+    const d = dec(purchaseItemKeys(before)[0] ?? "");
+    const m = matchPurchaseDecisions(after, [d]);
+    expect(m[0]).toBe(d);
+    expect(purchaseDecisionRequired(after[0]!, adjustDecisionAmount(d, 30429))).toBe(false);
+  });
+  it("parcelas: mantém meses e recalcula a mensal", () => {
+    const d = adjustDecisionAmount(dec("k", { mode: "installments", months: 12, monthly_amount: 4583.33, decided_amount: 55000 }), 60000);
+    expect(d.months).toBe(12); expect(d.monthly_amount).toBe(5000); expect(d.decided_amount).toBe(60000);
+    expect(installmentPlan(60000, "2026-11", d.months, d.monthly_amount).reduce((a, p) => a + p.amount, 0)).toBeCloseTo(60000, 2);
+  });
+  it("chave antiga casa pela identidade estável e não pega outro item", () => {
+    const old = dec(`${JSON.stringify(["EP00474", "MACACAO TYVEK", 3, null])}#0`);
+    const items = [{ code: "XX1", desc: "OUTRO", qty: 3, amount: 10 }, { code: "EP00474", desc: "Macacão Tyvek", qty: 7, amount: 50 }];
+    const m = matchPurchaseDecisions(items, [old]);
+    expect(m[0]).toBeUndefined(); expect(m[1]).toBe(old);
+  });
 });

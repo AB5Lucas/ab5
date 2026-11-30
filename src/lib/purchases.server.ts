@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
 import { STOCK_REASON, STOCK_WORK_NAME, allocatePurchase, isIndustryClient, parsePurchaseReportChecked, purchaseFileMonth, purchaseItemEntries, type CcItem, type PClient, type PWork } from "./purchases";
-import { assetCategory, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, installmentPlan, purchaseItemKeys, purchaseDecisionRequired, type AssetDecision, type ExclusionRule, type PurchaseItemState } from "./purchase-policy";
+import { assetCategory, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, installmentPlan, purchaseItemKeys, purchaseDecisionRequired, matchPurchaseDecisions, adjustDecisionAmount, type AssetDecision, type ExclusionRule, type PurchaseItemState } from "./purchase-policy";
 import { purchaseMonthHours } from "./purchase-hours";
 
 type Credentials = { lovableKey: string; excelKey: string };
@@ -132,6 +132,7 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
   if (de) throw de;
   const items = line.items as CcItem[];
   const keys = purchaseItemKeys(items);
+  const matched = matchPurchaseDecisions(items, (decisions ?? []) as (AssetDecision & { id: string })[]);
   const states: PurchaseItemState[] = [];
   const entries: (ReturnType<typeof purchaseItemEntries>[number] & { purchase_item_key: string; competence_month: string })[] = [];
   // Source cents must reconcile before classifying or splitting.
@@ -162,7 +163,16 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
   for (const [index, original] of items.entries()) {
     const key = keys[index] ?? "";
     const item = { ...original, amount: (itemCents[index] ?? 0) / 100 };
-    const decision = (decisions as AssetDecision[]).find((d) => d.item_key === key);
+    let decision: AssetDecision | undefined = matched[index];
+    if (decision) {
+      // Mantém a decisão ligada ao item atual (chave nova) e no valor atual, sem voltar a pendente.
+      const adj = decision.mode === "pending" ? decision : adjustDecisionAmount(decision, item.amount);
+      if (adj.item_key !== key || adj !== decision) {
+        const { error: ue } = await supabaseAdmin.from("purchase_asset_decisions").update({ item_key: key, decided_amount: adj.decided_amount, monthly_amount: adj.monthly_amount }).eq("id", (decision as AssetDecision & { id: string }).id);
+        if (ue) throw ue;
+      }
+      decision = { ...adj, item_key: key };
+    }
     const asset = decision ? decision.is_asset : !!detectPurchaseAsset(item);
     const needsDecision = purchaseDecisionRequired(item, decision);
     const controlled = asset || !!decision || needsDecision;
@@ -172,7 +182,7 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
     const state: PurchaseItemState = { key, index, asset, status: "launched", reason: null, category: decision?.category ?? (asset ? assetCategory(item) : null), excluded: 0, pending: 0, launched: 0 };
     if (reason) { Object.assign(state, { status: "excluded", reason, excluded: item.amount }); }
     else if (needsDecision || decision?.mode === "pending") {
-      Object.assign(state, { status: "pending", reason: decision ? "Decisão do usuário pendente ou valor alterado" : "EPI ≥ R$ 20.000: decisão necessária", pending: item.amount });
+      Object.assign(state, { status: "pending", reason: decision ? "Decisão do usuário pendente" : "EPI ≥ R$ 20.000: decisão necessária", pending: item.amount });
     } else {
       const plan = decision?.mode === "installments" ? installmentPlan(item.amount, line.ref_month, decision.months, decision.monthly_amount) : [{ month: line.ref_month, amount: item.amount }];
       const itemDirection = decision?.target_work_id || decision?.target_client_id ? { client_id: decision.target_client_id ?? null, work_id: decision.target_work_id ?? null } : direction;
@@ -265,11 +275,25 @@ export async function executePurchaseSync(c: Credentials, opts: { force?: boolea
     const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: "" });
     // CC com total divergente fica de fora (sem lançar e sem apagar o que já havia); os demais entram.
     const { lines, issues } = parsePurchaseReportChecked(rows, { lenient: true });
-    const { data: existing, error } = await supabaseAdmin.from("purchase_cc_lines").select("id, cc_code").eq("ref_month", ym);
+    const { data: existing, error } = await supabaseAdmin.from("purchase_cc_lines").select("id, cc_code, target_client_id, target_work_id").eq("ref_month", ym);
     if (error) throw error;
     const keep = new Set([...lines.map((l) => l.cc), ...issues.map((i) => i.cc)]);
-    const stale = (existing ?? []).filter((e) => !keep.has(e.cc_code)).map((e) => e.id);
+    const staleRows = (existing ?? []).filter((e) => !keep.has(e.cc_code));
+    // CC que saiu do arquivo: só apaga se não tem decisão nem direcionamento manual; senão zera (sem lançamentos) e guarda as decisões.
+    const withDec = new Set<string>();
+    if (staleRows.length) {
+      const { data: dec, error: dle } = await supabaseAdmin.from("purchase_asset_decisions").select("purchase_cc_id").in("purchase_cc_id", staleRows.map((e) => e.id));
+      if (dle) throw dle;
+      for (const x of dec ?? []) if (x.purchase_cc_id) withDec.add(x.purchase_cc_id);
+    }
+    const keepZero = staleRows.filter((e) => withDec.has(e.id) || e.target_client_id || e.target_work_id).map((e) => e.id);
+    const stale = staleRows.filter((e) => !keepZero.includes(e.id)).map((e) => e.id);
     if (stale.length) { const d = await supabaseAdmin.from("purchase_cc_lines").delete().in("id", stale); if (d.error) throw d.error; }
+    if (keepZero.length) {
+      const z = await supabaseAdmin.from("work_entries").delete().in("purchase_cc_id", keepZero); if (z.error) throw z.error;
+      const u = await supabaseAdmin.from("purchase_cc_lines").update({ amount: 0, items: [], item_states: [], status: "launched", reason: "CC fora do relatório atual", launched_amount: 0, pending_amount: 0, excluded_amount: 0, file_path: file, synced_at: new Date().toISOString() }).in("id", keepZero);
+      if (u.error) throw u.error;
+    }
     let launched = 0, pending = 0;
     for (const l of lines) {
       const { data: row, error: ue } = await supabaseAdmin.from("purchase_cc_lines")
