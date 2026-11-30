@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-export type MultiFilterOption = { value: string; label: string };
+export type MultiFilterOption = { value: string; label: string; disabled?: boolean };
 
 const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
@@ -31,6 +31,8 @@ export function MultiFilter({
   hint,
   className,
   labelClassName,
+  searchable = false,
+  disabled = false,
 }: {
   title: string;
   options: MultiFilterOption[];
@@ -44,6 +46,9 @@ export function MultiFilter({
   className?: string;
   /** Classe do título (ex.: "text-xs" onde os outros títulos da barra são menores). */
   labelClassName?: string;
+  /** Exibe a busca mesmo em listas curtas. */
+  searchable?: boolean;
+  disabled?: boolean;
 }) {
   const id = useId();
   const [q, setQ] = useState("");
@@ -56,7 +61,7 @@ export function MultiFilter({
     : mode === "show"
       ? `${known.length} de ${total}`
       : known.length === 1
-        ? known[0]!.label
+        ? known[0]?.label ?? allLabel
         : `${known.length} selecionados`;
   const count = mode === "show" ? total - known.length : known.length;
   const shown = q.trim() ? options.filter((o) => norm(o.label).includes(norm(q.trim()))) : options;
@@ -67,7 +72,7 @@ export function MultiFilter({
       <Label htmlFor={id} className={cn("block", labelClassName)}>{title}</Label>
       <Popover onOpenChange={(o) => { if (o) setQ(""); }}>
         <PopoverTrigger asChild>
-          <Button id={id} type="button" variant="outline" className={cn("w-48 justify-start font-normal", className)} title={known.map((o) => o.label).join(", ")}>
+          <Button id={id} type="button" variant="outline" disabled={disabled} className={cn("w-48 justify-start font-normal", className)} title={known.map((o) => o.label).join(", ")}>
             <Filter className="h-4 w-4 shrink-0" />
             <span className={cn("truncate", !filtered && "text-muted-foreground")}>{summary}</span>
             {filtered && count > 0 && (
@@ -77,7 +82,7 @@ export function MultiFilter({
         </PopoverTrigger>
         <PopoverContent className="max-h-80 w-72 overflow-y-auto" align="start">
           {hint && <p className="mb-2 text-xs text-muted-foreground">{hint}</p>}
-          {total > 8 && (
+          {(searchable || total > 8) && (
             <Input className="mb-2 h-8" placeholder="Buscar" value={q} onChange={(e) => setQ(e.target.value)} />
           )}
           {mode === "show" ? (
@@ -94,7 +99,7 @@ export function MultiFilter({
           <div className="space-y-2">
             {shown.map((o) => (
               <label key={o.value} className="flex items-center gap-2 text-sm">
-                <Checkbox checked={set.has(o.value)} onCheckedChange={(c) => toggle(o.value, c === true)} />
+                <Checkbox checked={set.has(o.value)} disabled={o.disabled} onCheckedChange={(c) => toggle(o.value, c === true)} />
                 <span className="truncate">{o.label}</span>
               </label>
             ))}

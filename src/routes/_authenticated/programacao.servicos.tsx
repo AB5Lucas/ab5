@@ -2,18 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Car, ChevronLeft, ChevronRight, ClipboardList, Copy, GripVertical, ListFilter, Moon, Plus, Search, Users, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Car, ChevronLeft, ChevronRight, ClipboardList, Copy, GripVertical, Moon, Plus, Search, Users, X } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { TransportBuilderDialog } from "@/components/transport-builder-dialog";
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuItem,
-  DropdownMenuContent,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+import { MultiFilter } from "@/components/multi-filter";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -287,11 +279,6 @@ function ServicesPage() {
       .upsert({ user_id: user!.id, client_id: clientId, ...next, updated_at: new Date().toISOString() }, { onConflict: "user_id,client_id" });
     if (error) toast.error(error.message);
   };
-  const toggleHidden = (id: string) => {
-    const n = new Set(hidden);
-    if (n.has(id)) n.delete(id); else n.add(id);
-    savePrefs({ hidden_work_ids: [...n] });
-  };
 
   const shown = useMemo(() => {
     const rank = (id: string) => { const i = order.indexOf(id); return i < 0 ? 9999 : i; };
@@ -313,17 +300,15 @@ function ServicesPage() {
   };
   /** Serviço com efetivo alocado aparece sempre (não dá para esconder); os vazios só se exibidos à mão e não escondidos. */
   const visible = useMemo(() => shown.filter((w) => withMO.has(w.id) || (!hidden.has(w.id) && manualShown.has(w.id))), [shown, hidden, withMO, manualShown]);
-  const toggleVisible = (id: string) => {
-    const isOn = visible.some((w) => w.id === id);
-    const manual = new Set(manualShown);
-    if (isOn) {
-      if (withMO.has(id)) { toast.info("Serviço com efetivo alocado fica sempre visível"); return; }
-      manual.delete(id);
-      saveManual(manual);
-    } else {
-      if (!withMO.has(id)) { manual.add(id); saveManual(manual); }
-      if (hidden.has(id)) toggleHidden(id);
+  const selectVisible = (ids: string[]) => {
+    const selected = new Set(ids);
+    saveManual(new Set(ids.filter((id) => !withMO.has(id))));
+    const nextHidden = new Set(hidden);
+    for (const w of shown) {
+      if (selected.has(w.id) || withMO.has(w.id)) nextHidden.delete(w.id);
+      else nextHidden.add(w.id);
     }
+    savePrefs({ hidden_work_ids: [...nextHidden] });
   };
   const [orderDrag, setOrderDrag] = useState<string | null>(null);
   function reorder(targetId: string) {
@@ -627,36 +612,16 @@ function ServicesPage() {
             </SelectContent>
           </Select>
         </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="outline" disabled={!clientId}>
-              <ListFilter className="h-4 w-4" /> Serviços
-              {visible.length < shown.length && <Badge variant="secondary" className="ml-1 px-1 py-0 text-[10px]">{visible.length}/{shown.length}</Badge>}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-64">
-            <DropdownMenuLabel>Serviços que aparecem</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              disabled={visible.length === 0}
-              onSelect={(e) => { e.preventDefault(); saveManual(new Set()); savePrefs({ hidden_work_ids: [...new Set([...hidden, ...shown.map((w) => w.id)])] }); }}
-            >
-              Desmarcar todos
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            {shown.map((w) => (
-              <DropdownMenuCheckboxItem
-                key={w.id}
-                checked={visible.some((v) => v.id === w.id)}
-                disabled={withMO.has(w.id)}
-                onCheckedChange={() => toggleVisible(w.id)}
-                onSelect={(e) => e.preventDefault()}
-              >
-                {w.name}{withMO.has(w.id) && <span className="ml-1 text-[10px] text-muted-foreground">(com efetivo)</span>}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <MultiFilter
+          title="Serviços"
+          mode="show"
+          searchable
+          disabled={!clientId}
+          labelClassName="text-xs"
+          options={shown.map((w) => ({ value: w.id, label: `${w.name}${withMO.has(w.id) ? " (com efetivo)" : ""}`, disabled: withMO.has(w.id) }))}
+          values={visible.map((w) => w.id)}
+          onChange={selectVisible}
+        />
         <AlertDialog>
           <AlertDialogTrigger asChild>
             <Button variant="outline" disabled={!clientId || copy.isPending}>
