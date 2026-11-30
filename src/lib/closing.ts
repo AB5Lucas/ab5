@@ -24,12 +24,14 @@ const statusLabel = (k: string) => (k.startsWith("integracao") ? "Integração" 
 export type DayRow = { date: string; work: string; status: string; counted: boolean; reason?: string | undefined };
 export type VtRow = { date: string; work: string; pays: boolean; value: number };
 export type PrizeRow = { date: string; vehicle: string; work: string; distance: number; value: number };
-export type Adjustment = { id: string; collaborator_id: string; kind: "vt" | "premio"; entry_date: string; description: string | null; amount: number; notes: string | null };
+export type Adjustment = { id: string; collaborator_id: string; kind: "vt" | "premio" | "geral"; entry_date: string; description: string | null; amount: number; notes: string | null };
 export type ClosingRow = {
   id: string; reg: string; name: string;
   meals: number; days: DayRow[];
   vtAuto: number; vtRows: VtRow[]; vtManual: number;
   prizeAuto: number; prizeRows: PrizeRow[]; prizeManual: number;
+  /** Prêmios gerais lançados à mão (closing_adjustments.kind = geral, motivo obrigatório). */
+  generalManual: number;
   adjustments: Adjustment[];
   contract?: string;
 };
@@ -194,7 +196,7 @@ export async function loadClosing(month: string): Promise<ClosingRow[]> {
   const get = (id: string, c: any) => {
     let r = rows.get(id);
     if (!r) {
-      r = { id, reg: c?.registration_number ?? "", name: c?.full_name ?? "—", meals: 0, days: [], vtAuto: 0, vtRows: [], vtManual: 0, prizeAuto: 0, prizeRows: [], prizeManual: 0, adjustments: [], driver: false, seen: new Set() };
+      r = { id, reg: c?.registration_number ?? "", name: c?.full_name ?? "—", meals: 0, days: [], vtAuto: 0, vtRows: [], vtManual: 0, prizeAuto: 0, prizeRows: [], prizeManual: 0, generalManual: 0, adjustments: [], driver: false, seen: new Set() };
       rows.set(id, r);
     }
     return r;
@@ -308,6 +310,7 @@ export async function loadClosing(month: string): Promise<ClosingRow[]> {
     r.prizeAuto = r.prizeRows.reduce((s, v) => s + v.value, 0);
     r.vtManual = r.adjustments.filter((a) => a.kind === "vt").reduce((s, a) => s + Number(a.amount), 0);
     r.prizeManual = r.adjustments.filter((a) => a.kind === "premio").reduce((s, a) => s + Number(a.amount), 0);
+    r.generalManual = r.adjustments.filter((a) => a.kind === "geral").reduce((s, a) => s + Number(a.amount), 0);
     return r;
   }).filter((r) => r.days.length || r.adjustments.length || r.vtRows.length)
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));

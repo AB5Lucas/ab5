@@ -2,11 +2,12 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowUpDown, ChevronLeft, ChevronRight, Download, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { ArrowUpDown, ChevronLeft, ChevronRight, Download, Gift, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { MultiFilter } from "@/components/multi-filter";
+import { SearchSelect } from "@/components/search-select";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -83,8 +84,9 @@ const shift = (m: string, n: number) => {
   const d = new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1 + n, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 };
-type SortKey = "reg" | "name" | "meals" | "vt" | "prize";
-type Detail = { kind: "meals" | "vt" | "premio"; id: string } | null;
+type SortKey = "reg" | "name" | "meals" | "vt" | "prize" | "general";
+type Detail = { kind: "meals" | "vt" | "premio" | "geral"; id: string } | null;
+const KIND_LABEL = { vt: "Vale Transporte", premio: "Prêmio Viagem", geral: "Prêmio Geral" } as const;
 
 function ClosingPage() {
   const { canWrite } = useCurrentUser();
@@ -92,6 +94,7 @@ function ClosingPage() {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: "name", asc: true });
   const [detail, setDetail] = useState<Detail>(null);
+  const [adding, setAdding] = useState(false);
 
   const data = useQuery({ queryKey: ["closing", month], queryFn: () => loadClosing(month) });
   const [from, setFrom] = useState("");
@@ -115,6 +118,7 @@ function ClosingPage() {
         prizeAuto: prizeRows.reduce((s, p) => s + p.value, 0),
         vtManual: adjustments.filter((a) => a.kind === "vt").reduce((s, a) => s + Number(a.amount), 0),
         prizeManual: adjustments.filter((a) => a.kind === "premio").reduce((s, a) => s + Number(a.amount), 0),
+        generalManual: adjustments.filter((a) => a.kind === "geral").reduce((s, a) => s + Number(a.amount), 0),
       };
     }).filter((r) => !ranged || r.days.length || r.vtRows.length || r.adjustments.length);
   }, [data.data, from, to, types]);
@@ -124,7 +128,7 @@ function ClosingPage() {
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
     const f = rows.filter((r) => !s || r.name.toLowerCase().includes(s) || r.reg.toLowerCase().includes(s));
-    const val = (r: ClosingRow) => ({ reg: r.reg, name: r.name, meals: r.meals, vt: vt(r), prize: prize(r) })[sort.key];
+    const val = (r: ClosingRow) => ({ reg: r.reg, name: r.name, meals: r.meals, vt: vt(r), prize: prize(r), general: r.generalManual })[sort.key];
     return f.sort((a, b) => {
       const x = val(a), y = val(b);
       const c = typeof x === "number" ? x - (y as number) : String(x).localeCompare(String(y), "pt-BR", { numeric: true });
@@ -132,7 +136,7 @@ function ClosingPage() {
     });
   }, [rows, q, sort]);
 
-  const tot = list.reduce((t, r) => ({ meals: t.meals + r.meals, vt: t.vt + vt(r), prize: t.prize + prize(r) }), { meals: 0, vt: 0, prize: 0 });
+  const tot = list.reduce((t, r) => ({ meals: t.meals + r.meals, vt: t.vt + vt(r), prize: t.prize + prize(r), general: t.general + r.generalManual }), { meals: 0, vt: 0, prize: 0, general: 0 });
   const current = detail ? rows.find((r) => r.id === detail.id) ?? null : null;
   const { start, end } = periodOf(month);
   const endIncl = new Date(end + "T12:00:00"); endIncl.setDate(endIncl.getDate() - 1);
@@ -140,15 +144,15 @@ function ClosingPage() {
 
   async function exportXlsx() {
     const XLSX = await loadXlsx();
-    const main = list.map((r) => ({ Matrícula: r.reg, "Nome completo": r.name, "Quantidade de refeição": r.meals, "Vale Transporte": vt(r), "Prêmio Viagem": prize(r) }));
-    main.push({ Matrícula: "TOTAL", "Nome completo": "", "Quantidade de refeição": tot.meals, "Vale Transporte": tot.vt, "Prêmio Viagem": tot.prize });
+    const main = list.map((r) => ({ Matrícula: r.reg, "Nome completo": r.name, "Quantidade de refeição": r.meals, "Vale Transporte": vt(r), "Prêmio Viagem": prize(r), "Prêmios Gerais": r.generalManual }));
+    main.push({ Matrícula: "TOTAL", "Nome completo": "", "Quantidade de refeição": tot.meals, "Vale Transporte": tot.vt, "Prêmio Viagem": tot.prize, "Prêmios Gerais": tot.general });
     const det: Record<string, unknown>[] = [];
     for (const r of list) {
       const base = { Colaborador: r.name, Matrícula: r.reg };
       r.days.forEach((d) => det.push({ ...base, Data: brFull(d.date), Tipo: "Refeição", "Obra/descrição": d.work, "Valor automático": d.counted ? 1 : 0, "Valor manual": "", Observação: d.counted ? "Trabalhado" : d.reason }));
       r.vtRows.forEach((v) => det.push({ ...base, Data: brFull(v.date), Tipo: "Vale Transporte", "Obra/descrição": v.work, "Valor automático": v.value, "Valor manual": "", Observação: v.pays ? "" : "Sem VT" }));
       r.prizeRows.forEach((p) => det.push({ ...base, Data: brFull(p.date), Tipo: "Prêmio Viagem", "Obra/descrição": `${p.work} (${p.vehicle})`, "Valor automático": p.value, "Valor manual": "", Observação: `${p.distance} km` }));
-      r.adjustments.forEach((a) => det.push({ ...base, Data: brFull(a.entry_date), Tipo: a.kind === "vt" ? "Vale Transporte (Manual)" : "Prêmio Viagem (Manual)", "Obra/descrição": a.description ?? "", "Valor automático": "", "Valor manual": Number(a.amount), Observação: a.notes ?? "" }));
+      r.adjustments.forEach((a) => det.push({ ...base, Data: brFull(a.entry_date), Tipo: a.kind === "geral" ? "Prêmio Geral" : `${KIND_LABEL[a.kind]} (Manual)`, "Obra/descrição": a.description ?? "", "Valor automático": "", "Valor manual": Number(a.amount), Observação: a.notes ?? "" }));
     }
     const fmt = (rowsData: Record<string, unknown>[], isMoney: (k: string, r: Record<string, unknown>) => boolean) => {
       const ws = XLSX.utils.json_to_sheet(rowsData);
@@ -164,7 +168,7 @@ function ClosingPage() {
       return ws;
     };
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, fmt(main, (k) => k === "Vale Transporte" || k === "Prêmio Viagem"), "Fechamento");
+    XLSX.utils.book_append_sheet(wb, fmt(main, (k) => k === "Vale Transporte" || k === "Prêmio Viagem" || k === "Prêmios Gerais"), "Fechamento");
     XLSX.utils.book_append_sheet(wb, fmt(det, (k, r) => k === "Valor manual" || (k === "Valor automático" && r["Tipo"] !== "Refeição")), "Detalhamento");
     XLSX.writeFile(wb, `Fechamento_${month.slice(5, 7)}-${month.slice(0, 4)}.xlsx`);
   }
@@ -209,6 +213,7 @@ function ClosingPage() {
           <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
           <Input className="pl-8" placeholder="Buscar por matrícula ou nome" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
+        {canWrite && <Button variant="outline" onClick={() => setAdding(true)}><Gift className="h-4 w-4" /> Adicionar prêmio</Button>}
         <Button onClick={exportXlsx} disabled={!list.length}><Download className="h-4 w-4" /> Exportar Planilha</Button>
       </div>
 
@@ -221,11 +226,12 @@ function ClosingPage() {
               {head("meals", "Quantidade de refeição", true)}
               {head("vt", "Vale Transporte + Prêmio Motorista", true)}
               {head("prize", "Valor pago de Prêmio Viagem", true)}
+              {head("general", "Prêmios Gerais", true)}
             </TableRow>
           </TableHeader>
           <TableBody>
-            {data.isLoading && <TableRow><TableCell colSpan={5}>Carregando...</TableCell></TableRow>}
-            {!data.isLoading && !list.length && <TableRow><TableCell colSpan={5} className="text-muted-foreground">Nenhum colaborador nesta competência.</TableCell></TableRow>}
+            {data.isLoading && <TableRow><TableCell colSpan={6}>Carregando...</TableCell></TableRow>}
+            {!data.isLoading && !list.length && <TableRow><TableCell colSpan={6} className="text-muted-foreground">Nenhum colaborador nesta competência.</TableCell></TableRow>}
             {list.map((r) => (
               <TableRow key={r.id}>
                 <TableCell>{r.reg}</TableCell>
@@ -233,6 +239,7 @@ function ClosingPage() {
                 <TableCell className="text-right"><button className="underline-offset-2 hover:underline" onClick={() => setDetail({ kind: "meals", id: r.id })}>{r.meals}</button></TableCell>
                 <TableCell className="text-right"><button className="underline-offset-2 hover:underline" onClick={() => setDetail({ kind: "vt", id: r.id })}>{money(vt(r))}</button></TableCell>
                 <TableCell className="text-right"><button className="underline-offset-2 hover:underline" onClick={() => setDetail({ kind: "premio", id: r.id })}>{money(prize(r))}</button></TableCell>
+                <TableCell className="text-right"><button className="underline-offset-2 hover:underline" onClick={() => setDetail({ kind: "geral", id: r.id })}>{money(r.generalManual)}</button></TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -243,6 +250,7 @@ function ClosingPage() {
                 <TableCell className="text-right font-semibold">{tot.meals}</TableCell>
                 <TableCell className="text-right font-semibold">{money(tot.vt)}</TableCell>
                 <TableCell className="text-right font-semibold">{money(tot.prize)}</TableCell>
+                <TableCell className="text-right font-semibold">{money(tot.general)}</TableCell>
               </TableRow>
             </TableFooter>
           )}
@@ -254,20 +262,85 @@ function ClosingPage() {
           {current && detail && (
             <>
               <DialogHeader>
-                <DialogTitle>{detail.kind === "meals" ? "Refeições" : detail.kind === "vt" ? "Vale Transporte" : "Prêmio Viagem"} — {current.name}</DialogTitle>
+                <DialogTitle>{detail.kind === "meals" ? "Refeições" : detail.kind === "geral" ? "Prêmios Gerais" : KIND_LABEL[detail.kind]} — {current.name}</DialogTitle>
               </DialogHeader>
               <p className="text-sm text-muted-foreground">Competência: {monthLabel(month)}</p>
               {detail.kind === "meals" && <MealsDetail r={current} />}
               {detail.kind === "vt" && <VtDetail r={current} />}
               {detail.kind === "premio" && <PrizeDetail r={current} />}
               {detail.kind !== "meals" && (
-                <ManualSection r={current} kind={detail.kind} month={month} canWrite={canWrite} auto={detail.kind === "vt" ? current.vtAuto : current.prizeAuto} />
+                <ManualSection r={current} kind={detail.kind} month={month} canWrite={canWrite} auto={detail.kind === "vt" ? current.vtAuto : detail.kind === "premio" ? current.prizeAuto : 0} />
               )}
             </>
           )}
         </DialogContent>
       </Dialog>
+      <AddGeneralPrize open={adding} onClose={() => setAdding(false)} month={month} />
     </div>
+  );
+}
+
+/** Data do lançamento: hoje se estiver na competência aberta, senão o 1º dia dela. */
+function entryDateFor(month: string) {
+  const { start, end } = periodOf(month);
+  const d = new Date();
+  const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  return today >= start && today < end ? today : start;
+}
+
+function AddGeneralPrize({ open, onClose, month }: { open: boolean; onClose: () => void; month: string }) {
+  const qc = useQueryClient();
+  const [person, setPerson] = useState("");
+  const [amount, setAmount] = useState("");
+  const [reason, setReason] = useState("");
+  const people = useQuery({
+    queryKey: ["collaborators-active-names"],
+    enabled: open,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("collaborators").select("id, full_name, registration_number").eq("status", "active").order("full_name");
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const value = Number(amount.replace(/\./g, "").replace(",", "."));
+  const ok = !!person && value > 0 && !!reason.trim();
+  const reset = () => { setPerson(""); setAmount(""); setReason(""); onClose(); };
+  const save = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.from("closing_adjustments").insert({
+        collaborator_id: person, kind: "geral", entry_date: entryDateFor(month), description: "Prêmio geral", amount: value, notes: reason.trim(),
+      });
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success("Prêmio lançado"); qc.invalidateQueries({ queryKey: ["closing"] }); reset(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && reset()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Adicionar prêmio</DialogTitle></DialogHeader>
+        <p className="text-sm text-muted-foreground">Entra na coluna Prêmios Gerais da competência {monthLabel(month)}.</p>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <Label>Nome</Label>
+            <SearchSelect value={person} onChange={setPerson} placeholder="Escolha o colaborador" searchPlaceholder="Digite o nome ou a matrícula"
+              options={(people.data ?? []).map((c) => ({ value: c.id, label: c.full_name, hint: c.registration_number ?? undefined }))} />
+          </div>
+          <div className="space-y-1">
+            <Label>Valor (R$)</Label>
+            <Input inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} />
+          </div>
+          <div className="space-y-1">
+            <Label>Motivo <span className="text-destructive">*</span></Label>
+            <Textarea placeholder="Obrigatório" value={reason} onChange={(e) => setReason(e.target.value)} />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={reset}>Cancelar</Button>
+          <Button disabled={!ok || save.isPending} onClick={() => save.mutate()}>Salvar</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -309,7 +382,7 @@ function PrizeDetail({ r }: { r: ClosingRow }) {
     <Table>
       <TableHeader><TableRow><TableHead>Data</TableHead><TableHead>Veículo</TableHead><TableHead>Obra</TableHead><TableHead className="text-right">Distância</TableHead><TableHead className="text-right">Prêmio</TableHead></TableRow></TableHeader>
       <TableBody>
-        {r.prizeRows.length === 0 && <TableRow><TableCell colSpan={5} className="text-muted-foreground">Sem viagens com prêmio.</TableCell></TableRow>}
+        {r.prizeRows.length === 0 && <TableRow><TableCell colSpan={6} className="text-muted-foreground">Sem viagens com prêmio.</TableCell></TableRow>}
         {r.prizeRows.map((p, i) => (
           <TableRow key={i}><TableCell>{br(p.date)}</TableCell><TableCell>{p.vehicle}</TableCell><TableCell>{p.work}</TableCell><TableCell className="text-right">{p.distance.toLocaleString("pt-BR")} km</TableCell><TableCell className="text-right">{money(p.value)}</TableCell></TableRow>
         ))}
@@ -318,16 +391,18 @@ function PrizeDetail({ r }: { r: ClosingRow }) {
   );
 }
 
-function ManualSection({ r, kind, month, canWrite, auto }: { r: ClosingRow; kind: "vt" | "premio"; month: string; canWrite: boolean; auto: number }) {
+function ManualSection({ r, kind, month, canWrite, auto }: { r: ClosingRow; kind: "vt" | "premio" | "geral"; month: string; canWrite: boolean; auto: number }) {
   const qc = useQueryClient();
   const items = r.adjustments.filter((a) => a.kind === kind);
   const manual = items.reduce((s, a) => s + Number(a.amount), 0);
   const [edit, setEdit] = useState<Partial<Adjustment> | null>(null);
   const { start } = periodOf(month);
-  const label = kind === "vt" ? "Vale Transporte" : "Prêmio Viagem";
+  const label = KIND_LABEL[kind];
+  const isGeneral = kind === "geral";
 
   const save = useMutation({
     mutationFn: async () => {
+      if (isGeneral && !edit!.notes?.trim()) throw new Error("Informe o motivo do prêmio.");
       const payload = {
         collaborator_id: r.id, kind, entry_date: edit!.entry_date!, description: edit!.description || null,
         amount: Number(String(edit!.amount ?? 0).replace(",", ".")) || 0, notes: edit!.notes || null,
@@ -349,8 +424,8 @@ function ManualSection({ r, kind, month, canWrite, auto }: { r: ClosingRow; kind
   return (
     <div className="space-y-3 border-t border-border pt-3">
       <div className="flex items-center justify-between">
-        <p className="font-display text-sm font-semibold uppercase tracking-wide">Lançamentos manuais</p>
-        {canWrite && <Button size="sm" onClick={() => setEdit({ entry_date: start, amount: 0 })}><Plus className="h-4 w-4" /> Adicionar {label}</Button>}
+        <p className="font-display text-sm font-semibold uppercase tracking-wide">{isGeneral ? "Prêmios lançados" : "Lançamentos manuais"}</p>
+        {canWrite && <Button size="sm" onClick={() => setEdit({ entry_date: isGeneral ? entryDateFor(month) : start, amount: 0, ...(isGeneral ? { description: "Prêmio geral" } : {}) })}><Plus className="h-4 w-4" /> Adicionar {label}</Button>}
       </div>
       {items.length > 0 && (
         <Table>
@@ -358,7 +433,7 @@ function ManualSection({ r, kind, month, canWrite, auto }: { r: ClosingRow; kind
             {items.map((a) => (
               <TableRow key={a.id}>
                 <TableCell>{br(a.entry_date)}</TableCell>
-                <TableCell><Badge variant="secondary">Manual</Badge></TableCell>
+                <TableCell><Badge variant="secondary">{isGeneral ? "Prêmio" : "Manual"}</Badge></TableCell>
                 <TableCell>{a.description}{a.notes && <span className="block text-xs text-muted-foreground">{a.notes}</span>}</TableCell>
                 <TableCell className="text-right">{money(Number(a.amount))}</TableCell>
                 <TableCell className="w-20 text-right">
@@ -374,26 +449,27 @@ function ManualSection({ r, kind, month, canWrite, auto }: { r: ClosingRow; kind
           </TableBody>
         </Table>
       )}
-      <div className="grid gap-1 text-sm sm:grid-cols-3">
+      {isGeneral && !items.length && <p className="text-sm text-muted-foreground">Nenhum prêmio geral nesta competência.</p>}
+      {isGeneral ? <p className="text-sm font-semibold">Total de prêmios gerais: {money(manual)}</p> : <div className="grid gap-1 text-sm sm:grid-cols-3">
         <p><span className="text-muted-foreground">{kind === "vt" ? "VT" : "Prêmio"} automático:</span> {money(auto)}</p>
         <p><span className="text-muted-foreground">Ajustes manuais:</span> {money(manual)}</p>
         <p className="font-semibold">Total pago: {money(auto + manual)}</p>
-      </div>
+      </div>}
 
       <Dialog open={!!edit} onOpenChange={(o) => !o && setEdit(null)}>
         <DialogContent>
-          <DialogHeader><DialogTitle>{edit?.id ? "Editar" : "Adicionar"} {label} (Manual)</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>{edit?.id ? "Editar" : "Adicionar"} {label}{isGeneral ? "" : " (Manual)"}</DialogTitle></DialogHeader>
           {edit && (
             <div className="space-y-3">
               <div><Label>Data</Label><Input type="date" value={edit.entry_date ?? ""} onChange={(e) => setEdit({ ...edit, entry_date: e.target.value })} /></div>
               <div><Label>{kind === "vt" ? "Obra ou descrição" : "Descrição"}</Label><Input value={edit.description ?? ""} onChange={(e) => setEdit({ ...edit, description: e.target.value })} /></div>
               <div><Label>Valor (R$)</Label><Input value={String(edit.amount ?? "")} onChange={(e) => setEdit({ ...edit, amount: e.target.value as unknown as number })} /></div>
-              <div><Label>Observação</Label><Textarea value={edit.notes ?? ""} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></div>
+              <div><Label>{isGeneral ? <>Motivo <span className="text-destructive">*</span></> : "Observação"}</Label><Textarea value={edit.notes ?? ""} onChange={(e) => setEdit({ ...edit, notes: e.target.value })} /></div>
             </div>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEdit(null)}>Cancelar</Button>
-            <Button disabled={!edit?.entry_date || save.isPending} onClick={() => save.mutate()}>Salvar</Button>
+            <Button disabled={!edit?.entry_date || (isGeneral && (!edit?.notes?.trim() || !(Number(String(edit?.amount ?? 0).replace(",", ".")) > 0))) || save.isPending} onClick={() => save.mutate()}>Salvar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
