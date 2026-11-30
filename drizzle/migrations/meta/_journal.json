@@ -1422,6 +1422,13 @@
       "when": 1796056967101,
       "tag": "0202_almoxarifado_fase_1",
       "breakpoints": true
+    },
+    {
+      "idx": 203,
+      "version": "7",
+      "when": 1796057441491,
+      "tag": "0203_alm_sc_auto_send",
+      "breakpoints": true
     }
   ]
 }

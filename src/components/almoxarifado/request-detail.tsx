@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
 import { useClientsList, useScUsers } from "@/components/compras/sc-shared";
 import { itemStatusClass, pendingForSc, requestStatus } from "@/lib/almoxarifado";
 import { Button } from "@/components/ui/button";
@@ -22,8 +23,15 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
   const [confirmSc, setConfirmSc] = useState(false);
   const [addItem, setAddItem] = useState<{ quantity: string; unit: string; description: string } | null>(null);
   const done = () => { qc.invalidateQueries({ queryKey: ["alm-request", id] }); qc.invalidateQueries({ queryKey: ["alm-requests"] }); };
+  // Diz qual caminho a SC gerada tomou (último registro do histórico da requisição).
+  async function scOutcome() {
+    const { data } = await supabase.from("alm_events").select("action, after").eq("request_id", id).like("action", "SC gerada%").order("at", { ascending: false }).limit(1).maybeSingle();
+    const after = (data?.after ?? {}) as { sc?: string; motivo?: string };
+    if (data?.action === "SC gerada e enviada à validação") toast.success(`${after.sc ?? "SC"} gerada e enviada automaticamente ao validador.`);
+    else toast.warning(`${after.sc ?? "SC"} ficou em rascunho do requisitante. Falta: ${after.motivo ?? "revisar a SC"}.`, { duration: 12000 });
+  }
   const act = useMutation({ mutationFn: ({ fn, args }: { fn: string; args: Record<string, unknown> }) => almRpc(fn, args),
-    onSuccess: (_d, v) => { done(); setServe(null); setCancel(null); setConfirmSc(false); setAddItem(null); if (v.fn === "alm_generate_sc") toast.success("SC gerada em rascunho do requisitante."); },
+    onSuccess: (_d, v) => { done(); setServe(null); setCancel(null); setConfirmSc(false); setAddItem(null); if (v.fn === "alm_generate_sc") void scOutcome(); },
     onError: (e: Error) => toast.error(e.message) });
   const r = q.data?.request; const items = q.data?.items ?? [];
   if (!r) return <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent><DialogHeader><DialogTitle>Requisição</DialogTitle><DialogDescription>{q.isLoading ? "Carregando…" : "Requisição não encontrada ou sem acesso."}</DialogDescription></DialogHeader></DialogContent></Dialog>;
@@ -82,9 +90,9 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
     {cancel && <Dialog open onOpenChange={(o) => !o && setCancel(null)}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>{cancel.id ? "Cancelar item" : "Cancelar requisição"}</DialogTitle><DialogDescription>O motivo fica no histórico.</DialogDescription></DialogHeader>
       <Input placeholder="Motivo *" value={cancel.reason} onChange={(e) => setCancel({ ...cancel, reason: e.target.value })} />
       <DialogFooter><Button variant="destructive" disabled={!cancel.reason.trim() || act.isPending} onClick={() => act.mutate(cancel.id ? { fn: "alm_item_set", args: { _id: cancel.id, _p: { status: "CANCELADO", reason: cancel.reason } } } : { fn: "alm_request_cancel", args: { _req: id, _reason: cancel.reason } })}>Cancelar</Button></DialogFooter></DialogContent></Dialog>}
-    {confirmSc && <Dialog open onOpenChange={(o) => !o && setConfirmSc(false)}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>Gerar SC</DialogTitle><DialogDescription>A SC nasce em rascunho em nome de {names.get(r.requester_id) ?? r.requester_name}, com o prazo dos itens. O requisitante preenche a verba e envia para validação.</DialogDescription></DialogHeader>
+    {confirmSc && <Dialog open onOpenChange={(o) => !o && setConfirmSc(false)}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>Gerar SC</DialogTitle><DialogDescription>A SC é gerada em nome de {names.get(r.requester_id) ?? r.requester_name}, com o prazo dos itens. Se o requisitante tem validador e a SC já tem tudo o que o envio exige (como a verba), ela vai direto para a validação. Senão fica em rascunho do requisitante, e o aviso dele diz o que falta preencher.</DialogDescription></DialogHeader>
       <ul className="space-y-1 text-sm">{toSc.map((i) => <li key={i.id}>• {Number(i.status === "ALMOXARIFADO" ? i.served_qty : i.quantity).toLocaleString("pt-BR")} {i.unit} — {i.description}{i.status === "ALMOXARIFADO" && <span className="text-muted-foreground"> (Repor estoque)</span>}</li>)}</ul>
-      <DialogFooter><Button disabled={act.isPending} onClick={() => act.mutate({ fn: "alm_generate_sc", args: { _req: id } })}>{act.isPending ? "Gerando…" : "Gerar SC"}</Button></DialogFooter></DialogContent></Dialog>}
+      <DialogFooter><Button disabled={act.isPending} onClick={() => act.mutate({ fn: "alm_generate_sc", args: { _req: id } })}>{act.isPending ? "Gerando…" : "Gerar e enviar SC"}</Button></DialogFooter></DialogContent></Dialog>}
   </DialogContent></Dialog>;
 }
 

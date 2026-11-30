@@ -9659,6 +9659,7 @@ export type Database = {
         Returns: undefined
       }
       purchase_request_send: { Args: { _id: string }; Returns: string }
+      purchase_request_send_core: { Args: { _id: string }; Returns: string }
       purchase_request_set_status: {
         Args: { _date?: string; _id: string; _notes: string; _status: string }
         Returns: undefined
