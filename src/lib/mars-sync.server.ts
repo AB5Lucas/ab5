@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
 import {
   MARS_CLIENT, MARS_CONTRACT_ORDER, MARS_CONTRACT_VALUE, contractMeasured, marsFile, marsSheetName, matchWork,
-  findBoilerWork, findScaffoldWork, isBoilerRow, isQuote, isScaffoldRow, norm, parseMarsSheet, prevMonth, rowsToSync, splitContract, type MarsOrder, type MarsRow, type MarsWork,
+  findBoilerWork, findScaffoldWork, isQuote, isScaffoldRow, norm, parseMarsSheet, prevMonth, rowsToSync, splitContract, type MarsOrder, type MarsRow, type MarsWork,
 } from "./mars-sync";
 
 type Credentials = { lovableKey: string; excelKey: string };
@@ -97,7 +97,7 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false)
   let created = 0; let updated = 0; const notes: string[] = [];
   const items = rowsToSync(parsed, firstRun);
   const scaffold = findScaffoldWork(works);
-  const boiler = findBoilerWork(works);
+  const boiler = findBoilerWork(works); // só para atualizar linhas já gravadas nela
   const ignored = parsed.filter((r) => !r.contract).length - items.length;
 
   // Tudo é juntado na memória e gravado em lote no fim (uma linha por vez estourava o tempo do servidor).
@@ -155,7 +155,8 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false)
       continue;
     }
     // Andaime → Contrato Andaimes; Caldeiraria → Base Calderaria (pela Categoria): entra como linha nova, não cria serviço.
-    const pool = scaffold && isScaffoldRow(r) ? scaffold : boiler && isBoilerRow(r) ? boiler : null;
+    // Desde 01/12/2026 Caldeiraria vira serviço próprio, 1 a 1 (Base Calderaria inativada).
+    const pool = scaffold && isScaffoldRow(r) ? scaffold : null;
     if (pool) {
       await saveOrders(pool, [...(pool.orders ?? []), { number: r.order ?? "", value: r.value, date }]);
       updated++;
@@ -244,7 +245,7 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false)
   // Ordens primeiro (o faturamento repete o item com outro CC às vezes); Contrato Andaimes junta vários itens e não recebe sufixo.
   const seenSuffix = new Set<string>();
   for (const r of [...parsed.filter((x) => x.table === "ordens"), ...parsed.filter((x) => x.table !== "ordens")]) {
-    if (!r.suffix || r.contract || r.cancelled || isScaffoldRow(r) || isBoilerRow(r) || mismatchKeys.has(r.key)) continue;
+    if (!r.suffix || r.contract || r.cancelled || isScaffoldRow(r) || mismatchKeys.has(r.key)) continue;
     const wid = itemWork.get(r.key) ?? byKey.get(r.key)?.work_id ?? matchWork(r, works)?.id ?? null;
     const w = wid ? works.find((x) => x.id === wid) : undefined;
     const cur = (w?.cc_suffix ?? "").trim();

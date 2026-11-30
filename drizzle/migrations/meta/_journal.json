@@ -1436,6 +1436,20 @@
       "when": 1796058142313,
       "tag": "0204_alm_item_budget",
       "breakpoints": true
+    },
+    {
+      "idx": 205,
+      "version": "7",
+      "when": 1796063143492,
+      "tag": "0205_base_calderaria_close_dec",
+      "breakpoints": true
+    },
+    {
+      "idx": 206,
+      "version": "7",
+      "when": 1796063163945,
+      "tag": "0206_base_calderaria_insert_skip",
+      "breakpoints": true
     }
   ]
 }
