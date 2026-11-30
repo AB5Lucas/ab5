@@ -5,6 +5,7 @@ import { DRIVE, graph } from "./industry-sync.server";
 import { STOCK_REASON, STOCK_WORK_NAME, allocatePurchase, clientFromCcName, isIndustryClient, parsePurchaseReportChecked, purchaseFileMonth, purchaseItemEntries, type CcItem, type PClient, type PWork } from "./purchases";
 import { assetCategory, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, installmentPlan, purchaseItemKeys, purchaseDecisionRequired, matchPurchaseDecisions, adjustDecisionAmount, type AssetDecision, type ExclusionRule, type PurchaseItemState } from "./purchase-policy";
 import { purchaseMonthHours } from "./purchase-hours";
+import { resolvePurchaseAssetAllocation } from "./purchase-asset-allocation";
 
 type Credentials = { lovableKey: string; excelKey: string };
 /**
@@ -159,18 +160,7 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
     return h;
   }
   async function assetAllocation(ym: string, amount: number, dest = direction, destCc = cc) {
-    let h = await cachedHours(ym);
-    let a = allocatePurchase(destCc, amount, r.clients, r.works, h, dest);
-    // Search the latest actual movement month for the relevant CC, not global hours.
-    const [sy, sm] = ym.split("-").map(Number);
-    // Sem destino (nenhum cliente/serviço) voltar meses não muda nada; e só até 12 meses (antes eram 120, ~9 tabelas por mês, e travava).
-    for (let back = 1; back <= 12 && a.parts.length > 0 && !a.parts.some((part) => (h.get(part.work_id) ?? 0) > 0); back++) {
-      const prevMonth = new Date(Date.UTC(sy ?? 0, (sm ?? 1) - 1 - back, 1)).toISOString().slice(0, 7);
-      h = await cachedHours(prevMonth);
-      a = allocatePurchase(destCc, amount, r.clients, r.works, h, dest);
-      if (dest.work_id) break;
-    }
-    return { allocation: a, hours: h };
+    return resolvePurchaseAssetAllocation(ym, amount, destCc, r.clients, r.works, dest, cachedHours);
   }
   for (const [index, original] of items.entries()) {
     const key = keys[index] ?? "";

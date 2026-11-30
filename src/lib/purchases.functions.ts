@@ -43,9 +43,17 @@ export const directPurchase = createServerFn({ method: "POST" }).middleware([req
     return res;
   });
 
-export const reprocessPurchasesNow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+export const reprocessPurchasesNow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator((data: { line_id?: string } | undefined) => {
+    if (data?.line_id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(data.line_id)) throw new Error("Linha inválida");
+    return data ?? {};
+  }).handler(async ({ context, data }) => {
   await writeGuard(context.supabase);
-  const { reprocessPurchases } = await import("./purchases.server");
+  const { reprocessPurchases, applyLine } = await import("./purchases.server");
+  if (data.line_id) {
+    await applyLine(data.line_id);
+    return { processed: 1 };
+  }
   return reprocessPurchases();
 });
 
