@@ -1,3 +1,4 @@
+import { shortPersonName } from "@/lib/short-name";
 import { MENU_GROUPS } from "@/lib/menu";
 import { FitScreen } from "@/components/overview/fit-screen";
 import { useEffect, useMemo, useState } from "react";
@@ -84,7 +85,7 @@ function Overview() {
       vt += v; prize += p; meals += r.meals; manual += r.vtManual + r.prizeManual;
       for (const x of r.vtRows) if (x.pays) { const t = days.get(x.date); if (t) t.vt += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
       for (const x of r.prizeRows) { const t = days.get(x.date); if (t) t.prize += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
-      if (p > 0) ranking.push({ label: r.name.split(" ").slice(0, 2).join(" "), value: p });
+      if (p > 0) ranking.push({ label: shortPersonName(r.name), value: p });
     }
     const byWork = [...works.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([label, value]) => ({ label, value }));
     const paid = rows.filter((r) => r.vtAuto + r.vtManual + r.prizeAuto + r.prizeManual > 0).length;

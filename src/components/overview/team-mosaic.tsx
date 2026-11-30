@@ -1,3 +1,4 @@
+import { shortPersonName } from "@/lib/short-name";
 /**
  * Mosaico da equipe (dashboard de Funcionários): um círculo por colaborador ativo, com a cor da situação no dia
  * (em obra, Pátio, treinamento/ASO/integração, ausente, sem escala). Os círculos são posicionados à mão (absolute +
@@ -117,9 +118,7 @@ function placeOf(groups: Group[], f: Fit, hover: string | null): Layout {
   return { size, pos, heads, pill };
 }
 
-/** Primeiro e segundo nome (pula de/da/do/dos/das/e). */
-const twoNames = (n: string) => n.trim().split(/\s+/).filter((w, i) => i === 0 || !/^(d[aeo]s?|e)$/i.test(w)).slice(0, 2)
-  .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
+const twoNames = (n: string) => shortPersonName(n).split(" ").map((w) => /^(de|da|do|das|dos|e)$/i.test(w) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
 
 export function TeamMosaic({ people, title, dark }: { people: TeamPerson[]; title: string; dark?: boolean }) {
   const [mode, setMode] = useState<Mode>("fn");

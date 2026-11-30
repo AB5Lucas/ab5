@@ -1,3 +1,4 @@
+import { shortPersonName } from "@/lib/short-name";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, KeyRound } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -12,7 +13,7 @@ const add = (s: string, n: number) => {
 };
 const dow = (s: string) => new Date(`${s}T12:00:00`).getDay();
 const br = (s: string) => `${s.slice(8)}/${s.slice(5, 7)}`;
-const short = (n: string) => n.trim().split(/\s+/).slice(0, 2).join(" ");
+const short = shortPersonName;
 const WD = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
 /** Quem precisa passar o carro para outro motorista no próximo dia de escala. */

@@ -61,6 +61,9 @@ export function DocRadar({ docs }: { docs: RadarDoc[] }) {
         </svg>
       </div>
       <div className="shrink-0 border-t border-foreground/15 pt-2">
+        <div className="mb-1 grid grid-cols-[minmax(0,1fr)_repeat(3,2.5rem)] gap-1 text-right text-[9px] text-muted-foreground">
+          <span className="text-left">Documento</span><span>Vencidos</span><span>Até 30d</span><span>31–90d</span>
+        </div>
         <div className="space-y-1">
           {KINDS.map((k, i) => {
             const c = count(k.key);

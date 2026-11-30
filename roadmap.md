@@ -76,3 +76,7 @@
 - [ ] (aguarda resposta) extinguir grupos de acesso
 - [x] Corrigir e conferir submenus no celular sem abrir dashboards.
 - [x] Verificar escalação automática do efetivo do ADM: regra ativa; 16 pessoas de 30/11 já distribuídas em Administração.
+- [x] Documentos: ampliar resumo do radar e nomear colunas.
+- [x] Documentos: resumo de vencimentos por cliente e lista de pendências até agendamento.
+- [x] Documentos: novos gráficos de Conferência e Certificados.
+- [x] Unificar nomes curtos com palavras de ligação, testar e verificar telas.

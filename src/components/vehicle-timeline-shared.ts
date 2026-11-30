@@ -1,3 +1,4 @@
+import { shortPersonName } from "@/lib/short-name";
 /** Constantes, tipos e funções puras da aba Transporte (vehicle-timeline*). */
 export const EXTERNAL_KEY = "__external__";
 export const MAINTENANCE_KEY = "__maintenance__";
@@ -124,7 +125,7 @@ export function dateRange(from: string, to: string, skipWeekend: boolean): strin
   return out;
 }
 
-export const shortName = (full: string) => full.trim().split(/\s+/).slice(0, 2).join(" ");
+export const shortName = shortPersonName;
 export const fmtDay = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 /** Motoristas da linha (principal e fretes extras), sem repetir. */
