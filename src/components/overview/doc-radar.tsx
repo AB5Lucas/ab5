@@ -84,7 +84,7 @@ export function DocRadar({ docs, summary = true }: { docs: RadarDoc[]; summary?:
   return (
     <div className="relative flex h-full min-h-0 flex-col gap-2">
       <div className="relative flex min-h-0 flex-1 items-center justify-center">
-        <svg ref={svgRef} viewBox="0 0 400 400" className="h-full max-h-full w-auto max-w-full cursor-crosshair overflow-visible"
+        <svg ref={svgRef} viewBox="-6 2 412 416" className="h-full max-h-full w-auto max-w-full cursor-crosshair overflow-visible"
           onMouseMove={(e) => { const l = near(e); setHover(l.length ? l : null); }} onMouseLeave={() => setHover(null)}
           onClick={(e) => { const l = near(e); setPinned(l.length ? l : null); }}>
           {[30, 60, 90].map((dd) => <circle key={dd} cx={C} cy={C} r={R0 + (dd / MAXD) * (R1 - R0)} fill="none" className="stroke-foreground/20" strokeDasharray={dd === 90 ? undefined : "2 4"} />)}

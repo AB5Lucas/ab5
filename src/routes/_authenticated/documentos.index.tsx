@@ -141,7 +141,8 @@ function Overview() {
         if (!x.expires_at || x.expires_at > limit) continue;
         const days = diffDays(today, x.expires_at);
         if (days >= 0 && days < 84) weeks[Math.floor(days / 7)]!.value++;
-        radar.push({ id: `${kind}:${x.id}`, kind, person: active.get(x.collaborator_id) ?? "—", doc: doc(x), days, expires: x.expires_at });
+        // Marcados "Documentação" também ficam fora do radar (pedido 30/11).
+        if (!x.documentation) radar.push({ id: `${kind}:${x.id}`, kind, person: active.get(x.collaborator_id) ?? "—", doc: doc(x), days, expires: x.expires_at });
       }
     };
     add("aso", docsQ.data.aso, (x) => x.collaborator_id, () => "ASO");
