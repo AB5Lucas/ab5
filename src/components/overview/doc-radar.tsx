@@ -17,19 +17,20 @@ const br = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(
 export function DocRadar({ docs }: { docs: RadarDoc[] }) {
   const [hover, setHover] = useState<RadarDoc | null>(null);
   const pts = useMemo(() => docs.map((d) => {
-    const k = KINDS.find((x) => x.key === d.kind)!;
+    const k = KINDS.find((x) => x.key === d.kind);
+    if (!k) return null;
     const h = hash(d.id);
     const ang = ((k.a0 + 6 + (h % 1080) / 10) * Math.PI) / 180;
     const r = d.days < 0 ? 8 + ((h >> 3) % 30) : R0 + (Math.min(d.days, MAXD) / MAXD) * (R1 - R0);
     return { d, x: C + r * Math.cos(ang), y: C + r * Math.sin(ang), ang };
-  }), [docs]);
+  }).filter((point) => point !== null), [docs]);
   const count = (k: RadarDoc["kind"]) => {
     const l = docs.filter((d) => d.kind === k);
     return { late: l.filter((d) => d.days < 0).length, soon: l.filter((d) => d.days >= 0 && d.days <= 30).length, mid: l.filter((d) => d.days > 30).length };
   };
   const late = docs.filter((d) => d.days < 0).length;
   return (
-    <div className="flex h-full min-h-0 flex-col gap-3">
+    <div className="relative flex h-full min-h-0 flex-col gap-2">
       <div className="relative flex min-h-0 flex-1 items-center justify-center">
         <svg viewBox="0 0 400 400" className="h-full max-h-full w-auto max-w-full overflow-visible">
           {[30, 60, 90].map((dd) => <circle key={dd} cx={C} cy={C} r={R0 + (dd / MAXD) * (R1 - R0)} fill="none" className="stroke-background/20" strokeDasharray={dd === 90 ? undefined : "2 4"} />)}
@@ -59,30 +60,30 @@ export function DocRadar({ docs }: { docs: RadarDoc[] }) {
           <text x={C} y={C + 13} textAnchor="middle" className="fill-background/60 text-[9px]">vencidos</text>
         </svg>
       </div>
-      <div className="flex shrink-0 flex-col gap-2 border-t border-background/15 pt-3">
-        <div className="space-y-2">
+      <div className="shrink-0 border-t border-background/15 pt-2">
+        <div className="space-y-1">
           {KINDS.map((k, i) => {
             const c = count(k.key);
             return (
               <div key={k.key} className="ov-fade" style={{ animationDelay: `${i * 120}ms` }}>
-                <div className="grid grid-cols-[5.5rem_repeat(3,minmax(0,1fr))] items-end gap-1 text-[10px] text-background/60">
-                  <p className="self-center text-xs font-medium text-background">{k.label}</p>
-                  <span><b className="block font-display text-lg text-destructive tabular-nums">{c.late}</b>vencidos</span>
-                  <span><b className="block font-display text-lg text-background tabular-nums">{c.soon}</b>até 30d</span>
-                  <span><b className="block font-display text-lg text-background/70 tabular-nums">{c.mid}</b>31–90d</span>
+                <div className="grid grid-cols-[minmax(0,1fr)_repeat(3,2.5rem)] items-center gap-1 text-right text-xs tabular-nums">
+                  <p className="truncate text-left font-medium text-background">{k.label}</p>
+                  <b className="font-display text-destructive" title="Vencidos">{c.late}</b>
+                  <b className="font-display text-background" title="Vencem em até 30 dias">{c.soon}</b>
+                  <b className="font-display text-background/70" title="Vencem entre 31 e 90 dias">{c.mid}</b>
                 </div>
               </div>
             );
           })}
         </div>
-        <div className="min-h-[3.75rem] rounded-xl bg-background/10 p-2.5 text-[11px]">
-          {hover ? (<>
+      </div>
+      {hover && (
+        <div className="pointer-events-none absolute inset-x-0 bottom-20 rounded-lg border border-background/20 bg-foreground p-2.5 text-[11px] shadow-lg" role="tooltip">
             <p className="truncate font-medium">{hover.person}</p>
             <p className="truncate text-background/70">{hover.doc}</p>
             <p className={cn("tabular-nums", hover.days < 0 ? "text-destructive" : "text-background/70")}>{hover.days < 0 ? `Venceu em ${br(hover.expires)}` : `Vence em ${br(hover.expires)} · ${hover.days} d`}</p>
-          </>) : <p className="text-background/60">Passe o mouse num ponto para ver a pessoa e o documento. Distância do centro = dias até vencer.</p>}
         </div>
-      </div>
+      )}
     </div>
   );
 }
