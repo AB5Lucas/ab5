@@ -264,6 +264,7 @@ function DesktopRail({ modules, adminItems, current, currentMod, badges }: {
             )}
             <Link to="/notificacoes" search={{ aba: "preferencias" } as never} className="flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm hover:bg-white/60 dark:hover:bg-white/10"><Bell className="h-4 w-4 text-muted-foreground" /> Notificações</Link>
             <button type="button" onClick={() => setStyle("modern")} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm hover:bg-white/60 dark:hover:bg-white/10"><LayoutList className="h-4 w-4 text-muted-foreground" /> Usar menu lateral</button>
+            <button type="button" onClick={() => setStyle("top")} className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-sm hover:bg-white/60 dark:hover:bg-white/10"><LayoutList className="h-4 w-4 text-muted-foreground" /> Usar menu superior</button>
           </PopoverContent>
         </Popover>
       </nav>

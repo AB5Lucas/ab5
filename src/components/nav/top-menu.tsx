@@ -4,7 +4,7 @@
  * logo abaixo do cabeçalho, um painel de vidro com as páginas do módulo entrando em sequência.
  * No celular usa a barra de baixo do menu flutuante (renderizada pelo layout).
  */
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import { Bell, LayoutList, PanelLeft, Search, Settings } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MENU_GROUPS, menuUrlFor } from "@/lib/menu";
@@ -21,7 +21,6 @@ export function TopMenu() {
   const { canAccess, loading } = useAccess();
   const badges = useMenuBadges();
   const isMobile = useIsMobile();
-  const navigate = useNavigate();
   const [, setStyle] = useMenuStyle();
 
   const all = loading ? [] : MENU_GROUPS.map((g) => ({ ...g, items: g.items.filter((i) => canAccess(i.url)) })).filter((g) => g.items.length);
@@ -29,12 +28,17 @@ export function TopMenu() {
   const adminItems = all.filter((g) => g.userMenu).flatMap((g) => g.items);
   const currentMod = modules.find((g) => g.overview === current || g.items.some((i) => i.url === current))?.label ?? null;
 
+  // Barra de páginas: abre ao clicar no título do módulo, numa linha única embaixo dele.
   const [hover, setHover] = useState<string | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const openSoon = (label: string) => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setHover(label), hover ? 60 : 140); };
-  const closeSoon = () => { window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setHover(null), 220); };
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => setHover(null), [current]);
+  useEffect(() => {
+    if (!hover) return;
+    const down = (e: MouseEvent) => { if (!rootRef.current?.contains(e.target as Node)) setHover(null); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setHover(null); };
+    document.addEventListener("mousedown", down); document.addEventListener("keydown", key);
+    return () => { document.removeEventListener("mousedown", down); document.removeEventListener("keydown", key); };
+  }, [hover]);
 
   // Pílula preta: mede o botão do módulo atual e desliza até ele.
   const barRef = useRef<HTMLDivElement>(null);
@@ -57,10 +61,24 @@ export function TopMenu() {
   const [shown, setShown] = useState(openGroup);
   useEffect(() => { if (openGroup) setShown(openGroup); }, [openGroup?.label]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Centraliza a barra embaixo do título escolhido, sem sair da tela.
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [panelX, setPanelX] = useState(0);
+  useLayoutEffect(() => {
+    const btn = shown ? btnRefs.current.get(shown.label) : null;
+    const root = rootRef.current, panel = panelRef.current;
+    if (!btn || !root || !panel) return;
+    const r = root.getBoundingClientRect(), br = btn.getBoundingClientRect();
+    const w = panel.offsetWidth;
+    let x = br.left + br.width / 2 - w / 2;
+    x = Math.max(8, Math.min(x, window.innerWidth - w - 8));
+    setPanelX(x - r.left);
+  }, [shown?.label]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (isMobile) return null;
 
   return (
-    <div className="relative hidden min-w-0 flex-1 md:block" onMouseLeave={closeSoon}>
+    <div ref={rootRef} className="relative hidden min-w-0 flex-1 md:block">
       <div className="flex justify-center overflow-x-auto [scrollbar-width:none]">
         <div ref={barRef} role="menubar" className="relative flex items-center gap-0.5 rounded-full bg-foreground/[0.04] p-1">
           {pill && (
@@ -75,12 +93,7 @@ export function TopMenu() {
             return (
               <button key={g.label} type="button" role="menuitem"
                 ref={(el) => { if (el) btnRefs.current.set(g.label, el); else btnRefs.current.delete(g.label); }}
-                onMouseEnter={() => openSoon(g.label)}
-                onFocus={() => setHover(g.label)}
-                onClick={() => {
-                  if (g.overview) void navigate({ to: g.overview as never });
-                  else setHover(hover === g.label ? null : g.label);
-                }}
+                onClick={() => setHover(hover === g.label ? null : g.label)}
                 className={cn("relative z-10 flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium transition-colors duration-300",
                   active ? "text-background" : hover === g.label ? "text-foreground" : "text-foreground/65 hover:text-foreground")}>
                 {g.label}
@@ -118,39 +131,34 @@ export function TopMenu() {
         </div>
       </div>
 
-      {/* Painel das páginas do módulo */}
-      <div onMouseEnter={() => window.clearTimeout(timer.current)}
-        className={cn("absolute left-1/2 top-full z-40 w-max min-w-[22rem] max-w-[min(56rem,calc(100vw-2rem))] -translate-x-1/2 pt-3 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
-          openGroup ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-2 opacity-0")}>
+      {/* Barra das páginas do módulo, embaixo do título clicado */}
+      <div ref={panelRef} style={{ left: panelX }}
+        className={cn("absolute top-full z-40 pt-2 transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]",
+          openGroup ? "translate-y-0 opacity-100" : "pointer-events-none -translate-y-1.5 opacity-0")}>
         {shown && (
-          <div key={shown.label} className="liquid-glass liquid-glass-menu top-menu-panel rounded-[24px] p-3">
-            <div className="mb-2 flex items-center gap-2 px-2">
-              <shown.icon className="h-4 w-4 text-muted-foreground" />
-              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">{shown.label}</span>
-              {shown.overview && (
-                <Link to={shown.overview as never} className="ml-auto text-xs text-muted-foreground hover:text-foreground">Visão geral →</Link>
-              )}
-            </div>
-            <div className={cn("grid gap-1", shown.items.length > 4 ? "grid-cols-2 lg:grid-cols-3" : "grid-cols-2")}>
-              {shown.items.map((i, idx) => {
-                const b = badges[i.url];
-                const active = i.url === current;
-                return (
-                  <Link key={i.url} to={(i.to ?? i.url) as never} style={{ animationDelay: `${idx * 35}ms` }}
-                    className={cn("top-menu-item group flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm transition-colors",
-                      active ? "bg-foreground text-background" : "hover:bg-foreground/[0.06]")}>
-                    {i.icon && (
-                      <span className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-transform duration-300 group-hover:scale-110",
-                        active ? "bg-background/15" : "bg-foreground/[0.06]")}>
-                        <i.icon className="h-3.5 w-3.5" />
-                      </span>
-                    )}
-                    <span className="min-w-0 flex-1 truncate">{i.title}</span>
-                    {b && <BadgePill b={b} />}
-                  </Link>
-                );
-              })}
-            </div>
+          <div key={shown.label} className="liquid-glass liquid-glass-menu top-menu-panel flex items-center gap-1 whitespace-nowrap rounded-full p-1">
+            {shown.overview ? (
+              <Link to={shown.overview as never} title="Visão geral" aria-label="Visão geral"
+                className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors",
+                  current === shown.overview ? "bg-foreground text-background" : "bg-foreground/[0.06] hover:bg-foreground/[0.12]")}>
+                <shown.icon className="h-4 w-4" />
+              </Link>
+            ) : (
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-foreground/[0.06]"><shown.icon className="h-4 w-4" /></span>
+            )}
+            <span className="mx-0.5 h-4 w-px bg-foreground/10" />
+            {shown.items.map((i, idx) => {
+              const b = badges[i.url];
+              const active = i.url === current;
+              return (
+                <Link key={i.url} to={(i.to ?? i.url) as never} style={{ animationDelay: `${idx * 35}ms` }}
+                  className={cn("top-menu-item flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] transition-colors",
+                    active ? "bg-foreground text-background" : "text-foreground/75 hover:bg-foreground/[0.06] hover:text-foreground")}>
+                  {i.title}
+                  {b && <BadgePill b={b} />}
+                </Link>
+              );
+            })}
           </div>
         )}
       </div>
