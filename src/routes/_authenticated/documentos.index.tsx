@@ -1,3 +1,5 @@
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import type React from "react";
 import { shortPersonName } from "@/lib/short-name";
 import { pendingDocuments, type PendingDocument } from "@/lib/document-pending";
 import { MENU_GROUPS } from "@/lib/menu";
@@ -125,6 +127,8 @@ function Overview() {
     const radar: RadarDoc[] = [];
     const pieNames = { ok: [] as string[], soon: [] as string[], late: [] as string[] };
     const status = { aso: { ok: 0, soon: 0, late: 0 }, integracao: { ok: 0, soon: 0, late: 0 }, treinamento: { ok: 0, soon: 0, late: 0 } };
+    // Nomes por tipo e situação (dica ao passar o mouse em "a vencer" / "vencidos").
+    const statusNames = { aso: { soon: [] as string[], late: [] as string[] }, integracao: { soon: [] as string[], late: [] as string[] }, treinamento: { soon: [] as string[], late: [] as string[] } };
     const weeks = Array.from({ length: 12 }, (_, i) => ({ label: brDay(addDays(today, i * 7)), value: 0, tip: `${brDay(addDays(today, i * 7))} a ${brDay(addDays(today, i * 7 + 6))}` }));
     const add = (kind: RadarDoc["kind"], list: any[], key: (x: any) => string, doc: (x: any) => string) => {
       for (const x of latestByKey(list.filter((y) => active.has(y.collaborator_id)), key).values()) {
@@ -137,6 +141,7 @@ function Overview() {
 
         // Marcados "Documentação" ficam fora da Situação da documentação.
         if (!x.documentation || st === "valid") status[kind][st === "valid" ? "ok" : st === "expiring" ? "soon" : "late"]++;
+        if (!x.documentation && st !== "valid") statusNames[kind][st === "expiring" ? "soon" : "late"].push(`${active.get(x.collaborator_id) ?? "—"}${kind === "aso" ? "" : ` · ${doc(x).replace(/^Integração · /, "")}`}${x.expires_at ? ` · ${brDay(x.expires_at)}` : ""}`);
         pieNames[st === "valid" ? "ok" : st === "expiring" ? "soon" : "late"].push(`${shortPersonName(active.get(x.collaborator_id) ?? "—")} · ${doc(x)}`);
         if (!x.expires_at || x.expires_at > limit) continue;
         const days = diffDays(today, x.expires_at);
@@ -180,7 +185,7 @@ function Overview() {
       { key: "soon", label: "Próximos do vencimento", n: pieNames.soon.length, names: pieNames.soon.sort() },
       { key: "late", label: "Vencidos", n: pieNames.late.length, names: pieNames.late.sort() },
     ];
-    return { pieParts, upcoming, lateByClient, pending, okAll, totAll, radar, status, weeks, apTypes, apTotal: ap.length, apDone: ap.filter((a: any) => a.status === "realizado").length, apLate,
+    return { pieParts, upcoming, lateByClient, pending, okAll, totAll, radar, status, statusNames, weeks, apTypes, apTotal: ap.length, apDone: ap.filter((a: any) => a.status === "realizado").length, apLate,
       conf: docsQ.data.conf.length, confOld, confTypes, onbPend: onbPend.length, onbLate, onbFree: docsQ.data.onb.length - onbPend.length,
       cert: perQ.data.cert.length, lists: perQ.data.lists.length, certTop };
   }, [cadQ.data, docsQ.data, perQ.data, pendingQ.data, today]);
@@ -265,8 +270,8 @@ function Overview() {
                   <Donut frac={total ? s.ok / total : 0} center={`${total ? Math.round(s.ok / total * 100) : 0}%`} sub="em dia" size="h-24 w-24 xl:h-28 xl:w-28" />
                   <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
                     <span title="Em dia"><CountUp value={s.ok} /> válidos</span>
-                    <span title="Vencendo em até 30 dias"><CountUp value={s.soon} /> a vencer</span>
-                    <span className="text-destructive"><CountUp value={s.late} /> vencidos</span>
+                    <NamesTip names={d.statusNames[k].soon} title={`${TYPE_LABEL[k]} a vencer (30 dias)`}><span className="cursor-help"><CountUp value={s.soon} /> a vencer</span></NamesTip>
+                    <NamesTip names={d.statusNames[k].late} title={`${TYPE_LABEL[k]} vencidos`}><span className="cursor-help text-destructive"><CountUp value={s.late} /> vencidos</span></NamesTip>
                   </div>
                 </div>;
               })}
@@ -308,5 +313,23 @@ function Overview() {
       )}
     </div>
     </FitScreen>
+  );
+}
+
+/** Dica imediata com os nomes (ao passar o mouse em "a vencer" / "vencidos"). */
+function NamesTip({ names, title, children }: { names: string[]; title: string; children: React.ReactElement }) {
+  if (!names.length) return children;
+  const sorted = [...names].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  return (
+    <TooltipProvider delayDuration={0}>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent side="bottom" className="max-h-72 max-w-xs overflow-y-auto text-left">
+          <p className="mb-1 font-semibold">{title}</p>
+          <ul className="space-y-0.5">{sorted.slice(0, 40).map((n, i) => <li key={i}>{n}</li>)}</ul>
+          {sorted.length > 40 && <p className="mt-1 opacity-70">+{sorted.length - 40} na Documentação</p>}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }

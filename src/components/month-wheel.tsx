@@ -1,5 +1,5 @@
 import type React from "react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -18,8 +18,8 @@ function slicePath(i: number, rIn: number, rOut: number, gap = 1.6) {
 }
 
 /**
- * Seletor de meses em roda (12 fatias, como uma pizza): clicar marca/desmarca o mês (a fatia sai do círculo);
- * duplo clique deixa só aquele mês. O ano fica no centro, com setas. Sem "ano todo": vazio = nenhum mês.
+ * Seletor de meses em roda (12 fatias, como uma pizza): clicar deixa só aquele mês (a fatia sai do círculo);
+ * segurar e arrastar seleciona os meses entre o primeiro e o atual. O ano fica no centro, com setas. Sem "ano todo": vazio = nenhum mês.
  */
 export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, className, below }: {
   year: number; onYear: (y: number) => void; months: number[]; onMonths: (m: number[]) => void;
@@ -30,7 +30,15 @@ export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, c
   const [hover, setHover] = useState<number | null>(null);
   const sel = new Set(months);
   const R_IN = 37, R_OUT = 64, POP = 5;
-  const toggle = (m: number) => onMonths(sel.has(m) ? months.filter((x) => x !== m) : [...months, m].sort((a, b) => a - b));
+  // Clique = só aquele mês; segurar e arrastar = todos os meses entre o primeiro e o atual.
+  const dragFrom = useRef<number | null>(null);
+  const range = (a: number, b: number) => Array.from({ length: Math.abs(b - a) + 1 }, (_, i) => Math.min(a, b) + i);
+  useEffect(() => {
+    const up = () => { dragFrom.current = null; };
+    window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", up);
+    return () => { window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
+  }, []);
   const label = !months.length ? "Nenhum mês" : months.length === 1 ? NAMES[months[0]! - 1] : `${months.length} meses`;
   return (
     <div className={cn("relative aspect-square select-none", className)}>
@@ -44,9 +52,10 @@ export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, c
             <g key={m} role="checkbox" aria-checked={on} aria-label={NAMES[i]} tabIndex={0}
               className="cursor-pointer outline-none [&:focus-visible>path]:stroke-foreground"
               style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 420ms cubic-bezier(0.32,0.72,0,1)" }}
-              onClick={() => toggle(m)} onDoubleClick={() => onMonths([m])}
-              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(m); } }}
-              onMouseEnter={() => setHover(m)} onMouseLeave={() => setHover(null)}>
+              onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as Element).releasePointerCapture?.(e.pointerId); dragFrom.current = m; onMonths([m]); }}
+              onPointerEnter={() => { setHover(m); if (dragFrom.current != null) onMonths(range(dragFrom.current, m)); }}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onMonths([m]); } }}
+              onPointerLeave={() => setHover(null)}>
               <path d={slicePath(i, R_IN, R_OUT)} strokeWidth={1}
                 className={cn("stroke-transparent transition-[fill] duration-300", on ? "fill-foreground" : hover === m ? "fill-foreground/20" : "fill-foreground/[0.08]")} />
               <text x={tx} y={ty} textAnchor="middle" dominantBaseline="central"
