@@ -10,7 +10,7 @@ import { Donut, OverviewCard, StackBar } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { MultiFilter } from "@/components/multi-filter";
-import { FinanceMonthPicker } from "@/components/finance-month-picker";
+import { MonthWheel } from "@/components/month-wheel";
 import { MarginPercent } from "@/components/margin-percent";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -156,6 +156,17 @@ function Overview() {
   const when = !yms.length ? "Selecione ao menos um mês" : yms.length === 1 ? `${MONTHS[months[0]! - 1]}/${year}` : `${yms.length} meses de ${year}`;
   const maxBilled = Math.max(1, ...shown.map((g) => g.lines.reduce((a, l) => a + l.billed, 0)));
 
+  const clientFilter = (
+    <MultiFilter title="Clientes" mode="show" hint="Marque os clientes considerados nos quadros e na tabela." className="w-full max-w-52" labelClassName="text-[11px]"
+      options={groupsShown.map((g) => ({ value: g.key, label: g.name }))}
+      values={groupsShown.filter((g) => !hidden.includes(g.key)).map((g) => g.key)}
+      onChange={(vis) => saveHidden([...hidden.filter((k) => !groups.some((g) => g.key === k)), ...groups.filter((g) => !vis.includes(g.key)).map((g) => g.key)])} />
+  );
+  const wheel = (
+    <MonthWheel className="h-[9.5rem]" year={Number(year)} onYear={(y) => setYear(String(y))} minYear={Number(years[0])} maxYear={Number(years[years.length - 1])}
+      months={months} onMonths={(m) => m.length && setMonths(m)} />
+  );
+
   return (
     <FitScreen>
       <div className={cn("flex flex-col gap-3 transition-opacity duration-300 lg:h-full", stale && "opacity-70")}>
@@ -163,23 +174,6 @@ function Overview() {
           <div className="flex items-baseline gap-3">
             <h1 className="font-display text-xl font-semibold tracking-tight">Financeiro</h1>
             <p className="hidden text-xs text-muted-foreground md:block">{when} · mesma conta do Fechamento (imposto 18,5%)</p>
-          </div>
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="space-y-1">
-              <p className="text-xs font-medium">Ano</p>
-              <Select value={year} onValueChange={setYear}>
-                <SelectTrigger className="h-8 w-24"><SelectValue /></SelectTrigger>
-                <SelectContent>{years.map((y) => <SelectItem key={y} value={y}>{y}</SelectItem>)}</SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-1">
-              <p className="text-xs font-medium">Meses</p>
-              <FinanceMonthPicker value={months} onChange={setMonths} />
-            </div>
-            <MultiFilter title="Clientes" mode="show" hint="Marque os clientes considerados nos quadros e na tabela."
-              options={groupsShown.map((g) => ({ value: g.key, label: g.name }))}
-              values={groupsShown.filter((g) => !hidden.includes(g.key)).map((g) => g.key)}
-              onChange={(vis) => saveHidden([...hidden.filter((k) => !groups.some((g) => g.key === k)), ...groups.filter((g) => !vis.includes(g.key)).map((g) => g.key)])} />
           </div>
         </div>
 
@@ -213,16 +207,17 @@ function Overview() {
               </div>
             </OverviewCard>
 
-            <OverviewCard title="Pedidos faturados" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data" className="min-h-0" bodyClassName="flex items-center">
-              <div className="grid w-full grid-cols-2 items-center gap-3">
+            <OverviewCard title="Pedidos faturados" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique marca/desmarca, duplo clique deixa só um) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
+              <div className="grid h-full w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
                 <div className="min-w-0 space-y-1.5">
-                  <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={brlK(d.ordered)} /></p><p className="text-[11px] text-muted-foreground">em pedidos (todos, até o fim do período)</p></div>
+                  <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={brlK(d.ordered)} /></p><p className="text-[11px] text-muted-foreground">em pedidos até o fim do período · {d.ordered ? `${Math.round((d.billedToDate / d.ordered) * 100)}% faturado` : "—"}</p></div>
                   <div className="flex gap-4">
-                    <div><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brlK(d.billedToDate)} /></p><p className="text-[11px] text-muted-foreground">faturado deles</p></div>
-                    <div><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brlK(d.open)} /></p><p className="text-[11px] text-muted-foreground">em aberto</p></div>
+                    <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(d.billedToDate)} /></p><p className="text-[11px] text-muted-foreground">faturado deles</p></div>
+                    <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(d.open)} /></p><p className="text-[11px] text-muted-foreground">em aberto</p></div>
                   </div>
+                  {clientFilter}
                 </div>
-                <Donut frac={d.ordered ? d.billedToDate / d.ordered : 0} center={d.ordered ? `${Math.round((d.billedToDate / d.ordered) * 100)}%` : "—"} sub="faturado" size="h-32 w-32 justify-self-center" />
+                {wheel}
               </div>
             </OverviewCard>
 

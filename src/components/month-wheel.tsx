@@ -1,0 +1,67 @@
+import { useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+const ABBR = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
+const NAMES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+
+/** Ponto do círculo; ângulo 0 = topo, sentido horário. */
+const pt = (r: number, deg: number) => {
+  const a = ((deg - 90) * Math.PI) / 180;
+  return [Math.cos(a) * r, Math.sin(a) * r] as const;
+};
+function slicePath(i: number, rIn: number, rOut: number, gap = 1.6) {
+  const a0 = i * 30 + gap, a1 = (i + 1) * 30 - gap;
+  const [x0, y0] = pt(rOut, a0), [x1, y1] = pt(rOut, a1), [x2, y2] = pt(rIn, a1), [x3, y3] = pt(rIn, a0);
+  return `M${x0},${y0} A${rOut},${rOut} 0 0 1 ${x1},${y1} L${x2},${y2} A${rIn},${rIn} 0 0 0 ${x3},${y3} Z`;
+}
+
+/**
+ * Seletor de meses em roda (12 fatias, como uma pizza): clicar marca/desmarca o mês (a fatia sai do círculo);
+ * duplo clique deixa só aquele mês. O ano fica no centro, com setas. Sem "ano todo": vazio = nenhum mês.
+ */
+export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, className }: {
+  year: number; onYear: (y: number) => void; months: number[]; onMonths: (m: number[]) => void;
+  minYear?: number; maxYear?: number; className?: string;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const sel = new Set(months);
+  const R_IN = 30, R_OUT = 60, POP = 6;
+  const toggle = (m: number) => onMonths(sel.has(m) ? months.filter((x) => x !== m) : [...months, m].sort((a, b) => a - b));
+  const label = !months.length ? "Nenhum mês" : months.length === 1 ? NAMES[months[0]! - 1] : `${months.length} meses`;
+  return (
+    <div className={cn("relative aspect-square select-none", className)}>
+      <svg viewBox="-70 -70 140 140" className="h-full w-full overflow-visible" role="group" aria-label="Meses">
+        {ABBR.map((ab, i) => {
+          const m = i + 1;
+          const on = sel.has(m);
+          const [dx, dy] = pt(on ? POP : hover === m ? 2.5 : 0, i * 30 + 15);
+          const [tx, ty] = pt((R_IN + R_OUT) / 2, i * 30 + 15);
+          return (
+            <g key={m} role="checkbox" aria-checked={on} aria-label={NAMES[i]} tabIndex={0}
+              className="cursor-pointer outline-none [&:focus-visible>path]:stroke-foreground"
+              style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 420ms cubic-bezier(0.32,0.72,0,1)" }}
+              onClick={() => toggle(m)} onDoubleClick={() => onMonths([m])}
+              onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(m); } }}
+              onMouseEnter={() => setHover(m)} onMouseLeave={() => setHover(null)}>
+              <path d={slicePath(i, R_IN, R_OUT)} strokeWidth={1}
+                className={cn("stroke-transparent transition-[fill] duration-300", on ? "fill-foreground" : hover === m ? "fill-foreground/20" : "fill-foreground/[0.08]")} />
+              <text x={tx} y={ty} textAnchor="middle" dominantBaseline="central"
+                className={cn("pointer-events-none text-[7.5px] font-semibold tracking-wide transition-[fill] duration-300", on ? "fill-background" : "fill-foreground/60")}>{ab}</text>
+            </g>
+          );
+        })}
+      </svg>
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+        <div className="pointer-events-auto flex items-center">
+          <button type="button" aria-label="Ano anterior" disabled={minYear != null && year <= minYear} onClick={() => onYear(year - 1)}
+            className="flex h-5 w-4 items-center justify-center rounded-full text-muted-foreground outline-none hover:text-foreground disabled:opacity-30"><ChevronLeft className="h-3.5 w-3.5" /></button>
+          <span className="font-display text-sm font-semibold tabular-nums">{year}</span>
+          <button type="button" aria-label="Próximo ano" disabled={maxYear != null && year >= maxYear} onClick={() => onYear(year + 1)}
+            className="flex h-5 w-4 items-center justify-center rounded-full text-muted-foreground outline-none hover:text-foreground disabled:opacity-30"><ChevronRight className="h-3.5 w-3.5" /></button>
+        </div>
+        <span className="max-w-[4.5rem] truncate text-center text-[9px] text-muted-foreground">{label}</span>
+      </div>
+    </div>
+  );
+}

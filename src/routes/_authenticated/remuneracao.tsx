@@ -9,7 +9,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
 import { Big, HoverBars, LineArea, OverviewCard, RankBars } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
-import { BenefitCalendar } from "@/components/overview/benefit-calendar";
+import { BenefitStrip, RadialRank, SegmentRing } from "@/components/overview/remuneracao-charts";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { loadClosing, periodOf } from "@/lib/closing";
 import { cn } from "@/lib/utils";
@@ -87,7 +87,7 @@ function Overview() {
       for (const x of r.prizeRows) { const t = days.get(x.date); if (t) t.prize += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
       if (p > 0) ranking.push({ label: shortPersonName(r.name), value: p });
     }
-    const byWork = [...works.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([label, value]) => ({ label, value }));
+    const byWork = [...works.entries()].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }));
     const paid = rows.filter((r) => r.vtAuto + r.vtManual + r.prizeAuto + r.prizeManual > 0).length;
     const clock = [...days.entries()].map(([k, v]) => ({ date: k, label: brDay(k), vt: v.vt, prize: v.prize }));
     ranking.sort((a, b) => b.value - a.value);
@@ -156,30 +156,23 @@ function Overview() {
           </OverviewCard>
 
         </div>
-        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-2">
-          <OverviewCard dark title="Calendário de benefícios" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada pastilha é um dia do ciclo (26 a 25), preenchida pelo valor pago: VT embaixo, prêmios em cima" className="min-h-0 lg:col-start-1 lg:row-start-1 lg:row-span-2" bodyClassName="min-h-0">
-            <BenefitCalendar days={d.clock} format={brl} total={d.vt + d.prize} />
-          </OverviewCard>
+        {/* Meio: quadro principal de ponta a ponta (dias do ciclo em quadradinhos, como os RDOs). */}
+        <OverviewCard dark title="Benefícios por dia do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada coluna é um dia do ciclo (26 a 25): quadradinhos claros = VT, meio-tom = prêmios, na proporção do dia de maior valor. Passe o mouse para ver o dia." className="min-h-0 lg:flex-1" bodyClassName="min-h-0">
+          <BenefitStrip days={d.clock} format={brl} total={d.vt + d.prize} vt={d.vt} prize={d.prize} paid={d.paid} />
+        </OverviewCard>
 
-          <OverviewCard title="VT × prêmios por dia" to="/fechamento" linkLabel="Abrir Premiações" hint="Valores automáticos do Fechamento por dia (sem ajustes manuais)" className="min-h-0 lg:col-span-2 lg:col-start-2 lg:row-start-1" bodyClassName="flex min-h-0 flex-col justify-end">
+        {/* Embaixo: um gráfico de 2 colunas e dois menores, cada um de um tipo. */}
+        <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4">
+          <OverviewCard title="VT × prêmios por dia" to="/fechamento" linkLabel="Abrir Premiações" hint="Valores automáticos do Fechamento por dia (sem ajustes manuais)" className="min-h-0 md:col-span-2" bodyClassName="flex min-h-0 flex-col justify-end">
             <LineArea data={d.series} format={(x) => `VT ${brl(x.a)} · prêmios ${brl(x.b ?? 0)}`} height="h-full" className="min-h-0 flex-1" />
           </OverviewCard>
 
-          <OverviewCard title="Média por pessoa" to="/fechamento" linkLabel="Abrir Premiações" hint="VT + prêmios do ciclo divididos por quem recebeu algum benefício" className="min-h-0 lg:col-start-4 lg:row-start-1" bodyClassName="flex min-h-0 flex-col">
-            <Big value={brl(d.paid ? (d.vt + d.prize) / d.paid : 0)} />
-            <div className="mt-auto space-y-1 text-[11px] text-muted-foreground">
-              <p className="flex justify-between"><span>Recebem</span><b className="tabular-nums text-foreground">{d.paid} pessoas</b></p>
-              <p className="flex justify-between"><span>VT médio</span><b className="tabular-nums text-foreground">{brl(d.paid ? d.vt / d.paid : 0)}</b></p>
-              <p className="flex justify-between"><span>Prêmio médio</span><b className="tabular-nums text-foreground">{brl(d.paid ? d.prize / d.paid : 0)}</b></p>
-            </div>
+          <OverviewCard title="Benefícios por obra" to="/fechamento" linkLabel="Abrir Premiações" hint="VT e prêmios automáticos somados pela obra do dia (5 maiores + outras)" className="min-h-0" bodyClassName="min-h-0">
+            {d.byWork.length ? <SegmentRing rows={d.byWork} format={brl} /> : <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
           </OverviewCard>
 
-          <OverviewCard title="Maiores prêmios do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Pessoas com mais prêmios (viagem, pernoite, motorista e ajustes)" className="min-h-0 lg:col-start-2 lg:row-start-2" bodyClassName="min-h-0 overflow-hidden">
-            {d.ranking.length ? <RankBars rows={d.ranking} format={brl} /> : <p className="text-xs text-muted-foreground">Nenhum prêmio no ciclo.</p>}
-          </OverviewCard>
-
-          <OverviewCard title="Benefícios por obra" to="/fechamento" linkLabel="Abrir Premiações" hint="VT e prêmios automáticos somados pela obra do dia" className="min-h-0 lg:col-span-2 lg:col-start-3 lg:row-start-2" bodyClassName="min-h-0 overflow-hidden">
-            {d.byWork.length ? <RankBars rows={d.byWork} format={brl} /> : <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
+          <OverviewCard title="Maiores prêmios do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Pessoas com mais prêmios (viagem, pernoite, motorista e ajustes); cada arco é uma pessoa" className="min-h-0" bodyClassName="min-h-0">
+            {d.ranking.length ? <RadialRank rows={d.ranking} format={brl} /> : <p className="text-xs text-muted-foreground">Nenhum prêmio no ciclo.</p>}
           </OverviewCard>
         </div>
         </div>
