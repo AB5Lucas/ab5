@@ -187,7 +187,7 @@ function ClosingPage() {
         folga = compensatoryHours(XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]!]!, { header: 1, raw: true }));
       } else warn.push("Horas folga não encontrada na pasta do mês");
       const out: FolRow[] = people.map((r) => ({
-        reg: r.reg, name: r.name, C: hpBy.get(r.id), D: vt(r), E: r.meals, F: prize(r), G: r.generalManual,
+        reg: r.reg, name: r.name, C: hpBy.get(r.id), D: vt(r), E: r.meals * 5.2, F: prize(r), G: r.generalManual,
         O: cafe.get(r.name), S: farm.get(Number(r.reg))?.total, V: folga.get(Number(r.reg)),
       }));
       const bytes = await buildApontamentoFol(out);

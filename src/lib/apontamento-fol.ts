@@ -3,7 +3,7 @@ import tplUrl from "@/assets/templates/apontamentos-fol.xlsx?url";
 /**
  * Planilha Apontamentos_FOL no modelo do RH (aba Apontamentos_Mensais, sem a aba BASE e sem fórmulas).
  * Colunas pela linha 2: C Prêmio sem Inc. (Horas Prêmio), D Vale Transporte (+ Prêmio Motorista),
- * E quantidade de refeição, F Prêmio Viagem, G Prêmio (Prêmios Gerais), O Café Descontar, S Desconto Farmácia, V Horas Folga (horas, não valor).
+ * E refeições × 5,20, F Prêmio Viagem, G Prêmio (Prêmios Gerais), O Café Descontar, S Desconto Farmácia, V Horas Folga (horas, não valor).
  */
 type N = number | undefined;
 export type FolRow = { reg: string; name: string; C?: N; D?: N; E?: N; F?: N; G?: N; O?: N; S?: N; V?: N };
@@ -21,7 +21,7 @@ export async function buildApontamentoFol(rows: FolRow[]): Promise<Uint8Array> {
   const lines = rows.map((r, i) => {
     const n = 3 + i;
     const cells = cols.map((c) => {
-      const s = c === "E" || c === "V" ? "" : styles.has(c) ? ` s="${styles.get(c)}"` : "";
+      const s = c === "V" ? "" : styles.has(c) ? ` s="${styles.get(c)}"` : "";
       const ref = `${c}${n}`;
       if (c === "A") return `<c r="${ref}"${s} t="inlineStr"><is><t>${esc(r.reg)}</t></is></c>`;
       if (c === "B") return `<c r="${ref}"${s} t="inlineStr"><is><t>${esc(r.name)}</t></is></c>`;
