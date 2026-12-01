@@ -11,6 +11,7 @@ export function fopagPaths(ym: string) {
     folder,
     cafe: `${folder}/Desconto café Mars.xlsx`,
     farmacia: `${folder}/Desconto farmácia.pdf`,
+    folga: `${folder}/Horas folga.xlsx`,
     apontamentoFolder: `${folder}/APONTAMENTOS`,
     apontamentoName: `Apontamentos_FOL ${tag}.xlsx`,
   };
@@ -52,6 +53,20 @@ export function pharmacyDiscounts(lines: string[]) {
     const vals = m[3]!.trim().split(/\s+/);
     const reg = Number(m[1]);
     byReg.set(reg, { name: m[2]!.trim(), total: Math.round(((byReg.get(reg)?.total ?? 0) + money(vals[vals.length - 1]!)) * 100) / 100 });
+  }
+  return byReg;
+}
+
+/** "Horas folga" (ponto): linhas FOLGA COMPENSATORIA, matrícula na coluna A e horas na coluna G (fração de dia ou "hh:mm"); soma em horas por matrícula. */
+export function compensatoryHours(rows: unknown[][]) {
+  const byReg = new Map<number, number>();
+  for (const r of rows.slice(1)) {
+    if (!String(r[3] ?? "").toUpperCase().includes("FOLGA COMPENSAT")) continue;
+    const reg = Number(String(r[0] ?? "").trim()); if (!reg) continue;
+    const v = r[6]; let h = 0;
+    if (typeof v === "number") h = v * 24;
+    else { const m = String(v ?? "").match(/(\d+):(\d{2})/); if (m) h = Number(m[1]) + Number(m[2]) / 60; }
+    if (h) byReg.set(reg, Math.round(((byReg.get(reg) ?? 0) + h) * 100) / 100);
   }
   return byReg;
 }

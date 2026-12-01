@@ -22,8 +22,8 @@ export const loadFopagSources = createServerFn({ method: "POST" }).middleware([r
       if (!res.ok) throw new Error(`Erro ao ler ${path} (${res.status}): ${(await res.text()).slice(0, 200)}`);
       return toB64(new Uint8Array(await res.arrayBuffer()));
     };
-    const [cafe, farmacia] = await Promise.all([get(p.cafe), get(p.farmacia)]);
-    return { cafe, farmacia, folder: p.folder };
+    const [cafe, farmacia, folga] = await Promise.all([get(p.cafe), get(p.farmacia), get(p.folga)]);
+    return { cafe, farmacia, folga, folder: p.folder };
   });
 
 /** Grava a planilha de apontamento na pasta APONTAMENTOS do mês (as pastas do ano/mês são criadas se faltarem). */

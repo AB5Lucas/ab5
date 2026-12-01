@@ -23,7 +23,7 @@ import { PrizeHoursPage } from "@/components/premiacoes/horas-premio";
 import { useCanPrizeHours } from "@/hooks/use-can-prize-hours";
 import { useServerFn } from "@tanstack/react-start";
 import { loadFopagSources, saveApontamento } from "@/lib/fopag.functions";
-import { cafeDiscounts, fopagPaths, pharmacyDiscounts } from "@/lib/fopag";
+import { cafeDiscounts, compensatoryHours, fopagPaths, pharmacyDiscounts } from "@/lib/fopag";
 import { buildApontamentoFol, pdfLines, type FolRow } from "@/lib/apontamento-fol";
 import { prizeAmount, prizePeriod } from "@/lib/prize-hours";
 import { loadClosing, periodOf, type Adjustment, type ClosingRow } from "@/lib/closing";
@@ -181,9 +181,14 @@ function ClosingPage() {
         const miss = [...farm].filter(([k]) => !regs.has(k)).map(([k, v]) => `${k} ${v.name}`);
         if (miss.length) warn.push(`Farmácia sem colaborador no mês: ${miss.join(", ")}`);
       } else warn.push("Desconto farmácia não encontrado na pasta do mês");
+      let folga = new Map<number, number>();
+      if (src.folga) {
+        const wb = XLSX.read(bin(src.folga));
+        folga = compensatoryHours(XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]!]!, { header: 1, raw: true }));
+      } else warn.push("Horas folga não encontrada na pasta do mês");
       const out: FolRow[] = people.map((r) => ({
         reg: r.reg, name: r.name, C: hpBy.get(r.id), D: vt(r), E: r.meals, F: prize(r), G: r.generalManual,
-        O: cafe.get(r.name), S: farm.get(Number(r.reg))?.total,
+        O: cafe.get(r.name), S: farm.get(Number(r.reg))?.total, V: folga.get(Number(r.reg)),
       }));
       const bytes = await buildApontamentoFol(out);
       const blob = new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
