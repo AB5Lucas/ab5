@@ -16,6 +16,7 @@ import { SearchSelect } from "@/components/search-select";
 import { cn } from "@/lib/utils";
 import { CARRIER_LABEL, isOwn, kg, KIND_LABEL, loadSummary } from "@/lib/logistics";
 import { DemandDialog } from "./demand-dialog";
+import { RoutesPanel } from "./routes-panel";
 import { addDays, AgendaTab, br, MessageDialog, todayISO, toneOf, useAlerts } from "./agenda";
 import { LOG_KEY, useLogData, type Address, type DemandRow, type Material, type Vehicle } from "./use-log-data";
 
@@ -34,7 +35,7 @@ export function LogisticaPage() {
           <TabsTrigger value="veiculos">Veículos</TabsTrigger>
           <TabsTrigger value="enderecos">Endereços</TabsTrigger>
         </TabsList>
-        <TabsContent value="programacao" className="mt-4"><AgendaTab /></TabsContent>
+        <TabsContent value="programacao" className="mt-4 space-y-4"><RoutesPanel /><AgendaTab /></TabsContent>
         <TabsContent value="demandas" className="mt-4"><DemandsTab /></TabsContent>
         <TabsContent value="materiais" className="mt-4"><MaterialsTab /></TabsContent>
         <TabsContent value="veiculos" className="mt-4"><VehiclesTab /></TabsContent>
