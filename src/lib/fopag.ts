@@ -46,14 +46,16 @@ export function cafeDiscounts(rows: unknown[][], names: string[]) {
 }
 
 const money = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
-/** Linhas do PDF "Desconto farmácia" (Drogal): matrícula na 1ª coluna, valor = coluna Total (último valor antes do código). */
+/** Linhas do PDF "Desconto farmácia" (Drogal): matrícula = 1ª coluna (Cartão Drogal / Código; "0056" = 56), valor = última coluna (Total).
+ *  O Cód. Interno às vezes vem na mesma linha, às vezes sozinho na linha de baixo: é ignorado. */
 export function pharmacyDiscounts(lines: string[]) {
   const byReg = new Map<number, { name: string; total: number }>();
   for (const l of lines) {
-    const m = l.trim().match(/^(\d{1,6})\s+(.+?)\s+((?:\d{1,3}(?:\.\d{3})*,\d{2}\s+)+)\d+$/);
+    const m = l.trim().match(/^(\d{1,6})\s+(?:\d{1,5}\s+)?(\D.*?)\s+((?:\d{1,3}(?:\.\d{3})*,\d{2}\s*)+)$/);
     if (!m) continue;
     const vals = m[3]!.trim().split(/\s+/);
     const reg = Number(m[1]);
+    if (!reg) continue;
     byReg.set(reg, { name: m[2]!.trim(), total: Math.round(((byReg.get(reg)?.total ?? 0) + money(vals[vals.length - 1]!)) * 100) / 100 });
   }
   return byReg;
