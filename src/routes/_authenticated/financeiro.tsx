@@ -207,7 +207,7 @@ function Overview() {
               </div>
             </OverviewCard>
 
-            <OverviewCard arrowOnly title="Pedidos faturados" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
+            <OverviewCard arrowOnly title="Status gerais" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
               <div className="grid h-full w-full grid-cols-2 items-center gap-3">
                 <div className="min-w-0 space-y-1.5">
                   <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={brlK(d.ordered)} /></p><p className="text-[11px] text-muted-foreground">em pedidos até o fim do período · {d.ordered ? `${Math.round((d.billedToDate / d.ordered) * 100)}% faturado` : "—"}</p></div>
