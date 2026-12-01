@@ -28,18 +28,31 @@ export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, c
   below?: React.ReactNode;
 }) {
   const [hover, setHover] = useState<number | null>(null);
-  const sel = new Set(months);
+  // Durante o arraste a seleção fica só aqui (rascunho) e é entregue ao soltar: a tela não recalcula no meio do gesto.
+  const [draft, setDraft] = useState<number[] | null>(null);
+  const draftRef = useRef<number[] | null>(null);
+  const onMonthsRef = useRef(onMonths);
+  onMonthsRef.current = onMonths;
+  const setD = (m: number[] | null) => { draftRef.current = m; setDraft(m); };
+  const sel = new Set(draft ?? months);
   const R_IN = 37, R_OUT = 64, POP = 5;
   // Clique = só aquele mês; segurar e arrastar = todos os meses entre o primeiro e o atual.
   const dragFrom = useRef<number | null>(null);
   const range = (a: number, b: number) => Array.from({ length: Math.abs(b - a) + 1 }, (_, i) => Math.min(a, b) + i);
   useEffect(() => {
-    const up = () => { dragFrom.current = null; };
+    const up = () => {
+      if (dragFrom.current == null) return;
+      dragFrom.current = null;
+      const d = draftRef.current;
+      setD(null);
+      if (d?.length) onMonthsRef.current(d);
+    };
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", up);
     return () => { window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
   }, []);
-  const label = !months.length ? "Nenhum mês" : months.length === 1 ? NAMES[months[0]! - 1] : `${months.length} meses`;
+  const cur = draft ?? months;
+  const label = !cur.length ? "Nenhum mês" : cur.length === 1 ? NAMES[cur[0]! - 1] : `${cur.length} meses`;
   return (
     <div className={cn("relative aspect-square select-none", className)}>
       <svg viewBox="-70 -70 140 140" className="h-full w-full overflow-visible" role="group" aria-label="Meses">
@@ -52,8 +65,8 @@ export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, c
             <g key={m} role="checkbox" aria-checked={on} aria-label={NAMES[i]} tabIndex={0}
               className="cursor-pointer outline-none [&:focus-visible>path]:stroke-foreground"
               style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 420ms cubic-bezier(0.32,0.72,0,1)" }}
-              onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as Element).releasePointerCapture?.(e.pointerId); dragFrom.current = m; onMonths([m]); }}
-              onPointerEnter={() => { setHover(m); if (dragFrom.current != null) onMonths(range(dragFrom.current, m)); }}
+              onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as Element).releasePointerCapture?.(e.pointerId); dragFrom.current = m; setD([m]); }}
+              onPointerEnter={() => { setHover(m); if (dragFrom.current != null) setD(range(dragFrom.current, m)); }}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onMonths([m]); } }}
               onPointerLeave={() => setHover(null)}>
               <path d={slicePath(i, R_IN, R_OUT)} strokeWidth={1}
