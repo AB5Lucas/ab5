@@ -10,7 +10,7 @@ import { FakeSupabase, type FakeDb } from "@/test/fake-supabase";
 const fake = new FakeSupabase({});
 vi.mock("@/integrations/supabase/client", () => ({ supabase: fake }));
 
-const { loadResultShared, loadWorkData, sliceResultRaw, monthEnd, buildBase, clientContextCache } = await import("./results-engine");
+const { loadResultShared, loadResultSharedLite, loadWorkData, sliceResultRaw, monthEnd, buildBase, clientContextCache } = await import("./results-engine");
 const { loadFinanceActive, financeList, financeBatches, loadFinanceRaws, buildFinanceGroups } = await import("./finance-data");
 
 const sortDeep = (v: any): any => {
@@ -147,6 +147,24 @@ describe("Financeiro: carregamento em lote", () => {
     const empty = await compare(synthetic(), ["2026-03"]);
     expect(empty.clients).toBe(0);
     expect(empty.bulkReq).toBe(0);
+  });
+});
+
+describe("Resultados: leitura da página (cache comum em promessa)", () => {
+  it("loadWorkData com loadResultSharedLite (promessa) = sem cache = com o lote do Financeiro", async () => {
+    fake.setDb(synthetic());
+    const works = (await fake.from("works").select("*, clients(name)").order("name")).data as any[];
+    const holidays = ((await fake.from("holidays").select("date")).data as any[]).map((h) => h.date);
+    for (const w of works) {
+      const plain = await loadWorkData(w, [w.id], false);
+      const lite = await loadWorkData(w, [w.id], false, loadResultSharedLite());
+      const full = await loadWorkData(w, [w.id], false, await loadResultShared());
+      expect(sortDeep(lite), w.id).toEqual(sortDeep(plain));
+      const calc = (raw: any) => JSON.stringify(buildBase(w, raw, "", "", { isAll: false, workIds: [w.id], holidays, allWorks: works }),
+        (_k, x) => (x instanceof Map ? [...x.entries()] : x instanceof Set ? [...x] : x));
+      expect(calc(lite), w.id).toEqual(calc(plain));
+      expect(calc(full), w.id).toEqual(calc(plain));
+    }
   });
 });
 

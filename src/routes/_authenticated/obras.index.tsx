@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useRef, useState } from "react";
 import { MultiFilter } from "@/components/multi-filter";
 const ResultadoPage = lazy(() => import("@/components/resultado-page").then((m) => ({ default: m.ResultadoPage })));
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -10,6 +10,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { CadastrosTabs } from "@/components/cadastros-tabs";
 import { PageHeader } from "@/components/page-header";
 import { useCurrentUser } from "@/hooks/use-auth";
+import { prefetchWorkResult } from "@/lib/result-prefetch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -137,6 +138,13 @@ function WorksPage() {
   // Clientes exibidos (null = todos); Marcar/Desmarcar todos no filtro.
   const [clientShown, setClientShown] = useState<string[] | null>(null);
   const [resultWork, setResultWork] = useState<Work | null>(null);
+  // Mouse parado no nome do serviço: já baixa a página e os dados do Resultado (abre na hora ao clicar).
+  const hoverTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prefetchResult = (w: Work) => {
+    if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    hoverTimer.current = setTimeout(() => prefetchWorkResult(queryClient, w as any, canWrite), 150);
+  };
+  const cancelPrefetch = () => { if (hoverTimer.current) clearTimeout(hoverTimer.current); };
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Work | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
@@ -356,7 +364,7 @@ function WorksPage() {
               const c = w.client_id ? clientById.get(w.client_id) : null;
               return (
                 <TableRow key={w.id}>
-                  <TableCell className="font-medium"><button type="button" onClick={() => setResultWork(w)} className="text-left hover:text-primary hover:underline" title="Abrir o resultado deste serviço">{w.name}</button></TableCell>
+                  <TableCell className="font-medium"><button type="button" onClick={() => setResultWork(w)} onMouseEnter={() => prefetchResult(w)} onMouseLeave={cancelPrefetch} onFocus={() => prefetchResult(w)} className="text-left hover:text-primary hover:underline" title="Abrir o resultado deste serviço">{w.name}</button></TableCell>
                   <TableCell className="font-mono text-xs">{w.cc_suffix ? `${(c as { cc_prefix?: string | null } | null)?.cc_prefix ?? "????"}${w.cc_suffix}` : "—"}</TableCell>
                   <TableCell className="hidden md:table-cell">{c?.name ?? w.client ?? "—"}</TableCell>
                   <TableCell className="hidden lg:table-cell">

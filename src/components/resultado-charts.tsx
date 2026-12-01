@@ -1,62 +1,44 @@
-import { Bar, BarChart, CartesianGrid, LabelList, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 
-/** Gráficos da página Resultados, em arquivo próprio para o recharts ser carregado sob demanda (React.lazy). */
+/**
+ * Gráfico da página Resultados (modelo novo, monocromático como os dashboards), em arquivo próprio para o recharts ser
+ * carregado sob demanda (React.lazy). O modelo anterior tem o seu em components/resultado-classic.
+ */
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const pct = (v: number) => `${(Number.isFinite(v) ? v : 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
+const brlK = (v: number) => Math.abs(v) >= 1e6 ? `${(v / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mi` : Math.abs(v) >= 1e3 ? `${(v / 1e3).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mil` : v.toLocaleString("pt-BR", { maximumFractionDigits: 0 });
 
-/** Andamento Mensal: custos (MO, materiais, transporte) por mês; mês sem custo mostra só o faturamento no tooltip. */
+/** Andamento Mensal: custos (MO, transporte, materiais) empilhados por mês e o faturamento do mês como linha. */
 export function MonthBarsChart({ data }: { data: any[] }) {
   return (
     <ResponsiveContainer>
-      <BarChart data={data} margin={{ left: 20 }}>
-        <CartesianGrid vertical={false} className="stroke-border" />
-        <XAxis dataKey="label" fontSize={11} />
-        <YAxis fontSize={11} tickFormatter={(v: number) => brl(v)} width={100} />
+      <ComposedChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <CartesianGrid vertical={false} strokeDasharray="3 3" className="stroke-border" />
+        <XAxis dataKey="label" fontSize={11} tickLine={false} axisLine={false} />
+        <YAxis fontSize={11} tickFormatter={(v: number) => brlK(v)} width={56} tickLine={false} axisLine={false} />
         <Tooltip
+          cursor={{ fill: "var(--color-muted)", opacity: 0.5 }}
           content={({ active, payload, label }: any) => {
             if (!active || !payload?.length) return null;
             const p = payload[0].payload;
-            const empty = !p.mo && !p.materiais && !p.transporte;
-            if (empty && !p.faturamento) return null;
+            const cost = Number(p.mo ?? 0) + Number(p.materiais ?? 0) + Number(p.transporte ?? 0);
+            if (!cost && !p.faturamento) return null;
             return (
-              <div className="rounded-md border bg-popover p-2 text-xs text-popover-foreground shadow">
-                <p className="mb-1 font-medium">{label}</p>
-                {empty ? (
-                  <p>Faturamento: {brl(p.faturamento)}</p>
-                ) : (
-                  payload.map((it: any) => (
-                    <p key={it.dataKey} style={{ color: it.color }}>
-                      {it.name}: {brl(Number(it.value ?? 0))}
-                    </p>
-                  ))
-                )}
+              <div className="rounded-lg border bg-popover px-2.5 py-1.5 text-[11px] text-popover-foreground shadow-md">
+                <p className="mb-0.5 font-medium">{label}</p>
+                <p className="tabular-nums">Faturamento: {brl(Number(p.faturamento ?? 0))}</p>
+                <p className="tabular-nums text-muted-foreground">MO: {brl(Number(p.mo ?? 0))}</p>
+                <p className="tabular-nums text-muted-foreground">Transporte: {brl(Number(p.transporte ?? 0))}</p>
+                <p className="tabular-nums text-muted-foreground">Materiais: {brl(Number(p.materiais ?? 0))}</p>
+                <p className="tabular-nums">Custos: {brl(cost)}</p>
               </div>
             );
           }}
         />
-        <Legend layout="vertical" align="right" verticalAlign="middle" wrapperStyle={{ fontSize: 11 }} formatter={(v) => <span className="text-foreground">{v}</span>} />
-        <Bar dataKey="mo" name="R$ Total MO" fill="var(--chart-blue)" />
-        <Bar dataKey="materiais" name="R$ Total Materiais" fill="var(--muted-foreground)" />
-        <Bar dataKey="transporte" name="R$ Total Transporte" fill="var(--foreground)" />
-      </BarChart>
-    </ResponsiveContainer>
-  );
-}
-
-/** Custo realizado × orçado por item (barras horizontais, % usado no rótulo). */
-export function ItemBarsChart({ data }: { data: any[] }) {
-  return (
-    <ResponsiveContainer>
-      <BarChart data={data} layout="vertical" margin={{ right: 48 }} barGap={2}>
-        <XAxis type="number" hide />
-        <YAxis type="category" dataKey="label" width={80} fontSize={11} axisLine={false} tickLine={false} />
-        <Tooltip formatter={(v: number) => brl(v)} />
-        <Legend wrapperStyle={{ fontSize: 13 }} formatter={(v) => <span className="text-foreground">{v}</span>} />
-        <Bar dataKey="real" name="Custo Realizado" fill="var(--chart-blue)">
-          <LabelList dataKey="used" position="right" fontSize={11} className="fill-foreground" formatter={(v: number) => pct(Math.round(v))} />
-        </Bar>
-        <Bar dataKey="budget" name="Custo Orçado" fill="var(--chart-2)" />
-      </BarChart>
+        <Bar dataKey="mo" name="MO" stackId="c" fill="var(--color-foreground)" maxBarSize={36} />
+        <Bar dataKey="transporte" name="Transporte" stackId="c" fill="var(--color-foreground)" fillOpacity={0.55} maxBarSize={36} />
+        <Bar dataKey="materiais" name="Materiais" stackId="c" fill="var(--color-foreground)" fillOpacity={0.25} radius={[4, 4, 0, 0]} maxBarSize={36} />
+        <Line dataKey="faturamento" name="Faturamento" type="monotone" stroke="var(--color-muted-foreground)" strokeWidth={2} dot={{ r: 2.5 }} />
+      </ComposedChart>
     </ResponsiveContainer>
   );
 }

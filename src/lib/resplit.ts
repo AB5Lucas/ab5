@@ -19,8 +19,11 @@ async function hoursByWork(workIds: string[], from: string, to: string) {
   const dateOf = new Map((scheds ?? []).map((s) => [s.id, s.schedule_date as string]));
   const seen = new Set<string>();
   const sIds = [...dateOf.keys()];
-  for (let i = 0; i < sIds.length; i += 200) {
-    const { data: al } = await supabase.from("daily_allocations").select("schedule_id, work_id, collaborator_id").in("schedule_id", sIds.slice(i, i + 200)).in("work_id", workIds);
+  // Blocos de 200 dias lidos em paralelo e somados na mesma ordem de antes.
+  const chunks: string[][] = [];
+  for (let i = 0; i < sIds.length; i += 200) chunks.push(sIds.slice(i, i + 200));
+  const lists = await Promise.all(chunks.map((part) => supabase.from("daily_allocations").select("schedule_id, work_id, collaborator_id").in("schedule_id", part).in("work_id", workIds)));
+  for (const { data: al } of lists) {
     for (const a of al ?? []) {
       const k = `${a.collaborator_id}|${dateOf.get(a.schedule_id)}|${a.work_id}`;
       if (seen.has(k)) continue;
@@ -62,10 +65,20 @@ export async function resplitClient(workIds: string[]): Promise<boolean> {
   const groups = new Map<string, any[]>();
   for (const e of entries ?? []) groups.set(e.split_group!, [...(groups.get(e.split_group!) ?? []), e]);
   let changed = false;
+  // Horas por mês lidas uma vez por mês (antes: uma leitura por rateio, em fila) e todas em paralelo.
+  // Gravar os lançamentos não muda as horas (RDO/escala), então o resultado é o mesmo.
+  const hoursOf = new Map<string, Promise<Map<string, number>>>();
+  for (const rows of groups.values()) {
+    const [from, to] = monthRange(rows[0].entry_date);
+    if (hoursOf.has(from)) continue;
+    const h = hoursByWork(workIds, from, to);
+    h.catch(() => undefined); // erro tratado onde é esperado
+    hoursOf.set(from, h);
+  }
   for (const [gid, rows] of groups) {
     const f = rows[0];
-    const [from, to] = monthRange(f.entry_date);
-    const hours = await hoursByWork(workIds, from, to);
+    const [from] = monthRange(f.entry_date);
+    const hours = new Map(await hoursOf.get(from)!);
     const amount = Number(f.split_total ?? rows.reduce((a, r) => a + Number(r.amount), 0));
     const { total, parts } = splitRows(amount, hours);
     if (!total) continue;

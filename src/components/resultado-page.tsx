@@ -1,4 +1,8 @@
-/** Página Resultados (rota /obras/resultado e detalhe do Financeiro). Fica fora da rota para o carregamento sob demanda funcionar. */
+/**
+ * Página Resultados (rota /obras/resultado e detalhe do Financeiro). Fica fora da rota para o carregamento sob demanda funcionar.
+ * Modelo novo (01/12): dashboard no padrão dos módulos; o modelo anterior está em components/resultado-classic e volta pelo
+ * botão "Modelo anterior" (lembrado no navegador, chave resultado-modelo). Os cálculos são os mesmos (results-engine).
+ */
 import { marginPercent, meanMarginPercent } from "@/lib/result-labor";
 import { CountUp } from "@/components/count-up";
 import { MarginPercent } from "@/components/margin-percent";
@@ -13,12 +17,14 @@ import { filterPurchaseEntries } from "@/lib/purchase-policy";
 import { loadWorkData, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, DEFAULT_HOURS, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
 import { resplitClient, splitDesc } from "@/lib/resplit";
 import { Switch } from "@/components/ui/switch";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { workedHours, positionLabel } from "@/lib/rdo";
-import ab5Logo from "@/assets/ab5-logo.png.asset.json";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Trash2, Plus, Pencil, Check, X, CalendarDays, Download, Repeat2 } from "lucide-react";
+import { Trash2, Plus, Pencil, Check, X, CalendarDays, Download, Repeat2, History, Sparkles } from "lucide-react";
+import { Gauge, MarginGauge, StackBar } from "@/components/overview/charts";
+import { cn } from "@/lib/utils";
+import { resultSharedPromise, workResultKey } from "@/lib/result-prefetch";
 import { supabase } from "@/integrations/supabase/client";
 
 import { useCurrentUser } from "@/hooks/use-auth";
@@ -53,7 +59,9 @@ const catLabel = (k: string) => relabel(k, CATEGORIES.find((c) => c.key === k)?.
 
 // recharts só carrega quando o gráfico aparece (chunk próprio).
 const MonthBarsChart = lazy(() => import("@/components/resultado-charts").then((m) => ({ default: m.MonthBarsChart })));
-const ItemBarsChart = lazy(() => import("@/components/resultado-charts").then((m) => ({ default: m.ItemBarsChart })));
+const ResultadoPageClassic = lazy(() => import("@/components/resultado-classic/resultado-page").then((m) => ({ default: m.ResultadoPageClassic })));
+const brlK = (v: number) => Math.abs(v) >= 1e6 ? `R$ ${(v / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} mi` : Math.abs(v) >= 1e4 ? `R$ ${(v / 1e3).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mil` : brl(v);
+const hrs = (v: number) => `${Math.round(v).toLocaleString("pt-BR")} h`;
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const pct = (v: number) => `${(Number.isFinite(v) ? v : 0).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
 const num = (s: string) => {
@@ -65,7 +73,38 @@ const num = (s: string) => {
 const fmtDate = (iso: string) => iso.split("-").reverse().join("/");
 
 
-export function ResultadoPage({ initialWorkId, initialMonths = [], initialClientAll }: { initialWorkId?: string; initialMonths?: string[]; /** abre o Geral do cliente desse serviço */ initialClientAll?: boolean } = {}) {
+type ResultadoProps = { initialWorkId?: string; initialMonths?: string[]; /** abre o Geral do cliente desse serviço */ initialClientAll?: boolean };
+const MODEL_KEY = "resultado-modelo";
+
+/** Escolhe o modelo (novo ou anterior), lembrado por navegador. */
+export function ResultadoPage(props: ResultadoProps = {}) {
+  const [model, setModel] = useState<"novo" | "anterior">(() => {
+    try { return typeof window !== "undefined" && window.localStorage.getItem(MODEL_KEY) === "anterior" ? "anterior" : "novo"; } catch { return "novo"; }
+  });
+  const choose = (m: "novo" | "anterior") => {
+    setModel(m);
+    try { window.localStorage.setItem(MODEL_KEY, m); } catch { /* sem armazenamento: vale só nesta visita */ }
+  };
+  if (model === "anterior") {
+    return (
+      <div className="space-y-2">
+        <div className="flex justify-end">
+          <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => choose("novo")} title="Abrir o dashboard novo dos Resultados">
+            <Sparkles className="h-4 w-4" /> Modelo novo
+          </Button>
+        </div>
+        <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando...</div>}><ResultadoPageClassic {...props} /></Suspense>
+      </div>
+    );
+  }
+  return <ResultadoDashboard {...props} onClassic={() => choose("anterior")} />;
+}
+
+function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAll, onClassic }: ResultadoProps & { onClassic?: () => void }) {
+  // Dentro de um quadro (Financeiro, Clientes › Serviços) não força a altura da tela.
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [embedded, setEmbedded] = useState(false);
+  useLayoutEffect(() => { setEmbedded(!!rootRef.current?.closest('[role="dialog"]')); }, []);
   const { canWrite, role, user } = useCurrentUser();
   const qc = useQueryClient();
   const [workId, setWorkId] = useState<string>("");
@@ -91,21 +130,25 @@ export function ResultadoPage({ initialWorkId, initialMonths = [], initialClient
   const activeIds = useQuery({
     queryKey: ["works-active-period", periodStart, periodEnd],
     enabled: hasPeriod,
+    staleTime: 5 * 60_000,
     queryFn: async () => {
-      const scheds = await fetchAll<any>((a, b) =>
-        supabase.from("daily_schedules").select("id").gte("schedule_date", periodStart).lte("schedule_date", periodEnd).order("id").range(a, b));
-      const ids = scheds.map((x) => x.id);
+      // Tudo em paralelo (antes: dias → blocos de escala um a um → RDO/lançamentos).
+      const allocWorks = fetchAll<any>((a, b) =>
+        supabase.from("daily_schedules").select("id").gte("schedule_date", periodStart).lte("schedule_date", periodEnd).order("id").range(a, b))
+        .then((scheds) => {
+          const ids = scheds.map((x) => x.id);
+          const chunks: string[][] = [];
+          for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+          return Promise.all(chunks.map((chunk) => fetchAll<any>((a, b) =>
+            supabase.from("daily_allocations").select("work_id").in("schedule_id", chunk).order("id").range(a, b))));
+        });
       const out = new Set<string>();
-      for (let i = 0; i < ids.length; i += 200) {
-        const chunk = ids.slice(i, i + 200);
-        const rows = await fetchAll<any>((a, b) =>
-          supabase.from("daily_allocations").select("work_id").in("schedule_id", chunk).order("id").range(a, b));
-        rows.forEach((r) => out.add(r.work_id));
-      }
-      const [rdoRows, entryRows] = await Promise.all([
+      const [allocLists, rdoRows, entryRows] = await Promise.all([
+        allocWorks,
         fetchAll<any>((a, b) => supabase.from("rdos").select("work_id").gte("report_date", periodStart).lte("report_date", periodEnd).order("id").range(a, b)),
         fetchAll<any>((a, b) => supabase.from("work_entries").select("work_id").eq("sync_cancelled", false).gte("entry_date", periodStart).lte("entry_date", periodEnd).order("id").range(a, b)),
       ]);
+      allocLists.forEach((rows) => rows.forEach((r: any) => out.add(r.work_id)));
       rdoRows.forEach((r) => r.work_id && out.add(r.work_id));
       entryRows.forEach((r) => r.work_id && out.add(r.work_id));
       return out;
@@ -138,7 +181,8 @@ export function ResultadoPage({ initialWorkId, initialMonths = [], initialClient
   const groupKey = (x: any) => x.client_id ?? `n:${x.client ?? "Sem cliente"}`;
   const work = useMemo(() => {
     const list = visibleWorks;
-    if (!isAll) return list.find((w) => w.id === workId);
+    // Um serviço só: enquanto a lista do período carrega, já abre pelo cadastro (o cálculo não depende dessa lista).
+    if (!isAll) return list.find((w) => w.id === workId) ?? (hasPeriod && !activeIds.data ? (works.data ?? []).find((w) => w.id === workId) : undefined);
     const g = list.filter((x) => groupKey(x) === clientKey);
     if (!g.length) return undefined;
     const bi: Record<string, number> = {};
@@ -156,22 +200,24 @@ export function ResultadoPage({ initialWorkId, initialMonths = [], initialClient
       _ids: g.map((x) => x.id),
       _orders: Object.fromEntries(g.map((x) => [x.id, Number(x.order_value ?? 0)])),
     } as any;
-  }, [visibleWorks, workId, clientKey, isAll]);
+  }, [visibleWorks, workId, clientKey, isAll, hasPeriod, activeIds.data, works.data]);
   const workIds: string[] = work ? ((work as any)._ids ?? [work.id]) : [];
   INDUSTRIA_LABELS = isIndustria((work as any)?.clients?.name ?? (work as any)?.client);
   const canEdit = canWrite && !isAll;
 
+  // Dados comuns (colaboradores, folgas, férias, regras…) vêm do cache compartilhado entre serviços (result-prefetch).
   const data = useQuery({
-    queryKey: ["work-result", workId, workIds.join(","), "vt"],
+    queryKey: workResultKey(workId, workIds),
     enabled: !!work,
     staleTime: 60_000,
     queryFn: async () => {
-      return loadWorkData(work!, workIds, canWrite);
+      return loadWorkData(work!, workIds, canWrite, resultSharedPromise(qc));
     },
   });
 
   const holidaysQ = useQuery({
     queryKey: ["holidays-dates"],
+    staleTime: 10 * 60_000,
     queryFn: async () => ((await supabase.from("holidays").select("date")).data ?? []).map((h) => h.date as string),
   });
   // ---------- Cálculos ----------
@@ -760,256 +806,276 @@ export function ResultadoPage({ initialWorkId, initialMonths = [], initialClient
   const clickable = canEdit ? "cursor-pointer rounded-md transition-colors hover:bg-muted/60" : "";
   const w = work as any;
 
-  return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
-        {(() => {
-          const keyOf = groupKey;
-          const clientMap = new Map<string, string>();
-          visibleWorks.forEach((x: any) => clientMap.set(keyOf(x), x.clients?.name ?? x.client ?? "Sem cliente"));
-          const clientList = [...clientMap.entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
-          const current = visibleWorks.find((x) => x.id === workId);
-          const ck0 = clientKey || (current ? keyOf(current) : "");
-          const ck = clientMap.has(ck0) ? ck0 : "";
-          const services = visibleWorks.filter((x) => keyOf(x) === ck);
-          return (
-            <>
-              <div className="w-full max-w-xs space-y-1">
-                <Label className="block">Cliente</Label>
-                <Select
-                  value={ck}
-                  onValueChange={(v) => {
-                    setClientKey(v);
-                    const list = visibleWorks.filter((x) => keyOf(x) === v);
-                    if (list.length === 1) selectWork(list[0]!.id);
-                    else setWorkId(ALL);
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione o cliente" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {clientList.map(([k, n]) => (
-                      <SelectItem key={k} value={k}>{n}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="w-full max-w-xs space-y-1">
-                <Label className="block">Serviço</Label>
-                <Select value={workId} onValueChange={selectWork} disabled={!ck}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione o serviço" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {services.length > 1 && <SelectItem value={ALL}>Todos os serviços (geral)</SelectItem>}
-                    {services.map((x) => (
-                      <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-wrap items-end gap-2 text-sm" title={hasPeriod ? (activeIds.isLoading ? "Buscando obras do período…" : `${visibleWorks.length} serviço(s) com programação no período`) : "Sem período: mostrando todas as obras"}>
-                <DateRangePicker
-                  id="result-range"
-                  value={range}
-                  emptyLabel="Desde o início"
-                  onChange={(r) => { setSelectedMonths([]); setRange(r); }}
-                  onClear={() => { setSelectedMonths([]); setRange(null); }}
-                />
-                {hasPeriod && (
-                  <Button variant="ghost" size="sm" onClick={() => { setSelectedMonths([]); setRange(null); }}>Limpar</Button>
-                )}
-              </div>
-              {hasPeriod && (fromDate!.slice(8) !== "01" || toDate !== monthEnd(toMonth)) && (
-                <p className="w-full text-xs text-muted-foreground">
-                  Custos pelos dias escolhidos; faturamento, andamento e pedidos do mês parcial entram proporcionais aos dias.
-                </p>
-              )}
-              {ck && (
-                <ServiceDaysCalendar
-                  workIds={workId && workId !== ALL ? [workId] : services.map((x) => x.id)}
-                  names={Object.fromEntries(services.map((x) => [x.id, x.name]))}
-                  multi={!workId || workId === ALL}
-                />
-              )}
-            </>
-          );
-        })()}
-        {work && canWrite && (
-          <>
-            <Button variant="outline" onClick={() => openEntries("lancamentos")} title={isAll ? "Valor rateado entre os serviços pelas horas trabalhadas" : undefined}>
-              Lançamentos
-            </Button>
-            {!isAll && (
-              <Button variant="outline" onClick={() => openEntries("faturamentos")}>
-                Faturamentos
-              </Button>
-            )}
-          </>
-        )}
-      </div>
+  // ---------- Modelo novo (01/12): dashboard no padrão dos módulos ----------
+  const loading = !!work && (data.isLoading || !calc);
+  const keyOf = groupKey;
+  const clientMap = new Map<string, string>();
+  visibleWorks.forEach((x: any) => clientMap.set(keyOf(x), x.clients?.name ?? x.client ?? "Sem cliente"));
+  const currentWork = (visibleWorks.find((x) => x.id === workId) ?? (work && !isAll ? work : undefined)) as any;
+  const ck0 = clientKey || (currentWork ? keyOf(currentWork) : "");
+  const ck = clientMap.has(ck0) ? ck0 : currentWork && keyOf(currentWork) === ck0 ? ck0 : "";
+  if (ck && !clientMap.has(ck) && currentWork) clientMap.set(ck, currentWork.clients?.name ?? currentWork.client ?? "Sem cliente");
+  const services = visibleWorks.filter((x) => keyOf(x) === ck);
+  if (currentWork && !isAll && !services.some((x) => x.id === currentWork.id)) services.push(currentWork);
+  const orderLabel = (() => {
+    if (!w) return { text: "—" } as { text: string; tip?: string };
+    const all = (Array.isArray(w.orders) ? w.orders : []) as any[];
+    const list = hasPeriod ? all.filter((o) => o?.date && isResultMonth(String(o.date).slice(0, 7), fromMonth, untilMonth, selectedMonths)) : all;
+    const n = list.length;
+    if (n > 1) return { text: `${n} pedidos`, tip: list.map((o) => o.number).filter(Boolean).join(", ") } as { text: string; tip?: string };
+    if (n === 1) return { text: String(list[0]?.number ?? "—") } as { text: string; tip?: string };
+    return { text: String(hasPeriod && all.length ? "—" : w.order_number || "—") } as { text: string; tip?: string };
+  })();
+  const quoteLabel = (() => {
+    // Igual ao Nº Pedido: vários orçamentos viram "N orçamentos"; a lista (sem repetir) aparece ao passar o mouse.
+    const qs = [...new Set(String(w?.quote_number ?? "").split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean))];
+    return { text: qs.length > 1 ? `${qs.length} orçamentos` : qs[0] ?? "—", tip: qs.length > 1 ? qs.join(", ") : undefined };
+  })();
+  const allMonthlyGroup = isAll && (() => { const g = (works.data ?? []).filter((x: any) => workIds.includes(x.id)); return g.length > 0 && g.every((x: any) => x.monthly_enabled); })();
+  const progressPct = monthlyInfo || allMonthlyGroup ? 100 : last?.progress ?? 0;
+  const pedido = loading ? Number(w?.order_value ?? 0) : shownOrder;
+  const hoursN = calc?.laborHours?.normal ?? 0;
+  const hoursE = calc?.laborHours?.extra ?? 0;
+  const people = calc?.laborRows?.length ?? 0;
+  const costParts = [
+    { label: "Mão de obra", value: scaledItems.find((i) => i.key === "mo")?.real ?? 0, className: "bg-foreground" },
+    { label: "Transporte", value: scaledItems.find((i) => i.key === "transporte")?.real ?? 0, className: "bg-foreground/60" },
+    { label: INDUSTRIA_LABELS ? "Materiais, ferramentas e insumos" : "Materiais, ferramentas e andaimes", value: scaledItems.filter((i) => i.key === "materiais" || i.key === "ferramentas" || i.key === "andaimes").reduce((a, i) => a + i.real, 0), className: "bg-foreground/35" },
+  ];
+  const goal = Math.max(0, Math.min(50, Math.round(fixedBudget.pct)));
+  const partialPeriod = hasPeriod && (fromDate!.slice(8) !== "01" || toDate !== monthEnd(toMonth));
+  const clearPeriod = () => { setSelectedMonths([]); setRange(null); };
 
-      {!work && <p className="text-sm text-muted-foreground">Selecione um serviço para ver o relatório financeiro.</p>}
+  return (
+    <div ref={rootRef} className={cn("flex flex-col gap-3", !embedded && work && "lg:min-h-[calc(100dvh-6.5rem)]")}>
+      {/* Topo: título, filtros e ações (títulos sempre em cima dos campos) */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-3">
+            <h1 className="font-display text-xl font-semibold tracking-tight">Resultados</h1>
+            <p className="hidden text-xs text-muted-foreground md:block">Atualização {fmtDate(new Date().toISOString().slice(0, 10))} · imposto {pct(TAX_RATE * 100)}</p>
+          </div>
+          {w && (
+            <p className="mt-0.5 truncate text-sm text-muted-foreground" title={`${w.client ?? w.clients?.name ?? ""} — ${w.name}`}>
+              <span className="font-medium text-foreground">{w.clients?.name ?? w.client ?? "—"}</span> · <span className="uppercase">{w.name}</span>
+            </p>
+          )}
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <div className="w-56 space-y-1">
+            <Label className="block text-[11px]">Cliente</Label>
+            <Select
+              value={ck}
+              onValueChange={(v) => {
+                setClientKey(v);
+                const list = visibleWorks.filter((x) => keyOf(x) === v);
+                if (list.length === 1) selectWork(list[0]!.id);
+                else setWorkId(ALL);
+              }}
+            >
+              <SelectTrigger className="h-9"><SelectValue placeholder="Selecione o cliente" /></SelectTrigger>
+              <SelectContent>
+                {[...clientMap.entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR")).map(([k, n]) => <SelectItem key={k} value={k}>{n}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="w-64 space-y-1">
+            <Label className="block text-[11px]">Serviço</Label>
+            <Select value={workId} onValueChange={selectWork} disabled={!ck}>
+              <SelectTrigger className="h-9"><SelectValue placeholder="Selecione o serviço" /></SelectTrigger>
+              <SelectContent>
+                {services.length > 1 && <SelectItem value={ALL}>Todos os serviços (geral)</SelectItem>}
+                {services.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex items-end gap-1 text-sm" title={hasPeriod ? (activeIds.isLoading ? "Buscando obras do período…" : `${visibleWorks.length} serviço(s) com programação no período`) : "Sem período: mostrando todas as obras"}>
+            <DateRangePicker id="result-range" value={range} emptyLabel="Desde o início"
+              onChange={(r) => { setSelectedMonths([]); setRange(r); }} onClear={clearPeriod} />
+            {hasPeriod && <Button variant="ghost" size="sm" onClick={clearPeriod}>Limpar</Button>}
+          </div>
+          {ck && (
+            <ServiceDaysCalendar
+              workIds={workId && workId !== ALL ? [workId] : services.map((x) => x.id)}
+              names={Object.fromEntries(services.map((x) => [x.id, x.name]))}
+              multi={!workId || workId === ALL}
+            />
+          )}
+          {work && canWrite && (
+            <>
+              <Button variant="outline" size="sm" className="h-9" onClick={() => openEntries("lancamentos")} title={isAll ? "Valor rateado entre os serviços pelas horas trabalhadas" : undefined}>Lançamentos</Button>
+              {!isAll && <Button variant="outline" size="sm" className="h-9" onClick={() => openEntries("faturamentos")}>Faturamentos</Button>}
+            </>
+          )}
+          {onClassic && (
+            <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={onClassic} title="Volta ao relatório financeiro de antes (fica lembrado neste navegador)">
+              <History className="h-4 w-4" /> Modelo anterior
+            </Button>
+          )}
+        </div>
+      </div>
+      {partialPeriod && (
+        <p className="text-xs text-muted-foreground">Custos pelos dias escolhidos; faturamento, andamento e pedidos do mês parcial entram proporcionais aos dias.</p>
+      )}
+
+      {!work && (
+        <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
+          {works.isLoading || (hasPeriod && activeIds.isLoading) ? "Carregando serviços…" : "Selecione um serviço para ver o resultado."}
+        </div>
+      )}
 
       {work && (
-        <div className="rounded-lg border bg-card px-8 py-6 shadow-sm">
-          {/* Cabeçalho */}
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-6 border-b pb-4">
-            <div className="grid grid-cols-[auto_auto_auto_auto] gap-x-6 gap-y-1 text-sm justify-self-start">
-              <span className="text-muted-foreground">Primeiro Dia:</span>
-              <span className="font-semibold">{calc?.first ? fmtDate(calc.first) : "—"}</span>
-              <span className="text-muted-foreground">Dias Totais</span>
-              <span />
-              <span className="text-muted-foreground">Último Dia:</span>
-              <span className="font-semibold">{calc?.lastDay ? fmtDate(calc.lastDay) : "—"}</span>
-              <span className="font-semibold">{calc?.days ?? 0}</span>
-              <span />
-            </div>
-            <h1 className="text-center text-3xl font-bold italic tracking-wide">RELATÓRIO FINANCEIRO DE OBRAS</h1>
-            <div className="flex items-center gap-4 justify-self-end">
-              <img src={ab5Logo.url} alt="AB5" className="h-14 w-14 object-contain" />
-              <div className="text-sm">
-                <p className="text-muted-foreground">Atualização</p>
-                <p className="font-semibold">{fmtDate(new Date().toISOString().slice(0, 10))}</p>
+        <div key={`${workId}|${clientKey}`} className={cn("grid gap-3 md:grid-cols-2 xl:grid-cols-4", !embedded && "lg:flex-1 xl:grid-rows-[14rem_minmax(0,1fr)]")}>
+          {/* 1. Pedido e faturamento (escuro) */}
+          <ResCard dark title="Pedido e faturamento" hint={canEdit ? "Clique para editar pedidos, orçamento, HH e modalidade" : "Valor do pedido, faturado e saldo"} onClick={canEdit ? () => open("cliente") : undefined}>
+            <div className="invert-scope flex h-full flex-col">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="font-display text-3xl font-semibold tracking-tight tabular-nums">{pedido || !loading ? <CountUp value={brlK(pedido)} /> : <Skel className="h-8 w-32" />}</p>
+                <p className="text-[11px] text-muted-foreground">valor do pedido</p>
+              </div>
+              <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground">
+                <span title={orderLabel.tip}>Pedido <span className="font-medium text-foreground">{orderLabel.text}</span></span>
+                <span title={quoteLabel.tip}>Orç. AB5 <span className="font-medium text-foreground">{quoteLabel.text}</span></span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Faturado</p>
+                  <p className="font-display text-lg font-semibold tabular-nums">{loading ? <Skel className="h-6 w-24" /> : <CountUp value={brlK(billed)} />}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Saldo a faturar</p>
+                  <p className="font-display text-lg font-semibold tabular-nums">{loading ? <Skel className="h-6 w-24" /> : <CountUp value={brlK(shownOrder - billed)} />}</p>
+                </div>
+              </div>
+              <div className="mt-auto pt-2">
+                <div className="flex h-2.5 overflow-hidden rounded-full bg-muted">
+                  <div className="ov-widen h-full bg-foreground" style={{ width: `${shownOrder ? Math.max(0, Math.min(100, (billed / shownOrder) * 100)) : 0}%` }} />
+                </div>
+                <p className="mt-1 flex justify-between text-[11px] text-muted-foreground">
+                  <span>{brl(billed)} faturado</span>
+                  <span className="tabular-nums">{shownOrder && !loading ? `${Math.round((billed / shownOrder) * 100)}% do pedido` : ""}</span>
+                </p>
               </div>
             </div>
-          </div>
+          </ResCard>
 
-          {/* Linha 1 */}
-          <div className="grid gap-6 border-b py-5 xl:grid-cols-[1fr_2fr_1fr]">
-            <div className={`p-3 ${clickable}`} onClick={() => open("cliente")} title={canEdit ? "Clique para editar" : undefined}>
-              <SectionTitle>Dados do Cliente</SectionTitle>
-              <div className="mt-4 grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-                <Lbl>Cliente</Lbl>
-                <span className="text-lg font-bold">{w.client ?? "—"}</span>
-                <Lbl>Obra</Lbl>
-                <span className="text-xs uppercase">{w.name}</span>
-                <Lbl>Nº Pedido</Lbl>
-                <span>
-                  {(() => {
-                    const all = (Array.isArray(w.orders) ? w.orders : []) as any[];
-                    const list = hasPeriod
-                      ? all.filter((o) => o?.date && isResultMonth(String(o.date).slice(0, 7), fromMonth, untilMonth, selectedMonths))
-                      : all;
-                    const n = list.length;
-                    if (n > 1) return `${n} pedidos`;
-                    if (n === 1) return String(list[0]?.number ?? "—");
-                    return hasPeriod && all.length ? "—" : w.order_number || "—";
-                  })()}
-                </span>
-                <Lbl>Nº Orç. AB5</Lbl>
-                {(() => {
-                  // Igual ao Nº Pedido: vários orçamentos (geral do cliente ou serviço com mais de um) viram "N orçamentos";
-                  // a lista (sem repetir) aparece ao passar o mouse.
-                  const qs = [...new Set(String(w.quote_number ?? "").split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean))];
-                  return <span title={qs.length > 1 ? qs.join(", ") : undefined}>{qs.length > 1 ? `${qs.length} orçamentos` : qs[0] ?? "—"}</span>;
-                })()}
-                <Lbl>Valor Faturado</Lbl>
-                <span className="flex justify-between">
-                  <span>{brl(billed)}</span>
-                  <span>{shownOrder ? `${Math.round((billed / shownOrder) * 100)}%` : ""}</span>
-                </span>
-                <Lbl>Saldo a Faturar</Lbl>
-                <span>{brl(shownOrder - billed)}</span>
-              </div>
-              <div className="mt-6 text-center">
-                <SectionTitle>Valor do Pedido</SectionTitle>
-                <p className="mt-2 text-xl font-bold"><CountUp value={brl(shownOrder)} /></p>
-              </div>
-            </div>
-
-            <div>
-              <SectionTitle>Andamento Mensal</SectionTitle>
-              <div className="mt-2 h-64">
-                {calc && calc.monthBars.length > 0 ? (
-                  <Suspense fallback={null}><MonthBarsChart data={calc.monthBars} /></Suspense>
-                ) : (
-                  <p className="pt-10 text-center text-sm text-muted-foreground">Sem custos lançados.</p>
+          {/* 2. Margem de contribuição (escuro): realizado no medidor, orçado como meta */}
+          <ResCard dark title="Margem de contribuição" hint={`Realizado × orçado (o traço é a margem orçada, ${pct(fixedBudget.pct)})`} bodyClassName="flex min-h-0">
+            <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+              {loading ? <Skel dark className="h-28 w-full rounded-full" /> : <MarginGauge pct={fixedReal.pct} goal={goal} label="realizado" />}
+              <div className="invert-scope min-w-[7.5rem] space-y-2 text-right">
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Realizado</p>
+                  <p className={cn("font-display text-base font-semibold tabular-nums", fixedReal.margin < 0 && "text-destructive")}>{loading ? <Skel className="ml-auto h-5 w-20" /> : <CountUp value={brlK(fixedReal.margin)} />}</p>
+                  <p className="text-[11px] tabular-nums">{loading ? "" : <MarginPercent value={fixedReal.pct} margin={fixedReal.margin} />}</p>
+                </div>
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Orçado</p>
+                  <p className="font-display text-base font-semibold tabular-nums">{loading ? <Skel className="ml-auto h-5 w-20" /> : <CountUp value={brlK(fixedBudget.margin)} />}</p>
+                  <p className="text-[11px] tabular-nums"><CountUp value={pct(fixedBudget.pct)} /></p>
+                </div>
+                {monthlyInfo && hasPeriod && !loading && (
+                  <div className="rounded-lg bg-muted/40 px-2 py-1" title="Margem mensal do período (pedidos do período − custos do período)">
+                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Margem mensal</p>
+                    <p className={cn("text-xs font-semibold tabular-nums", realMargin < 0 && "text-destructive")}>{brlK(realMargin)} · <MarginPercent value={last?.marginPct ?? null} margin={realMargin} /></p>
+                  </div>
                 )}
               </div>
             </div>
+          </ResCard>
 
-            <div className={`p-3 ${clickable}`} onClick={() => open("andamento")} title={canEdit ? "Clique para lançar o andamento" : undefined}>
-              <SectionTitle>Conclusão da Obra</SectionTitle>
-              <Gauge value={monthlyInfo || (isAll && (() => { const g = (works.data ?? []).filter((x: any) => workIds.includes(x.id)); return g.length > 0 && g.every((x: any) => x.monthly_enabled); })()) ? 100 : last?.progress ?? 0} />
+          {/* 3. Conclusão da obra e horas */}
+          <ResCard title="Conclusão da obra" hint={canEdit ? "Clique para lançar o andamento" : "Andamento apontado"} onClick={canEdit ? () => open("andamento") : undefined}>
+            <div className="grid h-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+              {loading ? <Skel className="h-24 w-full rounded-full" /> : <Gauge pct={progressPct} label={monthlyInfo || allMonthlyGroup ? "mensal" : "andamento"} />}
+              <div className="min-w-[7.5rem] space-y-1 text-[11px] leading-tight">
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Primeiro dia</span><span className="font-medium tabular-nums">{calc?.first ? fmtDate(calc.first) : "—"}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Último dia</span><span className="font-medium tabular-nums">{calc?.lastDay ? fmtDate(calc.lastDay) : "—"}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Dias totais</span><span className="font-medium tabular-nums">{loading ? "…" : <CountUp value={calc?.days ?? 0} />}</span></div>
+                <div className="border-t pt-1.5">
+                  <div className="flex justify-between gap-3"><span className="text-muted-foreground">Horas de MO</span><span className="font-medium tabular-nums">{loading ? "…" : <CountUp value={hrs(hoursN + hoursE)} />}</span></div>
+                  <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-muted" title={`${hrs(hoursN)} normais · ${hrs(hoursE)} extras`}>
+                    <div className="ov-widen h-full bg-foreground/30" style={{ width: `${hoursN + hoursE ? (hoursN / (hoursN + hoursE)) * 100 : 0}%` }} />
+                    <div className="ov-widen h-full bg-foreground" style={{ width: `${hoursN + hoursE ? (hoursE / (hoursN + hoursE)) * 100 : 0}%`, animationDelay: "80ms" }} />
+                  </div>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">{hrs(hoursE)} extras · {people} pessoa{people === 1 ? "" : "s"}</p>
+                </div>
+              </div>
+            </div>
+          </ResCard>
+
+          {/* 4. Custos: realizado por tipo (barra empilhada) × orçado */}
+          <ResCard title="Custos realizados" hint={canEdit ? "Clique para editar o orçado" : "Custo realizado por tipo e % do orçado"} onClick={canEdit ? () => open("orcamento") : undefined}>
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="font-display text-2xl font-semibold tabular-nums">{loading ? <Skel className="h-7 w-28" /> : <CountUp value={brlK(totReal)} />}</p>
+              <p className={cn("text-[11px] tabular-nums", totBudget && totReal > totBudget ? "text-destructive" : "text-muted-foreground")}>
+                {loading ? "" : totBudget ? `${Math.round((totReal / totBudget) * 100)}% de ${brlK(totBudget)} orçado` : "sem orçado"}
+              </p>
+            </div>
+            <div className="mt-3">{loading ? <Skel className="h-16 w-full" /> : <StackBar format={brlK} parts={costParts} />}</div>
+          </ResCard>
+
+          {/* 5. Andamento mensal (2 colunas) */}
+          <div className="ov-card flex min-h-[18rem] flex-col rounded-2xl border bg-card p-4 md:col-span-2 xl:min-h-0">
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-medium text-muted-foreground">Andamento mensal</p>
+              <div className="flex gap-3 text-[11px] text-muted-foreground">
+                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-foreground" /> MO</span>
+                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-foreground/55" /> Transporte</span>
+                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-foreground/25" /> Materiais</span>
+                <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-muted-foreground" /> Faturamento</span>
+              </div>
+            </div>
+            <div className="mt-2 min-h-[14rem] flex-1">
+              {loading ? <Skel className="h-full w-full" /> : calc && calc.monthBars.length > 0 ? (
+                <Suspense fallback={<Skel className="h-full w-full" />}><MonthBarsChart data={calc.monthBars} /></Suspense>
+              ) : (
+                <p className="pt-10 text-center text-sm text-muted-foreground">Sem custos lançados.</p>
+              )}
             </div>
           </div>
 
-          {/* Linha 2 */}
-          <div className="grid gap-6 pt-5 xl:grid-cols-[1fr_2fr_1fr]">
-            <div className="h-64">
-              {barItems.length ? (
-                <Suspense fallback={null}><ItemBarsChart data={barItems} /></Suspense>
-              ) : (
-                <p className="pt-10 text-center text-sm text-muted-foreground">Sem orçamento por item.</p>
-              )}
+          {/* 6. Orçado × realizado por item (2 colunas): barras + tabela; clique no realizado abre o detalhe */}
+          <div className={cn("ov-card flex min-h-0 flex-col rounded-2xl border bg-card p-4 md:col-span-2", canEdit && "cursor-pointer transition-shadow hover:shadow-lg")}
+            onClick={() => open("orcamento")} title={canEdit ? "Clique para editar o orçado" : undefined}>
+            <div className="flex items-start justify-between gap-2">
+              <p className="text-xs font-medium text-muted-foreground">Custos orçados × realizado</p>
+              <p className="text-[11px] text-muted-foreground">clique no realizado para o detalhe</p>
             </div>
-
-            <div className={`p-3 ${clickable}`} onClick={() => open("orcamento")} title={canEdit ? "Clique para editar o orçado" : undefined}>
-              <SectionTitle>Custos Orçados x Realizado</SectionTitle>
-              <table className="mx-auto mt-4 w-full max-w-2xl text-sm">
-                <thead>
-                  <tr className="border-b text-muted-foreground italic">
-                    <th className="py-1 text-left font-normal">Tipo de Custo</th>
-                    <th className="text-right font-normal">Custo Orçado</th>
-                    <th className="text-right font-normal">Custo Realizado</th>
-                    <th className="text-right font-normal">% Utilizado</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {scaledItems.map((i) => (
-                    <tr key={i.key}>
-                      <td className="py-1 pl-3">{relabel(i.key, i.label)}</td>
-                      <td className="text-right">{brl(i.budget)}</td>
-                      <td className="text-right">
-                        <button
-                          type="button"
-                          className="text-primary underline-offset-2 hover:underline"
-                          title="Ver detalhes"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDetail(i.key);
-                          }}
-                        >
-                          {brl(i.real)}
-                        </button>
-                      </td>
-                      <td className={`text-right ${i.used > 100 ? "text-destructive" : ""}`}>{Math.round(i.used)}%</td>
+            {loading ? <Skel className="mt-3 h-40 w-full" /> : (
+              <div className="mt-2 min-h-0 flex-1 overflow-auto">
+                {barItems.length > 0 && <ItemBars items={barItems} />}
+                <table className="mt-3 w-full text-sm">
+                  <thead>
+                    <tr className="border-b text-[11px] text-muted-foreground">
+                      <th className="py-1 text-left font-normal">Tipo de custo</th>
+                      <th className="text-right font-normal">Orçado</th>
+                      <th className="text-right font-normal">Realizado</th>
+                      <th className="w-20 text-right font-normal">% utilizado</th>
                     </tr>
-                  ))}
-                  <tr className="font-bold italic">
-                    <td className="py-1">Total</td>
-                    <td className="text-right">{brl(totBudget)}</td>
-                    <td className="text-right">{brl(totReal)}</td>
-                    <td className="text-right">{totBudget ? Math.round((totReal / totBudget) * 100) : 0}%</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div className="p-3">
-              <SectionTitle>Margem de Contribuição</SectionTitle>
-              <div className="mt-4 grid grid-cols-[1fr_auto_1fr] text-center">
-                <p className="border-b pb-1 text-sm italic text-muted-foreground">Orçado</p>
-                <p className="border-b pb-1" />
-                <p className="border-b pb-1 text-sm italic text-muted-foreground">Realizado</p>
-                <p className="pt-6 text-sm">{brl(fixedBudget.margin)}</p>
-                <div className="row-span-2 mx-4 w-px bg-border" />
-                <p className={`pt-6 text-sm ${fixedReal.margin < 0 ? "text-destructive" : ""}`}>{brl(fixedReal.margin)}</p>
-                <p className="pt-4 text-lg"><CountUp value={pct(fixedBudget.pct)} /></p>
-                <p className="pt-4 text-lg"><MarginPercent value={fixedReal.pct} margin={fixedReal.margin} /></p>
+                  </thead>
+                  <tbody>
+                    {scaledItems.map((i) => (
+                      <tr key={i.key} className="border-b border-border/50">
+                        <td className="py-1.5">{relabel(i.key, i.label)}</td>
+                        <td className="text-right tabular-nums text-muted-foreground">{brl(i.budget)}</td>
+                        <td className="text-right tabular-nums">
+                          <button type="button" className="underline-offset-2 hover:underline" title="Ver detalhes"
+                            onClick={(e) => { e.stopPropagation(); setDetail(i.key); }}>{brl(i.real)}</button>
+                        </td>
+                        <td className={cn("text-right tabular-nums", i.used > 100 && "text-destructive")}>{Math.round(i.used)}%</td>
+                      </tr>
+                    ))}
+                    <tr className="font-semibold">
+                      <td className="py-1.5">Total</td>
+                      <td className="text-right tabular-nums">{brl(totBudget)}</td>
+                      <td className="text-right tabular-nums">{brl(totReal)}</td>
+                      <td className="text-right tabular-nums">{totBudget ? Math.round((totReal / totBudget) * 100) : 0}%</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
-              {monthlyInfo && hasPeriod && (
-                <div className="mt-3 rounded-md border bg-muted/30 px-3 py-2 text-center">
-                  <SectionTitle>Margem Mensal</SectionTitle>
-                  <div className={`flex items-baseline justify-center gap-4 pt-2 ${realMargin < 0 ? "text-destructive" : ""}`}>
-                    <span className="text-sm">{brl(realMargin)}</span>
-                    <span className="text-lg"><MarginPercent value={last?.marginPct ?? null} margin={realMargin} /></span>
-                  </div>
-                </div>
-              )}
-            </div>
+            )}
           </div>
         </div>
       )}
@@ -1491,12 +1557,6 @@ export function ResultadoPage({ initialWorkId, initialMonths = [], initialClient
   );
 }
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <p className="text-center text-sm font-semibold uppercase italic text-muted-foreground">{children}</p>;
-}
-function Lbl({ children }: { children: React.ReactNode }) {
-  return <span className="font-semibold italic text-muted-foreground">{children}</span>;
-}
 function Field({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
     <div className="space-y-1">
@@ -1506,32 +1566,53 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
   );
 }
 
-/** Velocímetro semicircular com faixas e ponteiro. */
-function Gauge({ value }: { value: number }) {
-  const v = Math.max(0, Math.min(100, value));
-  const cx = 120, cy = 120, R = 100, r = 70;
-  const pt = (p: number, rad: number) => {
-    const a = Math.PI * (1 - p / 100);
-    return [cx + rad * Math.cos(a), cy - rad * Math.sin(a)];
-  };
-  const seg = (a: number, b: number) => {
-    const [x1, y1] = pt(a, R), [x2, y2] = pt(b, R), [x3, y3] = pt(b, r), [x4, y4] = pt(a, r);
-    return `M${x1},${y1} A${R},${R} 0 0 1 ${x2},${y2} L${x3},${y3} A${r},${r} 0 0 0 ${x4},${y4} Z`;
-  };
-  const bands = [0, 20, 40, 60, 80, 100];
-  const [nx, ny] = pt(v, R - 4);
-  const [bx1, by1] = pt(v + 50, 5);
-  const [bx2, by2] = pt(v - 50, 5);
+/** Cartão no padrão dos dashboards (OverviewCard), mas abrindo um diálogo no clique em vez de navegar. */
+function ResCard({ title, hint, dark, onClick, className, bodyClassName, children }: {
+  title: string; hint?: string; dark?: boolean; onClick?: (() => void) | undefined; className?: string; bodyClassName?: string; children: React.ReactNode;
+}) {
   return (
-    <div className="mt-2 flex flex-col items-center">
-      <svg viewBox="0 0 240 135" className="w-full max-w-xs">
-        {bands.slice(0, -1).map((b, i) => (
-          <path key={b} d={seg(b, bands[i + 1]!)} fill="var(--chart-blue)" fillOpacity={0.15 + i * 0.2} />
-        ))}
-        <polygon points={`${nx},${ny} ${bx1},${by1} ${bx2},${by2}`} fill="var(--muted-foreground)" />
-        <circle cx={cx} cy={cy} r={5} fill="var(--muted-foreground)" />
-      </svg>
-      <p className="text-2xl font-bold"><CountUp value={pct(v)} /></p>
+    <div title={hint} onClick={onClick} role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}
+      className={cn("ov-card group relative flex min-h-[14rem] flex-col rounded-2xl border p-4 transition-all duration-300 xl:min-h-0",
+        onClick && "cursor-pointer hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        dark ? "border-transparent bg-foreground text-background" : "border-border bg-card", className)}>
+      <div className="flex items-start justify-between gap-2">
+        <p className={cn("text-xs font-medium", dark ? "text-background/70" : "text-muted-foreground")}>{title}</p>
+        {onClick && (
+          <span aria-hidden className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-transform duration-300 group-hover:rotate-12",
+            dark ? "border-background/25" : "border-border")}><Pencil className="h-3 w-3" /></span>
+        )}
+      </div>
+      <div className={cn("mt-2 min-h-0 flex-1", bodyClassName)}>{children}</div>
+    </div>
+  );
+}
+
+/** Espaço reservado enquanto o cálculo chega (a página aparece na hora com os dados do cadastro). */
+function Skel({ className, dark }: { className?: string; dark?: boolean }) {
+  return <span className={cn("inline-block animate-pulse rounded-md align-middle", dark ? "bg-background/15" : "bg-muted", className)} />;
+}
+
+/** Realizado × orçado por item: trilho claro = orçado, barra cheia = realizado, % usado à direita. */
+function ItemBars({ items }: { items: { key: string; label: string; budget: number; real: number; used: number }[] }) {
+  const max = Math.max(1, ...items.flatMap((i) => [i.budget, i.real]));
+  return (
+    <div className="space-y-2">
+      {items.map((i, n) => (
+        <div key={i.key} className="grid grid-cols-[6.5rem_minmax(0,1fr)_3rem] items-center gap-2 text-[11px]" title={`${i.label}: realizado ${brl(i.real)} de ${brl(i.budget)} orçado`}>
+          <span className="truncate text-muted-foreground">{relabel(i.key, i.label)}</span>
+          <div className="relative h-3">
+            <div className="absolute inset-y-0 left-0 rounded-full bg-muted" style={{ width: `${(i.budget / max) * 100}%` }} />
+            <div className="ov-widen absolute inset-y-[3px] left-0 rounded-full bg-foreground"
+              style={{ width: `${(i.real / max) * 100}%`, animationDelay: `${n * 70}ms` }} />
+          </div>
+          <span className={cn("text-right tabular-nums", i.used > 100 ? "text-destructive" : "text-muted-foreground")}>{Math.round(i.used)}%</span>
+        </div>
+      ))}
+      <div className="flex gap-4 pt-0.5 text-[10px] text-muted-foreground">
+        <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-muted" /> Orçado</span>
+        <span className="flex items-center gap-1.5"><span className="h-1.5 w-4 rounded-full bg-foreground" /> Realizado</span>
+      </div>
     </div>
   );
 }

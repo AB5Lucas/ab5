@@ -114,125 +114,169 @@ export function sliceResultRaw(raw: any, workId: string) {
   return { ...raw, clientWorkTravelRows: raw.clientWorkTravelRows ?? raw.workTravelRows, allocs: raw.allocs.filter((r: any) => r.work_id === workId), rdoWf: raw.rdoWf.filter((r: any) => r.work_id === workId), progress: raw.progress.filter((r: any) => r.work_id === workId), entries: raw.entries.filter((r: any) => r.work_id === workId), workTravelRows: raw.workTravelRows.filter((r: any) => r.work_id === workId) };
 }
 
+/** Dados comuns a todos os serviços (como loadResultShared), sem o rdo_workforce inteiro: a página Resultados guarda isto
+ * em cache entre serviços; o RDO das pessoas em outros clientes continua lido só para quem aparece no serviço. */
+export type ResultSharedInput = Omit<Awaited<ReturnType<typeof loadResultShared>>, "allRdoWorkforce"> & { allRdoWorkforce?: any[] | null };
+export async function loadResultSharedLite(): Promise<ResultSharedInput> {
+  const [people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, daysOff, vacations, lodgingStays, industryIds] = await Promise.all([
+    fetchAll<any>((a, b) => supabase.from("collaborators").select(PEOPLE_COLS).order("id").range(a, b)),
+    fetchAll<any>((a, b) => supabase.from("daily_status_entries").select("schedule_id, collaborator_id, daily_schedules(schedule_date)").in("box_key", ["folga", "ferias", "afastado", "falta", "atestado", "medico", "interjornada", "licenca", "abono"]).order("id").range(a, b)),
+    fetchAll<any>((a, b) => supabase.from("medical_leaves").select("collaborator_id, start_date, end_date").order("id").range(a, b)),
+    supabase.from("transport_voucher_rules").select("*").eq("active", true),
+    supabase.from("driver_bonus_rules").select("*").eq("active", true),
+    supabase.from("travel_bonus_rules").select("*").eq("active", true),
+    supabase.from("city_distances").select("city_a, city_b, km"),
+    fetchAll<any>((a, b) => supabase.from("days_off").select("collaborator_id, date, end_date").order("id").range(a, b)),
+    fetchAll<any>((a, b) => supabase.from("vacations").select("collaborator_id, start_date, end_date").order("id").range(a, b)),
+    fetchAll<any>((a, b) => supabase.from("lodging_stays").select("collaborator_id, lodging, start_date, end_date").order("id").range(a, b)).catch(() => [] as any[]),
+    loadIndustryIds(),
+  ]);
+  for (const result of [vtRules, dbRules, tbRules, cityDist]) if (result.error) throw result.error;
+  return { people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce: null, daysOff, vacations, lodgingStays, industryIds };
+}
+
 /** Carrega os dados brutos de um serviço (ou de vários, em "Todos os serviços"). */
 /**
  * opts.until (AAAA-MM-DD): último dia que interessa (fim do período pedido). Lê escala, RDO, Transporte e custos só até
  * esse dia (o andamento é acumulado: o começo nunca é cortado). Faturamento e andamento (% conclusão) continuam inteiros
  * porque definem o corte de contrato/andamento. Sem until, a leitura é a de sempre.
+ *
+ * Leituras em paralelo (01/12): só os lançamentos (work_entries) esperam as recorrências e o rateio, que são as únicas
+ * gravações (e só em work_entries); cada consulta começa assim que chega o que ela precisa (cliente, serviços irmãos,
+ * motoristas). `shared` pode vir como promessa (cache da página). As consultas e o resultado são os mesmos de antes.
  */
-export async function loadWorkData(work: any, workIds: string[], canWrite: boolean, shared?: Awaited<ReturnType<typeof loadResultShared>>, opts: { until?: string | undefined } = {}): Promise<any> {
+export async function loadWorkData(work: any, workIds: string[], canWrite: boolean, shared?: ResultSharedInput | Promise<ResultSharedInput>, opts: { until?: string | undefined } = {}): Promise<any> {
       const w = work;
       const until = opts.until;
       const upTo = (q: any, col: string) => (until ? q.lte(col, until) : q);
       const allocCols = (base: string) => (until ? base.replace("daily_schedules(schedule_date)", "daily_schedules!inner(schedule_date)") : base);
       const allocUpTo = (q: any) => upTo(q, "daily_schedules.schedule_date");
-      const generated = await supabase.rpc("generate_recurring_entries", { _work_ids: workIds });
-      if (generated.error) throw generated.error;
-      // Rateios vigentes: refaz pelas horas atuais (inclui serviços novos com horas no mês)
-      if (canWrite && w.client_id && Date.now() - (RESPLIT_AT.get(w.client_id) ?? 0) > 5 * 60_000) {
-        RESPLIT_AT.set(w.client_id, Date.now());
-        const { data: sib } = await supabase.from("works").select("id").eq("client_id", w.client_id);
-        await resplitClient((sib ?? []).map((x) => x.id)).catch(() => false);
-      }
-      const [allocs, rdoWf, progress, entries, people, siblings, client] = await Promise.all([
-        fetchAll<any>((a, b) =>
-          allocUpTo(supabase.from("daily_allocations").select(allocCols("work_id, collaborator_id, schedule_id, driver, vt_override, travel_bonus_override, daily_schedules(schedule_date)")).in("work_id", workIds)).order("id").range(a, b),
-        ),
-        fetchAll<any>((a, b) =>
-          upTo(supabase.from("rdo_workforce").select("work_id, collaborator_id, report_date, present, worked_hours, entry_time, exit_time, break_minutes, position_id, collaborators(position_id), rdos(shift)").in("work_id", workIds), "report_date").order("id").range(a, b),
-        ),
-        supabase.from("work_progress").select("*").in("work_id", workIds).order("month"),
-        // Faturamento sempre inteiro (corte do contrato); os demais lançamentos só até o fim do período.
-        fetchAll<any>((a, b) => {
-          const q = supabase.from("work_entries").select("*").eq("sync_cancelled", false).in("work_id", workIds);
-          return (until ? q.or(`category.eq.faturamento,entry_date.lte.${until}`) : q).order("entry_date", { ascending: false }).order("id").range(a, b);
-        }),
-        shared ? Promise.resolve(shared.people) : fetchAll<any>((a, b) => supabase.from("collaborators").select(PEOPLE_COLS).order("id").range(a, b)),
-        w.client_id ? supabase.from("works").select("id, monthly_enabled, night_shift").eq("client_id", w.client_id) : Promise.resolve({ data: [] as any[] }),
-        w.client_id
-          ? supabase.from("clients").select("name, has_toll, toll_amount, city, distance_km, needs_transport_voucher").eq("id", w.client_id).maybeSingle()
-          : Promise.resolve({ data: null as any }),
-      ]);
-      const [workVt, workTravelRows, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, daysOff, vacations] = await Promise.all([
-        // VT é marcado por cliente na Programação: lê de todos os serviços do cliente
-        fetchAll<any>((a, b) => supabase.from("schedule_work_vt").select("schedule_id, work_id, pays_vt").in("work_id", [...new Set([...workIds, ...(((siblings as any).data ?? []) as any[]).map((x) => x.id)])]).order("id").range(a, b)),
-        fetchAll<any>((a, b) => supabase.from("schedule_work_travel").select("schedule_id, work_id, pays_bonus").in("work_id", [...new Set([...workIds, ...((siblings as any).data ?? []).map((x: any) => x.id)])]).order("id").range(a, b)),
-        shared ? Promise.resolve(shared.noVtRows) : fetchAll<any>((a, b) =>
-          supabase.from("daily_status_entries").select("schedule_id, collaborator_id, daily_schedules(schedule_date)")
-            .in("box_key", ["folga", "ferias", "afastado", "falta", "atestado", "medico", "interjornada", "licenca", "abono"]).order("id").range(a, b),
-        ),
-        shared ? Promise.resolve(shared.leaves) : fetchAll<any>((a, b) => supabase.from("medical_leaves").select("collaborator_id, start_date, end_date").order("id").range(a, b)),
-        shared ? Promise.resolve(shared.vtRules) : supabase.from("transport_voucher_rules").select("*").eq("active", true),
-        shared ? Promise.resolve(shared.dbRules) : supabase.from("driver_bonus_rules").select("*").eq("active", true),
-        shared ? Promise.resolve(shared.tbRules) : supabase.from("travel_bonus_rules").select("*").eq("active", true),
-        shared ? Promise.resolve(shared.cityDist) : supabase.from("city_distances").select("city_a, city_b, km"),
-        shared ? Promise.resolve(shared.daysOff) : fetchAll<any>((a, b) => supabase.from("days_off").select("collaborator_id, date, end_date").order("id").range(a, b)),
-        shared ? Promise.resolve(shared.vacations) : fetchAll<any>((a, b) => supabase.from("vacations").select("collaborator_id, start_date, end_date").order("id").range(a, b)),
-      ]);
-      const sibIds: string[] = ((siblings as any).data ?? []).map((x: any) => x.id);
-      const clientName = (client as any).data?.name as string | undefined;
+      const sharedP = shared ? Promise.resolve(shared) : null;
+      const prep = (async () => {
+        const generated = await supabase.rpc("generate_recurring_entries", { _work_ids: workIds });
+        if (generated.error) throw generated.error;
+        // Rateios vigentes: refaz pelas horas atuais (inclui serviços novos com horas no mês)
+        if (canWrite && w.client_id && Date.now() - (RESPLIT_AT.get(w.client_id) ?? 0) > 5 * 60_000) {
+          RESPLIT_AT.set(w.client_id, Date.now());
+          const { data: sib } = await supabase.from("works").select("id").eq("client_id", w.client_id);
+          await resplitClient((sib ?? []).map((x) => x.id)).catch(() => false);
+        }
+      })();
+      const allocsP = fetchAll<any>((a, b) =>
+        allocUpTo(supabase.from("daily_allocations").select(allocCols("work_id, collaborator_id, schedule_id, driver, vt_override, travel_bonus_override, daily_schedules(schedule_date)")).in("work_id", workIds)).order("id").range(a, b),
+      );
+      const rdoWfP = fetchAll<any>((a, b) =>
+        upTo(supabase.from("rdo_workforce").select("work_id, collaborator_id, report_date, present, worked_hours, entry_time, exit_time, break_minutes, position_id, collaborators(position_id), rdos(shift)").in("work_id", workIds), "report_date").order("id").range(a, b),
+      );
+      const progressP: Promise<any> = Promise.resolve(supabase.from("work_progress").select("*").in("work_id", workIds).order("month"));
+      // Faturamento sempre inteiro (corte do contrato); os demais lançamentos só até o fim do período.
+      // Só esta leitura espera as recorrências/rateio (que gravam em work_entries).
+      const entriesP = prep.then(() => fetchAll<any>((a, b) => {
+        const q = supabase.from("work_entries").select("*").eq("sync_cancelled", false).in("work_id", workIds);
+        return (until ? q.or(`category.eq.faturamento,entry_date.lte.${until}`) : q).order("entry_date", { ascending: false }).order("id").range(a, b);
+      }));
+      const peopleP = sharedP ? sharedP.then((s) => s.people) : fetchAll<any>((a, b) => supabase.from("collaborators").select(PEOPLE_COLS).order("id").range(a, b));
+      const siblingsP: Promise<any> = w.client_id ? Promise.resolve(supabase.from("works").select("id, monthly_enabled, night_shift").eq("client_id", w.client_id)) : Promise.resolve({ data: [] as any[] });
+      const clientP: Promise<any> = w.client_id
+        ? Promise.resolve(supabase.from("clients").select("name, has_toll, toll_amount, city, distance_km, needs_transport_voucher").eq("id", w.client_id).maybeSingle())
+        : Promise.resolve({ data: null as any });
+      const sibIdsP = siblingsP.then((s) => ((s as any).data ?? []).map((x: any) => x.id) as string[]);
+      const clientNameP = clientP.then((c) => (c as any).data?.name as string | undefined);
+      // VT é marcado por cliente na Programação: lê de todos os serviços do cliente
+      const workVtP = sibIdsP.then((sibIds) => fetchAll<any>((a, b) => supabase.from("schedule_work_vt").select("schedule_id, work_id, pays_vt").in("work_id", [...new Set([...workIds, ...sibIds])]).order("id").range(a, b)));
+      const workTravelRowsP = sibIdsP.then((sibIds) => fetchAll<any>((a, b) => supabase.from("schedule_work_travel").select("schedule_id, work_id, pays_bonus").in("work_id", [...new Set([...workIds, ...sibIds])]).order("id").range(a, b)));
+      const noVtRowsP = sharedP ? sharedP.then((s) => s.noVtRows) : fetchAll<any>((a, b) =>
+        supabase.from("daily_status_entries").select("schedule_id, collaborator_id, daily_schedules(schedule_date)")
+          .in("box_key", ["folga", "ferias", "afastado", "falta", "atestado", "medico", "interjornada", "licenca", "abono"]).order("id").range(a, b),
+      );
+      const leavesP = sharedP ? sharedP.then((s) => s.leaves) : fetchAll<any>((a, b) => supabase.from("medical_leaves").select("collaborator_id, start_date, end_date").order("id").range(a, b));
+      const vtRulesP: Promise<any> = sharedP ? sharedP.then((s) => s.vtRules) : Promise.resolve(supabase.from("transport_voucher_rules").select("*").eq("active", true));
+      const dbRulesP: Promise<any> = sharedP ? sharedP.then((s) => s.dbRules) : Promise.resolve(supabase.from("driver_bonus_rules").select("*").eq("active", true));
+      const tbRulesP: Promise<any> = sharedP ? sharedP.then((s) => s.tbRules) : Promise.resolve(supabase.from("travel_bonus_rules").select("*").eq("active", true));
+      const cityDistP: Promise<any> = sharedP ? sharedP.then((s) => s.cityDist) : Promise.resolve(supabase.from("city_distances").select("city_a, city_b, km"));
+      const daysOffP = sharedP ? sharedP.then((s) => s.daysOff) : fetchAll<any>((a, b) => supabase.from("days_off").select("collaborator_id, date, end_date").order("id").range(a, b));
+      const vacationsP = sharedP ? sharedP.then((s) => s.vacations) : fetchAll<any>((a, b) => supabase.from("vacations").select("collaborator_id, start_date, end_date").order("id").range(a, b));
       // Transporte: fretes do cliente (principal ou extra; Suzano Local só para a Suzano) e, para o Prêmio Motorista,
       // todas as linhas dos motoristas deles no período (o prêmio do dia é pela soma dos fretes de cada motorista).
-      const vs = w.client_id
-        ? await fetchAll<any>((a, b) => upTo(supabase.from("vehicle_schedules").select(VS_COLS)
+      const vsP = clientNameP.then((clientName) => w.client_id
+        ? fetchAll<any>((a, b) => upTo(supabase.from("vehicle_schedules").select(VS_COLS)
             .or(`client_id.eq.${w.client_id},extra_client_ids.cs.{${w.client_id}}${isSuzanoName(clientName) ? ",is_suzano_local.eq.true" : ""}`), "schedule_date").order("schedule_date").range(a, b))
-        : [];
-      const vsDrivers = vsDriverIds(vs);
-      const driverVs = vsDrivers.length
-        ? await fetchAll<any>((a, b) => upTo(supabase.from("vehicle_schedules").select(VS_COLS)
-            .or(`driver_id.in.(${vsDrivers.join(",")}),extra_driver_ids.ov.{${vsDrivers.join(",")}}`), "schedule_date").order("schedule_date").range(a, b))
-        : [];
-      const passengerClients = w.client_id ? vsClientIds(driverVs, [w.client_id]).filter((id: string) => /^[0-9a-f-]{36}$/i.test(String(id))) : [];
-      const passengers = passengerClients.length
-        ? await fetchAll<PassengerRow>((a, b) => upTo(supabase.from("transport_passengers").select("client_id, schedule_date, collaborator_id, vehicle_schedule_id").in("client_id", passengerClients), "schedule_date").order("schedule_date").range(a, b))
-        : [];
-      const industryIds: string[] = shared?.industryIds ?? await loadIndustryIds();
+        : ([] as any[]));
+      const driverVsP = vsP.then((vs) => {
+        const vsDrivers = vsDriverIds(vs);
+        return vsDrivers.length
+          ? fetchAll<any>((a, b) => upTo(supabase.from("vehicle_schedules").select(VS_COLS)
+              .or(`driver_id.in.(${vsDrivers.join(",")}),extra_driver_ids.ov.{${vsDrivers.join(",")}}`), "schedule_date").order("schedule_date").range(a, b))
+          : ([] as any[]);
+      });
+      const passengersP = driverVsP.then((driverVs) => {
+        const passengerClients = w.client_id ? vsClientIds(driverVs, [w.client_id]).filter((id: string) => /^[0-9a-f-]{36}$/i.test(String(id))) : [];
+        return passengerClients.length
+          ? fetchAll<PassengerRow>((a, b) => upTo(supabase.from("transport_passengers").select("client_id, schedule_date, collaborator_id, vehicle_schedule_id").in("client_id", passengerClients), "schedule_date").order("schedule_date").range(a, b))
+          : ([] as PassengerRow[]);
+      });
+      const industryIdsP: Promise<string[]> = sharedP ? sharedP.then((s) => s.industryIds ?? loadIndustryIds()) : loadIndustryIds();
       // HH com RDO depois do período: o corte "até o último RDO" fica no fim do período (como lendo tudo).
-      const rdoAfter = until ? await hhRdoAfter(workIds, until) : undefined;
-      const [sibAllocs, sibRdo, integAppts, integBoxes, clientRdos, supportRows, allRdoWorkforce, integChoices] = await Promise.all([
-        sibIds.length
-          ? fetchAll<any>((a, b) =>
-              allocUpTo(supabase.from("daily_allocations").select(allocCols("work_id, collaborator_id, schedule_id, driver, vt_override, travel_bonus_override, daily_schedules(schedule_date)")).in("work_id", sibIds)).order("id").range(a, b),
-            )
-          : Promise.resolve([] as any[]),
-        sibIds.length
-          ? fetchAll<any>((a, b) =>
-              upTo(supabase.from("rdo_workforce").select("work_id, collaborator_id, report_date, present, worked_hours, entry_time, exit_time, break_minutes, rdos(shift)").in("work_id", sibIds), "report_date").order("id").range(a, b),
-            )
-          : Promise.resolve([] as any[]),
-        w.client_id
-          ? fetchAll<any>((a, b) =>
-              supabase.from("appointments").select("collaborator_id, scheduled_date, completed_date, status, pays_transport_voucher").eq("type", "integracao").eq("client_id", w.client_id!).order("id").range(a, b),
-            )
-          : Promise.resolve([] as any[]),
-        clientName
-          ? fetchAll<any>((a, b) =>
-              supabase.from("daily_status_entries").select("schedule_id, box_key, collaborator_id, daily_schedules(schedule_date)").eq("box_key", `integracao:${clientName}`).order("id").range(a, b),
-            ).then((rows) => withIntegrationTravel(rows, [`integracao:${clientName}`]).then((r) => r.map(({ schedule_id: _s, box_key: _k, ...x }: any) => x)))
-          : Promise.resolve([] as any[]),
-        fetchAll<any>((a, b) => upTo(supabase.from("rdos").select("work_id, report_date").in("work_id", [...new Set([...workIds, ...sibIds])]), "report_date").order("id").range(a, b)),
-        w.client_id ? supabase.from("result_support_allocations").select("collaborator_id").eq("client_id", w.client_id) : Promise.resolve({ data: [] }),
-        shared ? Promise.resolve(shared.allRdoWorkforce) : Promise.resolve(null as any[] | null),
-        // Integração lançada num serviço (aba Serviços): esse serviço arca com o dia todo; sem linha = rateio.
-        w.client_id
-          ? fetchAll<any>((a, b) => upTo(supabase.from("integration_service_choices").select("collaborator_id, schedule_date, work_id").eq("client_id", w.client_id!), "schedule_date").order("schedule_date").order("collaborator_id").range(a, b))
-          : Promise.resolve([] as any[]),
-      ]);
+      const rdoAfterP = until ? hhRdoAfter(workIds, until) : Promise.resolve(undefined);
+      const sibAllocsP = sibIdsP.then((sibIds) => sibIds.length
+        ? fetchAll<any>((a, b) =>
+            allocUpTo(supabase.from("daily_allocations").select(allocCols("work_id, collaborator_id, schedule_id, driver, vt_override, travel_bonus_override, daily_schedules(schedule_date)")).in("work_id", sibIds)).order("id").range(a, b),
+          )
+        : ([] as any[]));
+      const sibRdoP = sibIdsP.then((sibIds) => sibIds.length
+        ? fetchAll<any>((a, b) =>
+            upTo(supabase.from("rdo_workforce").select("work_id, collaborator_id, report_date, present, worked_hours, entry_time, exit_time, break_minutes, rdos(shift)").in("work_id", sibIds), "report_date").order("id").range(a, b),
+          )
+        : ([] as any[]));
+      const integApptsP = w.client_id
+        ? fetchAll<any>((a, b) =>
+            supabase.from("appointments").select("collaborator_id, scheduled_date, completed_date, status, pays_transport_voucher").eq("type", "integracao").eq("client_id", w.client_id!).order("id").range(a, b),
+          )
+        : Promise.resolve([] as any[]);
+      const integBoxesP = clientNameP.then((clientName) => clientName
+        ? fetchAll<any>((a, b) =>
+            supabase.from("daily_status_entries").select("schedule_id, box_key, collaborator_id, daily_schedules(schedule_date)").eq("box_key", `integracao:${clientName}`).order("id").range(a, b),
+          ).then((rows) => withIntegrationTravel(rows, [`integracao:${clientName}`]).then((r) => r.map(({ schedule_id: _s, box_key: _k, ...x }: any) => x)))
+        : ([] as any[]));
+      const clientRdosP = sibIdsP.then((sibIds) => fetchAll<any>((a, b) => upTo(supabase.from("rdos").select("work_id, report_date").in("work_id", [...new Set([...workIds, ...sibIds])]), "report_date").order("id").range(a, b)));
+      const supportRowsP: Promise<any> = w.client_id ? Promise.resolve(supabase.from("result_support_allocations").select("collaborator_id").eq("client_id", w.client_id)) : Promise.resolve({ data: [] });
+      const allRdoWorkforceP: Promise<any[] | null> = sharedP ? sharedP.then((s) => s.allRdoWorkforce ?? null) : Promise.resolve(null);
+      // Integração lançada num serviço (aba Serviços): esse serviço arca com o dia todo; sem linha = rateio.
+      const integChoicesP = w.client_id
+        ? fetchAll<any>((a, b) => upTo(supabase.from("integration_service_choices").select("collaborator_id, schedule_date, work_id").eq("client_id", w.client_id!), "schedule_date").order("schedule_date").order("collaborator_id").range(a, b))
+        : Promise.resolve([] as any[]);
       // RDO das mesmas pessoas em outros clientes (dia dividido): sem o lote do Financeiro, lê só quem aparece neste
-      // cliente, em vez da tabela rdo_workforce inteira.
-      const otherRdo = allRdoWorkforce ?? await (async () => {
+      // cliente, em vez da tabela rdo_workforce inteira (blocos de 150 pessoas em paralelo, na mesma ordem).
+      const otherRdoP = allRdoWorkforceP.then(async (allRdoWorkforce) => {
+        if (allRdoWorkforce) return allRdoWorkforce;
+        const [allocs, rdoWf, sibAllocs, sibRdo] = await Promise.all([allocsP, rdoWfP, sibAllocsP, sibRdoP]);
         const ids = [...new Set([...allocs, ...rdoWf, ...sibAllocs, ...sibRdo].map((r: any) => r.collaborator_id).filter(Boolean))] as string[];
-        const out: any[] = [];
-        for (let i = 0; i < ids.length; i += 150) {
-          const part = ids.slice(i, i + 150);
-          out.push(...await fetchAll<any>((a, b) => upTo(supabase.from("rdo_workforce").select("work_id, collaborator_id, report_date").in("collaborator_id", part), "report_date").order("id").range(a, b)));
-        }
-        return out;
-      })();
+        const parts: string[][] = [];
+        for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
+        const lists = await Promise.all(parts.map((part) => fetchAll<any>((a, b) => upTo(supabase.from("rdo_workforce").select("work_id, collaborator_id, report_date").in("collaborator_id", part), "report_date").order("id").range(a, b))));
+        return lists.flat();
+      });
       // Alojamentos (regras de VT e prêmio viagem: lib/lodging.ts).
       // Feriados por cliente (exceções de Configurações › Feriados): ajustam a lista geral no custo de mão de obra.
-      const clientHolidays = w.client_id ? ((await supabase.from("client_holidays").select("client_id, date, is_holiday, name").eq("client_id", w.client_id)).data ?? []) : [];
-      const lodgingStays = shared ? shared.lodgingStays : await fetchAll<any>((a, b) => supabase.from("lodging_stays").select("collaborator_id, lodging, start_date, end_date").order("id").range(a, b)).catch(() => [] as any[]);
+      const clientHolidaysP: Promise<any[]> = w.client_id
+        ? Promise.resolve(supabase.from("client_holidays").select("client_id, date, is_holiday, name").eq("client_id", w.client_id)).then((r: any) => r.data ?? [])
+        : Promise.resolve([]);
+      const lodgingStaysP: Promise<any[]> = sharedP
+        ? sharedP.then((s) => s.lodgingStays)
+        : fetchAll<any>((a, b) => supabase.from("lodging_stays").select("collaborator_id, lodging, start_date, end_date").order("id").range(a, b)).catch(() => [] as any[]);
+      const [
+        allocs, rdoWf, progress, entries, people, siblings, client,
+        workVt, workTravelRows, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, daysOff, vacations,
+        vs, driverVs, passengers, industryIds, rdoAfter,
+        sibAllocs, sibRdo, integAppts, integBoxes, clientRdos, supportRows, otherRdo, integChoices,
+        clientHolidays, lodgingStays, sibIds,
+      ] = await Promise.all([
+        allocsP, rdoWfP, progressP, entriesP, peopleP, siblingsP, clientP,
+        workVtP, workTravelRowsP, noVtRowsP, leavesP, vtRulesP, dbRulesP, tbRulesP, cityDistP, daysOffP, vacationsP,
+        vsP, driverVsP, passengersP, industryIdsP, rdoAfterP,
+        sibAllocsP, sibRdoP, integApptsP, integBoxesP, clientRdosP, supportRowsP, otherRdoP, integChoicesP,
+        clientHolidaysP, lodgingStaysP, sibIdsP,
+      ]);
       const supportResult = supportRows as { data: { collaborator_id: string }[] | null; error?: unknown };
       if (supportResult.error) throw supportResult.error;
       return {
