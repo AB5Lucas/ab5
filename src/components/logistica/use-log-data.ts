@@ -6,7 +6,7 @@ import type { LogAddress, LogDemand, LogDriver, LogItem, LogRestriction, LogVehi
 export type DemandRow = LogDemand & { client_id: string | null; work_id: string | null; created_at: string; items: (LogItem & { id: string; material_id: string | null })[] };
 export type Material = { id: string; name: string; unit: string; weight_kg: number; length_m: number | null; volume_m3: number | null; active: boolean };
 export type Address = LogAddress & { client_id: string | null; active: boolean };
-export type Vehicle = LogVehicle & { brand: string | null; assign_by_work: boolean | null };
+export type Vehicle = LogVehicle & { brand: string | null; assign_by_work: boolean | null; base_client_id?: string | null };
 export type Driver = LogDriver & { phone: string | null };
 
 export const LOG_KEY = ["logistica"];
@@ -17,15 +17,15 @@ export function useLogData() {
     queryKey: [...LOG_KEY, "base"],
     queryFn: async () => {
       const [v, d, a, m, r, c] = await Promise.all([
-        supabase.from("vehicles").select("id, plate, brand, model, type, status, assign_by_work, cargo_capacity_kg, bed_length_m, cargo_volume_m3, cnh_category, has_crane").order("plate"),
+        supabase.from("vehicles").select("id, plate, brand, model, type, status, assign_by_work, cargo_capacity_kg, bed_length_m, cargo_volume_m3, cnh_category, has_crane, base_client_id").order("plate"),
         supabase.from("collaborators").select("id, full_name, driver_license_category, driver_license_expiry, phone").eq("status", "active").not("driver_license_category", "is", null).order("full_name"),
         supabase.from("log_addresses").select("*").order("name"),
         supabase.from("log_materials").select("*").order("name"),
         supabase.from("log_city_restrictions").select("city, weekday, plate_endings, windows").order("weekday"),
-        supabase.from("clients").select("id, name, city").order("name"),
+        supabase.from("clients").select("id, name, city, lat, lon").order("name"),
       ]);
       return {
-        vehicles: (v.data ?? []) as Vehicle[], drivers: (d.data ?? []) as Driver[], addresses: (a.data ?? []) as Address[],
+        vehicles: (v.data ?? []) as unknown as Vehicle[], drivers: (d.data ?? []) as Driver[], addresses: (a.data ?? []) as Address[],
         materials: (m.data ?? []) as Material[], rules: (r.data ?? []) as LogRestriction[], clients: c.data ?? [],
       };
     },

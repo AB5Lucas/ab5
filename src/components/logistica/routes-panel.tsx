@@ -17,12 +17,13 @@ import { cn } from "@/lib/utils";
 import { CARRIER_LABEL, isOwn } from "@/lib/logistics";
 import { addDays, todayISO } from "./agenda";
 import { LOG_KEY, useLogData } from "./use-log-data";
+import { useSavePlaceAddress } from "./industry-places";
 
 const SPEED_KMH = 55, STOP_MIN = 45, DEFAULT_START = 7 * 60;
 const COLORS = ["#111827", "#2563eb", "#16a34a", "#d97706", "#9333ea", "#dc2626", "#0891b2", "#4b5563"];
 type Pt = { lat: number; lon: number };
-type Stop = { name: string; pt: Pt | null; km: number | null };
-type Route = { key: string; source: "transporte" | "logistica"; label: string; sub: string; driver: string | null; start: number; stops: Stop[]; color: string; external?: boolean };
+type Stop = { name: string; pt: Pt | null; km: number | null; clientId?: string | null; placeId?: string | null };
+type Route = { key: string; source: "transporte" | "logistica"; label: string; sub: string; driver: string | null; start: number; stops: Stop[]; color: string; external?: boolean; origin: Pt | null; originName: string };
 
 const hav = (a: Pt, b: Pt) => {
   const r = (x: number) => (x * Math.PI) / 180, R = 6371;
@@ -53,10 +54,10 @@ function useDayRoutes(date: string) {
     queryKey: [...LOG_KEY, "routes", date],
     queryFn: async () => {
       const [rows, cl, ind] = await Promise.all([
-        fetchAll<any>((a, b) => supabase.from("vehicle_schedules").select("id, vehicle_id, client_id, extra_client_ids, external_place, extra_places, adm_place, km, extra_km, driver_id, is_maintenance, vehicles(plate, model, type, assign_by_work)")
+        fetchAll<any>((a, b) => supabase.from("vehicle_schedules").select("id, vehicle_id, client_id, extra_client_ids, external_place, extra_places, adm_place, km, extra_km, driver_id, is_maintenance, vehicles(plate, model, type, assign_by_work, base_client_id)")
           .eq("schedule_date", date).order("id").range(a, b)),
         supabase.from("clients").select("id, name, lat, lon, distance_km"),
-        supabase.from("industry_customers").select("name, km_one_way"),
+        supabase.from("industry_customers").select("*"),
       ]);
       return { rows, clients: cl.data ?? [], industry: ind.data ?? [] };
     },
@@ -67,17 +68,24 @@ function useDayRoutes(date: string) {
     const clients = new Map(s.clients.map((c: any) => [c.id, c]));
     const adm = s.clients.find((c: any) => /^adm$/i.test(String(c.name).trim()) && c.lat != null) ?? s.clients.find((c: any) => /industria/i.test(String(c.name)) && c.lat != null);
     const basePt: Pt | null = adm ? { lat: Number(adm.lat), lon: Number(adm.lon) } : null;
-    const indKm = new Map(s.industry.map((x: any) => [String(x.name).toUpperCase(), Number(x.km_one_way) || null]));
+    const indBy = new Map(s.industry.map((x: any) => [String(x.name).toUpperCase(), x]));
+    // Local onde o veículo fica (vehicles.base_client_id); sem ele, a base (ADM).
+    const originOf = (baseClientId: string | null | undefined) => {
+      const c: any = baseClientId ? clients.get(baseClientId) : null;
+      return c?.lat != null ? { pt: { lat: Number(c.lat), lon: Number(c.lon) } as Pt, name: c.name as string, id: c.id as string } : { pt: basePt, name: "AB5 (base)", id: adm?.id ?? null };
+    };
     const drivers = new Map((b.drivers ?? []).map((d) => [d.id, d.full_name]));
     const clientStop = (id: string | null | undefined, place?: string | null, km?: number | null): Stop | null => {
       const c: any = id ? clients.get(id) : null;
       if (!c && !place) return null;
-      const isBase = c && basePt && Number(c.lat) === basePt.lat && Number(c.lon) === basePt.lon;
+      const ind: any = place ? indBy.get(place.toUpperCase()) : null;
       const name = place ? place : c?.name ?? "—";
-      const pt = !place && c?.lat != null && !isBase ? { lat: Number(c.lat), lon: Number(c.lon) } : null;
-      const k = km ?? (place ? indKm.get(place.toUpperCase()) ?? null : c?.distance_km != null ? Number(c.distance_km) : null);
-      return { name, pt, km: k };
+      const pt = ind ? (ind.lat != null ? { lat: Number(ind.lat), lon: Number(ind.lon) } : null) : !place && c?.lat != null ? { lat: Number(c.lat), lon: Number(c.lon) } : null;
+      const k = km ?? (ind ? Number(ind.km_one_way) || null : place ? null : c?.distance_km != null ? Number(c.distance_km) : null);
+      return { name, pt, km: k, clientId: place ? null : c?.id ?? null, placeId: ind?.id ?? null };
     };
+    const sameSpot = (x: Stop, o: { pt: Pt | null; id: string | null }) =>
+      (!!x.clientId && x.clientId === o.id) || (!!x.pt && !!o.pt && Math.abs(x.pt.lat - o.pt.lat) < 1e-4 && Math.abs(x.pt.lon - o.pt.lon) < 1e-4);
     const routes: Route[] = [];
     let ci = 0;
     for (const r of s.rows) {
@@ -90,9 +98,11 @@ function useDayRoutes(date: string) {
       (r.extra_client_ids ?? []).forEach((id: string, i: number) => {
         const x = clientStop(id, r.extra_places?.[i] ?? null, null); if (x) stops.push(x);
       });
-      if (!stops.length) continue;
+      const o = originOf(v?.base_client_id);
+      const away = stops.filter((x) => !sameSpot(x, o));
+      if (!away.length) continue; // frete no próprio local do veículo: não entra na Logística
       routes.push({ key: `t:${r.id}`, source: "transporte", label: `${v?.model ?? v?.type ?? "Caminhão"} · ${v?.plate ?? ""}`, sub: "Transporte",
-        driver: r.driver_id ? drivers.get(r.driver_id) ?? null : null, start: DEFAULT_START, stops, color: COLORS[ci++ % COLORS.length]! });
+        driver: r.driver_id ? drivers.get(r.driver_id) ?? null : null, start: DEFAULT_START, stops: away, color: COLORS[ci++ % COLORS.length]!, origin: o.pt, originName: o.name });
     }
     const addr = new Map((b.addresses ?? []).map((a) => [a.id, a]));
     const addrStop = (id: string | null, clientId: string | null): Stop | null => {
@@ -103,8 +113,10 @@ function useDayRoutes(date: string) {
     for (const d of (demands.data ?? []).filter((x) => x.scheduled_date === date && x.status !== "cancelada")) {
       const own = isOwn(d);
       const veh = own ? (b.vehicles ?? []).find((v) => v.id === d.vehicle_id) : null;
-      const stops = [addrStop(d.origin_id, null), addrStop(d.dest_id, d.client_id)].filter((x): x is Stop => !!x && (!!x.pt || x.km != null || !!x.name));
-      routes.push({ key: `d:${d.id}`, source: "logistica", label: d.title, external: !own,
+      const o = own ? originOf((veh as any)?.base_client_id) : { pt: basePt, name: "AB5 (base)", id: adm?.id ?? null };
+      const stops = [addrStop(d.origin_id, null), addrStop(d.dest_id, d.client_id)].filter((x): x is Stop => !!x && (!!x.pt || x.km != null || !!x.name)).filter((x) => !sameSpot(x, o));
+      if (!stops.length) continue; // demanda no mesmo local onde o veículo fica: não aparece
+      routes.push({ origin: o.pt, originName: o.name, key: `d:${d.id}`, source: "logistica", label: d.title, external: !own,
         sub: own ? `Logística · ${veh?.plate ?? "sem veículo"}` : `${CARRIER_LABEL[d.carrier ?? "cliente"]}${d.carrier_plate ? ` · ${d.carrier_plate}` : ""}`,
         driver: own ? (d.driver_id ? drivers.get(d.driver_id) ?? null : null) : d.carrier_driver || d.carrier_name || null,
         start: toMin(d.departure_time) ?? DEFAULT_START, stops, color: own ? COLORS[ci++ % COLORS.length]! : "#7c3aed" });
@@ -130,9 +142,9 @@ async function fetchRoad(points: Pt[]): Promise<RoadRoute | null> {
   } catch { roadCache.set(key, null); return null; }
 }
 /** Pontos da rota no mapa: base → paradas com coordenada → base. */
-const routePoints = (base: Pt | null, r: Route) => {
+const routePoints = (_base: Pt | null, r: Route) => {
   const pts = r.stops.map((s) => s.pt).filter((x): x is Pt => !!x);
-  return base && pts.length ? [base, ...pts, base] : pts;
+  return r.origin && pts.length ? [r.origin, ...pts, r.origin] : pts;
 };
 function useRoads(base: Pt | null, routes: Route[]) {
   const [roads, setRoads] = useState<Record<string, RoadRoute | null>>({});
@@ -186,7 +198,8 @@ function RoutesMap({ base, routes, focus, roads }: { base: Pt | null; routes: Ro
       if (!pts.length) continue;
       const dim = focus && focus !== r.key;
       const road = roads[r.key];
-      const line = road?.coords?.length ? road.coords : base ? [[base.lat, base.lon], ...pts] : pts;
+      const line = road?.coords?.length ? road.coords : r.origin ? [[r.origin.lat, r.origin.lon], ...pts] : pts;
+      if (r.origin && (!base || r.origin.lat !== base.lat || r.origin.lon !== base.lon)) L.circleMarker([r.origin.lat, r.origin.lon], { radius: 7, color: r.color, weight: 3, fillColor: "#fff", fillOpacity: 1 }).bindTooltip(`${r.originName} (saída)`).addTo(g);
       L.polyline(line, { color: r.color, weight: focus === r.key ? 5 : 3, opacity: dim ? 0.15 : 0.85, dashArray: r.external ? "6 6" : undefined }).addTo(g);
       r.stops.forEach((s) => s.pt && L.circleMarker([s.pt.lat, s.pt.lon], { radius: 6, color: r.color, weight: 2, fillColor: r.color, fillOpacity: dim ? 0.15 : 0.9 }).bindTooltip(`${s.name} · ${r.label}`).addTo(g));
       if (!dim) bounds.push(...(road?.coords?.length ? road.coords : pts));
@@ -194,7 +207,7 @@ function RoutesMap({ base, routes, focus, roads }: { base: Pt | null; routes: Ro
     if (bounds.length > 1) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 11 });
     else if (bounds.length === 1) map.setView(bounds[0], 9);
   }, [ready, routes, base, focus, roads]);
-  return <div ref={el} className="h-full min-h-[22rem] w-full rounded-lg border border-border" />;
+  return <div ref={el} className="h-[calc(100dvh-13rem)] min-h-[22rem] w-full rounded-lg border border-border" />;
 }
 
 export function RoutesPanel() {
@@ -204,7 +217,7 @@ export function RoutesPanel() {
   const roads = useRoads(base, routes);
   // Com o trajeto pelas ruas, km e tempo vêm dele (ida e volta + paradas); senão, a estimativa.
   const plans = routes.map((r) => {
-    const est = routePlan(base, r.stops);
+    const est = routePlan(r.origin, r.stops);
     const road = roads[r.key];
     if (!road) return { r, p: est, road: false };
     const minutes = Math.round(road.minutes + r.stops.length * STOP_MIN);
@@ -224,28 +237,42 @@ export function RoutesPanel() {
           <Button variant="outline" size="icon" aria-label="Próximo dia" onClick={() => setDate(addDays(date, 1))}><ChevronRight className="h-4 w-4" /></Button>
         </div>
       </div>
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
-        <div className="max-h-[28rem] space-y-2 overflow-y-auto pr-1">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+        <div className="max-h-[calc(100dvh-13rem)] space-y-2 overflow-y-auto pr-1">
           {loading && <p className="text-sm text-muted-foreground">Carregando…</p>}
           {!loading && !routes.length && <p className="text-sm text-muted-foreground">Nenhum frete neste dia. Inclua pela Nova demanda ou programe o caminhão na Transporte.</p>}
           {!loading && routes.length > 0 && <p className="text-xs text-muted-foreground">{routes.length} frete(s) · {totalKm.toLocaleString("pt-BR")} km nossos (ida e volta)</p>}
           {plans.map(({ r, p, road }) => (
-            <button key={r.key} type="button" onClick={() => setFocus(focus === r.key ? null : r.key)}
-              className={cn("w-full rounded-lg border p-2.5 text-left text-xs transition-colors", focus === r.key ? "border-foreground bg-muted" : "border-border hover:bg-muted/50")}>
+            <div key={r.key} role="button" tabIndex={0} onClick={() => setFocus(focus === r.key ? null : r.key)}
+              onKeyDown={(e) => { if (e.key === "Enter") setFocus(focus === r.key ? null : r.key); }}
+              className={cn("w-full cursor-pointer rounded-lg border p-2.5 text-left text-xs transition-colors", focus === r.key ? "border-foreground bg-muted" : "border-border hover:bg-muted/50")}>
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: r.color }} />
                 <span className="min-w-0 flex-1 truncate font-medium">{r.label}</span>
                 <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{r.sub}</span>
               </div>
-              <p className="mt-1 truncate text-muted-foreground">{["Base", ...r.stops.map((s) => s.name)].join(" → ")}{r.driver ? ` · ${r.driver.split(" ").slice(0, 2).join(" ")}` : ""}</p>
+              <p className="mt-1 truncate text-muted-foreground">{[r.originName, ...r.stops.map((s) => s.name)].join(" → ")}{r.driver ? ` · ${r.driver.split(" ").slice(0, 2).join(" ")}` : ""}</p>
               <p className="mt-1 tabular-nums">
                 {p.km ? `${p.km} km de ida${road ? " (pelas ruas)" : " (estimado)"}` : "km não informado"} · saída {hhmm(r.start)} · chega ~{hhmm(r.start + (p.minutes - r.stops.length * STOP_MIN) / 2)} · volta ~{hhmm(r.start + p.minutes)}
               </p>
-            </button>
+              {r.stops.filter((x) => x.placeId && !x.pt).map((x) => <PlaceAddress key={x.placeId!} id={x.placeId!} name={x.name} />)}
+            </div>
           ))}
         </div>
         <RoutesMap base={base} routes={routes} focus={focus} roads={roads} />
       </div>
+    </div>
+  );
+}
+
+/** Parada da Indústria sem endereço: campo para informar e localizar (OpenStreetMap), direto no frete. */
+function PlaceAddress({ id, name }: { id: string; name: string }) {
+  const save = useSavePlaceAddress();
+  const [v, setV] = useState("");
+  return (
+    <div className="mt-2 flex gap-1" onClick={(e) => e.stopPropagation()}>
+      <Input className="h-7 text-xs" placeholder={`Endereço de ${name} (rua, nº, cidade)`} value={v} onChange={(e) => setV(e.target.value)} />
+      <Button size="sm" variant="outline" className="h-7 text-xs" disabled={!v.trim() || save.isPending} onClick={() => save.mutate({ id, address: v.trim() })}>{save.isPending ? "Localizando…" : "Localizar"}</Button>
     </div>
   );
 }

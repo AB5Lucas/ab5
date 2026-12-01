@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils";
 import { CARRIER_LABEL, isOwn, kg, KIND_LABEL, loadSummary } from "@/lib/logistics";
 import { DemandDialog } from "./demand-dialog";
 import { RoutesPanel } from "./routes-panel";
+import { IndustryPlaces } from "./industry-places";
 import { addDays, AgendaTab, br, MessageDialog, todayISO, toneOf, useAlerts } from "./agenda";
 import { LOG_KEY, useLogData, type Address, type DemandRow, type Material, type Vehicle } from "./use-log-data";
 
@@ -263,6 +264,7 @@ function AddressesTab() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      <IndustryPlaces />
     </div>
   );
 }
@@ -272,10 +274,10 @@ function VehiclesTab() {
   const { base } = useLogData();
   const qc = useQueryClient();
   const [edit, setEdit] = useState<Vehicle | null>(null);
-  const [f, setF] = useState({ cargo_capacity_kg: "", bed_length_m: "", cargo_volume_m3: "", cnh_category: "__none__", has_crane: false });
+  const [f, setF] = useState({ cargo_capacity_kg: "", bed_length_m: "", cargo_volume_m3: "", cnh_category: "__none__", has_crane: false, base_client_id: "" });
   const save = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.from("vehicles").update({ cargo_capacity_kg: num(f.cargo_capacity_kg), bed_length_m: num(f.bed_length_m), cargo_volume_m3: num(f.cargo_volume_m3), cnh_category: f.cnh_category === "__none__" ? null : f.cnh_category, has_crane: f.has_crane }).eq("id", edit!.id);
+      const { error } = await supabase.from("vehicles").update({ cargo_capacity_kg: num(f.cargo_capacity_kg), bed_length_m: num(f.bed_length_m), cargo_volume_m3: num(f.cargo_volume_m3), cnh_category: f.cnh_category === "__none__" ? null : f.cnh_category, has_crane: f.has_crane, base_client_id: f.base_client_id || null } as never).eq("id", edit!.id);
       if (error) throw error;
     },
     onSuccess: () => { toast.success("Veículo salvo"); qc.invalidateQueries({ queryKey: LOG_KEY }); setEdit(null); },
@@ -287,15 +289,15 @@ function VehiclesTab() {
   const WD = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">Carga útil, carroceria e categoria de CNH de cada veículo (mesmo cadastro da Transporte). Sem carga útil o veículo não entra na sugestão.</p>
+      <p className="text-sm text-muted-foreground">Carga útil, carroceria, categoria de CNH e local onde fica de cada veículo (mesmo cadastro da Transporte). Sem carga útil o veículo não entra na sugestão.</p>
       <div className="overflow-x-auto rounded-md border border-border">
         <Table className="text-xs">
-          <TableHeader><TableRow><TableHead>Veículo</TableHead><TableHead>Ações</TableHead><TableHead>Placa</TableHead><TableHead>Tipo</TableHead><TableHead className="text-right">Carga útil</TableHead><TableHead className="text-right">Carroceria (m)</TableHead><TableHead className="text-right">Volume (m³)</TableHead><TableHead>CNH</TableHead><TableHead>Munck</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Veículo</TableHead><TableHead>Ações</TableHead><TableHead>Placa</TableHead><TableHead>Tipo</TableHead><TableHead className="text-right">Carga útil</TableHead><TableHead className="text-right">Carroceria (m)</TableHead><TableHead className="text-right">Volume (m³)</TableHead><TableHead>CNH</TableHead><TableHead>Munck</TableHead><TableHead>Fica em</TableHead></TableRow></TableHeader>
           <TableBody>
             {list.map((v) => (
               <TableRow key={v.id}>
                 <TableCell className="font-medium">{[v.brand, v.model].filter(Boolean).join(" ") || "—"}</TableCell>
-                <TableCell><Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Editar" onClick={() => { setEdit(v); setF({ cargo_capacity_kg: s(v.cargo_capacity_kg), bed_length_m: s(v.bed_length_m), cargo_volume_m3: s(v.cargo_volume_m3), cnh_category: v.cnh_category ?? "__none__", has_crane: !!v.has_crane }); }}><Pencil className="h-3.5 w-3.5" /></Button></TableCell>
+                <TableCell><Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Editar" onClick={() => { setEdit(v); setF({ cargo_capacity_kg: s(v.cargo_capacity_kg), bed_length_m: s(v.bed_length_m), cargo_volume_m3: s(v.cargo_volume_m3), cnh_category: v.cnh_category ?? "__none__", has_crane: !!v.has_crane, base_client_id: v.base_client_id ?? "" }); }}><Pencil className="h-3.5 w-3.5" /></Button></TableCell>
                 <TableCell>{v.plate}</TableCell>
                 <TableCell>{v.type ?? "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{v.cargo_capacity_kg ? kg(Number(v.cargo_capacity_kg)) : "—"}</TableCell>
@@ -303,6 +305,7 @@ function VehiclesTab() {
                 <TableCell className="text-right tabular-nums">{v.cargo_volume_m3 ?? "—"}</TableCell>
                 <TableCell>{v.cnh_category ?? "—"}</TableCell>
                 <TableCell>{v.has_crane ? "Sim" : "—"}</TableCell>
+                <TableCell>{base.data?.clients.find((c) => c.id === v.base_client_id)?.name ?? "—"}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -327,6 +330,10 @@ function VehiclesTab() {
             <div className="space-y-1"><Label className="block">CNH exigida</Label>
               <Select value={f.cnh_category} onValueChange={(v) => setF({ ...f, cnh_category: v })}><SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="__none__">—</SelectItem>{CNH.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
+            <div className="col-span-2 space-y-1"><Label className="block">Local onde fica</Label>
+              <SearchSelect value={f.base_client_id} onChange={(v) => setF({ ...f, base_client_id: v })} placeholder="Base padrão (ADM)"
+                options={[{ value: "", label: "Base padrão (ADM)" }, ...(base.data?.clients ?? []).map((c) => ({ value: c.id, label: c.name, hint: c.city ?? undefined }))]} />
+              <p className="text-[11px] text-muted-foreground">Os fretes deste veículo partem daqui; demanda com destino neste local não entra na Logística.</p></div>
             <div className="col-span-2 flex items-center gap-2"><Switch id="lv-crane" checked={f.has_crane} onCheckedChange={(v) => setF({ ...f, has_crane: v })} /><Label htmlFor="lv-crane">Tem munck</Label></div>
           </div>
           <DialogFooter><Button variant="outline" onClick={() => setEdit(null)}>Cancelar</Button><Button disabled={save.isPending} onClick={() => save.mutate()}>Salvar</Button></DialogFooter>
