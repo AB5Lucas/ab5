@@ -163,7 +163,7 @@ function Overview() {
       onChange={(vis) => saveHidden([...hidden.filter((k) => !groups.some((g) => g.key === k)), ...groups.filter((g) => !vis.includes(g.key)).map((g) => g.key)])} />
   );
   const wheel = (
-    <MonthWheel className="h-full max-h-[11.5rem] w-auto" below={clientFilter} year={Number(year)} onYear={(y) => setYear(String(y))} minYear={Number(years[0])} maxYear={Number(years[years.length - 1])}
+    <MonthWheel className="h-full max-h-full w-auto max-w-full" below={clientFilter} year={Number(year)} onYear={(y) => setYear(String(y))} minYear={Number(years[0])} maxYear={Number(years[years.length - 1])}
       months={months} onMonths={(m) => m.length && setMonths(m)} />
   );
 
@@ -216,7 +216,7 @@ function Overview() {
                     <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(d.open)} /></p><p className="text-[11px] text-muted-foreground">em aberto</p></div>
                   </div>
                 </div>
-                <div className="flex h-full min-h-0 items-center justify-center">{wheel}</div>
+                <div className="-mb-1 -mt-9 flex h-[calc(100%+2.5rem)] min-h-0 items-center justify-center pr-9">{wheel}</div>
               </div>
             </OverviewCard>
 

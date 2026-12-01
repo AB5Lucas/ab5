@@ -29,7 +29,7 @@ export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, c
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const sel = new Set(months);
-  const R_IN = 35, R_OUT = 63, POP = 6;
+  const R_IN = 37, R_OUT = 64, POP = 5;
   const toggle = (m: number) => onMonths(sel.has(m) ? months.filter((x) => x !== m) : [...months, m].sort((a, b) => a - b));
   const label = !months.length ? "Nenhum mês" : months.length === 1 ? NAMES[months[0]! - 1] : `${months.length} meses`;
   return (
