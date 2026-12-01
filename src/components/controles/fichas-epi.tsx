@@ -162,9 +162,11 @@ export function EpiSheetsPage() {
   };
 
   const statusCell = (personId: string, st: Status) => {
-    const variant = st === "valid" ? "outline" : st === "expiring" ? "secondary" : st === "archived" ? "outline" : "destructive";
+    // Sem ficha não é aviso (neutro); próxima a vencer = laranja; vencida = vermelho.
+    const variant = st === "expired" ? "destructive" : "outline";
+    const toneCls = st === "expiring" ? "border-orange-300 bg-orange-50 text-orange-700 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-300" : st === "archived" || st === "missing" ? "text-muted-foreground" : undefined;
     const clickable = canWrite && (st === "expired" || st === "missing" || st === "archived");
-    const badge = <Badge variant={variant} className={st === "archived" ? "text-muted-foreground" : undefined}>{STATUS_LABEL[st]}</Badge>;
+    const badge = <Badge variant={variant} className={toneCls}>{STATUS_LABEL[st]}</Badge>;
     if (!clickable) return badge;
     return (
       <button
@@ -203,9 +205,9 @@ export function EpiSheetsPage() {
       <div className="flex flex-wrap gap-2 text-xs">
         <Badge variant="outline">Total: {filtered.length}</Badge>
         <Badge variant="outline">Válidas: {summary.valid}</Badge>
-        <Badge variant="secondary">Próximas a vencer: {summary.expiring}</Badge>
+        <Badge variant="outline" className="border-orange-300 bg-orange-50 text-orange-700 dark:border-orange-800 dark:bg-orange-950/40 dark:text-orange-300">Próximas a vencer: {summary.expiring}</Badge>
         <Badge variant="destructive">Vencidas: {summary.expired}</Badge>
-        <Badge variant="destructive">Não possuem: {summary.missing}</Badge>
+        <Badge variant="outline" className="text-muted-foreground">Não possuem: {summary.missing}</Badge>
         <Badge variant="outline">Arquivadas: {summary.archived}</Badge>
       </div>
 
