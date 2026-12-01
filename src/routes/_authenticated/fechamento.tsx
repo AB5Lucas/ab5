@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -293,6 +293,8 @@ function AddGeneralPrize({ open, onClose, month }: { open: boolean; onClose: () 
   const [person, setPerson] = useState("");
   const [amount, setAmount] = useState("");
   const [reason, setReason] = useState("");
+  const [comp, setComp] = useState(month);
+  useEffect(() => { if (open) setComp(month); }, [open, month]);
   const people = useQuery({
     queryKey: ["collaborators-active-names"],
     enabled: open,
@@ -303,12 +305,12 @@ function AddGeneralPrize({ open, onClose, month }: { open: boolean; onClose: () 
     },
   });
   const value = Number(amount.replace(/\./g, "").replace(",", "."));
-  const ok = !!person && value > 0 && !!reason.trim();
+  const ok = !!person && !!comp && value > 0 && !!reason.trim();
   const reset = () => { setPerson(""); setAmount(""); setReason(""); onClose(); };
   const save = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.from("closing_adjustments").insert({
-        collaborator_id: person, kind: "geral", entry_date: entryDateFor(month), description: "Prêmio geral", amount: value, notes: reason.trim(),
+        collaborator_id: person, kind: "geral", entry_date: entryDateFor(comp), description: "Prêmio geral", amount: value, notes: reason.trim(),
       });
       if (error) throw error;
     },
@@ -319,12 +321,17 @@ function AddGeneralPrize({ open, onClose, month }: { open: boolean; onClose: () 
     <Dialog open={open} onOpenChange={(o) => !o && reset()}>
       <DialogContent>
         <DialogHeader><DialogTitle>Adicionar prêmio</DialogTitle></DialogHeader>
-        <p className="text-sm text-muted-foreground">Entra na coluna Prêmios Gerais da competência {monthLabel(month)}.</p>
+        <p className="text-sm text-muted-foreground">Entra na coluna Prêmios Gerais da competência escolhida.</p>
         <div className="space-y-3">
           <div className="space-y-1">
             <Label>Nome</Label>
             <SearchSelect value={person} onChange={setPerson} placeholder="Escolha o colaborador" searchPlaceholder="Digite o nome ou a matrícula"
               options={(people.data ?? []).map((c) => ({ value: c.id, label: c.full_name, hint: c.registration_number ?? undefined }))} />
+          </div>
+          <div className="space-y-1">
+            <Label>Competência (mês)</Label>
+            <Input type="month" value={comp} onChange={(e) => setComp(e.target.value)} />
+            {comp && <p className="text-xs text-muted-foreground">{monthLabel(comp)}</p>}
           </div>
           <div className="space-y-1">
             <Label>Valor (R$)</Label>
