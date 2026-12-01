@@ -14,23 +14,30 @@ export async function buildApontamentoFol(rows: FolRow[]): Promise<Uint8Array> {
   const zip = await JSZip.loadAsync(await (await fetch(tplUrl)).arrayBuffer());
   const path = "xl/worksheets/sheet1.xml";
   let xml = await zip.file(path)!.async("string");
-  const proto = xml.match(/<row r="3"[^>]*>.*?<\/row>/s)![0];
-  const open = proto.match(/^<row [^>]*>/)![0];
-  const styles = new Map([...proto.matchAll(/<c r="([A-Z]+)3" s="(\d+)"/g)].map((m) => [m[1]!, m[2]!]));
+  // Linha 3 = 1ª linha (borda grossa em cima); 4 e 5 = faixas alternadas do modelo do RH.
+  const protos = [3, 4, 5].map((r) => xml.match(new RegExp(`<row r="${r}"[^>]*>.*?</row>`, "s"))![0]);
+  const parse = (p: string) => ({
+    open: p.match(/^<row [^>]*>/)![0],
+    styles: new Map([...p.matchAll(/<c r="([A-Z]+)\d+" s="(\d+)"/g)].map((m) => [m[1]!, m[2]!])),
+  });
+  const [first, odd, even] = protos.map(parse) as [ReturnType<typeof parse>, ReturnType<typeof parse>, ReturnType<typeof parse>];
   const cols = "ABCDEFGHIJKLMNOPQRSTUV".split("");
   const lines = rows.map((r, i) => {
     const n = 3 + i;
+    const p = i === 0 ? first : i % 2 ? odd : even;
     const cells = cols.map((c) => {
-      const s = c === "V" ? "" : styles.has(c) ? ` s="${styles.get(c)}"` : "";
+      const s = p.styles.has(c) ? ` s="${p.styles.get(c)}"` : "";
       const ref = `${c}${n}`;
       if (c === "A") return `<c r="${ref}"${s} t="inlineStr"><is><t>${esc(r.reg)}</t></is></c>`;
       if (c === "B") return `<c r="${ref}"${s} t="inlineStr"><is><t>${esc(r.name)}</t></is></c>`;
-      const v = (r as Record<string, unknown>)[c];
-      return typeof v === "number" && v ? `<c r="${ref}"${s}><v>${Math.round(v * 100) / 100}</v></c>` : `<c r="${ref}"${s}/>`;
+      const raw = (r as Record<string, unknown>)[c];
+      // V em horas: gravada como fração de dia para o formato [h]:mm do modelo (36 h = 36:00).
+      const v = typeof raw === "number" && c === "V" ? raw / 24 : raw;
+      return typeof v === "number" && v ? `<c r="${ref}"${s}><v>${c === "V" ? v : Math.round(v * 100) / 100}</v></c>` : `<c r="${ref}"${s}/>`;
     });
-    return `${open.replace('r="3"', `r="${n}"`).replace(' thickTop="1"', i ? "" : ' thickTop="1"')}${cells.join("")}</row>`;
+    return `${p.open.replace(/ r="\d+"/, ` r="${n}"`)}${cells.join("")}</row>`;
   });
-  xml = xml.replace(proto, () => lines.join(""));
+  xml = xml.replace(protos.join(""), () => lines.join(""));
   xml = xml.replace(/<dimension ref="[^"]*"\/>/, `<dimension ref="A1:V${2 + Math.max(1, rows.length)}"/>`);
   zip.file(path, xml);
   return zip.generateAsync({ type: "uint8array" });
