@@ -13,13 +13,17 @@ import { resultWorksForRole } from "@/lib/result-work-access";
 import { isResultMonth } from "@/lib/result-period";
 import { DateRangePicker, type DayRange } from "@/components/date-range-picker";
 import { displayedBudgetItems } from "@/lib/result-budget";
+import { serviceView, buildAggregateAsync, aggFromJSON, aggToJSON, type AggResult } from "@/lib/result-aggregate";
+import { loadFinanceActive, financeList, financeBatches, loadFinanceRaws } from "@/lib/finance-data";
+import { useWorkScope } from "@/hooks/use-work-scope";
 import { filterPurchaseEntries } from "@/lib/purchase-policy";
-import { loadWorkData, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, DEFAULT_HOURS, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
+import { loadWorkData, loadResultShared, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, DEFAULT_HOURS, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
 import { resplitClient, splitDesc } from "@/lib/resplit";
 import { Switch } from "@/components/ui/switch";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { workedHours, positionLabel } from "@/lib/rdo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { Trash2, Plus, Pencil, Check, X, CalendarDays, Download, Repeat2, History, Sparkles, ArrowUpRight } from "lucide-react";
 import { Gauge, HoverBars, MarginGauge, MarginMonths, MiniBars, RankBars, StackBar } from "@/components/overview/charts";
@@ -77,6 +81,7 @@ const fmtDate = (iso: string) => iso.split("-").reverse().join("/");
 
 type ResultadoProps = { initialWorkId?: string; initialMonths?: string[]; /** abre o Geral do cliente desse serviço */ initialClientAll?: boolean };
 const MODEL_KEY = "resultado-modelo";
+const ALL_CLIENTS = "__todos_clientes__";
 
 /** Escolhe o modelo (novo ou anterior), lembrado por navegador. */
 export function ResultadoPage({ embedded, ...props }: ResultadoProps & { embedded?: boolean } = {}) {
@@ -394,56 +399,60 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   }, [hhSavedWork, hhRaw.data, hhRefs.data, periodStart, periodEnd, holidaysQ.data, data.data, untilMonth]);
   // HH segue o mesmo orçamento dos demais serviços (Custos BDI ou manual)
   void hhBudget;
-  const calcHH = calcBase;
-  /** Contrato: custo orçado e conclusão = faturamentos lançados ÷ meses do contrato. */
-  const calcCt = useMemo(() => {
-    const w = hhSavedWork;
-    if (!calcHH || isAll || !w?.contract_enabled) return calcHH;
-    const billed = billedUntil(calcHH.entries, "9999-12");
-    const f = contractValueFraction(billed.amount, Number(w.order_value ?? 0), billed.months, Number(w.contract_months ?? 12));
-    const items = calcHH.items.map((i) => {
-      const b = i.budget * f;
-      return { ...i, budget: b, used: b ? (i.real / b) * 100 : i.real ? 100 : 0 };
+  // Contrato e mensal: mesmos ajustes de antes, agora em lib/result-aggregate.ts (serviceView) para valer também na soma de todos os serviços.
+  const view = useMemo(
+    () => serviceView(hhSavedWork, calcBase, isAll, { hasPeriod, fromMonth, untilMonth, selectedMonths, fromDate, toDate }),
+    [calcBase, hhSavedWork, isAll, hasPeriod, fromMonth, untilMonth, selectedMonths, fromDate, toDate],
+  );
+  const monthlyInfo = view.monthlyInfo;
+  const calc = view.calc;
+
+  // ---------- Todos os serviços (01/12): aba aberta sem cliente escolhido ----------
+  // Mesma leitura em lote do Fechamento (fin-active, fin-shared, fin-client-raw: as chaves são as dele, o cache vale
+  // para as duas telas) e o mesmo motor por serviço; a soma fica em lib/result-aggregate.ts. Sem período = mês atual.
+  const scope = useWorkScope();
+  const navigate = useNavigate();
+  const aggMode = !initialWorkId && !clientKey && !workId;
+  const nowYm = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })();
+  const aggFrom = range?.from ?? `${nowYm}-01`;
+  const aggTo = range?.to ?? monthEnd(nowYm);
+  const aggActive = useQuery({ queryKey: ["fin-active", aggFrom, aggTo], enabled: aggMode, staleTime: 5 * 60_000, queryFn: () => loadFinanceActive(aggFrom, aggTo) });
+  const aggList = useMemo(
+    () => (aggMode && scope.ready && aggActive.data ? financeList(works.data ?? [], aggActive.data, aggFrom, aggTo).filter((x: any) => scope.allowWork(x)) : []),
+    [aggMode, scope.ready, scope.allowWork, aggActive.data, works.data, aggFrom, aggTo],
+  );
+  const aggShared = useQuery({ queryKey: ["fin-shared"], enabled: aggMode, staleTime: 10 * 60_000, queryFn: loadResultShared });
+  const aggBatches = useMemo(() => financeBatches(aggList), [aggList]);
+  const aggBatchKey = useMemo(() => aggBatches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [aggBatches]);
+  const aggRaws = useQuery({
+    queryKey: ["fin-client-raw", aggBatchKey, aggTo],
+    enabled: aggMode && !!aggShared.data && aggList.length > 0,
+    staleTime: 60_000,
+    queryFn: () => loadFinanceRaws(aggBatches, aggShared.data!, { until: aggTo }),
+  });
+  // Último resultado guardado no navegador (por pessoa, perfil e período): aparece na hora e é atualizado por trás.
+  const aggStoreKey = `resultados-todos:v1:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`;
+  const [agg, setAgg] = useState<{ key: string; data: AggResult; fresh: boolean } | null>(null);
+  useEffect(() => {
+    if (!aggMode || !user?.id) return;
+    let stored: AggResult | null = null;
+    try { const t = window.localStorage.getItem(aggStoreKey); stored = t ? aggFromJSON(t) : null; } catch { stored = null; }
+    setAgg((cur) => (cur?.key === aggStoreKey ? cur : stored ? { key: aggStoreKey, data: stored, fresh: false } : null));
+  }, [aggMode, aggStoreKey, user?.id]);
+  useEffect(() => {
+    if (!aggMode || !aggActive.data || !scope.ready || !holidaysQ.data || !works.data) return;
+    if (aggList.length && !aggRaws.data) return;
+    let cancelled = false;
+    const opts = { hasPeriod: true, fromMonth: aggFrom.slice(0, 7), untilMonth: aggTo.slice(0, 7), selectedMonths: [] as string[], fromDate: aggFrom, toDate: aggTo };
+    void buildAggregateAsync(aggList, aggRaws.data ?? new Map(), opts, holidaysQ.data as string[], works.data, aggShared.data?.people ?? [], () => cancelled).then((r) => {
+      if (cancelled || !r) return;
+      setAgg({ key: aggStoreKey, data: r, fresh: true });
+      try { window.localStorage.setItem(aggStoreKey, aggToJSON(r)); } catch { /* sem espaço: só não guarda */ }
     });
-    const budget = items.reduce((a, i) => a + i.budget, 0);
-    const order = calcHH.order;
-    const last = calcHH.last ? { ...calcHH.last, progress: f * 100 } : calcHH.last;
-    // Margem orçada do contrato: sempre pelo total (pedido cheio × custo orçado cheio), não acompanha a conclusão.
-    const fullBudget = calcHH.items.reduce((a, i) => a + i.budget, 0);
-    return { ...calcHH, items, budget, last, budgetMarginPct: order ? ((order - order * TAX_RATE - fullBudget) / order) * 100 : 0 };
-  }, [calcHH, hhSavedWork, isAll]);
-  const calcRt = calcCt;
-  /** Mensal: pedido = soma dos pedidos com data no período (sem período = todos); orçado = % fixo do pedido. */
-  const monthlyInfo = useMemo(() => {
-    const w = hhSavedWork;
-    if (!calcRt || isAll || !w?.monthly_enabled) return null;
-    const list = (Array.isArray(w.orders) ? w.orders : []) as any[];
-    const total = list.reduce((a, o) => a + Number(o.value ?? 0), 0);
-    const order = hasPeriod
-      ? list.filter((o) => o.date && isResultMonth(String(o.date).slice(0, 7), fromMonth, untilMonth, selectedMonths)).reduce((a, o) => a + Number(o.value ?? 0) * share(String(o.date).slice(0, 7)), 0)
-      : total;
-    return { order, f: total ? order / total : 0 };
-  }, [calcRt, hhSavedWork, isAll, hasPeriod, periodStart, periodEnd, fromMonth, untilMonth, fromDate, toDate, selectedMonths]);
-  const calc = useMemo(() => {
-    if (!calcRt || !monthlyInfo) return calcRt;
-    // Mensal: custo orçado = pedidos do período × BDI (distribuído como em Custos BDI)
-    const bb = bdiBudget(monthlyInfo.order, Object.fromEntries(calcRt.items.map((i) => [i.key, i.real])), { weights: (hhSavedWork as any)?.budget_items?.weights });
-    const items = calcRt.items.map((i) => {
-      const b = bb[i.key] ?? 0;
-      return { ...i, budget: b, used: b ? (i.real / b) * 100 : i.real ? 100 : 0 };
-    });
-    const budget = items.reduce((a, i) => a + i.budget, 0);
-    const order = monthlyInfo.order;
-    // Mensal com período: receita = soma dos pedidos datados no período (até o mês da linha), sem avanço de andamento
-    const list = (Array.isArray(hhSavedWork?.orders) ? hhSavedWork.orders : []) as any[];
-    const rows = calcRt.rows.map((r) => {
-      const revenue = list.filter((o) => o.date && isResultMonth(String(o.date).slice(0, 7), fromMonth, r.ym, selectedMonths)).reduce((a, o) => a + Number(o.value ?? 0) * share(String(o.date).slice(0, 7)), 0);
-      const margin = revenue - revenue * TAX_RATE - r.cost;
-      return { ...r, progress: 100, revenue, margin, marginPct: marginPercent(margin, revenue), consumed: budget ? (r.cost / budget) * 100 : 0 };
-    });
-    const last = rows.length ? { ...rows[rows.length - 1]!, progress: calcRt.last?.progress ?? rows[rows.length - 1]!.progress } : calcRt.last;
-    return { ...calcRt, items, budget, order, rows, last, budgetMarginPct: order ? ((order - order * TAX_RATE - budget) / order) * 100 : 0 };
-  }, [calcRt, monthlyInfo, hhSavedWork, hasPeriod, periodStart, fromMonth, fromDate, toDate, selectedMonths]);
+    return () => { cancelled = true; };
+  }, [aggMode, aggList, aggRaws.data, aggActive.data, scope.ready, holidaysQ.data, works.data, aggShared.data, aggFrom, aggTo, aggStoreKey]);
+  const aggData = aggMode && agg?.key === aggStoreKey ? agg.data : null;
+  const aggUpdating = aggMode && !(agg?.key === aggStoreKey && agg.fresh);
   const [ctOn, setCtOn] = useState(false);
   const [moOn, setMoOn] = useState(false);
   const [hhFrom, setHhFrom] = useState("");
@@ -777,21 +786,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     : undefined;
   const scaledItems = displayedBudgetItems(calc?.items ?? [], progFrac, monthlyBudget);
   const totBudget = scaledItems.reduce((sum, item) => sum + item.budget, 0);
-  const barItems = (() => {
-    const src = scaledItems;
-    const out: { key: string; label: string; budget: number; real: number; used: number }[] = [];
-    const mat = { key: "materiais", label: "Materiais", budget: 0, real: 0, used: 0 };
-    for (const i of src) {
-      const b = i.budget;
-      if (i.key === "materiais" || i.key === "ferramentas" || i.key === "andaimes") {
-        mat.budget += b;
-        mat.real += i.real;
-        if (!out.includes(mat)) out.push(mat);
-      } else out.push({ ...i, budget: b, used: b ? (i.real / b) * 100 : i.real ? 100 : 0 });
-    }
-    mat.used = mat.budget ? (mat.real / mat.budget) * 100 : mat.real ? 100 : 0;
-    return out.filter((i) => i.budget || i.real);
-  })();
+  const barItems = barItemsOf(scaledItems);
   const open = (k: NonNullable<typeof dlg>) => canEdit && setDlg(k);
   const isBilling = dlg === "faturamentos";
   const [entryFilters, setEntryFilters] = useState({ from: "", to: "", category: "", description: "" });
@@ -806,7 +801,22 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const w = work as any;
 
   // ---------- Modelo novo (01/12): dashboard no padrão dos módulos ----------
-  const loading = !!work && (data.isLoading || !calc);
+  // Sem cliente escolhido: os mesmos quadros com a soma de todos os serviços (aggData); com cliente, o serviço/geral.
+  const A = aggMode ? aggData : null;
+  const vCalc: any = aggMode ? A : calc;
+  const vLast: any = A ? { revenue: A.revenue, cost: A.cost, billing: A.billed, progress: A.progress, marginPct: A.marginPct } : aggMode ? undefined : last;
+  const vBilled = A ? A.billed : billed;
+  const vShownOrder = A ? A.order : shownOrder;
+  const vFixedReal = A ? { margin: A.margin, pct: A.marginPct } : fixedReal;
+  const vFixedBudget = A ? { margin: A.budgetMargin, pct: A.budgetMarginPct } : fixedBudget;
+  const vScaledItems = A ? A.items : scaledItems;
+  const vTotReal = A ? A.items.reduce((s2, i) => s2 + i.real, 0) : totReal;
+  const vTotBudget = A ? A.items.reduce((s2, i) => s2 + i.budget, 0) : totBudget;
+  const vBarItems = A ? barItemsOf(A.items) : barItems;
+  const vRealMargin = A ? A.margin : realMargin;
+  const vMonthlyInfo = aggMode ? null : monthlyInfo;
+  const vPeople: any[] = (A ? A.people : data.data?.people) ?? [];
+  const loading = aggMode ? !A : !!work && (data.isLoading || !vCalc);
   const keyOf = groupKey;
   const clientMap = new Map<string, string>();
   visibleWorks.forEach((x: any) => clientMap.set(keyOf(x), x.clients?.name ?? x.client ?? "Sem cliente"));
@@ -832,20 +842,21 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     return qs.length > 1 ? { text: `${qs.length} orçamentos`, tip: qs.join(", ") } : { text: qs[0] ?? "—" };
   })();
   const allMonthlyGroup = isAll && (() => { const g = (works.data ?? []).filter((x: any) => workIds.includes(x.id)); return g.length > 0 && g.every((x: any) => x.monthly_enabled); })();
-  const progressPct = monthlyInfo || allMonthlyGroup ? 100 : last?.progress ?? 0;
-  const pedido = loading ? Number(w?.order_value ?? 0) : shownOrder;
-  const goal = Math.max(0, Math.min(50, Math.round(fixedBudget.pct)));
+  const progressPct = vMonthlyInfo || (!aggMode && allMonthlyGroup) ? 100 : vLast?.progress ?? 0;
+  const pedido = loading ? (aggMode ? 0 : Number(w?.order_value ?? 0)) : vShownOrder;
+  const periodLabel = range ? `${fmtDate(aggFrom)} a ${fmtDate(aggTo)}` : `mês atual (${monthLabel(nowYm)})`;
+  const goal = Math.max(0, Math.min(50, Math.round(vFixedBudget.pct)));
   const partialPeriod = hasPeriod && (fromDate!.slice(8) !== "01" || toDate !== monthEnd(toMonth));
   const clearPeriod = () => { setSelectedMonths([]); setRange(null); };
   const modes = [w?.hh_enabled && "HH", w?.monthly_enabled && "Mensal", w?.contract_enabled && "Faturamento parcial", Number(w?.budget_items?.bdi ?? 0) === 1 && "Custos BDI"].filter(Boolean) as string[];
   const ordersList = ((Array.isArray(w?.orders) ? w.orders : []) as any[]).filter((o) => o && (o.number || Number(o.value)));
 
   // Horas e equipe (só exibição; vêm do mesmo cálculo da MO)
-  const hourDays = (calc?.laborHoursDay ?? new Map()) as Map<string, { normal: number; he60: number; he100: number; people: Set<string> }>;
+  const hourDays = (vCalc?.laborHoursDay ?? new Map()) as Map<string, { normal: number; he60: number; he100: number; people: Set<string> }>;
   const hoursSum = [...hourDays.values()].reduce((a, h) => ({ n: a.n + h.normal, e60: a.e60 + h.he60, e100: a.e100 + h.he100 }), { n: 0, e60: 0, e100: 0 });
   const hoursAll = hoursSum.n + hoursSum.e60 + hoursSum.e100;
-  const spanFrom = range?.from ?? calc?.first;
-  const spanTo = range?.to ?? calc?.lastDay;
+  const spanFrom = range?.from ?? vCalc?.first;
+  const spanTo = range?.to ?? vCalc?.lastDay;
   const spanDays = spanFrom && spanTo ? Math.round((Date.parse(`${spanTo}T12:00:00Z`) - Date.parse(`${spanFrom}T12:00:00Z`)) / 86_400_000) + 1 : 0;
   const byDay = spanDays > 0 && spanDays <= 45;
   const WD = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
@@ -872,17 +883,17 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const workDays = [...hourDays.values()].filter((h) => h.people.size > 0);
   const avgPeople = workDays.length ? workDays.reduce((a, h) => a + h.people.size, 0) / workDays.length : 0;
   const maxPeople = Math.max(0, ...workDays.map((h) => h.people.size));
-  const team = calc?.laborRows?.length ?? 0;
+  const team = vCalc?.laborRows?.length ?? 0;
   const topFns = (() => {
-    const pos = new Map<string, string>(((data.data?.people ?? []) as any[]).map((p) => [p.id, positionLabel(p.positions?.name) ?? "Sem função"]));
+    const pos = new Map<string, string>(((vPeople ?? []) as any[]).map((p) => [p.id, positionLabel(p.positions?.name) ?? "Sem função"]));
     const g = new Map<string, number>();
-    for (const l of calc?.laborRows ?? []) { const k = pos.get(l.id) ?? "Sem função"; g.set(k, (g.get(k) ?? 0) + l.hours); }
+    for (const l of vCalc?.laborRows ?? []) { const k = pos.get(l.id) ?? "Sem função"; g.set(k, (g.get(k) ?? 0) + l.hours); }
     return [...g.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([label, value]) => ({ label, value }));
   })();
-  const missingRdo = calc?.missingRdo?.length ?? 0;
+  const missingRdo = vCalc?.missingRdo?.length ?? 0;
 
   // Mês a mês (faturado, margem do mês, andamento)
-  const monthRows = (calc?.rows ?? []) as any[];
+  const monthRows = (vCalc?.rows ?? []) as any[];
   const billedMonths = monthRows.map((r) => ({ label: r.label, value: Number(r.monthBilling ?? 0), tip: `Faturado em ${r.label}` }));
   const marginMonths = monthRows.map((r, i) => {
     const rev = Number(r.revenue ?? 0) - Number(monthRows[i - 1]?.revenue ?? 0);
@@ -893,30 +904,31 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
 
   // Custos realizados e transporte
   const costParts = [
-    { label: "Mão de obra", value: scaledItems.find((i) => i.key === "mo")?.real ?? 0, className: "bg-foreground" },
-    { label: "Transporte", value: scaledItems.find((i) => i.key === "transporte")?.real ?? 0, className: "bg-foreground/60" },
-    { label: INDUSTRIA_LABELS ? "Materiais, ferramentas e insumos" : "Materiais, ferramentas e andaimes", value: scaledItems.filter((i) => i.key === "materiais" || i.key === "ferramentas" || i.key === "andaimes").reduce((a, i) => a + i.real, 0), className: "bg-foreground/30" },
+    { label: "Mão de obra", value: vScaledItems.find((i) => i.key === "mo")?.real ?? 0, className: "bg-foreground" },
+    { label: "Transporte", value: vScaledItems.find((i) => i.key === "transporte")?.real ?? 0, className: "bg-foreground/60" },
+    { label: INDUSTRIA_LABELS ? "Materiais, ferramentas e insumos" : "Materiais, ferramentas e andaimes", value: vScaledItems.filter((i) => i.key === "materiais" || i.key === "ferramentas" || i.key === "andaimes").reduce((a, i) => a + i.real, 0), className: "bg-foreground/30" },
   ];
-  const transpReal = scaledItems.find((i) => i.key === "transporte")?.real ?? 0;
-  const vehicles = calc ? calc.tot.transport - calc.vtTotal - calc.driverTotal - calc.travelTotal : 0;
+  const transpReal = vScaledItems.find((i) => i.key === "transporte")?.real ?? 0;
+  const vehicles = vCalc ? vCalc.tot.transport - vCalc.vtTotal - vCalc.driverTotal - vCalc.travelTotal : 0;
   const transpParts = [
     { label: "Veículos (km e pedágio)", value: Math.max(0, vehicles), className: "bg-foreground" },
-    { label: "Vale transporte", value: calc?.vtTotal ?? 0, className: "bg-foreground/65" },
-    { label: "Prêmio motorista", value: calc?.driverTotal ?? 0, className: "bg-foreground/45" },
-    { label: "Prêmio viagem", value: calc?.travelTotal ?? 0, className: "bg-foreground/30" },
-    { label: "Terceiros (lançados)", value: Math.max(0, transpReal - (calc?.tot.transport ?? 0)), className: "bg-foreground/15" },
+    { label: "Vale transporte", value: vCalc?.vtTotal ?? 0, className: "bg-foreground/65" },
+    { label: "Prêmio motorista", value: vCalc?.driverTotal ?? 0, className: "bg-foreground/45" },
+    { label: "Prêmio viagem", value: vCalc?.travelTotal ?? 0, className: "bg-foreground/30" },
+    { label: "Terceiros (lançados)", value: Math.max(0, transpReal - (vCalc?.tot.transport ?? 0)), className: "bg-foreground/15" },
   ].filter((p) => p.value > 0.005);
-  const freightDays = new Set((calc?.transportRows ?? []).map((t) => t.date)).size;
-  const vtPeopleDays = (calc?.vtRows ?? []).reduce((a, r) => a + r.people, 0);
+  const freightDays = new Set(((vCalc?.transportRows ?? []) as { date: string }[]).map((t) => t.date)).size;
+  const vtPeopleDays = ((vCalc?.vtRows ?? []) as { people: number }[]).reduce((a, r) => a + r.people, 0);
 
   // Ações (as mesmas caixas/botões do modelo anterior)
-  const canEntries = !!work && canWrite;
-  const goOrders = canEdit ? () => open("cliente") : undefined;
-  const goBilling = canEntries && !isAll ? () => openEntries("faturamentos") : undefined;
-  const goProgress = canEdit ? () => open("andamento") : undefined;
-  const goCosts = canEntries ? () => openEntries("lancamentos") : undefined;
-  const goBudget = canEdit ? () => open("orcamento") : undefined;
-  const goHH = canEdit && w?.hh_enabled ? () => { open("cliente"); setHhDlg(true); } : undefined;
+  const canEntries = !!work && canWrite && !aggMode;
+  const goOrders = canEdit && !aggMode ? () => open("cliente") : undefined;
+  // Na soma de todos os serviços, faturamento e custos levam às telas do Financeiro (sem diálogos de um serviço).
+  const goBilling = aggMode ? () => void navigate({ to: "/financeiro" }) : canEntries && !isAll ? () => openEntries("faturamentos") : undefined;
+  const goProgress = canEdit && !aggMode ? () => open("andamento") : undefined;
+  const goCosts = aggMode ? () => void navigate({ to: "/fechamentos/financeiro" }) : canEntries ? () => openEntries("lancamentos") : undefined;
+  const goBudget = canEdit && !aggMode ? () => open("orcamento") : undefined;
+  const goHH = canEdit && !aggMode && w?.hh_enabled ? () => { open("cliente"); setHhDlg(true); } : undefined;
   const fitCls = embedded ? "" : "lg:min-h-0";
   const tall = cn("min-h-[17rem]", fitCls);
 
@@ -929,7 +941,13 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             <h1 className="font-display text-xl font-semibold tracking-tight">Resultados</h1>
             <p className="hidden text-xs text-muted-foreground md:block">Atualização {fmtDate(new Date().toISOString().slice(0, 10))} · imposto {pct(TAX_RATE * 100)}</p>
           </div>
-          {w && (
+          {aggMode && (
+            <p className="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+              <span className="truncate"><span className="font-medium text-foreground">Todos os clientes</span> · {A ? `${A.services} serviço${A.services === 1 ? "" : "s"} de ${A.clients} cliente${A.clients === 1 ? "" : "s"}` : "carregando serviços…"} · {periodLabel}</span>
+              {aggUpdating && A && <span className="shrink-0 animate-pulse rounded-full border px-2 py-0.5 text-[10px]">Atualizando…</span>}
+            </p>
+          )}
+          {w && !aggMode && (
             <p className="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-muted-foreground" title={`${w.clients?.name ?? w.client ?? ""} — ${w.name}`}>
               <span className="truncate"><span className="font-medium text-foreground">{w.clients?.name ?? w.client ?? "—"}</span> · <span className="uppercase">{w.name}</span></span>
               {modes.map((m) => <span key={m} className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium">{m}</span>)}
@@ -940,8 +958,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           <div className="w-56 space-y-1">
             <Label className="block text-[11px]">Cliente</Label>
             <Select
-              value={ck}
+              value={aggMode ? ALL_CLIENTS : ck}
               onValueChange={(v) => {
+                if (v === ALL_CLIENTS) { setClientKey(""); setWorkId(""); return; }
                 setClientKey(v);
                 const list = visibleWorks.filter((x) => keyOf(x) === v);
                 if (list.length === 1) selectWork(list[0]!.id);
@@ -950,6 +969,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             >
               <SelectTrigger className="h-9"><SelectValue placeholder="Selecione o cliente" /></SelectTrigger>
               <SelectContent>
+                {!initialWorkId && <SelectItem value={ALL_CLIENTS}>Todos os clientes</SelectItem>}
                 {[...clientMap.entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR")).map(([k, n]) => <SelectItem key={k} value={k}>{n}</SelectItem>)}
               </SelectContent>
             </Select>
@@ -993,25 +1013,38 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
         <p className="-mt-1 text-xs text-muted-foreground">Custos pelos dias escolhidos; faturamento, andamento e pedidos do mês parcial entram proporcionais aos dias.</p>
       )}
 
-      {!work && (
+      {!work && !aggMode && (
         <div className="rounded-2xl border border-dashed p-10 text-center text-sm text-muted-foreground">
           {works.isLoading || (hasPeriod && activeIds.isLoading) ? "Carregando serviços…" : "Selecione um serviço para ver o resultado."}
         </div>
       )}
 
-      {work && (
+      {(work || aggMode) && (
         <div key={`${workId}|${clientKey}`} className={cn("grid gap-3 md:grid-cols-2",
           embedded ? "xl:grid-cols-4" : "lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1.15fr)_minmax(0,1fr)]")}>
 
           {/* ---------- 1ª linha ---------- */}
           {/* Pedido (preto) → Dados do cliente / pedidos */}
-          <ResCard dark title="Pedido" hint={goOrders ? "Clique para adicionar ou editar os pedidos, Nº Orç., HH e modalidade" : "Valor do pedido"} onClick={goOrders} className={fitCls}>
+          <ResCard dark title={aggMode ? "Pedidos dos serviços" : "Pedido"} hint={aggMode ? "Soma do valor do pedido dos serviços com movimento no período (mensais: pedidos do período)" : goOrders ? "Clique para adicionar ou editar os pedidos, Nº Orç., HH e modalidade" : "Valor do pedido"} onClick={goOrders} className={fitCls}>
             <div className="invert-scope flex h-full flex-col">
               <p className="font-display text-3xl font-semibold tracking-tight tabular-nums" title={brl(pedido)}>{pedido || !loading ? <CountUp value={brlK(pedido)} /> : <Skel className="h-8 w-32" />}</p>
               <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground">
-                <span title={orderLabel.tip}>Pedido <span className="font-medium text-foreground">{orderLabel.text}</span></span>
-                <span title={quoteLabel.tip}>Orç. AB5 <span className="font-medium text-foreground">{quoteLabel.text}</span></span>
+                {aggMode ? <span>Clientes que mais faturaram no período</span> : <>
+                  <span title={orderLabel.tip}>Pedido <span className="font-medium text-foreground">{orderLabel.text}</span></span>
+                  <span title={quoteLabel.tip}>Orç. AB5 <span className="font-medium text-foreground">{quoteLabel.text}</span></span>
+                </>}
               </div>
+              {aggMode ? (
+                <div className="mt-2 min-h-0 flex-1 space-y-1 overflow-hidden text-[11px]">
+                  {(A?.top ?? []).slice(0, 4).map((t, i) => (
+                    <div key={t.label} className="ov-fade flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-2 py-1" style={{ animationDelay: `${i * 70}ms` }}>
+                      <span className="truncate">{t.label}</span>
+                      <span className="shrink-0 font-medium tabular-nums" title={`Faturado ${brl(t.billed)} · receita ${brl(t.revenue)} · custos ${brl(t.cost)}`}>{brlK(t.billed)}</span>
+                    </div>
+                  ))}
+                  {!loading && !(A?.top ?? []).length && <p className="text-muted-foreground">Nenhum serviço com movimento no período.</p>}
+                </div>
+              ) : (
               <div className="mt-2 min-h-0 flex-1 space-y-1 overflow-hidden text-[11px]">
                 {ordersList.slice(0, 3).map((o, i) => (
                   <div key={i} className="ov-fade flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-2 py-1" style={{ animationDelay: `${i * 70}ms` }}>
@@ -1022,22 +1055,25 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                 {ordersList.length > 3 && <p className="text-muted-foreground">+ {ordersList.length - 3} pedido(s)</p>}
                 {!ordersList.length && <p className="text-muted-foreground">{goOrders ? "Nenhum pedido lançado — clique para adicionar." : "Nenhum pedido lançado."}</p>}
               </div>
+              )}
             </div>
           </ResCard>
 
           {/* Faturamento → Faturamentos */}
-          <ResCard title="Faturamento" hint={goBilling ? "Clique para lançar ou ver os faturamentos" : "Faturado × pedido"} onClick={goBilling} className={fitCls}>
+          <ResCard title="Faturamento" hint={aggMode ? "Faturado no período por todos os serviços; clique para abrir o Financeiro" : goBilling ? "Clique para lançar ou ver os faturamentos" : "Faturado × pedido"} onClick={goBilling} className={fitCls}>
             <div className="flex h-full flex-col">
               <div className="flex items-baseline justify-between gap-2">
-                <p className="font-display text-2xl font-semibold tabular-nums" title={brl(billed)}>{loading ? <Skel className="h-7 w-28" /> : <CountUp value={brlK(billed)} />}</p>
-                <p className="text-[11px] tabular-nums text-muted-foreground">{!loading && shownOrder ? `${Math.round((billed / shownOrder) * 100)}% do pedido` : ""}</p>
+                <p className="font-display text-2xl font-semibold tabular-nums" title={brl(vBilled)}>{loading ? <Skel className="h-7 w-28" /> : <CountUp value={brlK(vBilled)} />}</p>
+                <p className="text-[11px] tabular-nums text-muted-foreground">{!loading && vShownOrder && !aggMode ? `${Math.round((vBilled / vShownOrder) * 100)}% do pedido` : aggMode ? "faturado no período" : ""}</p>
               </div>
               <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-muted">
-                <div className="ov-widen h-full bg-foreground" style={{ width: `${shownOrder ? Math.max(0, Math.min(100, (billed / shownOrder) * 100)) : 0}%` }} />
+                <div className="ov-widen h-full bg-foreground" style={{ width: `${vShownOrder ? Math.max(0, Math.min(100, (vBilled / vShownOrder) * 100)) : 0}%` }} />
               </div>
               <p className="mt-1 flex justify-between text-[11px] text-muted-foreground">
-                <span>Saldo a faturar <b className="font-medium tabular-nums text-foreground" title={brl(shownOrder - billed)}>{loading ? "…" : brlK(shownOrder - billed)}</b></span>
-                <span className="tabular-nums">{calc?.billingCount ?? 0} nota(s)</span>
+                {aggMode
+                  ? <span>Receita pelo andamento <b className="font-medium tabular-nums text-foreground" title={brl(A?.revenue ?? 0)}>{loading ? "…" : brlK(A?.revenue ?? 0)}</b></span>
+                  : <span>Saldo a faturar <b className="font-medium tabular-nums text-foreground" title={brl(vShownOrder - vBilled)}>{loading ? "…" : brlK(vShownOrder - vBilled)}</b></span>}
+                <span className="tabular-nums">{vCalc?.billingCount ?? 0} nota(s)</span>
               </p>
               <div className="mt-auto pt-2">
                 {loading ? <Skel className="h-12 w-full" /> : billedMonths.length ? <HoverBars data={billedMonths} format={brl} height="h-12" /> : <p className="text-[11px] text-muted-foreground">Sem faturamento no período.</p>}
@@ -1046,24 +1082,24 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           </ResCard>
 
           {/* Margem de contribuição (preto): realizado no medidor, orçado como meta */}
-          <ResCard dark title="Margem de contribuição" hint={`Realizado × orçado (o traço é a margem orçada, ${pct(fixedBudget.pct)})`} className={fitCls} bodyClassName="flex min-h-0">
+          <ResCard dark title="Margem de contribuição" hint={`Realizado × orçado (o traço é a margem orçada, ${pct(vFixedBudget.pct)})`} className={fitCls} bodyClassName="flex min-h-0">
             <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-              {loading ? <Skel dark className="h-28 w-full rounded-full" /> : <MarginGauge pct={fixedReal.pct} goal={goal} label="realizado" />}
+              {loading ? <Skel dark className="h-28 w-full rounded-full" /> : <MarginGauge pct={vFixedReal.pct} goal={goal} label="realizado" />}
               <div className="invert-scope min-w-[7.5rem] space-y-2 text-right">
                 <div>
                   <p className="text-[11px] text-muted-foreground">Realizado</p>
-                  <p className={cn("font-display text-base font-semibold tabular-nums", fixedReal.margin < 0 && "text-destructive")} title={brl(fixedReal.margin)}>{loading ? <Skel className="ml-auto h-5 w-20" /> : <CountUp value={brlK(fixedReal.margin)} />}</p>
-                  <p className="text-[11px] tabular-nums">{loading ? "" : <MarginPercent value={fixedReal.pct} margin={fixedReal.margin} />}</p>
+                  <p className={cn("font-display text-base font-semibold tabular-nums", vFixedReal.margin < 0 && "text-destructive")} title={brl(vFixedReal.margin)}>{loading ? <Skel className="ml-auto h-5 w-20" /> : <CountUp value={brlK(vFixedReal.margin)} />}</p>
+                  <p className="text-[11px] tabular-nums">{loading ? "" : <MarginPercent value={vFixedReal.pct} margin={vFixedReal.margin} />}</p>
                 </div>
                 <div>
                   <p className="text-[11px] text-muted-foreground">Orçado</p>
-                  <p className="font-display text-base font-semibold tabular-nums" title={brl(fixedBudget.margin)}>{loading ? <Skel className="ml-auto h-5 w-20" /> : <CountUp value={brlK(fixedBudget.margin)} />}</p>
-                  <p className="text-[11px] tabular-nums"><CountUp value={pct(fixedBudget.pct)} /></p>
+                  <p className="font-display text-base font-semibold tabular-nums" title={brl(vFixedBudget.margin)}>{loading ? <Skel className="ml-auto h-5 w-20" /> : <CountUp value={brlK(vFixedBudget.margin)} />}</p>
+                  <p className="text-[11px] tabular-nums"><CountUp value={pct(vFixedBudget.pct)} /></p>
                 </div>
-                {monthlyInfo && hasPeriod && !loading && (
+                {vMonthlyInfo && hasPeriod && !loading && (
                   <div className="rounded-lg bg-muted/40 px-2 py-1" title="Margem mensal do período (pedidos do período − custos do período)">
                     <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Margem mensal</p>
-                    <p className={cn("text-xs font-semibold tabular-nums", realMargin < 0 && "text-destructive")}>{brlK(realMargin)} · <MarginPercent value={last?.marginPct ?? null} margin={realMargin} /></p>
+                    <p className={cn("text-xs font-semibold tabular-nums", vRealMargin < 0 && "text-destructive")}>{brlK(vRealMargin)} · <MarginPercent value={vLast?.marginPct ?? null} margin={vRealMargin} /></p>
                   </div>
                 )}
               </div>
@@ -1073,11 +1109,11 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           {/* Conclusão da obra → Andamento */}
           <ResCard title="Conclusão da obra" hint={goProgress ? "Clique para lançar o andamento" : "Andamento apontado"} onClick={goProgress} className={fitCls}>
             <div className="grid h-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-              {loading ? <Skel className="h-24 w-full rounded-full" /> : <Gauge pct={progressPct} label={monthlyInfo || allMonthlyGroup ? "mensal" : "andamento"} />}
+              {loading ? <Skel className="h-24 w-full rounded-full" /> : <Gauge pct={progressPct} label={aggMode ? "andamento médio (pelo pedido)" : vMonthlyInfo || allMonthlyGroup ? "mensal" : "andamento"} />}
               <div className="min-w-[7.5rem] space-y-1 text-[11px] leading-tight">
-                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Primeiro dia</span><span className="font-medium tabular-nums">{calc?.first ? fmtDate(calc.first) : "—"}</span></div>
-                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Último dia</span><span className="font-medium tabular-nums">{calc?.lastDay ? fmtDate(calc.lastDay) : "—"}</span></div>
-                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Dias totais</span><span className="font-medium tabular-nums">{loading ? "…" : <CountUp value={calc?.days ?? 0} />}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Primeiro dia</span><span className="font-medium tabular-nums">{vCalc?.first ? fmtDate(vCalc.first) : "—"}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Último dia</span><span className="font-medium tabular-nums">{vCalc?.lastDay ? fmtDate(vCalc.lastDay) : "—"}</span></div>
+                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Dias totais</span><span className="font-medium tabular-nums">{loading ? "…" : <CountUp value={vCalc?.days ?? 0} />}</span></div>
                 {progressMonths.length > 1 && (
                   <div className="border-t pt-1.5" title="Andamento acumulado mês a mês">
                     <p className="mb-1 text-[10px] text-muted-foreground">Andamento por mês</p>
@@ -1092,7 +1128,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           {/* Horas normais × extras (2 colunas) */}
           <ResCard title={`Horas normais × extras ${byDay ? "por dia" : "por mês"}`} hint="Horas de MO lançadas no serviço (RDO; escalado sem RDO = 8 h). Normais = até 8 h em dia útil; extras = acima disso, sábado (60%), domingo e feriado (100%)."
             className={cn("md:col-span-2", tall)} bodyClassName="flex min-h-0 flex-col"
-            extra={canEdit || goHH ? (
+            extra={aggMode ? undefined : canEdit || goHH ? (
               <div className="flex gap-1">
                 {goHH && <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={(e) => { e.stopPropagation(); goHH(); }}>Valor hora (HH)</Button>}
                 <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={(e) => { e.stopPropagation(); setDetail("mo"); }}>Horas por pessoa</Button>
@@ -1122,20 +1158,20 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           </ResCard>
 
           {/* Custos realizados por mês (2 colunas) → Lançamentos */}
-          <ResCard title="Custos realizados e faturamento por mês" hint={goCosts ? "Clique para adicionar custos (lançamentos)" : "Custos por mês e faturamento"} onClick={goCosts}
+          <ResCard title="Custos realizados e faturamento por mês" hint={aggMode ? "Custos de todos os serviços; clique para abrir o Fechamento" : goCosts ? "Clique para adicionar custos (lançamentos)" : "Custos por mês e faturamento"} onClick={goCosts}
             className={cn("md:col-span-2", tall)} bodyClassName="flex min-h-0 flex-col">
             <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-4">
               <div>
-                <p className="font-display text-2xl font-semibold tabular-nums" title={brl(totReal)}>{loading ? <Skel className="h-7 w-28" /> : <CountUp value={brlK(totReal)} />}</p>
-                <p className={cn("text-[11px] tabular-nums", totBudget && totReal > totBudget ? "text-destructive" : "text-muted-foreground")}>
-                  {loading ? "" : totBudget ? `${Math.round((totReal / totBudget) * 100)}% de ${brlK(totBudget)} orçado` : "sem orçado"}
+                <p className="font-display text-2xl font-semibold tabular-nums" title={brl(vTotReal)}>{loading ? <Skel className="h-7 w-28" /> : <CountUp value={brlK(vTotReal)} />}</p>
+                <p className={cn("text-[11px] tabular-nums", vTotBudget && vTotReal > vTotBudget ? "text-destructive" : "text-muted-foreground")}>
+                  {loading ? "" : vTotBudget ? `${Math.round((vTotReal / vTotBudget) * 100)}% de ${brlK(vTotBudget)} orçado` : "sem orçado"}
                 </p>
               </div>
               <div>{loading ? <Skel className="h-10 w-full" /> : <StackBar format={brlK} parts={costParts} />}</div>
             </div>
             <div className="mt-2 min-h-[9rem] flex-1">
-              {loading ? <Skel className="h-full w-full" /> : calc && calc.monthBars.length > 0 ? (
-                <Suspense fallback={<Skel className="h-full w-full" />}><MonthBarsChart data={calc.monthBars} /></Suspense>
+              {loading ? <Skel className="h-full w-full" /> : vCalc && vCalc.monthBars.length > 0 ? (
+                <Suspense fallback={<Skel className="h-full w-full" />}><MonthBarsChart data={vCalc.monthBars} /></Suspense>
               ) : (
                 <p className="pt-10 text-center text-sm text-muted-foreground">Sem custos lançados.</p>
               )}
@@ -1144,7 +1180,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
 
           {/* ---------- 3ª linha ---------- */}
           {/* Equipe → horas por pessoa */}
-          <ResCard title="Equipe" hint="Clique para ver horas e custo por pessoa" onClick={() => setDetail("mo")} className={tall} bodyClassName="flex min-h-0 flex-col">
+          <ResCard title="Equipe" hint="Clique para ver horas e custo por pessoa" onClick={aggMode ? undefined : () => setDetail("mo")} className={tall} bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-end justify-between gap-2">
               <div>
                 <p className="font-display text-3xl font-semibold tabular-nums">{loading ? "…" : <CountUp value={team} />}</p>
@@ -1168,7 +1204,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           <ResCard title="Custos orçados × realizado" hint={goBudget ? "Clique para editar o orçado; clique no valor realizado para o detalhe" : "Clique no valor realizado para o detalhe"} onClick={goBudget} className={tall} bodyClassName="min-h-0 overflow-auto">
             {loading ? <Skel className="h-40 w-full" /> : (
               <>
-                {barItems.length > 0 && <ItemBars items={barItems} />}
+                {vBarItems.length > 0 && <ItemBars items={vBarItems} />}
                 <table className="mt-2 w-full text-[12px]">
                   <thead>
                     <tr className="border-b text-[10px] text-muted-foreground">
@@ -1179,22 +1215,24 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                     </tr>
                   </thead>
                   <tbody>
-                    {scaledItems.map((i) => (
+                    {vScaledItems.map((i) => (
                       <tr key={i.key} className="border-b border-border/50">
                         <td className="py-1">{relabel(i.key, i.label)}</td>
                         <td className="text-right tabular-nums text-muted-foreground">{brlK(i.budget)}</td>
                         <td className="text-right tabular-nums">
-                          <button type="button" className="underline-offset-2 hover:underline" title={`${brl(i.real)} · ver detalhes`}
-                            onClick={(e) => { e.stopPropagation(); setDetail(i.key); }}>{brlK(i.real)}</button>
+                          {aggMode ? <span title={brl(i.real)}>{brlK(i.real)}</span> : (
+                            <button type="button" className="underline-offset-2 hover:underline" title={`${brl(i.real)} · ver detalhes`}
+                              onClick={(e) => { e.stopPropagation(); setDetail(i.key as ItemKey); }}>{brlK(i.real)}</button>
+                          )}
                         </td>
                         <td className={cn("text-right tabular-nums", i.used > 100 && "text-destructive")}>{Math.round(i.used)}%</td>
                       </tr>
                     ))}
                     <tr className="font-semibold">
                       <td className="py-1">Total</td>
-                      <td className="text-right tabular-nums">{brlK(totBudget)}</td>
-                      <td className="text-right tabular-nums">{brlK(totReal)}</td>
-                      <td className="text-right tabular-nums">{totBudget ? Math.round((totReal / totBudget) * 100) : 0}%</td>
+                      <td className="text-right tabular-nums">{brlK(vTotBudget)}</td>
+                      <td className="text-right tabular-nums">{brlK(vTotReal)}</td>
+                      <td className="text-right tabular-nums">{vTotBudget ? Math.round((vTotReal / vTotBudget) * 100) : 0}%</td>
                     </tr>
                   </tbody>
                 </table>
@@ -1203,12 +1241,12 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           </ResCard>
 
           {/* Margem por mês × orçada */}
-          <ResCard title="Margem do mês × orçada" hint={`Margem de cada mês (receita do mês × (1 − imposto) − custos do mês); a linha tracejada é a margem orçada (${pct(fixedBudget.pct)})`} className={tall} bodyClassName="flex min-h-0 flex-col justify-end">
+          <ResCard title="Margem do mês × orçada" hint={`Margem de cada mês (receita do mês × (1 − imposto) − custos do mês); a linha tracejada é a margem orçada (${pct(vFixedBudget.pct)})`} className={tall} bodyClassName="flex min-h-0 flex-col justify-end">
             {loading ? <Skel className="h-40 w-full" /> : marginMonths.length ? (
               <>
                 <div className="mb-auto flex items-baseline justify-between gap-2 text-[11px]">
                   <span className="text-muted-foreground">{marginMonths.filter((m) => m.pct != null && m.pct >= goal).length} de {marginMonths.filter((m) => m.pct != null).length} meses na meta</span>
-                  <span className="text-muted-foreground">orçada <b className="text-foreground">{pct(fixedBudget.pct)}</b></span>
+                  <span className="text-muted-foreground">orçada <b className="text-foreground">{pct(vFixedBudget.pct)}</b></span>
                 </div>
                 <MarginMonths data={marginMonths} goal={goal} />
               </>
@@ -1216,10 +1254,10 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           </ResCard>
 
           {/* Transporte → detalhe do transporte */}
-          <ResCard title="Transporte" hint="Clique para ver o transporte dia a dia (veículos, VT e prêmios)" onClick={() => setDetail("transporte")} className={tall} bodyClassName="flex min-h-0 flex-col">
+          <ResCard title="Transporte" hint="Clique para ver o transporte dia a dia (veículos, VT e prêmios)" onClick={aggMode ? undefined : () => setDetail("transporte")} className={tall} bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-baseline justify-between gap-2">
               <p className="font-display text-2xl font-semibold tabular-nums" title={brl(transpReal)}>{loading ? <Skel className="h-7 w-24" /> : <CountUp value={brlK(transpReal)} />}</p>
-              <p className="text-[11px] tabular-nums text-muted-foreground">{totReal ? `${Math.round((transpReal / totReal) * 100)}% dos custos` : ""}</p>
+              <p className="text-[11px] tabular-nums text-muted-foreground">{vTotReal ? `${Math.round((transpReal / vTotReal) * 100)}% dos custos` : ""}</p>
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
               <div className="rounded-lg bg-muted/50 px-2 py-1.5"><p className="text-muted-foreground">Dias com frete</p><p className="font-display text-base font-semibold tabular-nums"><CountUp value={freightDays} /></p></div>
@@ -1723,6 +1761,22 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
 }
 
 /** Cartão no padrão dos dashboards (OverviewCard), mas abrindo um diálogo no clique em vez de navegar. */
+/** Materiais, ferramentas e andaimes juntos nas barras (como no gráfico do modelo anterior). */
+function barItemsOf(src: { key: string; label: string; budget: number; real: number; used: number }[]) {
+  const out: { key: string; label: string; budget: number; real: number; used: number }[] = [];
+  const mat = { key: "materiais", label: "Materiais", budget: 0, real: 0, used: 0 };
+  for (const i of src) {
+    const b = i.budget;
+    if (i.key === "materiais" || i.key === "ferramentas" || i.key === "andaimes") {
+      mat.budget += b;
+      mat.real += i.real;
+      if (!out.includes(mat)) out.push(mat);
+    } else out.push({ ...i, budget: b, used: b ? (i.real / b) * 100 : i.real ? 100 : 0 });
+  }
+  mat.used = mat.budget ? (mat.real / mat.budget) * 100 : mat.real ? 100 : 0;
+  return out.filter((i) => i.budget || i.real);
+}
+
 function ResCard({ title, hint, dark, onClick, className, bodyClassName, extra, children }: {
   title: string; hint?: string; dark?: boolean; onClick?: (() => void) | undefined; className?: string; bodyClassName?: string; extra?: React.ReactNode; children: React.ReactNode;
 }) {
