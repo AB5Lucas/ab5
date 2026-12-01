@@ -9,7 +9,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
 import { Big, HoverBars, LineArea, OverviewCard, RankBars } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
-import { BenefitStrip, RadialRank, SegmentRing } from "@/components/overview/remuneracao-charts";
+import { BenefitStrip, DayMoneyTiles, RadialRank, SegmentRing } from "@/components/overview/remuneracao-charts";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { loadClosing, periodOf } from "@/lib/closing";
 import { cn } from "@/lib/utils";
@@ -72,24 +72,32 @@ function Overview() {
       .gte("daily_schedules.schedule_date", start).lte("daily_schedules.schedule_date", last).order("id").range(a, b)),
   });
 
-  const d = useMemo(() => {
+  const fresh = useMemo(() => {
     if (!closeQ.data || !vaQ.data || !alQ.data) return null;
     const rows = closeQ.data;
     let vt = 0, prize = 0, meals = 0, manual = 0;
     const days = new Map<string, { vt: number; prize: number }>();
     for (let x = start; x < end; x = addDays(x, 1)) days.set(x, { vt: 0, prize: 0 });
     const works = new Map<string, number>();
+    // Pessoas por dia: com VT pago e só com prêmio (sem VT no dia).
+    const ppl = new Map<string, { vt: number; prize: number }>();
+    for (const x of days.keys()) ppl.set(x, { vt: 0, prize: 0 });
     const ranking: { label: string; value: number }[] = [];
     for (const r of rows) {
       const v = r.vtAuto + r.vtManual, p = r.prizeAuto + r.prizeManual;
       vt += v; prize += p; meals += r.meals; manual += r.vtManual + r.prizeManual;
       for (const x of r.vtRows) if (x.pays) { const t = days.get(x.date); if (t) t.vt += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
       for (const x of r.prizeRows) { const t = days.get(x.date); if (t) t.prize += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
+      const vtDays = new Set(r.vtRows.filter((x) => x.pays && x.value > 0).map((x) => x.date));
+      const prDays = new Set(r.prizeRows.filter((x) => x.value > 0).map((x) => x.date));
+      for (const x of vtDays) { const t = ppl.get(x); if (t) t.vt++; }
+      for (const x of prDays) if (!vtDays.has(x)) { const t = ppl.get(x); if (t) t.prize++; }
       if (p > 0) ranking.push({ label: shortPersonName(r.name), value: p });
     }
     const byWork = [...works.entries()].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }));
     const paid = rows.filter((r) => r.vtAuto + r.vtManual + r.prizeAuto + r.prizeManual > 0).length;
     const clock = [...days.entries()].map(([k, v]) => ({ date: k, label: brDay(k), vt: v.vt, prize: v.prize }));
+    const pplDays = [...ppl.entries()].map(([k, v]) => ({ date: k, label: brDay(k), vt: v.vt, prize: v.prize }));
     ranking.sort((a, b) => b.value - a.value);
     const people = rows.filter((r) => r.meals > 0).length;
     const alDays = new Map<string, number>();
@@ -97,13 +105,20 @@ function Overview() {
     const alSeries = [...days.keys()].map((k) => ({ label: brDay(k), value: alDays.get(k) ?? 0, tip: brDay(k) }));
     const alPeople = new Set(alQ.data.map((a: any) => a.collaborator_id)).size;
     const series = [...days.entries()].map(([k, v]) => ({ label: brDay(k), a: v.vt, b: v.prize, tip: brDay(k) }));
-    return { vt, prize, meals, manual, people, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
+    return { vt, prize, meals, manual, people, peopleDays: pplDays, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
   }, [closeQ.data, vaQ.data, alQ.data, start, end]);
 
+  // Abre na hora: o último resultado do ciclo fica guardado no navegador e aparece enquanto o cálculo novo roda.
+  const snapKey = `rem-dash-v2:${month}`;
+  const snap = useMemo(() => {
+    try { const raw = localStorage.getItem(snapKey); return raw ? (JSON.parse(raw) as NonNullable<typeof fresh>) : null; } catch { return null; }
+  }, [snapKey]);
+  useEffect(() => { if (fresh) { try { localStorage.setItem(snapKey, JSON.stringify(fresh)); } catch { /* sem espaço/privado */ } } }, [fresh, snapKey]);
+  const d = fresh ?? snap;
   const title = `${MONTHS[Number(month.slice(5, 7)) - 1]} de ${month.slice(0, 4)}`;
   return (
     <FitScreen>
-    <div className={cn("flex flex-col gap-3 transition-opacity duration-300 lg:h-full", (closeQ.isPlaceholderData || alQ.isPlaceholderData) && "opacity-70")}>
+    <div className={cn("flex flex-col gap-3 transition-opacity duration-300 lg:h-full", (closeQ.isPlaceholderData || alQ.isPlaceholderData || (!fresh && !!snap)) && "opacity-70")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-3">
           <h1 className="font-display text-xl font-semibold tracking-tight">Remuneração</h1>
@@ -158,13 +173,13 @@ function Overview() {
         </div>
         {/* Meio: quadro principal de ponta a ponta (dias do ciclo em quadradinhos, como os RDOs). */}
         <OverviewCard dark title="Benefícios por dia do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada coluna é um dia do ciclo (26 a 25): quadradinhos claros = VT, meio-tom = prêmios, na proporção do dia de maior valor. Passe o mouse para ver o dia." className="min-h-0 lg:flex-1" bodyClassName="min-h-0">
-          <BenefitStrip days={d.clock} format={brl} total={d.vt + d.prize} vt={d.vt} prize={d.prize} paid={d.paid} />
+          <BenefitStrip days={d.clock} people={d.peopleDays} format={brl} total={d.vt + d.prize} vt={d.vt} prize={d.prize} paid={d.paid} />
         </OverviewCard>
 
         {/* Embaixo: um gráfico de 2 colunas e dois menores, cada um de um tipo. */}
         <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4">
           <OverviewCard title="VT × prêmios por dia" to="/fechamento" linkLabel="Abrir Premiações" hint="Valores automáticos do Fechamento por dia (sem ajustes manuais)" className="min-h-0 md:col-span-2" bodyClassName="flex min-h-0 flex-col justify-end">
-            <LineArea data={d.series} format={(x) => `VT ${brl(x.a)} · prêmios ${brl(x.b ?? 0)}`} height="h-full" className="min-h-0 flex-1" />
+            <DayMoneyTiles days={d.clock} format={brl} />
           </OverviewCard>
 
           <OverviewCard title="Benefícios por obra" to="/fechamento" linkLabel="Abrir Premiações" hint="VT e prêmios automáticos somados pela obra do dia (5 maiores + outras)" className="min-h-0" bodyClassName="min-h-0">

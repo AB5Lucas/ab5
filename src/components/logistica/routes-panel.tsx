@@ -2,8 +2,8 @@
  * Logística › Fretes do dia (01/12, a pedido): junta numa lista os fretes dos caminhões/pickups programados na aba
  * Transporte (vehicle_schedules) e as demandas da Logística do dia (nossas e de clientes/terceiros), com distância,
  * tempo estimado (ida e volta + carga/descarga) e horário previsto; à direita, o mapa com as rotas a partir da base.
- * Fretes novos e de terceiros entram pelo "Nova demanda" (mesma página). Trajeto do mapa = linha reta até cada
- * parada (aproximado); a distância usa o km cadastrado do frete/cliente e, sem ele, a reta × 1,25.
+ * Fretes novos e de terceiros entram pelo "Nova demanda" (mesma página). Trajeto do mapa = rota pelas ruas do OSRM público
+ * (gratuito, sem chave) quando responde; senão linha reta e km do cadastro (ou reta × 1,25). Fundo do mapa = OpenStreetMap.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -113,7 +113,46 @@ function useDayRoutes(date: string) {
   }, [sched.data, base.data, demands.data, date]);
 }
 
-function RoutesMap({ base, routes, focus }: { base: Pt | null; routes: Route[]; focus: string | null }) {
+/** Trajeto pelas ruas no OSRM público (gratuito, sem chave): base → paradas → base. Guardado por sessão. */
+type RoadRoute = { coords: [number, number][]; km: number; minutes: number };
+const roadCache = new Map<string, RoadRoute | null>();
+async function fetchRoad(points: Pt[]): Promise<RoadRoute | null> {
+  if (points.length < 2) return null;
+  const key = points.map((p) => `${p.lon.toFixed(5)},${p.lat.toFixed(5)}`).join(";");
+  if (roadCache.has(key)) return roadCache.get(key)!;
+  try {
+    const res = await fetch(`https://router.project-osrm.org/route/v1/driving/${key}?overview=full&geometries=geojson`);
+    const j = await res.json();
+    const r = j?.routes?.[0];
+    const out: RoadRoute | null = r ? { coords: r.geometry.coordinates.map(([lon, lat]: [number, number]) => [lat, lon]), km: r.distance / 1000, minutes: r.duration / 60 } : null;
+    roadCache.set(key, out);
+    return out;
+  } catch { roadCache.set(key, null); return null; }
+}
+/** Pontos da rota no mapa: base → paradas com coordenada → base. */
+const routePoints = (base: Pt | null, r: Route) => {
+  const pts = r.stops.map((s) => s.pt).filter((x): x is Pt => !!x);
+  return base && pts.length ? [base, ...pts, base] : pts;
+};
+function useRoads(base: Pt | null, routes: Route[]) {
+  const [roads, setRoads] = useState<Record<string, RoadRoute | null>>({});
+  useEffect(() => {
+    let alive = true;
+    void (async () => {
+      for (const r of routes) {
+        const pts = routePoints(base, r);
+        if (pts.length < 2) continue;
+        const road = await fetchRoad(pts);
+        if (!alive) return;
+        setRoads((m) => ({ ...m, [r.key]: road }));
+      }
+    })();
+    return () => { alive = false; };
+  }, [base, routes]);
+  return roads;
+}
+
+function RoutesMap({ base, routes, focus, roads }: { base: Pt | null; routes: Route[]; focus: string | null; roads: Record<string, RoadRoute | null> }) {
   const el = useRef<HTMLDivElement>(null);
   const mapRef = useRef<any>(null);
   const layerRef = useRef<any>(null);
@@ -124,7 +163,9 @@ function RoutesMap({ base, routes, focus }: { base: Pt | null; routes: Route[]; 
       const L = (mod as any).default ?? mod;
       if (!alive || !el.current || mapRef.current) return;
       const map = L.map(el.current, { zoomControl: true, attributionControl: false }).setView(base ? [base.lat, base.lon] : [-22.3, -46.97], 8);
-      L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", { maxZoom: 18 }).addTo(map);
+      // OpenStreetMap: gratuito, sem chave (crédito obrigatório no canto).
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }).addTo(map);
+      L.control.attribution({ prefix: false }).addAttribution("© OpenStreetMap · rotas OSRM").addTo(map);
       mapRef.current = { L, map };
       layerRef.current = L.layerGroup().addTo(map);
       setReady(true);
@@ -144,14 +185,15 @@ function RoutesMap({ base, routes, focus }: { base: Pt | null; routes: Route[]; 
       const pts = r.stops.filter((s) => s.pt).map((s) => [s.pt!.lat, s.pt!.lon] as [number, number]);
       if (!pts.length) continue;
       const dim = focus && focus !== r.key;
-      const line = base ? [[base.lat, base.lon], ...pts] : pts;
+      const road = roads[r.key];
+      const line = road?.coords?.length ? road.coords : base ? [[base.lat, base.lon], ...pts] : pts;
       L.polyline(line, { color: r.color, weight: focus === r.key ? 5 : 3, opacity: dim ? 0.15 : 0.85, dashArray: r.external ? "6 6" : undefined }).addTo(g);
       r.stops.forEach((s) => s.pt && L.circleMarker([s.pt.lat, s.pt.lon], { radius: 6, color: r.color, weight: 2, fillColor: r.color, fillOpacity: dim ? 0.15 : 0.9 }).bindTooltip(`${s.name} · ${r.label}`).addTo(g));
-      if (!dim) bounds.push(...pts);
+      if (!dim) bounds.push(...(road?.coords?.length ? road.coords : pts));
     }
     if (bounds.length > 1) map.fitBounds(bounds, { padding: [30, 30], maxZoom: 11 });
     else if (bounds.length === 1) map.setView(bounds[0], 9);
-  }, [ready, routes, base, focus]);
+  }, [ready, routes, base, focus, roads]);
   return <div ref={el} className="h-full min-h-[22rem] w-full rounded-lg border border-border" />;
 }
 
@@ -159,14 +201,22 @@ export function RoutesPanel() {
   const [date, setDate] = useState(todayISO);
   const [focus, setFocus] = useState<string | null>(null);
   const { routes, base, loading } = useDayRoutes(date);
-  const plans = routes.map((r) => ({ r, p: routePlan(base, r.stops) }));
+  const roads = useRoads(base, routes);
+  // Com o trajeto pelas ruas, km e tempo vêm dele (ida e volta + paradas); senão, a estimativa.
+  const plans = routes.map((r) => {
+    const est = routePlan(base, r.stops);
+    const road = roads[r.key];
+    if (!road) return { r, p: est, road: false };
+    const minutes = Math.round(road.minutes + r.stops.length * STOP_MIN);
+    return { r, p: { km: Math.round(road.km / 2), totalKm: Math.round(road.km), minutes }, road: true };
+  });
   const totalKm = plans.reduce((a, x) => a + (x.r.external ? 0 : x.p.totalKm), 0);
   return (
     <div className="panel space-y-3 p-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 font-display text-base font-semibold"><Truck className="h-4 w-4" /> Fretes do dia</h2>
-          <p className="text-xs text-muted-foreground">Caminhões e pickups da Transporte + demandas da Logística (nossas, de clientes e de terceiros). Tempo = ida e volta a {SPEED_KMH} km/h + {STOP_MIN} min por parada; saída às 07:00 quando não informada.</p>
+          <p className="text-xs text-muted-foreground">Caminhões e pickups da Transporte + demandas da Logística (nossas, de clientes e de terceiros). Km e tempo pelo trajeto nas ruas (OSRM) quando disponível, senão estimados a {SPEED_KMH} km/h; + {STOP_MIN} min por parada; saída às 07:00 quando não informada.</p>
         </div>
         <div className="flex items-end gap-1">
           <Button variant="outline" size="icon" aria-label="Dia anterior" onClick={() => setDate(addDays(date, -1))}><ChevronLeft className="h-4 w-4" /></Button>
@@ -179,7 +229,7 @@ export function RoutesPanel() {
           {loading && <p className="text-sm text-muted-foreground">Carregando…</p>}
           {!loading && !routes.length && <p className="text-sm text-muted-foreground">Nenhum frete neste dia. Inclua pela Nova demanda ou programe o caminhão na Transporte.</p>}
           {!loading && routes.length > 0 && <p className="text-xs text-muted-foreground">{routes.length} frete(s) · {totalKm.toLocaleString("pt-BR")} km nossos (ida e volta)</p>}
-          {plans.map(({ r, p }) => (
+          {plans.map(({ r, p, road }) => (
             <button key={r.key} type="button" onClick={() => setFocus(focus === r.key ? null : r.key)}
               className={cn("w-full rounded-lg border p-2.5 text-left text-xs transition-colors", focus === r.key ? "border-foreground bg-muted" : "border-border hover:bg-muted/50")}>
               <div className="flex items-center gap-2">
@@ -189,12 +239,12 @@ export function RoutesPanel() {
               </div>
               <p className="mt-1 truncate text-muted-foreground">{["Base", ...r.stops.map((s) => s.name)].join(" → ")}{r.driver ? ` · ${r.driver.split(" ").slice(0, 2).join(" ")}` : ""}</p>
               <p className="mt-1 tabular-nums">
-                {p.km ? `${p.km} km de ida` : "km não informado"} · saída {hhmm(r.start)} · chega ~{hhmm(r.start + (p.minutes - r.stops.length * STOP_MIN) / 2)} · volta ~{hhmm(r.start + p.minutes)}
+                {p.km ? `${p.km} km de ida${road ? " (pelas ruas)" : " (estimado)"}` : "km não informado"} · saída {hhmm(r.start)} · chega ~{hhmm(r.start + (p.minutes - r.stops.length * STOP_MIN) / 2)} · volta ~{hhmm(r.start + p.minutes)}
               </p>
             </button>
           ))}
         </div>
-        <RoutesMap base={base} routes={routes} focus={focus} />
+        <RoutesMap base={base} routes={routes} focus={focus} roads={roads} />
       </div>
     </div>
   );

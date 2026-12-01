@@ -5,56 +5,34 @@
  * - SegmentRing: anel dividido por obra (top 5 + outras), lista ao lado.
  * - RadialRank: arcos concêntricos com os maiores prêmios (cada arco = uma pessoa).
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { CountUp } from "@/components/count-up";
 
 type Day = { date: string; label: string; vt: number; prize: number };
 const WD = ["D", "S", "T", "Q", "Q", "S", "S"];
 
-export function BenefitStrip({ days, format, total, vt, prize, paid }: {
-  days: Day[]; format: (v: number) => string; total: number; vt: number; prize: number; paid: number;
+export function BenefitStrip({ days, people, format, total, vt, prize, paid }: {
+  days: Day[]; people: Day[]; format: (v: number) => string; total: number; vt: number; prize: number; paid: number;
 }) {
-  const [hover, setHover] = useState<Day | null>(null);
-  const max = Math.max(1, ...days.map((d) => d.vt + d.prize));
-  const ROWS = 10;
   const avg = paid ? total / paid : 0;
   return (
     <div className="grid h-full min-h-0 gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
       <div className="flex min-h-0 flex-col justify-between gap-3">
         <div>
-          <p className="text-[11px] text-background/55">{hover ? hover.label : "Total do ciclo"}</p>
-          <p className="font-display text-3xl font-semibold tabular-nums"><CountUp value={format(hover ? hover.vt + hover.prize : total)} /></p>
+          <p className="text-[11px] text-background/55">Total do ciclo</p>
+          <p className="font-display text-3xl font-semibold tabular-nums"><CountUp value={format(total)} /></p>
         </div>
         <div className="space-y-1.5 text-[11px]">
-          <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5 text-background/60"><span className="h-2 w-2 rounded-sm bg-background" />VT</span><b className="tabular-nums">{format(hover ? hover.vt : vt)}</b></p>
-          <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5 text-background/60"><span className="h-2 w-2 rounded-sm bg-background/45" />Prêmios</span><b className="tabular-nums">{format(hover ? hover.prize : prize)}</b></p>
-          {!hover && <>
-            <p className="flex justify-between gap-2 border-t border-background/15 pt-1.5"><span className="text-background/60">Média por pessoa</span><b className="tabular-nums">{format(avg)}</b></p>
-            <p className="flex justify-between gap-2"><span className="text-background/60">Recebem</span><b className="tabular-nums">{paid} pessoas</b></p>
-          </>}
+          <p className="flex justify-between gap-2"><span className="text-background/60">VT</span><b className="tabular-nums">{format(vt)}</b></p>
+          <p className="flex justify-between gap-2"><span className="text-background/60">Prêmios</span><b className="tabular-nums">{format(prize)}</b></p>
+          <p className="flex justify-between gap-2 border-t border-background/15 pt-1.5"><span className="text-background/60">Média por pessoa</span><b className="tabular-nums">{format(avg)}</b></p>
+          <p className="flex justify-between gap-2"><span className="text-background/60">Recebem</span><b className="tabular-nums">{paid} pessoas</b></p>
         </div>
       </div>
-      <div className="flex min-h-0 flex-col gap-1.5">
-        <div className="grid min-h-0 flex-1 gap-1" style={{ gridTemplateColumns: `repeat(${Math.max(1, days.length)}, minmax(0,1fr))` }}>
-          {days.map((d, ci) => {
-            const v = Math.round((d.vt / max) * ROWS), p = Math.min(ROWS - v, Math.round((d.prize / max) * ROWS));
-            return (
-              <div key={d.date} onMouseEnter={() => setHover(d)} onMouseLeave={() => setHover(null)}
-                className={cn("grid min-h-0 cursor-default gap-[3px] rounded-md p-[2px] transition", hover?.date === d.date && "bg-background/10")}
-                style={{ gridTemplateRows: `repeat(${ROWS}, minmax(0,1fr))` }}>
-                {Array.from({ length: ROWS }, (_, ri) => {
-                  const fromBottom = ROWS - 1 - ri;
-                  const tone = fromBottom < v ? "bg-background" : fromBottom < v + p ? "bg-background/45" : "border border-dashed border-background/15";
-                  return <span key={ri} className={cn("tile-snap min-h-0 rounded-[3px]", tone)} style={{ animationDelay: `${ci * 18 + fromBottom * 10}ms` }} />;
-                })}
-              </div>
-            );
-          })}
-        </div>
-        <div className="grid gap-1 text-center text-[9px] text-background/45" style={{ gridTemplateColumns: `repeat(${Math.max(1, days.length)}, minmax(0,1fr))` }}>
-          {days.map((d) => <span key={d.date} className="truncate">{d.date.slice(8, 10)}<br />{WD[new Date(`${d.date}T12:00:00Z`).getUTCDay()]}</span>)}
-        </div>
+      {/* Quadradinhos = pessoas que receberam no dia (claro = VT, meio-tom = só prêmio). */}
+      <div className="invert-scope h-full min-h-0">
+        <DayMoneyTiles days={people} format={(n) => `${Math.round(n)} ${Math.round(n) === 1 ? "pessoa" : "pessoas"}`} labels={["Com VT", "Só prêmio"]} />
       </div>
     </div>
   );
@@ -138,6 +116,70 @@ export function RadialRank({ rows, format }: { rows: { label: string; value: num
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+const niceStep = (v: number) => {
+  if (v <= 0) return 1;
+  const p = Math.pow(10, Math.floor(Math.log10(v)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (m * p >= v) return m * p;
+  return 10 * p;
+};
+
+/**
+ * VT × prêmios por dia no modelo do quadro de RDOs (Atividades): uma coluna de quadradinhos quadrados por dia do
+ * ciclo, todos os dias aparecem; preenche de baixo para cima (claro = VT, meio-tom = prêmios) só o que tem valor,
+ * o resto fica tracejado. 1 quadradinho = um valor "redondo" (R$ 50, 100, 250…) que faz o maior dia caber na altura.
+ * Clicar num dia mostra o resumo dele; sem dia escolhido, o do ciclo.
+ */
+export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"] }: { days: Day[]; format: (v: number) => string; labels?: [string, string] }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [rows, setRows] = useState(8);
+  const [sel, setSel] = useState<number | null>(null);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const ro = new ResizeObserver(() => {
+      const colW = el.clientWidth / Math.max(1, days.length);
+      const tile = Math.min(24, Math.max(6, colW - 4)) + 3;
+      setRows(Math.max(3, Math.floor((el.clientHeight - 18) / tile)));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [days.length]);
+  const max = Math.max(0, ...days.map((d) => d.vt + d.prize));
+  const unit = Math.max(1, niceStep(max / rows));
+  const d0 = sel != null ? days[sel] : null;
+  const vt = d0 ? d0.vt : days.reduce((a, d) => a + d.vt, 0);
+  const prize = d0 ? d0.prize : days.reduce((a, d) => a + d.prize, 0);
+  const step = days.length > 16 ? 2 : 1;
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-4 md:flex-row">
+      <div ref={box} className="flex h-full min-h-0 min-w-0 flex-1 items-end gap-[3px] overflow-hidden">
+        {days.map((d, ci) => {
+          const v = Math.round(d.vt / unit), p = Math.min(rows - v, Math.round(d.prize / unit));
+          return (
+            <button key={d.date} type="button" onClick={() => setSel(sel === ci ? null : ci)} title={`${d.label}: ${labels[0]} ${format(d.vt)} · ${labels[1]} ${format(d.prize)}`}
+              className={cn("flex h-full min-w-0 flex-1 flex-col items-stretch justify-end gap-[3px] rounded-md p-[2px] transition-colors", sel === ci && "bg-muted ring-1 ring-border")}>
+              {Array.from({ length: rows }, (_, r) => {
+                const fromBottom = rows - 1 - r;
+                const cls = fromBottom < v ? "bg-foreground" : fromBottom < v + p ? "bg-foreground/45" : "border border-dashed border-border bg-muted/40";
+                return <span key={r} className={cn("ov-grow aspect-square max-h-6 w-full shrink-0 rounded-[4px]", cls)} style={{ animationDelay: `${ci * 20 + fromBottom * 12}ms` }} />;
+              })}
+              <span className="mt-1 shrink-0 text-center text-[10px] tabular-nums text-muted-foreground">{ci % step === 0 || sel === ci ? d.date.slice(8, 10) : " "}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex w-full flex-col gap-2 border-t pt-3 text-xs md:w-44 md:border-l md:border-t-0 md:pl-4 md:pt-0">
+        <div>
+          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{d0 ? d0.label : "Ciclo"}</p>
+          <p className="font-display text-xl font-semibold tabular-nums"><CountUp value={format(vt + prize)} /></p>
+        </div>
+        <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-foreground" />{labels[0]}</span><b className="tabular-nums">{format(vt)}</b></p>
+        <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-foreground/45" />{labels[1]}</span><b className="tabular-nums">{format(prize)}</b></p>
+        <p className="mt-auto text-[10px] leading-relaxed text-muted-foreground">{d0 ? "Clique de novo para voltar ao ciclo" : "Clique num dia para ver só ele"}<br />1 quadradinho = {format(unit)}</p>
+      </div>
     </div>
   );
 }
