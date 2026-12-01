@@ -21,6 +21,11 @@ import { BonusPage } from "@/components/premiacoes/premio-viagem";
 import { VoucherPage } from "@/components/premiacoes/vale-transporte";
 import { PrizeHoursPage } from "@/components/premiacoes/horas-premio";
 import { useCanPrizeHours } from "@/hooks/use-can-prize-hours";
+import { useServerFn } from "@tanstack/react-start";
+import { loadFopagSources, saveApontamento } from "@/lib/fopag.functions";
+import { cafeDiscounts, fopagPaths, pharmacyDiscounts } from "@/lib/fopag";
+import { buildApontamentoFol, pdfLines, type FolRow } from "@/lib/apontamento-fol";
+import { prizeAmount, prizePeriod } from "@/lib/prize-hours";
 import { loadClosing, periodOf, type Adjustment, type ClosingRow } from "@/lib/closing";
 
 /** xlsx (~480 KB) só é baixado ao exportar. */
@@ -142,35 +147,55 @@ function ClosingPage() {
   const endIncl = new Date(end + "T12:00:00"); endIncl.setDate(endIncl.getDate() - 1);
   const endLabel = endIncl.toISOString().slice(0, 10);
 
+  const loadSources = useServerFn(loadFopagSources);
+  const saveFile = useServerFn(saveApontamento);
+  const [exporting, setExporting] = useState(false);
+  /** Apontamentos_FOL no modelo do RH: baixa no navegador e grava na pasta APONTAMENTOS do mês. */
   async function exportXlsx() {
-    const XLSX = await loadXlsx();
-    const main = list.map((r) => ({ Matrícula: r.reg, "Nome completo": r.name, "Quantidade de refeição": r.meals, "Vale Transporte": vt(r), "Prêmio Viagem": prize(r), "Prêmios Gerais": r.generalManual }));
-    main.push({ Matrícula: "TOTAL", "Nome completo": "", "Quantidade de refeição": tot.meals, "Vale Transporte": tot.vt, "Prêmio Viagem": tot.prize, "Prêmios Gerais": tot.general });
-    const det: Record<string, unknown>[] = [];
-    for (const r of list) {
-      const base = { Colaborador: r.name, Matrícula: r.reg };
-      r.days.forEach((d) => det.push({ ...base, Data: brFull(d.date), Tipo: "Refeição", "Obra/descrição": d.work, "Valor automático": d.counted ? 1 : 0, "Valor manual": "", Observação: d.counted ? "Trabalhado" : d.reason }));
-      r.vtRows.forEach((v) => det.push({ ...base, Data: brFull(v.date), Tipo: "Vale Transporte", "Obra/descrição": v.work, "Valor automático": v.value, "Valor manual": "", Observação: v.pays ? "" : "Sem VT" }));
-      r.prizeRows.forEach((p) => det.push({ ...base, Data: brFull(p.date), Tipo: "Prêmio Viagem", "Obra/descrição": `${p.work} (${p.vehicle})`, "Valor automático": p.value, "Valor manual": "", Observação: `${p.distance} km` }));
-      r.adjustments.forEach((a) => det.push({ ...base, Data: brFull(a.entry_date), Tipo: a.kind === "geral" ? "Prêmio Geral" : `${KIND_LABEL[a.kind]} (Manual)`, "Obra/descrição": a.description ?? "", "Valor automático": "", "Valor manual": Number(a.amount), Observação: a.notes ?? "" }));
-    }
-    const fmt = (rowsData: Record<string, unknown>[], isMoney: (k: string, r: Record<string, unknown>) => boolean) => {
-      const ws = XLSX.utils.json_to_sheet(rowsData);
-      const keys = Object.keys(rowsData[0] ?? {});
-      ws["!cols"] = keys.map((k) => ({ wch: Math.min(80, Math.max(k.length, ...rowsData.map((r) => String(r[k] ?? "").length)) + 2) }));
-      keys.forEach((k, c) => {
-        for (let i = 1; i <= rowsData.length; i++) {
-          if (!isMoney(k, rowsData[i - 1]!)) continue;
-          const cell = ws[XLSX.utils.encode_cell({ r: i, c })];
-          if (cell && cell.t === "n") cell.z = '"R$" #,##0.00';
-        }
-      });
-      return ws;
-    };
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, fmt(main, (k) => k === "Vale Transporte" || k === "Prêmio Viagem" || k === "Prêmios Gerais"), "Fechamento");
-    XLSX.utils.book_append_sheet(wb, fmt(det, (k, r) => k === "Valor manual" || (k === "Valor automático" && r["Tipo"] !== "Refeição")), "Detalhamento");
-    XLSX.writeFile(wb, `Fechamento_${month.slice(5, 7)}-${month.slice(0, 4)}.xlsx`);
+    setExporting(true);
+    try {
+      const XLSX = await loadXlsx();
+      const p = fopagPaths(month);
+      const pp = prizePeriod(month);
+      const [src, hp] = await Promise.all([
+        loadSources({ data: { ym: month } }),
+        supabase.from("prize_hours").select("collaborator_id, hours, hourly_rate, multiplier").gte("entry_date", pp.start).lte("entry_date", pp.end),
+      ]);
+      const hpBy = new Map<string, number>();
+      for (const e of hp.data ?? []) hpBy.set(e.collaborator_id, (hpBy.get(e.collaborator_id) ?? 0) + prizeAmount(Number(e.hours), Number(e.hourly_rate), Number(e.multiplier)));
+      const bin = (b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const people = [...rows].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+      const warn: string[] = [];
+      let cafe = new Map<string, number>();
+      if (src.cafe) {
+        const wb = XLSX.read(bin(src.cafe), { cellDates: true });
+        const ws = wb.Sheets["BASE"] ?? wb.Sheets[wb.SheetNames[0]!]!;
+        const r = cafeDiscounts(XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1, raw: true }), people.map((x) => x.name));
+        cafe = r.byName;
+        if (r.unmatched.length) warn.push(`Café Mars sem colaborador: ${r.unmatched.join(", ")}`);
+      } else warn.push("Desconto café Mars não encontrado na pasta do mês");
+      let farm = new Map<number, { name: string; total: number }>();
+      if (src.farmacia) {
+        farm = pharmacyDiscounts(await pdfLines(bin(src.farmacia)));
+        const regs = new Set(people.map((x) => Number(x.reg)));
+        const miss = [...farm].filter(([k]) => !regs.has(k)).map(([k, v]) => `${k} ${v.name}`);
+        if (miss.length) warn.push(`Farmácia sem colaborador no mês: ${miss.join(", ")}`);
+      } else warn.push("Desconto farmácia não encontrado na pasta do mês");
+      const out: FolRow[] = people.map((r) => ({
+        reg: r.reg, name: r.name, C: hpBy.get(r.id), D: vt(r), E: r.meals, F: prize(r), G: r.generalManual,
+        O: cafe.get(r.name), S: farm.get(Number(r.reg))?.total,
+      }));
+      const bytes = await buildApontamentoFol(out);
+      const blob = new Blob([bytes as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+      const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = p.apontamentoName; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      let b64 = ""; for (let i = 0; i < bytes.length; i += 0x8000) b64 += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      const saved = await saveFile({ data: { ym: month, b64: btoa(b64) } });
+      if (saved.ok) toast.success(`Salvo em ${saved.path}`); else toast.warning(`Baixado, mas não foi salvo na pasta do RH (${saved.error}).`);
+      if (warn.length) toast.warning(warn.join(" · "), { duration: 15000 });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao exportar");
+    } finally { setExporting(false); }
   }
 
   const head = (key: SortKey, label: string, right = false) => (
@@ -214,7 +239,7 @@ function ClosingPage() {
           <Input className="pl-8" placeholder="Buscar por matrícula ou nome" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
         {canWrite && <Button variant="outline" onClick={() => setAdding(true)}><Gift className="h-4 w-4" /> Adicionar prêmio</Button>}
-        <Button onClick={exportXlsx} disabled={!list.length}><Download className="h-4 w-4" /> Exportar Planilha</Button>
+        <Button onClick={exportXlsx} disabled={!rows.length || exporting}><Download className="h-4 w-4" /> {exporting ? "Exportando…" : "Exportar Planilha"}</Button>
       </div>
 
       <div className="panel overflow-x-auto">
