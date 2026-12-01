@@ -29,6 +29,8 @@ export function cafeDiscounts(rows: unknown[][], names: string[]) {
   const days = new Map<string, Set<string>>();
   for (const r of rows.slice(1)) {
     if (!normEmp(r[11]).includes("AB5")) continue;
+    // Só café: coluna K (Desjejum) preenchida; linhas de almoço (coluna J, Refeição) não descontam.
+    if (!String(r[10] ?? "").trim()) continue;
     const n = String(r[12] ?? "").trim();
     if (!n || r[0] == null || r[0] === "") continue;
     if (!days.has(n)) days.set(n, new Set());
