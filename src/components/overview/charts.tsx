@@ -8,9 +8,23 @@ import { ArrowUpRight } from "lucide-react";
 import { CountUp } from "@/components/count-up";
 import { cn } from "@/lib/utils";
 
-export function OverviewCard({ title, to, linkLabel, dark, className, bodyClassName, children, hint }: {
+export function OverviewCard({ title, to, linkLabel, dark, className, bodyClassName, children, hint, arrowOnly }: {
   title: string; to: string; linkLabel: string; dark?: boolean; className?: string; bodyClassName?: string; children: ReactNode; hint?: string;
+  /** Só a seta abre a página (o corpo tem botões/filtros próprios). */
+  arrowOnly?: boolean;
 }) {
+  if (arrowOnly) return (
+    <div title={hint}
+      className={cn("ov-card group relative flex flex-col rounded-2xl border p-4 transition-all duration-300",
+        dark ? "border-transparent bg-foreground text-background" : "border-border bg-card", className)}>
+      <div className="flex items-start justify-between gap-2">
+        <p className={cn("text-xs font-medium", dark ? "text-background/70" : "text-muted-foreground")}>{title}</p>
+        <Link to={to} title={linkLabel} aria-label={linkLabel} className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-transform duration-300 hover:rotate-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          dark ? "border-background/25" : "border-border")}><ArrowUpRight className="h-3.5 w-3.5" /></Link>
+      </div>
+      <div className={cn("mt-2 flex-1", bodyClassName)}>{children}</div>
+    </div>
+  );
   return (
     <Link to={to} title={hint}
       className={cn("ov-card group relative flex flex-col rounded-2xl border p-4 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",

@@ -33,6 +33,8 @@ export function MultiFilter({
   labelClassName,
   searchable = false,
   disabled = false,
+  compact = false,
+  noun,
 }: {
   title: string;
   options: MultiFilterOption[];
@@ -49,6 +51,9 @@ export function MultiFilter({
   /** Exibe a busca mesmo em listas curtas. */
   searchable?: boolean;
   disabled?: boolean;
+  /** Versão mínima (dentro de quadros): sem título, ícone pequeno + "N de M <noun>" em texto clicável. */
+  compact?: boolean;
+  noun?: string;
 }) {
   const id = useId();
   const [q, setQ] = useState("");
@@ -67,19 +72,7 @@ export function MultiFilter({
   const shown = q.trim() ? options.filter((o) => norm(o.label).includes(norm(q.trim()))) : options;
   const toggle = (v: string, on: boolean) => onChange(on ? [...values.filter((x) => x !== v), v] : values.filter((x) => x !== v));
 
-  return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className={cn("block", labelClassName)}>{title}</Label>
-      <Popover onOpenChange={(o) => { if (o) setQ(""); }}>
-        <PopoverTrigger asChild>
-          <Button id={id} type="button" variant="outline" disabled={disabled} className={cn("w-48 justify-start font-normal", className)} title={known.map((o) => o.label).join(", ")}>
-            <Filter className="h-4 w-4 shrink-0" />
-            <span className={cn("truncate", !filtered && "text-muted-foreground")}>{summary}</span>
-            {filtered && count > 0 && (
-              <Badge variant="secondary" className="ml-auto shrink-0">{mode === "show" ? `${count} ocultos` : count}</Badge>
-            )}
-          </Button>
-        </PopoverTrigger>
+  const content = (
         <PopoverContent className="max-h-80 w-72 overflow-y-auto" align="start">
           {hint && <p className="mb-2 text-xs text-muted-foreground">{hint}</p>}
           {(searchable || total > 8) && (
@@ -106,6 +99,33 @@ export function MultiFilter({
             {!shown.length && <p className="text-xs text-muted-foreground">Nada encontrado.</p>}
           </div>
         </PopoverContent>
+  );
+  if (compact) return (
+    <Popover onOpenChange={(o) => { if (o) setQ(""); }}>
+      <PopoverTrigger asChild>
+        <button type="button" disabled={disabled} aria-label={title} title={`${title}: ${known.map((o) => o.label).join(", ")}`}
+          className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-1 py-0.5 text-[9px] text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", className)}>
+          <Filter className="h-2.5 w-2.5 shrink-0" />
+          <span className="tabular-nums">{mode === "show" ? `${known.length} de ${total}` : filtered ? `${known.length} de ${total}` : allLabel}{noun ? ` ${noun}` : ""}</span>
+        </button>
+      </PopoverTrigger>
+      {content}
+    </Popover>
+  );
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className={cn("block", labelClassName)}>{title}</Label>
+      <Popover onOpenChange={(o) => { if (o) setQ(""); }}>
+        <PopoverTrigger asChild>
+          <Button id={id} type="button" variant="outline" disabled={disabled} className={cn("w-48 justify-start font-normal", className)} title={known.map((o) => o.label).join(", ")}>
+            <Filter className="h-4 w-4 shrink-0" />
+            <span className={cn("truncate", !filtered && "text-muted-foreground")}>{summary}</span>
+            {filtered && count > 0 && (
+              <Badge variant="secondary" className="ml-auto shrink-0">{mode === "show" ? `${count} ocultos` : count}</Badge>
+            )}
+          </Button>
+        </PopoverTrigger>
+        {content}
       </Popover>
     </div>
   );

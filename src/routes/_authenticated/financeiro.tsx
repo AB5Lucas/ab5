@@ -157,13 +157,13 @@ function Overview() {
   const maxBilled = Math.max(1, ...shown.map((g) => g.lines.reduce((a, l) => a + l.billed, 0)));
 
   const clientFilter = (
-    <MultiFilter title="Clientes" mode="show" hint="Marque os clientes considerados nos quadros e na tabela." className="w-full max-w-52" labelClassName="text-[11px]"
+    <MultiFilter compact noun="clientes" title="Clientes" mode="show" hint="Marque os clientes considerados nos quadros e na tabela."
       options={groupsShown.map((g) => ({ value: g.key, label: g.name }))}
       values={groupsShown.filter((g) => !hidden.includes(g.key)).map((g) => g.key)}
       onChange={(vis) => saveHidden([...hidden.filter((k) => !groups.some((g) => g.key === k)), ...groups.filter((g) => !vis.includes(g.key)).map((g) => g.key)])} />
   );
   const wheel = (
-    <MonthWheel className="h-[9.5rem]" year={Number(year)} onYear={(y) => setYear(String(y))} minYear={Number(years[0])} maxYear={Number(years[years.length - 1])}
+    <MonthWheel className="h-full max-h-[11.5rem] w-auto" below={clientFilter} year={Number(year)} onYear={(y) => setYear(String(y))} minYear={Number(years[0])} maxYear={Number(years[years.length - 1])}
       months={months} onMonths={(m) => m.length && setMonths(m)} />
   );
 
@@ -207,17 +207,16 @@ function Overview() {
               </div>
             </OverviewCard>
 
-            <OverviewCard title="Pedidos faturados" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique marca/desmarca, duplo clique deixa só um) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
-              <div className="grid h-full w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <OverviewCard arrowOnly title="Pedidos faturados" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique marca/desmarca, duplo clique deixa só um) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
+              <div className="grid h-full w-full grid-cols-2 items-center gap-3">
                 <div className="min-w-0 space-y-1.5">
                   <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={brlK(d.ordered)} /></p><p className="text-[11px] text-muted-foreground">em pedidos até o fim do período · {d.ordered ? `${Math.round((d.billedToDate / d.ordered) * 100)}% faturado` : "—"}</p></div>
                   <div className="flex gap-4">
                     <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(d.billedToDate)} /></p><p className="text-[11px] text-muted-foreground">faturado deles</p></div>
                     <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(d.open)} /></p><p className="text-[11px] text-muted-foreground">em aberto</p></div>
                   </div>
-                  {clientFilter}
                 </div>
-                {wheel}
+                <div className="flex h-full min-h-0 items-center justify-center">{wheel}</div>
               </div>
             </OverviewCard>
 

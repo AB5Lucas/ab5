@@ -1,3 +1,4 @@
+import type React from "react";
 import { useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -20,13 +21,15 @@ function slicePath(i: number, rIn: number, rOut: number, gap = 1.6) {
  * Seletor de meses em roda (12 fatias, como uma pizza): clicar marca/desmarca o mês (a fatia sai do círculo);
  * duplo clique deixa só aquele mês. O ano fica no centro, com setas. Sem "ano todo": vazio = nenhum mês.
  */
-export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, className }: {
+export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, className, below }: {
   year: number; onYear: (y: number) => void; months: number[]; onMonths: (m: number[]) => void;
   minYear?: number; maxYear?: number; className?: string;
+  /** Embaixo do ano, no centro (ex.: filtro de clientes); sem ele, mostra o mês/quantidade escolhida. */
+  below?: React.ReactNode;
 }) {
   const [hover, setHover] = useState<number | null>(null);
   const sel = new Set(months);
-  const R_IN = 30, R_OUT = 60, POP = 6;
+  const R_IN = 35, R_OUT = 63, POP = 6;
   const toggle = (m: number) => onMonths(sel.has(m) ? months.filter((x) => x !== m) : [...months, m].sort((a, b) => a - b));
   const label = !months.length ? "Nenhum mês" : months.length === 1 ? NAMES[months[0]! - 1] : `${months.length} meses`;
   return (
@@ -60,7 +63,7 @@ export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, c
           <button type="button" aria-label="Próximo ano" disabled={maxYear != null && year >= maxYear} onClick={() => onYear(year + 1)}
             className="flex h-5 w-4 items-center justify-center rounded-full text-muted-foreground outline-none hover:text-foreground disabled:opacity-30"><ChevronRight className="h-3.5 w-3.5" /></button>
         </div>
-        <span className="max-w-[4.5rem] truncate text-center text-[9px] text-muted-foreground">{label}</span>
+        {below ? <div className="pointer-events-auto">{below}</div> : <span className="max-w-[4.5rem] truncate text-center text-[9px] text-muted-foreground">{label}</span>}
       </div>
     </div>
   );
