@@ -520,11 +520,14 @@ function Page() {
     onSuccess: () => { toast.success("Print da solicitação trocado"); qc.invalidateQueries({ queryKey: ["sc-request", id] }); },
     onError: (e: Error) => toast.error(e.message),
   });
+  // Foto abre num quadro na própria tela (não em outra aba).
+  const [photoView, setPhotoView] = useState<{ url: string; pdf: boolean } | null>(null);
   const openPhoto = async (path: string) => {
-    if (/^https?:\/\//.test(path)) { window.open(path, "_blank", "noopener"); return; } // arquivo do SharePoint
+    const pdf = /\.pdf($|\?)/i.test(path);
+    if (/^https?:\/\//.test(path)) { setPhotoView({ url: path, pdf }); return; } // arquivo do SharePoint
     const { data, error } = await supabase.storage.from("purchase-photos").createSignedUrl(path, 600);
     if (error || !data) { toast.error(error?.message ?? "Foto indisponível"); return; }
-    window.open(data.signedUrl, "_blank", "noopener");
+    setPhotoView({ url: data.signedUrl, pdf });
   };
 
   if (req.isLoading) return <p className="text-sm text-muted-foreground">Carregando...</p>;
@@ -836,6 +839,18 @@ function Page() {
             {orderPdf.url && <Button asChild variant="outline"><a href={orderPdf.url} download={orderPdf.name ?? "pedido.pdf"}><Download className="h-4 w-4" /> Baixar</a></Button>}
             <Button onClick={closeOrderPdf}>Fechar</Button>
           </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!photoView} onOpenChange={(o) => !o && setPhotoView(null)}>
+        <DialogContent className="max-w-4xl">
+          <DialogHeader><DialogTitle>Foto</DialogTitle><DialogDescription className="sr-only">Foto anexada à solicitação</DialogDescription></DialogHeader>
+          {photoView && (photoView.pdf
+            ? <iframe title="Arquivo" src={photoView.url} className="h-[75vh] w-full rounded-md border" />
+            : <img src={photoView.url} alt="Foto da solicitação" className="mx-auto max-h-[75vh] w-auto rounded-md object-contain" />)}
+          <DialogFooter>
+            {photoView && <Button variant="outline" asChild><a href={photoView.url} target="_blank" rel="noopener noreferrer"><Download className="h-4 w-4" /> Abrir em outra aba</a></Button>}
+            <Button onClick={() => setPhotoView(null)}>Fechar</Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

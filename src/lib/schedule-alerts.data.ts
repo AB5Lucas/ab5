@@ -74,6 +74,21 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
     ? await Promise.all([byStaff("asos", "collaborator_id, expires_at"), byStaff("client_integrations", "collaborator_id, client_id, expires_at, documentation"), byStaff("collaborator_trainings", "collaborator_id, training_id, expires_at, trainings(name)")])
     : [[], [], []];
 
+  // Conferência: clientes ainda não OK (conference_checks.approved = false) no documento mais recente de cada pessoa.
+  const confRows = staffIds.length ? (await Promise.all(chunk(staffIds).map((ids) =>
+    safe(fetchAll<any>((a, b) => supabase.from("conference_items").select("collaborator_id, type, training_id, created_at, conference_checks(approved, clients(name))").in("collaborator_id", ids).in("type", ["aso", "treinamento"]).order("id").range(a, b)))))).flat() : [];
+  const latestConf = new Map<string, any>();
+  for (const c of confRows) {
+    const k = c.type === "aso" ? `aso|${c.collaborator_id}` : `trn|${c.collaborator_id}|${c.training_id}`;
+    const cur = latestConf.get(k);
+    if (!cur || String(c.created_at) > String(cur.created_at)) latestConf.set(k, c);
+  }
+  const pendingClients = new Map<string, string[]>();
+  for (const [k, c] of latestConf) {
+    const names = (c.conference_checks ?? []).filter((x: any) => !x.approved).map((x: any) => x.clients?.name).filter(Boolean);
+    if (names.length) pendingClients.set(k, [...new Set<string>(names)].sort());
+  }
+
   const kind = (t: string) => { const s = String(t).toLowerCase(); return s.includes("aso") ? "aso" : s.startsWith("trein") ? "trn" : s.startsWith("integ") ? "int" : ""; };
   const covered = new Set<string>();
   for (const a of future) {
@@ -109,7 +124,7 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
       collaborator_id: a.collaborator_id, type: kind(a.type) === "trn" ? "treinamento" : kind(a.type) === "int" ? "integracao" : a.type, status: a.status, client_booked: !!a.client_booked,
       label: kind(a.type) === "trn" ? `treinamento ${a.trainings?.name ?? ""}`.trim() : kind(a.type) === "int" ? `integração ${a.clients?.name ?? ""}`.trim() : "ASO",
     })),
-    covered,
+    covered, pendingClients,
     asos, integrations: ints,
     trainings: trns.map((t: any) => ({ collaborator_id: t.collaborator_id, training_id: t.training_id, name: t.trainings?.name ?? "treinamento", expires_at: t.expires_at })),
     accounted: new Set([

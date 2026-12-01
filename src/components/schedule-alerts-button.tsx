@@ -69,7 +69,7 @@ export function ScheduleAlertsButton({ date }: { date: string }) {
                   )}
                   {open[a.key] && (
                     <ul className="mt-1 space-y-0.5 pl-4 text-xs text-muted-foreground">
-                      {a.people.map((p, i) => <li key={i}>{p}</li>)}
+                      {a.people.map((p, i) => { const [main, ...sub] = p.split("\n"); return <li key={i}>{main}{sub.map((x, j) => <span key={j} className="block pl-3 text-[11px] text-muted-foreground">{x}</span>)}</li>; })}
                     </ul>
                   )}
                 </li>

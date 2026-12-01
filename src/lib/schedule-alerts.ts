@@ -52,6 +52,8 @@ export type AlertData = {
   appointments: { collaborator_id: string; type: string; status: string; client_booked: boolean; label: string }[];
   /** Agendamentos futuros (ASO/treinamento/integração) que já cobrem um vencimento: tipo|pessoa|treino-ou-cliente. */
   covered: Set<string>;
+  /** Conferência: clientes ainda não OK no documento mais recente (aso|pessoa ou trn|pessoa|treinamento). */
+  pendingClients?: Map<string, string[]>;
   asos: { collaborator_id: string; expires_at: string | null }[];
   integrations: { collaborator_id: string; client_id: string; expires_at: string | null; documentation: boolean | null }[];
   trainings: { collaborator_id: string; training_id: string; name: string; expires_at: string | null }[];
@@ -145,12 +147,14 @@ export function scheduleAlerts(d: AlertData): ScheduleAlert[] {
   const clientsOf = new Map<string, Set<string>>();
   for (const a of d.allocations) { const c = clientOf(a.work_id); if (c) clientsOf.set(a.collaborator_id, new Set([...(clientsOf.get(a.collaborator_id) ?? []), c])); }
   const expiring: string[] = [];
+  // Linha de baixo: clientes que ainda não estão OK na Conferência para esse documento.
+  const missing = (k: string) => { const l = d.pendingClients?.get(k); return l?.length ? `\nFalta atualizar em: ${l.join(", ")}` : ""; };
   for (const x of latestBy(d.asos.filter((x) => staff.has(x.collaborator_id)), (x) => x.collaborator_id).values())
-    if (soon(x.expires_at) && !d.covered.has(`aso|${x.collaborator_id}`)) expiring.push(`${name(x.collaborator_id)} · ASO vence ${br(x.expires_at!)}`);
+    if (soon(x.expires_at) && !d.covered.has(`aso|${x.collaborator_id}`)) expiring.push(`${name(x.collaborator_id)} · ASO vence ${br(x.expires_at!)}${missing(`aso|${x.collaborator_id}`)}`);
   for (const x of latestBy(d.integrations.filter((x) => !x.documentation && clientsOf.get(x.collaborator_id)?.has(x.client_id)), (x) => `${x.collaborator_id}|${x.client_id}`).values())
     if (soon(x.expires_at) && !d.covered.has(`int|${x.collaborator_id}|${x.client_id}`)) expiring.push(`${name(x.collaborator_id)} · integração ${d.clients.get(x.client_id)?.name ?? ""} vence ${br(x.expires_at!)}`);
   for (const x of latestBy(d.trainings.filter((x) => staff.has(x.collaborator_id)), (x) => `${x.collaborator_id}|${x.training_id}`).values())
-    if (soon(x.expires_at) && !d.covered.has(`trn|${x.collaborator_id}|${x.training_id}`)) expiring.push(`${name(x.collaborator_id)} · ${x.name} vence ${br(x.expires_at!)}`);
+    if (soon(x.expires_at) && !d.covered.has(`trn|${x.collaborator_id}|${x.training_id}`)) expiring.push(`${name(x.collaborator_id)} · ${x.name} vence ${br(x.expires_at!)}${missing(`trn|${x.collaborator_id}|${x.training_id}`)}`);
   if (expiring.length) out.push({ key: "l1", tone: "orange", title: `${expiring.length} documento(s) de escalados vencendo em até 7 dias`, people: expiring.sort() });
 
   // L2: integração agendada no dia sem confirmação na plataforma do cliente (só integrações têm a bolinha verde).

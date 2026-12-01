@@ -104,7 +104,7 @@ export function TopMenu() {
                   // Título com dashboard: abre o dashboard e mantém a barra de páginas aberta.
                   if (g.overview && current !== g.overview) { keepOpen.current = true; navigate({ to: g.overview as never }); }
                 }}
-                className={cn("relative z-10 flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium transition-colors duration-300",
+                className={cn("relative z-10 flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-foreground/30",
                   active ? "text-background" : hover === g.label ? "text-foreground" : "text-foreground/65 hover:text-foreground")}>
                 {g.label}
                 {tone && <span className={cn("h-1.5 w-1.5 rounded-full", tone === "red" ? "bg-destructive" : "bg-warning")} />}
@@ -113,13 +113,13 @@ export function TopMenu() {
           })}
           <span className="mx-1 h-5 w-px bg-foreground/10" />
           <button type="button" onClick={openMenuSearch} aria-label="Buscar (Ctrl+K)" title="Buscar (Ctrl+K)"
-            className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full text-foreground/65 hover:text-foreground">
+            className="relative z-10 flex h-8 w-8 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 text-foreground/65 hover:text-foreground">
             <Search className="h-4 w-4" />
           </button>
           <button type="button" aria-label="Configurações" title="Configurações"
             ref={(el) => { if (el) btnRefs.current.set(ADMIN, el); else btnRefs.current.delete(ADMIN); }}
             onClick={() => setHover(hover === ADMIN ? null : ADMIN)}
-            className={cn("relative z-10 flex h-8 w-8 items-center justify-center rounded-full transition-colors",
+            className={cn("relative z-10 flex h-8 w-8 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 transition-colors",
               hover === ADMIN ? "bg-foreground/[0.08] text-foreground" : "text-foreground/65 hover:text-foreground")}>
             <Settings className="h-4 w-4" />
           </button>
@@ -134,7 +134,7 @@ export function TopMenu() {
           <div key={shown.label} className="liquid-glass liquid-glass-menu top-menu-panel flex items-center gap-1 whitespace-nowrap rounded-full p-1">
             {shown.overview ? (
               <Link to={shown.overview as never} title="Visão geral" aria-label="Visão geral"
-                className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors",
+                className={cn("flex h-8 w-8 shrink-0 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-2 focus-visible:ring-foreground/30",
                   current === shown.overview ? "bg-foreground text-background" : "bg-foreground/[0.06] hover:bg-foreground/[0.12]")}>
                 <shown.icon className="h-4 w-4" />
               </Link>
@@ -147,7 +147,7 @@ export function TopMenu() {
               const active = i.url === current;
               return (
                 <Link key={i.url} to={(i.to ?? i.url) as never} search={("search" in i ? i.search : undefined) as never} style={{ animationDelay: `${idx * 35}ms` }}
-                  className={cn("top-menu-item flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] transition-colors",
+                  className={cn("top-menu-item flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 transition-colors",
                     active ? "bg-foreground text-background" : "text-foreground/75 hover:bg-foreground/[0.06] hover:text-foreground")}>
                   {i.title}
                   {b && <BadgePill b={b} />}
@@ -158,7 +158,7 @@ export function TopMenu() {
               <>
                 <span className="mx-0.5 h-4 w-px bg-foreground/10" />
                 <button type="button" onClick={() => { setHover(null); setStyle(nextMenuStyle(style)); }}
-                  className="top-menu-item flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] text-foreground/75 transition-colors hover:bg-foreground/[0.06] hover:text-foreground">
+                  className="top-menu-item flex h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-foreground/30 text-foreground/75 transition-colors hover:bg-foreground/[0.06] hover:text-foreground">
                   <LayoutList className="h-4 w-4" /> Trocar menu
                 </button>
               </>
