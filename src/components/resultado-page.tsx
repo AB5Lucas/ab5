@@ -17,12 +17,14 @@ import { filterPurchaseEntries } from "@/lib/purchase-policy";
 import { loadWorkData, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, DEFAULT_HOURS, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
 import { resplitClient, splitDesc } from "@/lib/resplit";
 import { Switch } from "@/components/ui/switch";
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { workedHours, positionLabel } from "@/lib/rdo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Trash2, Plus, Pencil, Check, X, CalendarDays, Download, Repeat2, History, Sparkles } from "lucide-react";
-import { Gauge, MarginGauge, StackBar } from "@/components/overview/charts";
+import { Trash2, Plus, Pencil, Check, X, CalendarDays, Download, Repeat2, History, Sparkles, ArrowUpRight } from "lucide-react";
+import { Gauge, HoverBars, MarginGauge, MarginMonths, MiniBars, RankBars, StackBar } from "@/components/overview/charts";
+import { DayMoneyTiles } from "@/components/overview/remuneracao-charts";
+import { FitScreen } from "@/components/overview/fit-screen";
 import { cn } from "@/lib/utils";
 import { resultSharedPromise, workResultKey } from "@/lib/result-prefetch";
 import { supabase } from "@/integrations/supabase/client";
@@ -77,7 +79,7 @@ type ResultadoProps = { initialWorkId?: string; initialMonths?: string[]; /** ab
 const MODEL_KEY = "resultado-modelo";
 
 /** Escolhe o modelo (novo ou anterior), lembrado por navegador. */
-export function ResultadoPage(props: ResultadoProps = {}) {
+export function ResultadoPage({ embedded, ...props }: ResultadoProps & { embedded?: boolean } = {}) {
   const [model, setModel] = useState<"novo" | "anterior">(() => {
     try { return typeof window !== "undefined" && window.localStorage.getItem(MODEL_KEY) === "anterior" ? "anterior" : "novo"; } catch { return "novo"; }
   });
@@ -97,14 +99,11 @@ export function ResultadoPage(props: ResultadoProps = {}) {
       </div>
     );
   }
-  return <ResultadoDashboard {...props} onClassic={() => choose("anterior")} />;
+  return <ResultadoDashboard {...props} embedded={!!embedded} onClassic={() => choose("anterior")} />;
 }
 
-function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAll, onClassic }: ResultadoProps & { onClassic?: () => void }) {
-  // Dentro de um quadro (Financeiro, Clientes › Serviços) não força a altura da tela.
-  const rootRef = useRef<HTMLDivElement>(null);
-  const [embedded, setEmbedded] = useState(false);
-  useLayoutEffect(() => { setEmbedded(!!rootRef.current?.closest('[role="dialog"]')); }, []);
+/** embedded: dentro de um quadro (Financeiro, Clientes › Serviços) não ocupa a tela inteira (sem FitScreen). */
+function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAll, onClassic, embedded = false }: ResultadoProps & { onClassic?: () => void; embedded?: boolean }) {
   const { canWrite, role, user } = useCurrentUser();
   const qc = useQueryClient();
   const [workId, setWorkId] = useState<string>("");
@@ -817,37 +816,112 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   if (ck && !clientMap.has(ck) && currentWork) clientMap.set(ck, currentWork.clients?.name ?? currentWork.client ?? "Sem cliente");
   const services = visibleWorks.filter((x) => keyOf(x) === ck);
   if (currentWork && !isAll && !services.some((x) => x.id === currentWork.id)) services.push(currentWork);
-  const orderLabel = (() => {
-    if (!w) return { text: "—" } as { text: string; tip?: string };
+  type Lbl2 = { text: string; tip?: string };
+  const orderLabel: Lbl2 = (() => {
+    if (!w) return { text: "—" };
     const all = (Array.isArray(w.orders) ? w.orders : []) as any[];
     const list = hasPeriod ? all.filter((o) => o?.date && isResultMonth(String(o.date).slice(0, 7), fromMonth, untilMonth, selectedMonths)) : all;
     const n = list.length;
-    if (n > 1) return { text: `${n} pedidos`, tip: list.map((o) => o.number).filter(Boolean).join(", ") } as { text: string; tip?: string };
-    if (n === 1) return { text: String(list[0]?.number ?? "—") } as { text: string; tip?: string };
-    return { text: String(hasPeriod && all.length ? "—" : w.order_number || "—") } as { text: string; tip?: string };
+    if (n > 1) return { text: `${n} pedidos`, tip: list.map((o) => o.number).filter(Boolean).join(", ") };
+    if (n === 1) return { text: String(list[0]?.number ?? "—") };
+    return { text: String(hasPeriod && all.length ? "—" : w.order_number || "—") };
   })();
-  const quoteLabel = (() => {
+  const quoteLabel: Lbl2 = (() => {
     // Igual ao Nº Pedido: vários orçamentos viram "N orçamentos"; a lista (sem repetir) aparece ao passar o mouse.
     const qs = [...new Set(String(w?.quote_number ?? "").split(/\s*,\s*/).map((x) => x.trim()).filter(Boolean))];
-    return { text: qs.length > 1 ? `${qs.length} orçamentos` : qs[0] ?? "—", tip: qs.length > 1 ? qs.join(", ") : undefined };
+    return qs.length > 1 ? { text: `${qs.length} orçamentos`, tip: qs.join(", ") } : { text: qs[0] ?? "—" };
   })();
   const allMonthlyGroup = isAll && (() => { const g = (works.data ?? []).filter((x: any) => workIds.includes(x.id)); return g.length > 0 && g.every((x: any) => x.monthly_enabled); })();
   const progressPct = monthlyInfo || allMonthlyGroup ? 100 : last?.progress ?? 0;
   const pedido = loading ? Number(w?.order_value ?? 0) : shownOrder;
-  const hoursN = calc?.laborHours?.normal ?? 0;
-  const hoursE = calc?.laborHours?.extra ?? 0;
-  const people = calc?.laborRows?.length ?? 0;
-  const costParts = [
-    { label: "Mão de obra", value: scaledItems.find((i) => i.key === "mo")?.real ?? 0, className: "bg-foreground" },
-    { label: "Transporte", value: scaledItems.find((i) => i.key === "transporte")?.real ?? 0, className: "bg-foreground/60" },
-    { label: INDUSTRIA_LABELS ? "Materiais, ferramentas e insumos" : "Materiais, ferramentas e andaimes", value: scaledItems.filter((i) => i.key === "materiais" || i.key === "ferramentas" || i.key === "andaimes").reduce((a, i) => a + i.real, 0), className: "bg-foreground/35" },
-  ];
   const goal = Math.max(0, Math.min(50, Math.round(fixedBudget.pct)));
   const partialPeriod = hasPeriod && (fromDate!.slice(8) !== "01" || toDate !== monthEnd(toMonth));
   const clearPeriod = () => { setSelectedMonths([]); setRange(null); };
+  const modes = [w?.hh_enabled && "HH", w?.monthly_enabled && "Mensal", w?.contract_enabled && "Faturamento parcial", Number(w?.budget_items?.bdi ?? 0) === 1 && "Custos BDI"].filter(Boolean) as string[];
+  const ordersList = ((Array.isArray(w?.orders) ? w.orders : []) as any[]).filter((o) => o && (o.number || Number(o.value)));
 
-  return (
-    <div ref={rootRef} className={cn("flex flex-col gap-3", !embedded && work && "lg:min-h-[calc(100dvh-6.5rem)]")}>
+  // Horas e equipe (só exibição; vêm do mesmo cálculo da MO)
+  const hourDays = (calc?.laborHoursDay ?? new Map()) as Map<string, { normal: number; he60: number; he100: number; people: Set<string> }>;
+  const hoursSum = [...hourDays.values()].reduce((a, h) => ({ n: a.n + h.normal, e60: a.e60 + h.he60, e100: a.e100 + h.he100 }), { n: 0, e60: 0, e100: 0 });
+  const hoursAll = hoursSum.n + hoursSum.e60 + hoursSum.e100;
+  const spanFrom = range?.from ?? calc?.first;
+  const spanTo = range?.to ?? calc?.lastDay;
+  const spanDays = spanFrom && spanTo ? Math.round((Date.parse(`${spanTo}T12:00:00Z`) - Date.parse(`${spanFrom}T12:00:00Z`)) / 86_400_000) + 1 : 0;
+  const byDay = spanDays > 0 && spanDays <= 45;
+  const WD = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+  const hourTiles = (() => {
+    if (byDay) {
+      const out: { date: string; label: string; vt: number; prize: number; people: number }[] = [];
+      for (let t = Date.parse(`${spanFrom}T12:00:00Z`), i = 0; i < spanDays; i++, t += 86_400_000) {
+        const d = new Date(t).toISOString().slice(0, 10);
+        const h = hourDays.get(d);
+        out.push({ date: d, label: `${WD[new Date(t).getUTCDay()]} ${fmtDate(d).slice(0, 5)}`, vt: h?.normal ?? 0, prize: (h?.he60 ?? 0) + (h?.he100 ?? 0), people: h?.people.size ?? 0 });
+      }
+      return out;
+    }
+    const m = new Map<string, { vt: number; prize: number; people: Set<string> }>();
+    for (const [d, h] of hourDays) {
+      const ym = d.slice(0, 7);
+      const x = m.get(ym) ?? { vt: 0, prize: 0, people: new Set<string>() };
+      x.vt += h.normal; x.prize += h.he60 + h.he100; h.people.forEach((p) => x.people.add(p));
+      m.set(ym, x);
+    }
+    // date = AAAA-MM-MM: o rótulo embaixo da coluna (dia) vira o número do mês
+    return [...m.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([ym, x]) => ({ date: `${ym}-${ym.slice(5, 7)}`, label: monthLabel(ym), vt: x.vt, prize: x.prize, people: x.people.size }));
+  })();
+  const workDays = [...hourDays.values()].filter((h) => h.people.size > 0);
+  const avgPeople = workDays.length ? workDays.reduce((a, h) => a + h.people.size, 0) / workDays.length : 0;
+  const maxPeople = Math.max(0, ...workDays.map((h) => h.people.size));
+  const team = calc?.laborRows?.length ?? 0;
+  const topFns = (() => {
+    const pos = new Map<string, string>(((data.data?.people ?? []) as any[]).map((p) => [p.id, positionLabel(p.positions?.name) ?? "Sem função"]));
+    const g = new Map<string, number>();
+    for (const l of calc?.laborRows ?? []) { const k = pos.get(l.id) ?? "Sem função"; g.set(k, (g.get(k) ?? 0) + l.hours); }
+    return [...g.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([label, value]) => ({ label, value }));
+  })();
+  const missingRdo = calc?.missingRdo?.length ?? 0;
+
+  // Mês a mês (faturado, margem do mês, andamento)
+  const monthRows = (calc?.rows ?? []) as any[];
+  const billedMonths = monthRows.map((r) => ({ label: r.label, value: Number(r.monthBilling ?? 0), tip: `Faturado em ${r.label}` }));
+  const marginMonths = monthRows.map((r, i) => {
+    const rev = Number(r.revenue ?? 0) - Number(monthRows[i - 1]?.revenue ?? 0);
+    const m = rev * (1 - TAX_RATE) - Number(r.monthCost ?? 0);
+    return { label: r.label, pct: rev > 0 ? marginPercent(m, rev) : null, tip: `Margem de ${r.label}`, extra: `Receita ${brlK(rev)} · custos ${brlK(Number(r.monthCost ?? 0))}` };
+  });
+  const progressMonths = monthRows.map((r) => Number(r.progress ?? 0));
+
+  // Custos realizados e transporte
+  const costParts = [
+    { label: "Mão de obra", value: scaledItems.find((i) => i.key === "mo")?.real ?? 0, className: "bg-foreground" },
+    { label: "Transporte", value: scaledItems.find((i) => i.key === "transporte")?.real ?? 0, className: "bg-foreground/60" },
+    { label: INDUSTRIA_LABELS ? "Materiais, ferramentas e insumos" : "Materiais, ferramentas e andaimes", value: scaledItems.filter((i) => i.key === "materiais" || i.key === "ferramentas" || i.key === "andaimes").reduce((a, i) => a + i.real, 0), className: "bg-foreground/30" },
+  ];
+  const transpReal = scaledItems.find((i) => i.key === "transporte")?.real ?? 0;
+  const vehicles = calc ? calc.tot.transport - calc.vtTotal - calc.driverTotal - calc.travelTotal : 0;
+  const transpParts = [
+    { label: "Veículos (km e pedágio)", value: Math.max(0, vehicles), className: "bg-foreground" },
+    { label: "Vale transporte", value: calc?.vtTotal ?? 0, className: "bg-foreground/65" },
+    { label: "Prêmio motorista", value: calc?.driverTotal ?? 0, className: "bg-foreground/45" },
+    { label: "Prêmio viagem", value: calc?.travelTotal ?? 0, className: "bg-foreground/30" },
+    { label: "Terceiros (lançados)", value: Math.max(0, transpReal - (calc?.tot.transport ?? 0)), className: "bg-foreground/15" },
+  ].filter((p) => p.value > 0.005);
+  const freightDays = new Set((calc?.transportRows ?? []).map((t) => t.date)).size;
+  const vtPeopleDays = (calc?.vtRows ?? []).reduce((a, r) => a + r.people, 0);
+
+  // Ações (as mesmas caixas/botões do modelo anterior)
+  const canEntries = !!work && canWrite;
+  const goOrders = canEdit ? () => open("cliente") : undefined;
+  const goBilling = canEntries && !isAll ? () => openEntries("faturamentos") : undefined;
+  const goProgress = canEdit ? () => open("andamento") : undefined;
+  const goCosts = canEntries ? () => openEntries("lancamentos") : undefined;
+  const goBudget = canEdit ? () => open("orcamento") : undefined;
+  const goHH = canEdit && w?.hh_enabled ? () => { open("cliente"); setHhDlg(true); } : undefined;
+  const fitCls = embedded ? "" : "lg:min-h-0";
+  const tall = cn("min-h-[17rem]", fitCls);
+
+  const body = (
+    <div className={cn("flex flex-col gap-3", !embedded && "lg:h-full")}>
       {/* Topo: título, filtros e ações (títulos sempre em cima dos campos) */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
@@ -856,8 +930,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             <p className="hidden text-xs text-muted-foreground md:block">Atualização {fmtDate(new Date().toISOString().slice(0, 10))} · imposto {pct(TAX_RATE * 100)}</p>
           </div>
           {w && (
-            <p className="mt-0.5 truncate text-sm text-muted-foreground" title={`${w.client ?? w.clients?.name ?? ""} — ${w.name}`}>
-              <span className="font-medium text-foreground">{w.clients?.name ?? w.client ?? "—"}</span> · <span className="uppercase">{w.name}</span>
+            <p className="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-muted-foreground" title={`${w.clients?.name ?? w.client ?? ""} — ${w.name}`}>
+              <span className="truncate"><span className="font-medium text-foreground">{w.clients?.name ?? w.client ?? "—"}</span> · <span className="uppercase">{w.name}</span></span>
+              {modes.map((m) => <span key={m} className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium">{m}</span>)}
             </p>
           )}
         </div>
@@ -915,7 +990,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
         </div>
       </div>
       {partialPeriod && (
-        <p className="text-xs text-muted-foreground">Custos pelos dias escolhidos; faturamento, andamento e pedidos do mês parcial entram proporcionais aos dias.</p>
+        <p className="-mt-1 text-xs text-muted-foreground">Custos pelos dias escolhidos; faturamento, andamento e pedidos do mês parcial entram proporcionais aos dias.</p>
       )}
 
       {!work && (
@@ -925,53 +1000,64 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
       )}
 
       {work && (
-        <div key={`${workId}|${clientKey}`} className={cn("grid gap-3 md:grid-cols-2 xl:grid-cols-4", !embedded && "lg:flex-1 xl:grid-rows-[14rem_minmax(0,1fr)]")}>
-          {/* 1. Pedido e faturamento (escuro) */}
-          <ResCard dark title="Pedido e faturamento" hint={canEdit ? "Clique para editar pedidos, orçamento, HH e modalidade" : "Valor do pedido, faturado e saldo"} onClick={canEdit ? () => open("cliente") : undefined}>
+        <div key={`${workId}|${clientKey}`} className={cn("grid gap-3 md:grid-cols-2",
+          embedded ? "xl:grid-cols-4" : "lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1.15fr)_minmax(0,1fr)]")}>
+
+          {/* ---------- 1ª linha ---------- */}
+          {/* Pedido (preto) → Dados do cliente / pedidos */}
+          <ResCard dark title="Pedido" hint={goOrders ? "Clique para adicionar ou editar os pedidos, Nº Orç., HH e modalidade" : "Valor do pedido"} onClick={goOrders} className={fitCls}>
             <div className="invert-scope flex h-full flex-col">
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="font-display text-3xl font-semibold tracking-tight tabular-nums">{pedido || !loading ? <CountUp value={brlK(pedido)} /> : <Skel className="h-8 w-32" />}</p>
-                <p className="text-[11px] text-muted-foreground">valor do pedido</p>
-              </div>
+              <p className="font-display text-3xl font-semibold tracking-tight tabular-nums" title={brl(pedido)}>{pedido || !loading ? <CountUp value={brlK(pedido)} /> : <Skel className="h-8 w-32" />}</p>
               <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground">
                 <span title={orderLabel.tip}>Pedido <span className="font-medium text-foreground">{orderLabel.text}</span></span>
                 <span title={quoteLabel.tip}>Orç. AB5 <span className="font-medium text-foreground">{quoteLabel.text}</span></span>
               </div>
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <div>
-                  <p className="text-[11px] text-muted-foreground">Faturado</p>
-                  <p className="font-display text-lg font-semibold tabular-nums">{loading ? <Skel className="h-6 w-24" /> : <CountUp value={brlK(billed)} />}</p>
-                </div>
-                <div>
-                  <p className="text-[11px] text-muted-foreground">Saldo a faturar</p>
-                  <p className="font-display text-lg font-semibold tabular-nums">{loading ? <Skel className="h-6 w-24" /> : <CountUp value={brlK(shownOrder - billed)} />}</p>
-                </div>
-              </div>
-              <div className="mt-auto pt-2">
-                <div className="flex h-2.5 overflow-hidden rounded-full bg-muted">
-                  <div className="ov-widen h-full bg-foreground" style={{ width: `${shownOrder ? Math.max(0, Math.min(100, (billed / shownOrder) * 100)) : 0}%` }} />
-                </div>
-                <p className="mt-1 flex justify-between text-[11px] text-muted-foreground">
-                  <span>{brl(billed)} faturado</span>
-                  <span className="tabular-nums">{shownOrder && !loading ? `${Math.round((billed / shownOrder) * 100)}% do pedido` : ""}</span>
-                </p>
+              <div className="mt-2 min-h-0 flex-1 space-y-1 overflow-hidden text-[11px]">
+                {ordersList.slice(0, 3).map((o, i) => (
+                  <div key={i} className="ov-fade flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-2 py-1" style={{ animationDelay: `${i * 70}ms` }}>
+                    <span className="truncate">{o.number || "Sem número"}{o.date ? ` · ${fmtDate(String(o.date).slice(0, 10))}` : ""}</span>
+                    <span className="shrink-0 font-medium tabular-nums">{brlK(Number(o.value ?? 0))}</span>
+                  </div>
+                ))}
+                {ordersList.length > 3 && <p className="text-muted-foreground">+ {ordersList.length - 3} pedido(s)</p>}
+                {!ordersList.length && <p className="text-muted-foreground">{goOrders ? "Nenhum pedido lançado — clique para adicionar." : "Nenhum pedido lançado."}</p>}
               </div>
             </div>
           </ResCard>
 
-          {/* 2. Margem de contribuição (escuro): realizado no medidor, orçado como meta */}
-          <ResCard dark title="Margem de contribuição" hint={`Realizado × orçado (o traço é a margem orçada, ${pct(fixedBudget.pct)})`} bodyClassName="flex min-h-0">
+          {/* Faturamento → Faturamentos */}
+          <ResCard title="Faturamento" hint={goBilling ? "Clique para lançar ou ver os faturamentos" : "Faturado × pedido"} onClick={goBilling} className={fitCls}>
+            <div className="flex h-full flex-col">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="font-display text-2xl font-semibold tabular-nums" title={brl(billed)}>{loading ? <Skel className="h-7 w-28" /> : <CountUp value={brlK(billed)} />}</p>
+                <p className="text-[11px] tabular-nums text-muted-foreground">{!loading && shownOrder ? `${Math.round((billed / shownOrder) * 100)}% do pedido` : ""}</p>
+              </div>
+              <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-muted">
+                <div className="ov-widen h-full bg-foreground" style={{ width: `${shownOrder ? Math.max(0, Math.min(100, (billed / shownOrder) * 100)) : 0}%` }} />
+              </div>
+              <p className="mt-1 flex justify-between text-[11px] text-muted-foreground">
+                <span>Saldo a faturar <b className="font-medium tabular-nums text-foreground" title={brl(shownOrder - billed)}>{loading ? "…" : brlK(shownOrder - billed)}</b></span>
+                <span className="tabular-nums">{calc?.billingCount ?? 0} nota(s)</span>
+              </p>
+              <div className="mt-auto pt-2">
+                {loading ? <Skel className="h-12 w-full" /> : billedMonths.length ? <HoverBars data={billedMonths} format={brl} height="h-12" /> : <p className="text-[11px] text-muted-foreground">Sem faturamento no período.</p>}
+              </div>
+            </div>
+          </ResCard>
+
+          {/* Margem de contribuição (preto): realizado no medidor, orçado como meta */}
+          <ResCard dark title="Margem de contribuição" hint={`Realizado × orçado (o traço é a margem orçada, ${pct(fixedBudget.pct)})`} className={fitCls} bodyClassName="flex min-h-0">
             <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
               {loading ? <Skel dark className="h-28 w-full rounded-full" /> : <MarginGauge pct={fixedReal.pct} goal={goal} label="realizado" />}
               <div className="invert-scope min-w-[7.5rem] space-y-2 text-right">
                 <div>
                   <p className="text-[11px] text-muted-foreground">Realizado</p>
-                  <p className={cn("font-display text-base font-semibold tabular-nums", fixedReal.margin < 0 && "text-destructive")}>{loading ? <Skel className="ml-auto h-5 w-20" /> : <CountUp value={brlK(fixedReal.margin)} />}</p>
+                  <p className={cn("font-display text-base font-semibold tabular-nums", fixedReal.margin < 0 && "text-destructive")} title={brl(fixedReal.margin)}>{loading ? <Skel className="ml-auto h-5 w-20" /> : <CountUp value={brlK(fixedReal.margin)} />}</p>
                   <p className="text-[11px] tabular-nums">{loading ? "" : <MarginPercent value={fixedReal.pct} margin={fixedReal.margin} />}</p>
                 </div>
                 <div>
                   <p className="text-[11px] text-muted-foreground">Orçado</p>
-                  <p className="font-display text-base font-semibold tabular-nums">{loading ? <Skel className="ml-auto h-5 w-20" /> : <CountUp value={brlK(fixedBudget.margin)} />}</p>
+                  <p className="font-display text-base font-semibold tabular-nums" title={brl(fixedBudget.margin)}>{loading ? <Skel className="ml-auto h-5 w-20" /> : <CountUp value={brlK(fixedBudget.margin)} />}</p>
                   <p className="text-[11px] tabular-nums"><CountUp value={pct(fixedBudget.pct)} /></p>
                 </div>
                 {monthlyInfo && hasPeriod && !loading && (
@@ -984,101 +1070,171 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             </div>
           </ResCard>
 
-          {/* 3. Conclusão da obra e horas */}
-          <ResCard title="Conclusão da obra" hint={canEdit ? "Clique para lançar o andamento" : "Andamento apontado"} onClick={canEdit ? () => open("andamento") : undefined}>
+          {/* Conclusão da obra → Andamento */}
+          <ResCard title="Conclusão da obra" hint={goProgress ? "Clique para lançar o andamento" : "Andamento apontado"} onClick={goProgress} className={fitCls}>
             <div className="grid h-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
               {loading ? <Skel className="h-24 w-full rounded-full" /> : <Gauge pct={progressPct} label={monthlyInfo || allMonthlyGroup ? "mensal" : "andamento"} />}
               <div className="min-w-[7.5rem] space-y-1 text-[11px] leading-tight">
                 <div className="flex justify-between gap-3"><span className="text-muted-foreground">Primeiro dia</span><span className="font-medium tabular-nums">{calc?.first ? fmtDate(calc.first) : "—"}</span></div>
                 <div className="flex justify-between gap-3"><span className="text-muted-foreground">Último dia</span><span className="font-medium tabular-nums">{calc?.lastDay ? fmtDate(calc.lastDay) : "—"}</span></div>
                 <div className="flex justify-between gap-3"><span className="text-muted-foreground">Dias totais</span><span className="font-medium tabular-nums">{loading ? "…" : <CountUp value={calc?.days ?? 0} />}</span></div>
-                <div className="border-t pt-1.5">
-                  <div className="flex justify-between gap-3"><span className="text-muted-foreground">Horas de MO</span><span className="font-medium tabular-nums">{loading ? "…" : <CountUp value={hrs(hoursN + hoursE)} />}</span></div>
-                  <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-muted" title={`${hrs(hoursN)} normais · ${hrs(hoursE)} extras`}>
-                    <div className="ov-widen h-full bg-foreground/30" style={{ width: `${hoursN + hoursE ? (hoursN / (hoursN + hoursE)) * 100 : 0}%` }} />
-                    <div className="ov-widen h-full bg-foreground" style={{ width: `${hoursN + hoursE ? (hoursE / (hoursN + hoursE)) * 100 : 0}%`, animationDelay: "80ms" }} />
+                {progressMonths.length > 1 && (
+                  <div className="border-t pt-1.5" title="Andamento acumulado mês a mês">
+                    <p className="mb-1 text-[10px] text-muted-foreground">Andamento por mês</p>
+                    <MiniBars values={progressMonths} />
                   </div>
-                  <p className="mt-0.5 text-[10px] text-muted-foreground">{hrs(hoursE)} extras · {people} pessoa{people === 1 ? "" : "s"}</p>
+                )}
+              </div>
+            </div>
+          </ResCard>
+
+          {/* ---------- 2ª linha ---------- */}
+          {/* Horas normais × extras (2 colunas) */}
+          <ResCard title={`Horas normais × extras ${byDay ? "por dia" : "por mês"}`} hint="Horas de MO lançadas no serviço (RDO; escalado sem RDO = 8 h). Normais = até 8 h em dia útil; extras = acima disso, sábado (60%), domingo e feriado (100%)."
+            className={cn("md:col-span-2", tall)} bodyClassName="flex min-h-0 flex-col"
+            extra={canEdit || goHH ? (
+              <div className="flex gap-1">
+                {goHH && <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={(e) => { e.stopPropagation(); goHH(); }}>Valor hora (HH)</Button>}
+                <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={(e) => { e.stopPropagation(); setDetail("mo"); }}>Horas por pessoa</Button>
+              </div>
+            ) : (
+              <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={(e) => { e.stopPropagation(); setDetail("mo"); }}>Horas por pessoa</Button>
+            )}>
+            <div className="mb-2 grid grid-cols-4 gap-2">
+              {[
+                { label: "Horas totais", v: hoursAll, sub: `${team} pessoa${team === 1 ? "" : "s"}` },
+                { label: "Normais", v: hoursSum.n, sub: hoursAll ? `${Math.round((hoursSum.n / hoursAll) * 100)}%` : "—" },
+                { label: "Extras 60%", v: hoursSum.e60, sub: "dia útil e sábado" },
+                { label: "Extras 100%", v: hoursSum.e100, sub: "domingo e feriado" },
+              ].map((k, i) => (
+                <div key={k.label} className={cn("rounded-xl px-3 py-1.5", i === 0 ? "bg-foreground text-background" : "bg-muted/50")}>
+                  <p className={cn("text-[10px]", i === 0 ? "text-background/70" : "text-muted-foreground")}>{k.label}</p>
+                  <p className="font-display text-lg font-semibold leading-tight tabular-nums">{loading ? "…" : <CountUp value={hrs(k.v)} />}</p>
+                  <p className={cn("text-[10px]", i === 0 ? "text-background/60" : "text-muted-foreground")}>{k.sub}</p>
                 </div>
-              </div>
+              ))}
+            </div>
+            <div className="min-h-[9rem] flex-1">
+              {loading ? <Skel className="h-full w-full" /> : hourTiles.length ? (
+                <DayMoneyTiles days={hourTiles} format={hrs} labels={["Normais", "Extras"]} totalLabel="Período" />
+              ) : <p className="pt-8 text-center text-sm text-muted-foreground">Sem horas de mão de obra no período.</p>}
             </div>
           </ResCard>
 
-          {/* 4. Custos: realizado por tipo (barra empilhada) × orçado */}
-          <ResCard title="Custos realizados" hint={canEdit ? "Clique para editar o orçado" : "Custo realizado por tipo e % do orçado"} onClick={canEdit ? () => open("orcamento") : undefined}>
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="font-display text-2xl font-semibold tabular-nums">{loading ? <Skel className="h-7 w-28" /> : <CountUp value={brlK(totReal)} />}</p>
-              <p className={cn("text-[11px] tabular-nums", totBudget && totReal > totBudget ? "text-destructive" : "text-muted-foreground")}>
-                {loading ? "" : totBudget ? `${Math.round((totReal / totBudget) * 100)}% de ${brlK(totBudget)} orçado` : "sem orçado"}
-              </p>
-            </div>
-            <div className="mt-3">{loading ? <Skel className="h-16 w-full" /> : <StackBar format={brlK} parts={costParts} />}</div>
-          </ResCard>
-
-          {/* 5. Andamento mensal (2 colunas) */}
-          <div className="ov-card flex min-h-[18rem] flex-col rounded-2xl border bg-card p-4 md:col-span-2 xl:min-h-0">
-            <div className="flex items-start justify-between gap-2">
-              <p className="text-xs font-medium text-muted-foreground">Andamento mensal</p>
-              <div className="flex gap-3 text-[11px] text-muted-foreground">
-                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-foreground" /> MO</span>
-                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-foreground/55" /> Transporte</span>
-                <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-foreground/25" /> Materiais</span>
-                <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-muted-foreground" /> Faturamento</span>
+          {/* Custos realizados por mês (2 colunas) → Lançamentos */}
+          <ResCard title="Custos realizados e faturamento por mês" hint={goCosts ? "Clique para adicionar custos (lançamentos)" : "Custos por mês e faturamento"} onClick={goCosts}
+            className={cn("md:col-span-2", tall)} bodyClassName="flex min-h-0 flex-col">
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-4">
+              <div>
+                <p className="font-display text-2xl font-semibold tabular-nums" title={brl(totReal)}>{loading ? <Skel className="h-7 w-28" /> : <CountUp value={brlK(totReal)} />}</p>
+                <p className={cn("text-[11px] tabular-nums", totBudget && totReal > totBudget ? "text-destructive" : "text-muted-foreground")}>
+                  {loading ? "" : totBudget ? `${Math.round((totReal / totBudget) * 100)}% de ${brlK(totBudget)} orçado` : "sem orçado"}
+                </p>
               </div>
+              <div>{loading ? <Skel className="h-10 w-full" /> : <StackBar format={brlK} parts={costParts} />}</div>
             </div>
-            <div className="mt-2 min-h-[14rem] flex-1">
+            <div className="mt-2 min-h-[9rem] flex-1">
               {loading ? <Skel className="h-full w-full" /> : calc && calc.monthBars.length > 0 ? (
                 <Suspense fallback={<Skel className="h-full w-full" />}><MonthBarsChart data={calc.monthBars} /></Suspense>
               ) : (
                 <p className="pt-10 text-center text-sm text-muted-foreground">Sem custos lançados.</p>
               )}
             </div>
-          </div>
+          </ResCard>
 
-          {/* 6. Orçado × realizado por item (2 colunas): barras + tabela; clique no realizado abre o detalhe */}
-          <div className={cn("ov-card flex min-h-0 flex-col rounded-2xl border bg-card p-4 md:col-span-2", canEdit && "cursor-pointer transition-shadow hover:shadow-lg")}
-            onClick={() => open("orcamento")} title={canEdit ? "Clique para editar o orçado" : undefined}>
-            <div className="flex items-start justify-between gap-2">
-              <p className="text-xs font-medium text-muted-foreground">Custos orçados × realizado</p>
-              <p className="text-[11px] text-muted-foreground">clique no realizado para o detalhe</p>
+          {/* ---------- 3ª linha ---------- */}
+          {/* Equipe → horas por pessoa */}
+          <ResCard title="Equipe" hint="Clique para ver horas e custo por pessoa" onClick={() => setDetail("mo")} className={tall} bodyClassName="flex min-h-0 flex-col">
+            <div className="flex items-end justify-between gap-2">
+              <div>
+                <p className="font-display text-3xl font-semibold tabular-nums">{loading ? "…" : <CountUp value={team} />}</p>
+                <p className="text-[11px] text-muted-foreground">pessoas diferentes</p>
+              </div>
+              <div className="text-right text-[11px] leading-tight">
+                <p><b className="tabular-nums">{avgPeople.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</b> <span className="text-muted-foreground">por dia (média)</span></p>
+                <p><b className="tabular-nums">{maxPeople}</b> <span className="text-muted-foreground">no dia mais cheio</span></p>
+                <p><b className="tabular-nums">{workDays.length}</b> <span className="text-muted-foreground">dias com equipe</span></p>
+              </div>
             </div>
-            {loading ? <Skel className="mt-3 h-40 w-full" /> : (
-              <div className="mt-2 min-h-0 flex-1 overflow-auto">
+            {hourTiles.length > 1 && <div className="mt-2"><HoverBars data={hourTiles.map((d) => ({ label: d.label, value: d.people, tip: d.label }))} format={(v) => `${v} pessoa${v === 1 ? "" : "s"}`} height="h-10" /></div>}
+            <div className="mt-2 min-h-0 flex-1 overflow-hidden">
+              <p className="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">Funções com mais horas</p>
+              {topFns.length ? <RankBars rows={topFns} format={hrs} /> : <p className="text-[11px] text-muted-foreground">—</p>}
+            </div>
+            {missingRdo > 0 && <p className="mt-1 text-[11px] text-destructive">{missingRdo} escalação(ões) sem RDO</p>}
+          </ResCard>
+
+          {/* Orçado × realizado por item → Custos orçados */}
+          <ResCard title="Custos orçados × realizado" hint={goBudget ? "Clique para editar o orçado; clique no valor realizado para o detalhe" : "Clique no valor realizado para o detalhe"} onClick={goBudget} className={tall} bodyClassName="min-h-0 overflow-auto">
+            {loading ? <Skel className="h-40 w-full" /> : (
+              <>
                 {barItems.length > 0 && <ItemBars items={barItems} />}
-                <table className="mt-3 w-full text-sm">
+                <table className="mt-2 w-full text-[12px]">
                   <thead>
-                    <tr className="border-b text-[11px] text-muted-foreground">
-                      <th className="py-1 text-left font-normal">Tipo de custo</th>
+                    <tr className="border-b text-[10px] text-muted-foreground">
+                      <th className="py-1 text-left font-normal">Tipo</th>
                       <th className="text-right font-normal">Orçado</th>
                       <th className="text-right font-normal">Realizado</th>
-                      <th className="w-20 text-right font-normal">% utilizado</th>
+                      <th className="w-10 text-right font-normal">%</th>
                     </tr>
                   </thead>
                   <tbody>
                     {scaledItems.map((i) => (
                       <tr key={i.key} className="border-b border-border/50">
-                        <td className="py-1.5">{relabel(i.key, i.label)}</td>
-                        <td className="text-right tabular-nums text-muted-foreground">{brl(i.budget)}</td>
+                        <td className="py-1">{relabel(i.key, i.label)}</td>
+                        <td className="text-right tabular-nums text-muted-foreground">{brlK(i.budget)}</td>
                         <td className="text-right tabular-nums">
-                          <button type="button" className="underline-offset-2 hover:underline" title="Ver detalhes"
-                            onClick={(e) => { e.stopPropagation(); setDetail(i.key); }}>{brl(i.real)}</button>
+                          <button type="button" className="underline-offset-2 hover:underline" title={`${brl(i.real)} · ver detalhes`}
+                            onClick={(e) => { e.stopPropagation(); setDetail(i.key); }}>{brlK(i.real)}</button>
                         </td>
                         <td className={cn("text-right tabular-nums", i.used > 100 && "text-destructive")}>{Math.round(i.used)}%</td>
                       </tr>
                     ))}
                     <tr className="font-semibold">
-                      <td className="py-1.5">Total</td>
-                      <td className="text-right tabular-nums">{brl(totBudget)}</td>
-                      <td className="text-right tabular-nums">{brl(totReal)}</td>
+                      <td className="py-1">Total</td>
+                      <td className="text-right tabular-nums">{brlK(totBudget)}</td>
+                      <td className="text-right tabular-nums">{brlK(totReal)}</td>
                       <td className="text-right tabular-nums">{totBudget ? Math.round((totReal / totBudget) * 100) : 0}%</td>
                     </tr>
                   </tbody>
                 </table>
-              </div>
+              </>
             )}
-          </div>
+          </ResCard>
+
+          {/* Margem por mês × orçada */}
+          <ResCard title="Margem do mês × orçada" hint={`Margem de cada mês (receita do mês × (1 − imposto) − custos do mês); a linha tracejada é a margem orçada (${pct(fixedBudget.pct)})`} className={tall} bodyClassName="flex min-h-0 flex-col justify-end">
+            {loading ? <Skel className="h-40 w-full" /> : marginMonths.length ? (
+              <>
+                <div className="mb-auto flex items-baseline justify-between gap-2 text-[11px]">
+                  <span className="text-muted-foreground">{marginMonths.filter((m) => m.pct != null && m.pct >= goal).length} de {marginMonths.filter((m) => m.pct != null).length} meses na meta</span>
+                  <span className="text-muted-foreground">orçada <b className="text-foreground">{pct(fixedBudget.pct)}</b></span>
+                </div>
+                <MarginMonths data={marginMonths} goal={goal} />
+              </>
+            ) : <p className="pt-8 text-center text-sm text-muted-foreground">Sem meses com receita.</p>}
+          </ResCard>
+
+          {/* Transporte → detalhe do transporte */}
+          <ResCard title="Transporte" hint="Clique para ver o transporte dia a dia (veículos, VT e prêmios)" onClick={() => setDetail("transporte")} className={tall} bodyClassName="flex min-h-0 flex-col">
+            <div className="flex items-baseline justify-between gap-2">
+              <p className="font-display text-2xl font-semibold tabular-nums" title={brl(transpReal)}>{loading ? <Skel className="h-7 w-24" /> : <CountUp value={brlK(transpReal)} />}</p>
+              <p className="text-[11px] tabular-nums text-muted-foreground">{totReal ? `${Math.round((transpReal / totReal) * 100)}% dos custos` : ""}</p>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
+              <div className="rounded-lg bg-muted/50 px-2 py-1.5"><p className="text-muted-foreground">Dias com frete</p><p className="font-display text-base font-semibold tabular-nums"><CountUp value={freightDays} /></p></div>
+              <div className="rounded-lg bg-muted/50 px-2 py-1.5"><p className="text-muted-foreground">VT (pessoa·dia)</p><p className="font-display text-base font-semibold tabular-nums"><CountUp value={vtPeopleDays} /></p></div>
+            </div>
+            <div className="mt-auto pt-2">{loading ? <Skel className="h-16 w-full" /> : transpParts.length ? <StackBar format={brlK} parts={transpParts} /> : <p className="text-[11px] text-muted-foreground">Sem custo de transporte.</p>}</div>
+          </ResCard>
         </div>
       )}
+    </div>
+  );
+
+  return (
+    <div>
+      {embedded ? body : <FitScreen>{body}</FitScreen>}
 
       {/* Diálogos */}
       <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
@@ -1567,21 +1723,24 @@ function Field({ label, value, onChange }: { label: string; value: string; onCha
 }
 
 /** Cartão no padrão dos dashboards (OverviewCard), mas abrindo um diálogo no clique em vez de navegar. */
-function ResCard({ title, hint, dark, onClick, className, bodyClassName, children }: {
-  title: string; hint?: string; dark?: boolean; onClick?: (() => void) | undefined; className?: string; bodyClassName?: string; children: React.ReactNode;
+function ResCard({ title, hint, dark, onClick, className, bodyClassName, extra, children }: {
+  title: string; hint?: string; dark?: boolean; onClick?: (() => void) | undefined; className?: string; bodyClassName?: string; extra?: React.ReactNode; children: React.ReactNode;
 }) {
   return (
     <div title={hint} onClick={onClick} role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined}
-      onKeyDown={onClick ? (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } } : undefined}
-      className={cn("ov-card group relative flex min-h-[14rem] flex-col rounded-2xl border p-4 transition-all duration-300 xl:min-h-0",
+      onKeyDown={onClick ? (e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onClick(); } } : undefined}
+      className={cn("ov-card group relative flex min-h-[13.25rem] flex-col rounded-2xl border p-4 transition-all duration-300",
         onClick && "cursor-pointer hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         dark ? "border-transparent bg-foreground text-background" : "border-border bg-card", className)}>
       <div className="flex items-start justify-between gap-2">
         <p className={cn("text-xs font-medium", dark ? "text-background/70" : "text-muted-foreground")}>{title}</p>
-        {onClick && (
-          <span aria-hidden className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-transform duration-300 group-hover:rotate-12",
-            dark ? "border-background/25" : "border-border")}><Pencil className="h-3 w-3" /></span>
-        )}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {extra}
+          {onClick && (
+            <span aria-hidden className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-transform duration-300 group-hover:rotate-45",
+              dark ? "border-background/25" : "border-border")}><ArrowUpRight className="h-3.5 w-3.5" /></span>
+          )}
+        </div>
       </div>
       <div className={cn("mt-2 min-h-0 flex-1", bodyClassName)}>{children}</div>
     </div>

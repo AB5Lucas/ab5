@@ -213,7 +213,7 @@ function DetailDialog({ line, months, onClose }: { line: Line | null; months: st
     <Dialog open={!!line} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-w-[98vw] w-[98vw] h-[96vh] overflow-y-auto">
         <DialogHeader><DialogTitle>{line?.work.clients?.name ?? line?.work.client} — {line?.work.name}</DialogTitle></DialogHeader>
-        {line && <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando...</div>}><ResultadoPage key={`${line.work.id}:${months.join(",")}`} initialWorkId={line.work.id} initialMonths={months} /></Suspense>}
+        {line && <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando...</div>}><ResultadoPage embedded key={`${line.work.id}:${months.join(",")}`} initialWorkId={line.work.id} initialMonths={months} /></Suspense>}
       </DialogContent>
     </Dialog>
   );

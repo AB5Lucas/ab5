@@ -512,7 +512,7 @@ function WorksPage() {
       <Dialog open={!!resultWork} onOpenChange={(o) => !o && setResultWork(null)}>
         <DialogContent className="max-w-[98vw] w-[98vw] h-[96vh] overflow-y-auto">
           <DialogHeader><DialogTitle>{resultWork ? `${clientById.get(resultWork.client_id ?? "")?.name ?? resultWork.client ?? ""} — ${resultWork.name}` : ""}</DialogTitle></DialogHeader>
-          {resultWork && <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando...</div>}><ResultadoPage key={resultWork.id} initialWorkId={resultWork.id} /></Suspense>}
+          {resultWork && <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando...</div>}><ResultadoPage embedded key={resultWork.id} initialWorkId={resultWork.id} /></Suspense>}
         </DialogContent>
       </Dialog>
 

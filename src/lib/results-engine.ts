@@ -495,6 +495,9 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const laborHours = { normal: 0, extra: 0 };
     // Mesmas horas, por mês (dashboard do Financeiro soma só os meses escolhidos).
     const laborHoursYm = new Map<string, { normal: number; extra: number }>();
+    // Só para exibir (dashboard dos Resultados): horas por dia (normais, extras 60% em dia útil/sábado, 100% domingo/feriado)
+    // e pessoas com horas no dia. Não entra em nenhum cálculo.
+    const laborHoursDay = new Map<string, { normal: number; he60: number; he100: number; people: Set<string> }>();
     const addHoursYm = (date: string, normal: number, extra: number) => { const k = date.slice(0, 7); const h = laborHoursYm.get(k) ?? { normal: 0, extra: 0 }; h.normal += normal; h.extra += extra; laborHoursYm.set(k, h); };
     const addLabor = (id: string, hours: number, cost: number, frac = 1) => {
       const l = laborBy.get(id) ?? { days: 0, hours: 0, cost: 0 };
@@ -556,6 +559,11 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       laborHours.normal += normal * frac;
       laborHours.extra += (hours - normal) * frac;
       addHoursYm(date, normal * frac, (hours - normal) * frac);
+      const hd = laborHoursDay.get(date) ?? { normal: 0, he60: 0, he100: 0, people: new Set<string>() };
+      hd.normal += normal * frac;
+      if (weekend === 0 || hol.has(date)) hd.he100 += (hours - normal) * frac; else hd.he60 += (hours - normal) * frac;
+      hd.people.add(id);
+      laborHoursDay.set(date, hd);
       addLabor(id, hours, cost, frac);
       bump(date.slice(0, 7), "labor", cost * frac);
     };
@@ -1000,7 +1008,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       .sort((a, b) => b.cost - a.cost);
     transportRows.sort((a, b) => a.date.localeCompare(b.date));
     const billingCount = d.entries.filter((e: any) => e.category === "faturamento").length;
-    return { entries: d.entries as any[], missingRdo, supportNoActivity, rows, last, order, budget: budgetOut, budgetMarginPct: budgetMarginOut, tot, items, monthBars, first, lastDay, days, laborRows, laborHours, laborHoursYm, transportRows, vtRows, vtTotal, driverRows, driverTotal, travelRows, travelTotal, siblingCount: d.siblingCount, billingCount, billingMonths: d.entries.filter((e: any) => e.category === "faturamento").map((e: any) => e.entry_date.slice(0, 7)) as string[] };
+    return { entries: d.entries as any[], missingRdo, supportNoActivity, rows, last, order, budget: budgetOut, budgetMarginPct: budgetMarginOut, tot, items, monthBars, first, lastDay, days, laborRows, laborHours, laborHoursYm, laborHoursDay, transportRows, vtRows, vtTotal, driverRows, driverTotal, travelRows, travelTotal, siblingCount: d.siblingCount, billingCount, billingMonths: d.entries.filter((e: any) => e.category === "faturamento").map((e: any) => e.entry_date.slice(0, 7)) as string[] };
 }
 
 export const BDI_RATE = 0.5885;

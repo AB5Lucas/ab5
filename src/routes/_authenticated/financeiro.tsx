@@ -326,7 +326,7 @@ function Overview() {
       <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
         <DialogContent className="h-[96vh] w-[98vw] max-w-[98vw] overflow-y-auto">
           <DialogHeader><DialogTitle>{detail?.line.work.clients?.name ?? detail?.line.work.client}{detail && !detail.client ? ` — ${detail.line.work.name}` : " — Geral"}</DialogTitle></DialogHeader>
-          {detail && <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando...</div>}><ResultadoPage key={`${detail.client ? "c" : "w"}:${detail.line.work.id}:${yms.join(",")}`} initialWorkId={detail.line.work.id} initialClientAll={detail.client} initialMonths={yms} /></Suspense>}
+          {detail && <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando...</div>}><ResultadoPage embedded key={`${detail.client ? "c" : "w"}:${detail.line.work.id}:${yms.join(",")}`} initialWorkId={detail.line.work.id} initialClientAll={detail.client} initialMonths={yms} /></Suspense>}
         </DialogContent>
       </Dialog>
     </FitScreen>

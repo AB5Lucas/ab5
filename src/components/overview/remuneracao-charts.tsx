@@ -133,7 +133,7 @@ const niceStep = (v: number) => {
  * o resto fica tracejado. 1 quadradinho = um valor "redondo" (R$ 50, 100, 250…) que faz o maior dia caber na altura.
  * Clicar num dia mostra o resumo dele; sem dia escolhido, o do ciclo.
  */
-export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"] }: { days: Day[]; format: (v: number) => string; labels?: [string, string] }) {
+export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], totalLabel = "Ciclo" }: { days: Day[]; format: (v: number) => string; labels?: [string, string]; /** título do resumo sem dia escolhido */ totalLabel?: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState(8);
   const [sel, setSel] = useState<number | null>(null);
@@ -173,12 +173,12 @@ export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"] }: { d
       </div>
       <div className="flex w-full flex-col gap-2 border-t pt-3 text-xs md:w-44 md:border-l md:border-t-0 md:pl-4 md:pt-0">
         <div>
-          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{d0 ? d0.label : "Ciclo"}</p>
+          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{d0 ? d0.label : totalLabel}</p>
           <p className="font-display text-xl font-semibold tabular-nums"><CountUp value={format(vt + prize)} /></p>
         </div>
         <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-foreground" />{labels[0]}</span><b className="tabular-nums">{format(vt)}</b></p>
         <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-foreground/45" />{labels[1]}</span><b className="tabular-nums">{format(prize)}</b></p>
-        <p className="mt-auto text-[10px] leading-relaxed text-muted-foreground">{d0 ? "Clique de novo para voltar ao ciclo" : "Clique num dia para ver só ele"}<br />1 quadradinho = {format(unit)}</p>
+        <p className="mt-auto text-[10px] leading-relaxed text-muted-foreground">{d0 ? `Clique de novo para voltar ao ${totalLabel.toLowerCase()}` : "Clique num dia para ver só ele"}<br />1 quadradinho = {format(unit)}</p>
       </div>
     </div>
   );
