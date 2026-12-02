@@ -30,6 +30,7 @@ const num = (r: any) => Number(r.value ?? 0);
 /** Colunas das duas tabelas, com filtro e ordenação como no Excel (components/column-filter.tsx). */
 const SALDO_COLS: ColumnDef<any>[] = [
   { key: "tipo", label: "Tipo", values: one((r) => r.category) },
+  { key: "conta", label: "Conta", values: one((r) => r.requester) },
   { key: "ref", label: "Pedido / Nº Orç.", values: one((r) => (isSaldoIn(r) ? r.order_number ?? "Residual" : r.quote)) },
   { key: "descricao", label: "Descrição", values: one((r) => r.description) },
   { key: "valor", label: "Valor", values: one((r) => brl(num(r))), sort: num },
@@ -147,7 +148,7 @@ export function MarsOrders() {
       </p>
       {(saldoIn.length > 0 || saldoOut.length > 0) && (
         <div className="space-y-2">
-          <p className="text-sm font-medium">Saldo do cliente <span className="font-normal text-muted-foreground">· aba SALDO CLIENTE · saldo atual {brl(saldoLeft)}</span></p>
+          <p className="text-sm font-medium">Saldo do cliente <span className="font-normal text-muted-foreground">· aba SALDO CLIENTE · {new Set(saldoAll.map((r) => r.requester ?? "")).size} conta(s) · saldo atual {brl(saldoLeft)}</span></p>
           <p className="text-xs text-muted-foreground">
             Cada saída é abatida dos pedidos de saldo, do mais antigo para o mais novo, e pode pegar um pouco de cada um. O valor abatido entra no serviço
             de destino (o próprio serviço ou o item do contrato da coluna "Adicional de") e sai da linha do pedido no serviço de origem, para o pedido não
@@ -162,6 +163,7 @@ export function MarsOrders() {
                 ) : saldoRows.map((r) => (
                   <TableRow key={r.key}>
                     <TableCell className="whitespace-nowrap"><Badge variant="outline" className={r.category === "Adicional a classificar" ? "text-destructive" : isSaldoIn(r) ? "text-success" : "text-muted-foreground"}>{r.category ?? "—"}</Badge></TableCell>
+                    <TableCell className="whitespace-nowrap">{r.requester ?? "—"}</TableCell>
                     <TableCell className="whitespace-nowrap">{isSaldoIn(r) ? r.order_number ?? "Residual" : r.quote ?? "—"}</TableCell>
                     <TableCell className="min-w-64">{r.description}</TableCell>
                     <TableCell className="whitespace-nowrap tabular-nums">{brl(Number(r.value))}</TableCell>
@@ -173,7 +175,7 @@ export function MarsOrders() {
               </TableBody>
               <TableFooter>
                 <TableRow>
-                  <TableCell colSpan={3} className="font-medium">Total · {saldoRows.length} linha{saldoRows.length === 1 ? "" : "s"}{saldoRows.length !== saldoAll.length ? ` de ${saldoAll.length}` : ""}</TableCell>
+                  <TableCell colSpan={4} className="font-medium">Total · {saldoRows.length} linha{saldoRows.length === 1 ? "" : "s"}{saldoRows.length !== saldoAll.length ? ` de ${saldoAll.length}` : ""}</TableCell>
                   <TableCell colSpan={4} className="whitespace-nowrap font-medium tabular-nums">
                     Entradas {brl(saldoInSum)} · Saídas {brl(saldoOutSum)} · Saldo {brl(saldoInSum - saldoOutSum)}
                   </TableCell>

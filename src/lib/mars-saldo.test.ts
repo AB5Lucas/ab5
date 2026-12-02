@@ -101,3 +101,51 @@ describe("linhas de abatimento no serviço", () => {
     expect(holderLine([{ number: "4500778915", value: 8017, ref: "saldo:26/1" }], "4500778915", 8017)).toBe(-1);
   });
 });
+
+describe("várias tabelas de saldo na mesma aba", () => {
+  const head = ["Descrição", "N° Orçamento/Pedido", "Data", "Valor", "Saldo", "Adicional de (item do contrato)"];
+  it("tabelas empilhadas: cada título abre uma conta e as contas não se misturam", () => {
+    const rows = parseSaldoSheet([
+      ...aba,
+      [],
+      ["SALDO - NATÁLIA PERES"],
+      head,
+      ["PEDIDO DE SALDO LOGÍSTICA", 4500777806, 46330, 5006.85, 5006.85, ""],
+      ["MDO EMERG. PALLET TOMBADO 281126", "26/665", 46354, 1454.94, 3551.91, ""],
+    ]);
+    expect([...new Set(rows.map((r) => r.account))]).toEqual(["BEATRIZ FRANCO", "NATÁLIA PERES"]);
+    const plan = planSaldo(rows);
+    expect(plan.accounts).toEqual([
+      { account: "BEATRIZ FRANCO", balance: 8476.89, sheetBalance: 8476.89, ok: true },
+      { account: "NATÁLIA PERES", balance: 3551.91, sheetBalance: 3551.91, ok: true },
+    ]);
+    // A saída da Natália só usa o pedido da Natália, mesmo com saldo sobrando na conta da Beatriz.
+    expect(plan.debits.find((d) => d.row.quote === "26/665")!.uses.map((u) => [u.order, u.value])).toEqual([["4500777806", 1454.94]]);
+    expect(plan.balance).toBe(12028.8);
+  });
+
+  it("tabelas lado a lado: cada cabeçalho Descrição abre a sua, com o título de cima", () => {
+    const rows = parseSaldoSheet([
+      ["SALDO - BEATRIZ FRANCO", "", "", "", "", "", "", "SALDO - NATÁLIA PERES"],
+      [...head, "", ...head],
+      ["RESIDUAL", "RESIDUAL", 46321, "", 100, "", "", "PEDIDO X", 4500777806, 46330, 500, 500, ""],
+      ["SERVIÇO A", "26/700", 46322, 40, 60, "", "", "SERVIÇO B", "26/701", 46331, 200, 300, "Adc - Roletes C&T"],
+      ["", "", "", "", "", "", "", "SERVIÇO C", "26/702", 46332, 50, 250, ""],
+    ]);
+    expect(rows.map((r) => [r.account, r.kind, r.quote || r.order, r.value])).toEqual([
+      ["BEATRIZ FRANCO", "credit", null, 100], ["NATÁLIA PERES", "credit", "4500777806", 500],
+      ["BEATRIZ FRANCO", "debit", "26/700", 40], ["NATÁLIA PERES", "debit", "26/701", 200],
+      ["NATÁLIA PERES", "debit", "26/702", 50],
+    ]);
+    expect(rows[3]!.item).toBe("Adc - Roletes C&T");
+    expect(planSaldo(rows).accounts.map((a) => [a.account, a.balance, a.ok])).toEqual([["BEATRIZ FRANCO", 60, true], ["NATÁLIA PERES", 250, true]]);
+  });
+
+  it("uma conta que não bate com a planilha é apontada sozinha", () => {
+    const plan = planSaldo(parseSaldoSheet([
+      ["SALDO - A"], head, ["RESIDUAL", "RESIDUAL", 46321, "", 100, ""],
+      ["SALDO - B"], head, ["RESIDUAL", "RESIDUAL", 46321, "", 100, ""], ["SERVIÇO", "26/700", 46322, 40, 75, ""],
+    ]));
+    expect(plan.accounts.map((a) => [a.account, a.ok])).toEqual([["A", true], ["B", false]]);
+  });
+});

@@ -124,7 +124,8 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   // Saldo do cliente: plano de abatimento e destino de cada saída (lib/mars-saldo.ts); aplicado mais abaixo.
   const brlN = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
   const splan = saldo?.length ? planSaldo(saldo) : null;
-  const saldoOk = !!splan && (splan.sheetBalance == null || Math.abs(splan.balance - splan.sheetBalance) <= 0.05);
+  // Cada tabela da aba (uma por conta de saldo) é conferida com o saldo que ela mesma mostra; uma que não bata trava tudo.
+  const saldoOk = !!splan && splan.accounts.every((x) => x.ok);
   const saldoItemWork = (name: string) => {
     const k = sameName(name);
     return (known.has(k) ? works.find((w) => w.id === known.get(k)) : undefined)
@@ -344,7 +345,7 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   // pedido no serviço de origem diminui o mesmo tanto: o pedido de saldo nunca conta em dobro. Só aplica quando o saldo
   // calculado bate com o da planilha; adicional sem item fica "a classificar" (sem serviço e sem desconto na origem).
   if (splan && !saldoOk) {
-    notes.push(`Saldo não aplicado: o saldo calculado (${brlN(splan.balance)}) não bate com o da planilha (${brlN(splan.sheetBalance ?? 0)})`);
+    notes.push(`Saldo não aplicado: ${splan.accounts.filter((x) => !x.ok).map((x) => `${x.account || "conta sem nome"}: calculado ${brlN(x.balance)}, planilha ${brlN(x.sheetBalance ?? 0)}`).join("; ")}`);
   }
   if (splan && saldoOk) {
     const now = new Date().toISOString();
@@ -401,7 +402,8 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
     }
     const occ = new Map<string, number>();
     for (const [ci, c] of splan.credits.entries()) {
-      const name = c.row.order ?? "RESIDUAL";
+      // Residual não tem pedido: a chave leva a conta, para o de uma tabela não se confundir com o de outra.
+      const name = c.row.order ?? `RESIDUAL:${c.row.account}`;
       const n = (occ.get(name) ?? 0) + 1;
       occ.set(name, n);
       const key = `SC:${name}:${n}`;
