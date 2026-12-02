@@ -5,6 +5,8 @@ import { toast } from "sonner";
 import { Check, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
+import { useAccess } from "@/hooks/use-access";
+import { scValidationPerms } from "@/lib/purchase-requests";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -26,9 +28,11 @@ type View = "pendentes" | "aprovadas" | "devolvidas" | "todas";
  */
 function Page() {
   const { user, role } = useCurrentUser();
-  // Diretoria / administração do sistema (perfil administrador): veem todas as SCs em validação e podem validar/devolver.
-  const seesAll = role === "admin";
   const uid = user?.id ?? "";
+  const { canAccess } = useAccess();
+  // Administrador, Marcelo e Compradores veem todas as SCs em validação e podem validar/devolver (migração 0214).
+  const perms = scValidationPerms({ uid, isAdmin: role === "admin", isBuyer: canAccess("/compras/comprador") });
+  const seesAll = perms.any;
   const qc = useQueryClient();
   const [view, setView] = useState<View>("pendentes");
   const [client, setClient] = useState("all");
@@ -46,6 +50,7 @@ function Page() {
 
   const [deciding, setDeciding] = useState<{ row: ScRow; approve: boolean } | null>(null);
   const [notes, setNotes] = useState("");
+  const notesRequired = !!deciding && perms.notesRequired(deciding.row);
   const decide = useMutation({
     mutationFn: async () => {
       const { error } = await supabase.rpc("purchase_request_decide", { _id: deciding!.row.id, _approve: deciding!.approve, _notes: notes });
@@ -56,7 +61,9 @@ function Page() {
   });
   return (
     <div className="space-y-4">
-      <PageHeader title="Validação" description="Solicitações dos clientes em que você é o gestor (ou substituto durante as férias dele). Clique no número para ver os itens." />
+      <PageHeader title="Validação" description={seesAll
+        ? "Todas as solicitações em validação. Comprador que não é gestor da obra precisa escrever uma observação ao validar. Clique no número para ver os itens."
+        : "Solicitações dos clientes em que você é o gestor (ou substituto durante as férias dele). Clique no número para ver os itens."} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label className="text-xs">Situação</Label>
@@ -82,7 +89,7 @@ function Page() {
         </div>
       </div>
       {list.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
-        <ScTable rows={rows} clientName={clientName} linkFrom="validacao" actions={(r) => r.stage === "aprovacao" && (r.approver_id === uid || r.substitute_id === uid) ? (
+        <ScTable rows={rows} clientName={clientName} linkFrom="validacao" actions={(r) => perms.canValidate(r) ? (
           <div className="flex gap-1">
             <Button size="sm" onClick={() => setDeciding({ row: r, approve: true })}><Check className="h-3.5 w-3.5" /> Validar</Button>
             <Button size="sm" variant="outline" onClick={() => setDeciding({ row: r, approve: false })}><Undo2 className="h-3.5 w-3.5" /> Devolver</Button>
@@ -96,12 +103,13 @@ function Page() {
             <DialogDescription>{deciding?.row.number}</DialogDescription>
           </DialogHeader>
           <div className="space-y-1">
-            <Label htmlFor="appr-notes">{deciding?.approve ? "Observação (opcional)" : "Motivo da devolução"}</Label>
+            <Label htmlFor="appr-notes">{deciding?.approve ? (notesRequired ? "Observação (obrigatória)" : "Observação (opcional)") : "Motivo da devolução"}</Label>
+            {deciding?.approve && notesRequired && <p className="text-xs text-muted-foreground">Você não é gestor desta obra: explique por que está validando.</p>}
             <Textarea id="appr-notes" rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeciding(null)}>Cancelar</Button>
-            <Button disabled={decide.isPending} onClick={() => decide.mutate()}>{deciding?.approve ? "Validar" : "Devolver"}</Button>
+            <Button disabled={decide.isPending || ((!deciding?.approve || notesRequired) && !notes.trim())} onClick={() => decide.mutate()}>{deciding?.approve ? "Validar" : "Devolver"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

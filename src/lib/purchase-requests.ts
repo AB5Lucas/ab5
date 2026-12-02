@@ -103,6 +103,26 @@ export const brl = (v: number | null | undefined) => (v == null ? "—" : Number
 
 /** Observadores fixos em toda SC (o banco também garante, purchase_fixed_observers): Marcelo Barrella e Vitória Brasilino. */
 export const FIXED_OBSERVERS = ["cfd87887-421e-48f6-871c-a229e8634700", "01d11e92-6fa0-4a73-acd8-9561d98de54e"];
+/** Marcelo Barrella (Diretoria; no banco purchase_fa_director). */
+export const PURCHASE_DIRECTOR = FIXED_OBSERVERS[0];
+
+/**
+ * Validação (migração 0214): além do validador da SC (gestor/substituto) e do administrador, o Marcelo e os Compradores
+ * validam ou devolvem qualquer SC em Validação. Comprador que não é gestor da obra precisa escrever uma observação ao validar.
+ */
+export function scValidationPerms(opts: { uid: string; isAdmin: boolean; isBuyer: boolean }) {
+  const { uid, isAdmin, isBuyer } = opts;
+  const isDirector = !!uid && uid === PURCHASE_DIRECTOR;
+  const any = !!uid && (isAdmin || isDirector || isBuyer);
+  const isGestor = (r: { approver_id: string | null; substitute_id: string | null }) => !!uid && (r.approver_id === uid || r.substitute_id === uid);
+  return {
+    /** Vê e valida todas as SCs em Validação. */
+    any,
+    canValidate: (r: { stage: string; approver_id: string | null; substitute_id: string | null }) => r.stage === "aprovacao" && (any || isGestor(r)),
+    /** Observação obrigatória ao validar: comprador fora da obra (Marcelo e administrador ficam livres). */
+    notesRequired: (r: { approver_id: string | null; substitute_id: string | null }) => !isAdmin && !isDirector && !isGestor(r),
+  };
+}
 
 /** Status em que a SC já saiu do Comprador (comprada, entregue ou encerrada). */
 export const SC_DONE_STATUSES = ["COMPRA EFETIVADA", "ALMOXARIFADO", "CANCELADA", "RECUSADA"];

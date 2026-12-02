@@ -22,7 +22,7 @@ import { SearchSelect } from "@/components/search-select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { PRINT_REQUIRED, Pill, ScHeaderDialog, ScRemoveDialog, todayISO, useClientsList, useScRemove, useScUsers, type ScRow } from "@/components/compras/sc-shared";
 import {
-  SC_CATEGORIES, SC_ITEM_STATUSES, SC_NATURES, SC_PRIORITIES, SC_UNITS, itemStatusClass, STAGE_LABEL, brDate, brl, budgetMissing, deadlineControl, deliveryLabel, priorityClass, statusClass, statusDot, type ScStage, SC_DONE_STATUSES } from "@/lib/purchase-requests";
+  SC_CATEGORIES, SC_ITEM_STATUSES, SC_NATURES, SC_PRIORITIES, SC_UNITS, itemStatusClass, STAGE_LABEL, brDate, brl, budgetMissing, deadlineControl, deliveryLabel, priorityClass, statusClass, statusDot, type ScStage, SC_DONE_STATUSES, scValidationPerms } from "@/lib/purchase-requests";
 import type { Tables } from "@/integrations/supabase/types";
 import { useEditHistory } from "@/hooks/use-edit-history";
 import { UndoRedoButtons } from "@/components/compras/undo-redo";
@@ -125,6 +125,9 @@ function Page() {
   const canSendDraft = !!r && r.stage === "rascunho" && (r.requester_id === user?.id || isAdmin);
   // O validador (gestor ou substituto) também pode editar a SC enquanto ela está com ele, antes de validar.
   const isValidator = !!r && !!user?.id && r.stage === "aprovacao" && (isAdmin || r.approver_id === user.id || r.substitute_id === user.id);
+  // Marcelo e Compradores também validam/devolvem qualquer SC em validação (sem editar); comprador fora da obra escreve observação.
+  const valPerms = scValidationPerms({ uid: user?.id ?? "", isAdmin, isBuyer: canAccess("/compras/comprador") });
+  const canValidate = !!r && (isValidator || valPerms.canValidate(r));
   const { edit: editParam, tab: tabParam, from: fromParam } = Route.useSearch();
   const [editMode, setEditMode] = useState(!!editParam);
   const canEdit = canSendDraft || isValidator;
@@ -251,10 +254,11 @@ function Page() {
   // Validador (gestor ou substituto) valida ou devolve aqui mesmo, como na aba Validação.
   const [deciding, setDeciding] = useState<boolean | null>(null);
   const [decNotes, setDecNotes] = useState("");
+  const decNotesRequired = !!r && !isValidator && valPerms.notesRequired(r);
   const decide = useMutation({
     mutationFn: async () => {
       await settleAuto();
-      if (deciding) await saveItems(); // validador editou os itens: salva antes de validar
+      if (deciding && isValidator) await saveItems(); // validador editou os itens: salva antes de validar
       const { error } = await supabase.rpc("purchase_request_decide", { _id: id, _approve: !!deciding, _notes: decNotes });
       if (error) throw error;
     },
@@ -572,7 +576,7 @@ function Page() {
           {editable && <AutoSaveStatus state={autoState} dirty={dirty} onRetry={() => save.mutate()} />}
           {canSendDraft && <Button size="sm" disabled={send.isPending} onClick={() => send.mutate()}><Send className="h-4 w-4" /> Enviar</Button>}
           {isDraftOwner && <Button variant="ghost" size="sm" onClick={() => setRemoving(r)}><Trash2 className="h-4 w-4 text-destructive" /> Apagar</Button>}
-          {isValidator && (
+          {canValidate && (
             <>
               <Button size="sm" onClick={() => setDeciding(true)}><Check className="h-4 w-4" /> Validar</Button>
               <Button variant="outline" size="sm" onClick={() => setDeciding(false)}><Undo2 className="h-4 w-4" /> Devolver</Button>
@@ -820,12 +824,13 @@ function Page() {
             <DialogDescription>{r.number}</DialogDescription>
           </DialogHeader>
           <div className="space-y-1">
-            <Label htmlFor="dec-notes">{deciding ? "Observação (opcional)" : "Motivo da devolução"}</Label>
+            <Label htmlFor="dec-notes">{deciding ? (decNotesRequired ? "Observação (obrigatória)" : "Observação (opcional)") : "Motivo da devolução"}</Label>
+            {deciding && decNotesRequired && <p className="text-xs text-muted-foreground">Você não é gestor desta obra: explique por que está validando.</p>}
             <Textarea id="dec-notes" rows={3} value={decNotes} onChange={(e) => setDecNotes(e.target.value)} />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDeciding(null)}>Cancelar</Button>
-            <Button disabled={decide.isPending || (!deciding && !decNotes.trim())} onClick={() => decide.mutate()}>{deciding ? "Validar" : "Devolver"}</Button>
+            <Button disabled={decide.isPending || ((!deciding || decNotesRequired) && !decNotes.trim())} onClick={() => decide.mutate()}>{deciding ? "Validar" : "Devolver"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
