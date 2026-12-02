@@ -7422,6 +7422,7 @@ export type Database = {
           purchase_fa_rule: string | null
           purchase_fa_side: string | null
           purchase_notif_desc: string | null
+          purchase_validation_is_gestor: boolean | null
         }
         ComputedFields:
           | "purchase_can_edit"
@@ -7432,6 +7433,7 @@ export type Database = {
           | "purchase_fa_rule"
           | "purchase_fa_side"
           | "purchase_notif_desc"
+          | "purchase_validation_is_gestor"
         Insert: {
           approved_at?: string | null
           approver_collab_id?: string | null
@@ -10530,6 +10532,19 @@ export type Database = {
       purchase_user_of_collaborator: {
         Args: { _collab: string }
         Returns: string
+      }
+      purchase_validation_any: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      purchase_validation_is_gestor: {
+        Args: {
+          _r: Omit<
+            Database["public"]["Tables"]["purchase_requests"]["Row"],
+            Database["public"]["Tables"]["purchase_requests"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
       }
       push_subscription_save: {
         Args: {

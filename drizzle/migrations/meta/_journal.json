@@ -1513,6 +1513,20 @@
       "when": 1796233189319,
       "tag": "0215_purchase_validation_buyers_edit",
       "breakpoints": true
+    },
+    {
+      "idx": 216,
+      "version": "7",
+      "when": 1796234899716,
+      "tag": "0216_purchase_validation_buyers_apply",
+      "breakpoints": true
+    },
+    {
+      "idx": 217,
+      "version": "7",
+      "when": 1796234917017,
+      "tag": "0217_purchase_validation_buyers_edit_apply",
+      "breakpoints": true
     }
   ]
 }
