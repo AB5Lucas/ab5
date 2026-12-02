@@ -6,7 +6,7 @@ import { activeFinancialEntries } from "./billing-sync";
 import { supabase } from "@/integrations/supabase/client";
 import { billedUntil, contractValueFraction } from "@/lib/contract";
 import { resplitClient } from "@/lib/resplit";
-import { laborCost, nightHours, ENCARGOS } from "@/lib/labor-cost";
+import { laborCost, nightHours, ENCARGOS, standardHours } from "@/lib/labor-cost";
 import { buildDistanceLookup } from "@/lib/city-distance";
 import { buildTransport, driverBonusFor, travelOnFor, vtForDay, type PassengerRow } from "@/lib/transport-rules";
 import { driverBonusDays, freightShares, type BonusFreight } from "@/lib/driver-bonus";
@@ -555,7 +555,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       const nh = isNight ? nightHours(r.entry_time?.slice(0, 5), r.exit_time?.slice(0, 5), r.break_minutes ?? 60) : 0;
       const cost = laborCost(hours, rate.get(id) ?? 0, pj.has(id), date, hol, nh, noPrem.has(id));
       const weekend = new Date(`${date}T12:00:00Z`).getUTCDay();
-      const normal = weekend === 0 || weekend === 6 || hol.has(date) ? 0 : Math.min(hours, DEFAULT_HOURS);
+      const normal = weekend === 0 || weekend === 6 || hol.has(date) ? 0 : Math.min(hours, standardHours(date));
       laborHours.normal += normal * frac;
       laborHours.extra += (hours - normal) * frac;
       addHoursYm(date, normal * frac, (hours - normal) * frac);

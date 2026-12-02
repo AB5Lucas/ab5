@@ -22,9 +22,10 @@ describe("Resultados com período por dias", () => {
       { collaborator_id: "p", work_id: "a", report_date: "2026-11-28", present: true, worked_hours: 8 },
     ] };
     const b = buildBase(w, raw, "2026-11", "2026-11", { isAll: false, workIds: ["a"], holidays: [], allWorks: [w] });
-    expect(b?.laborHours).toEqual({ normal: 8, extra: 10 });
+    // Segunda: jornada normal de 9 h (seg–qui), 1 h extra; sábado: tudo extra.
+    expect(b?.laborHours).toEqual({ normal: 9, extra: 9 });
     expect(b?.laborRows[0]?.hours).toBe(18);
-    expect(b?.laborRows[0]?.cost).toBeCloseTo((8 + 2 * 1.6 + 8 * 1.6) * 10 * 2.6);
+    expect(b?.laborRows[0]?.cost).toBeCloseTo((9 + 1 * 1.6 + 8 * 1.6) * 10 * 2.6);
   });
   it("mensal: custo só dos dias escolhidos e pedido do mês proporcional", () => {
     const w = { id: "m", monthly_enabled: true, orders: [{ date: "2026-10-31", value: 2000 }, { date: "2026-11-30", value: 3000 }] };

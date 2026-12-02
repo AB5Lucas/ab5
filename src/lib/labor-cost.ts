@@ -1,9 +1,14 @@
 /** Custo de mão de obra com adicionais.
- * Dia útil: até STANDARD_HOURS × 1; horas extras × 1,6.
+ * Dia útil: até a jornada normal × 1 (standardHours: 9 h de segunda a quinta, 8 h na sexta = 44 h); acima, × 1,6.
  * Sábado: todas as horas × 1,6. Domingo/feriado: todas × 2.
  * Adicional noturno (serviço noturno): +50% sobre as horas entre 22h e 05h.
  * Depois × encargos (2,6; PJ × 1). */
+/** Jornada da sexta (e base antiga de todos os dias úteis). */
 export const STANDARD_HOURS = 8;
+/** Jornada normal do dia útil: 9 h de segunda a quinta, 8 h na sexta (02/12: antes 8 h em todos os dias úteis). */
+export function standardHours(date: string): number {
+  return new Date(date + "T12:00:00").getDay() === 5 ? STANDARD_HOURS : 9;
+}
 export const ENCARGOS = 2.6;
 export const NIGHT_PREMIUM = 0.5;
 
@@ -32,7 +37,7 @@ export function laborCost(hours: number, rate: number, isPj: boolean, date: stri
   if (noPremium) eq = hours;
   else if (dow === 0 || holidays.has(date)) eq = hours * 2;
   else if (dow === 6) eq = hours * 1.6;
-  else eq = Math.min(hours, STANDARD_HOURS) + Math.max(0, hours - STANDARD_HOURS) * 1.6;
+  else { const std = standardHours(date); eq = Math.min(hours, std) + Math.max(0, hours - std) * 1.6; }
   eq += Math.min(nightH, hours) * NIGHT_PREMIUM;
   return eq * rate * (isPj ? 1 : ENCARGOS);
 }
