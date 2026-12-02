@@ -57,7 +57,7 @@ export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em ped
   /** Andamento do serviço em % (Resultados); sem ele, a linha não aparece. */
   progress?: number;
   /** Texto ao lado do % (ex.: "automático (HH)"). */
-  progressNote?: string;
+  progressNote?: string | undefined;
   /** Clique na linha do andamento (abre o lançamento do andamento). */
   onProgress?: () => void;
 }) {
