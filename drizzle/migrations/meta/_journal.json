@@ -1450,6 +1450,13 @@
       "when": 1796063163945,
       "tag": "0206_base_calderaria_insert_skip",
       "breakpoints": true
+    },
+    {
+      "idx": 207,
+      "version": "7",
+      "when": 1796206460275,
+      "tag": "0207_lock_calderaria_backups",
+      "breakpoints": true
     }
   ]
 }
