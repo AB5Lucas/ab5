@@ -95,6 +95,8 @@ async function processRuns(k: Keys, months: string[], runs: { id: string; folder
         const tracked = await fetchAll((a,b) => db.from("medical_leave_sync_files").select("*").eq("folder",run.folder).order("drive_item_id").range(a,b));
         const previous = new Map(tracked.map(x => [x.drive_item_id,x]));
         if (files.length) check(await db.from("medical_leave_sync_files").upsert(files.map(f => ({ drive_item_id:f.id,name:f.name,folder:run.folder })), { onConflict:"drive_item_id",ignoreDuplicates:true }));
+        const alreadyDone = files.filter(f => done.has(f.id)).map(f => f.id);
+        if (alreadyDone.length) check(await db.from("medical_leave_sync_files").update({status:"done"}).in("drive_item_id",alreadyDone));
         const queue = files.filter(f => !done.has(f.id) && previous.get(f.id)?.status !== "done");
         r.pending = queue.length; await save();
         const taken = new Set(items.map(i => i.name.toLowerCase())); let cursor = 0;
@@ -108,8 +110,9 @@ async function processRuns(k: Keys, months: string[], runs: { id: string; folder
               if (!ai) {
                 const res = await fetch(`${GW}/microsoft_excel${DRIVE}/items/${encodeURIComponent(f.id)}/content`,{headers:{Authorization:`Bearer ${k.lovableKey}`,"X-Connection-Api-Key":k.excelKey}});
                 if (!res.ok) throw new Error(`erro ${res.status} ao baixar: ${(await res.text()).slice(0,200)}`);
+                check(await db.from("medical_leave_sync_files").update({needs_review:true,last_error:"Leitura de IA iniciada; se interrompida, conferir antes de repetir"}).eq("drive_item_id",f.id));
                 ai = await aiRead(new Uint8Array(await res.arrayBuffer()),f.name,ym);
-                check(await db.from("medical_leave_sync_files").update({ai_raw:ai}).eq("drive_item_id",f.id));
+                check(await db.from("medical_leave_sync_files").update({ai_raw:ai,needs_review:false}).eq("drive_item_id",f.id));
               }
               const start = validateMedicalDate(ai.data_inicio,f.name,ym);
               const {match,reason} = matchCollaborator(ai.nome ?? "",collabs,fileRegistration(f.name),f.name);
@@ -133,6 +136,7 @@ async function processRuns(k: Keys, months: string[], runs: { id: string; folder
               if (e instanceof GatewayError || e instanceof RefusalError) {
                 const unsafe = e instanceof RefusalError || (e instanceof GatewayError && (e.outcome === "unknown" || ["network_error","timeout","operation_failed","invalid_response","unknown"].includes(e.code)));
                 if (unsafe) check(await db.from("medical_leave_sync_files").update({needs_review:true}).eq("drive_item_id",f.id));
+                else check(await db.from("medical_leave_sync_files").update({needs_review:false}).eq("drive_item_id",f.id));
                 if (e instanceof RefusalError || (e instanceof GatewayError && ([402,403].includes(e.httpStatus ?? 0) || e.code === "rate_limited" && ++rateLimits>=2))) {
                   stopped = true; check(await db.from("medical_leave_sync_state").update({paused_reason:e instanceof GatewayError && e.code === "rate_limited" ? `RATE: ${message}` : message}).eq("lease_token",token));
                 }

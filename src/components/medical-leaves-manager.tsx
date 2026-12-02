@@ -68,13 +68,16 @@ export function MedicalLeavesManager() {
   const syncFiles = useQuery({ queryKey: ["medical-leave-sync-files"], queryFn: () => fetchAll((a,b) =>
     supabase.from("medical_leave_sync_files").select("drive_item_id,name,folder,status,last_error,suggested_name,attempts,needs_review,updated_at").order("drive_item_id").range(a,b)), refetchInterval: running || syncIds.length ? 3000 : 30_000 });
   const activeBefore = useRef(false);
+  const finishedSeen = useRef("");
   useEffect(() => {
     if (syncIds.length && syncIds.every(id => { const r = lastRun.data?.find(r => r.id === id); return r && (r.finished_at || Date.now() - Date.parse(r.started_at) >= 600_000); })) setSyncIds([]);
-    if (activeBefore.current && !running) {
+    const finished = (lastRun.data ?? []).filter(r => r.finished_at).map(r => `${r.id}:${r.finished_at}`).join("|");
+    if (finishedSeen.current && finished !== finishedSeen.current || activeBefore.current && !running) {
       void qc.invalidateQueries({ queryKey: ["medical_leaves"] });
       void qc.invalidateQueries({ queryKey: ["medical-leave-sync-files"] });
       invalidateScheduleDay(qc);
     }
+    finishedSeen.current = finished;
     activeBefore.current = running;
   }, [lastRun.data, running, syncIds, qc]);
 
@@ -133,7 +136,7 @@ export function MedicalLeavesManager() {
     XLSX.writeFile(wb, `Controle_Atestados${month ? ` ${month.slice(5)}-${month.slice(0, 4)}` : ""}.xlsx`);
   };
 
-  const run = lastRun.data?.[0];
+  const run = lastRun.data?.find(r => !r.finished_at) ?? [...(lastRun.data ?? [])].sort((a,b) => (b.finished_at ?? b.started_at).localeCompare(a.finished_at ?? a.started_at))[0];
   const runErrors = (run?.errors ?? []) as { file: string; error: string }[];
 
   return (
