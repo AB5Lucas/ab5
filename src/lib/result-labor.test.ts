@@ -120,7 +120,9 @@ describe("apoio diário incluindo mensais", () => {
     expect(supportShare(weights, "2026-11-03", "y", new Set(["b"]))).toBe(1);
     expect(supportShare(weights, "2026-11-03", "y", new Set(["y"]))).toBe(0);
     expect(supportShare(weights, "2026-11-03", "y", new Set(["c"]))).toBe(0);
-    // Mês sem horas de ninguém: fica no serviço da escalação.
-    expect(supportShare(weights, "2026-12-01", "y", new Set(["y"]))).toBe(1);
+    // Mês ainda sem horas de outros: usa o mês anterior (dezembro segue novembro).
+    expect(supportShare(weights, "2026-12-01", "y", new Set(["b"]))).toBe(1);
+    // Nem o mês anterior tem horas: fica no serviço da escalação.
+    expect(supportShare(weights, "2027-02-01", "y", new Set(["y"]))).toBe(1);
   });
 });

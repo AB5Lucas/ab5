@@ -78,7 +78,7 @@ const sumOf = (m: Map<string, number> | undefined) => [...(m?.values() ?? [])].r
 /**
  * Base do rateio do apoio num dia: as horas dos outros nesse dia; dia sem horas de mais ninguém (ex.: o apoio
  * trabalha de segunda a sexta e a equipe no fim de semana) = as horas do mês inteiro (horas trabalhadas no período).
- * Sem horas no mês, undefined (o custo fica no serviço da escalação).
+ * Mês ainda sem horas de outros = as do mês anterior. Sem nenhuma, undefined (o custo fica no serviço da escalação).
  */
 export function supportWeightsFor(weights: Map<string, Map<string, number>>, date: string): Map<string, number> | undefined {
   const day = weights.get(date);
@@ -94,8 +94,13 @@ export function supportWeightsFor(weights: Map<string, Map<string, number>>, dat
     }
     MONTH_WEIGHTS.set(weights, months);
   }
-  const month = months.get(String(date).slice(0, 7));
-  return sumOf(month) > 0 ? month : undefined;
+  const ym = String(date).slice(0, 7);
+  const month = months.get(ym);
+  if (sumOf(month) > 0) return month;
+  // Mês ainda sem horas de mais ninguém (ex.: começo do mês, equipe só no fim de semana): usa o mês anterior.
+  const [y, mo] = ym.split("-").map(Number) as [number, number];
+  const prev = months.get(mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, "0")}`);
+  return sumOf(prev) > 0 ? prev : undefined;
 }
 
 export function supportShare(weights: Map<string, Map<string, number>>, date: string, sourceWork: string, selected: Set<string>): number {
