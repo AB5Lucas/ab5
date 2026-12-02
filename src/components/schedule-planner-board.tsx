@@ -1,4 +1,5 @@
 import { ScheduleExportButton } from "@/components/schedule-export-dialog";
+import { ScheduleSendButton } from "@/components/schedule-send-dialog";
 import { ScheduleAlertsButton } from "@/components/schedule-alerts-button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1080,6 +1081,7 @@ export function SchedulePlannerBoard({
           <LodgingDialog date={date} open={openLodging} onOpenChange={setOpenLodging} editable={editable} />
           <ScheduleExportButton date={date} />
           <ScheduleAlertsButton date={date} />
+          <ScheduleSendButton />
         </div>
         <div className="order-4 basis-full empty:hidden">
           <SchedulePresence date={date} />
