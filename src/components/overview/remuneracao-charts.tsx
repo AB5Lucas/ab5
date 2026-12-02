@@ -1,7 +1,7 @@
 /**
  * Gráficos do dashboard de Remuneração (01/12, a pedido):
- * - BenefitMix (02/12, no lugar da faixa de dias, que repetia o "VT × prêmios por dia"): composição do valor por tipo
- *   e histograma de pessoas por faixa recebida.
+ * - BenefitFlow (02/12, no lugar da faixa de dias, que repetia o "VT × prêmios por dia"): fluxo tipo de benefício → obra
+ *   (Sankey), faixas com espessura do valor.
  * - SegmentRing: anel dividido por obra (top 5 + outras), lista ao lado.
  * - RadialRank: arcos concêntricos com os maiores prêmios (cada arco = uma pessoa).
  */
@@ -13,69 +13,107 @@ type Day = { date: string; label: string; vt: number; prize: number };
 const WD = ["D", "S", "T", "Q", "Q", "S", "S"];
 
 /**
- * Composição e distribuição (quadro preto do meio): à esquerda, de onde vem o valor do ciclo (VT, Prêmio Motorista,
- * prêmio viagem, pernoite, ajustes) em barras horizontais; à direita, quantas pessoas recebem em cada faixa de valor
- * (histograma). Passar o mouse numa faixa mostra quem está nela.
+ * Para onde vão os benefícios (quadro preto do meio, 02/12): diagrama de fluxo (Sankey). À esquerda o tipo de benefício,
+ * à direita a obra; cada faixa liga um tipo a uma obra com espessura proporcional ao valor. Passar o mouse numa faixa,
+ * num tipo ou numa obra destaca o caminho e mostra o valor na linha de cima.
  */
-export function BenefitMix({ mix, people, format }: {
-  mix: { label: string; value: number }[]; people: { name: string; value: number }[]; format: (v: number) => string;
-}) {
-  const [hover, setHover] = useState<number | null>(null);
-  const total = mix.reduce((a, m) => a + m.value, 0);
-  const maxMix = Math.max(1, ...mix.map((m) => m.value));
-  const vals = people.map((p) => p.value).filter((v) => v > 0);
-  const maxV = Math.max(0, ...vals);
-  const step = niceStep(maxV / 7);
-  const nBins = Math.max(1, Math.ceil((maxV + 0.01) / step));
-  const bins = Array.from({ length: nBins }, (_, i) => ({ from: i * step, to: (i + 1) * step, names: [] as string[] }));
-  for (const p of people) if (p.value > 0) bins[Math.min(nBins - 1, Math.floor(p.value / step))]!.names.push(p.name);
-  const maxBin = Math.max(1, ...bins.map((b) => b.names.length));
-  const avg = vals.length ? vals.reduce((a, v) => a + v, 0) / vals.length : 0;
-  const sorted = [...vals].sort((a, b) => a - b);
-  const median = sorted.length ? (sorted.length % 2 ? sorted[(sorted.length - 1) / 2]! : (sorted[sorted.length / 2 - 1]! + sorted[sorted.length / 2]!) / 2) : 0;
-  const h = hover != null ? bins[hover] : null;
-  const fmtK = (v: number) => v >= 1000 ? `${(v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil` : String(Math.round(v));
+export function BenefitFlow({ links, format }: { links: { from: string; to: string; value: number }[]; format: (v: number) => string }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 900, h: 220 });
+  const [hover, setHover] = useState<{ kind: "link" | "from" | "to"; key: string } | null>(null);
+  useEffect(() => {
+    const el = box.current; if (!el) return;
+    const ro = new ResizeObserver(() => setSize({ w: Math.max(320, el.clientWidth), h: Math.max(120, el.clientHeight) }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const total = links.reduce((a, l) => a + l.value, 0);
+  const sum = (pick: (l: { from: string; to: string }) => string) => {
+    const m = new Map<string, number>();
+    for (const l of links) m.set(pick(l), (m.get(pick(l)) ?? 0) + l.value);
+    return m;
+  };
+  const fromTot = sum((l) => l.from), toTot = sum((l) => l.to);
+  const LAST = ["Outras obras", "Sem obra"];
+  const froms = [...fromTot.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
+  const tos = [...toTot.entries()].sort((a, b) => (LAST.indexOf(a[0]) - LAST.indexOf(b[0])) || b[1] - a[1]).map(([k]) => k);
+  const { w: W, h: H } = size;
+  const narrow = W < 640;
+  const LW = narrow ? 104 : 190, RW = narrow ? 120 : 240, NW = 10, GAP = 8, PAD = 2;
+  const x0 = LW, x1 = W - RW - NW;
+  const k = total ? Math.min((H - PAD * 2 - GAP * Math.max(0, froms.length - 1)) / total, (H - PAD * 2 - GAP * Math.max(0, tos.length - 1)) / total) : 0;
+  const place = (keys: string[], tot: Map<string, number>) => {
+    const used = keys.reduce((a, key) => a + (tot.get(key) ?? 0) * k, 0) + GAP * Math.max(0, keys.length - 1);
+    let y = (H - used) / 2;
+    return new Map(keys.map((key) => { const h = (tot.get(key) ?? 0) * k; const r = { y, h }; y += h + GAP; return [key, r] as const; }));
+  };
+  const fromPos = place(froms, fromTot), toPos = place(tos, toTot);
+  const tone = (from: string) => TONES[Math.min(froms.indexOf(from), TONES.length - 1)]!;
+  // Faixas: saem de cada tipo na ordem das obras e chegam em cada obra na ordem dos tipos (sem cruzar à toa).
+  const outOff = new Map(froms.map((f) => [f, 0])), inOff = new Map(tos.map((t) => [t, 0]));
+  const bands = [...links].sort((a, b) => froms.indexOf(a.from) - froms.indexOf(b.from) || tos.indexOf(a.to) - tos.indexOf(b.to)).map((l) => {
+    const h = l.value * k;
+    const sy = fromPos.get(l.from)!.y + outOff.get(l.from)!; outOff.set(l.from, outOff.get(l.from)! + h);
+    return { ...l, key: `${l.from}→${l.to}`, h, sy, ty: 0 };
+  });
+  for (const b of [...bands].sort((a, c) => tos.indexOf(a.to) - tos.indexOf(c.to) || froms.indexOf(a.from) - froms.indexOf(c.from))) {
+    b.ty = toPos.get(b.to)!.y + inOff.get(b.to)!; inOff.set(b.to, inOff.get(b.to)! + b.h);
+  }
+  const on = (b: { key: string; from: string; to: string }) => !hover || (hover.kind === "link" ? hover.key === b.key : hover.kind === "from" ? hover.key === b.from : hover.key === b.to);
+  const mx = (x0 + NW + x1) / 2;
+  const path = (b: (typeof bands)[number]) => {
+    const a = x0 + NW, c = x1, h = Math.max(0.6, b.h);
+    return `M${a},${b.sy} C${mx},${b.sy} ${mx},${b.ty} ${c},${b.ty} L${c},${b.ty + h} C${mx},${b.ty + h} ${mx},${b.sy + h} ${a},${b.sy + h} Z`;
+  };
+  const hb = hover?.kind === "link" ? bands.find((b) => b.key === hover.key) : null;
+  const info = hb ? `${hb.from} → ${hb.to}: ${format(hb.value)} · ${total ? Math.round((hb.value / total) * 100) : 0}%`
+    : hover?.kind === "from" ? `${hover.key}: ${format(fromTot.get(hover.key) ?? 0)} · ${total ? Math.round(((fromTot.get(hover.key) ?? 0) / total) * 100) : 0}% do ciclo`
+    : hover?.kind === "to" ? `${hover.key}: ${format(toTot.get(hover.key) ?? 0)} · ${total ? Math.round(((toTot.get(hover.key) ?? 0) / total) * 100) : 0}% do ciclo`
+    : null;
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  const fill = (p: number) => `color-mix(in oklab, var(--foreground) ${Math.round(p * 100)}%, transparent)`;
   return (
-    <div className="invert-scope grid h-full min-h-0 gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-      {/* Composição por tipo */}
-      <div className="flex min-h-0 flex-col">
-        <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">De onde vem o valor</p>
-        <div className="mt-2 min-h-0 flex-1 space-y-2.5 overflow-auto pr-1">
-          {mix.map((m, i) => (
-            <div key={m.label} className="ov-fade text-[11px]" style={{ animationDelay: `${i * 60}ms` }} title={`${m.label}: ${format(m.value)}`}>
-              <div className="flex items-baseline justify-between gap-2">
-                <span className="truncate">{m.label}</span>
-                <span className="shrink-0 tabular-nums"><b>{format(m.value)}</b> <span className="text-muted-foreground">{total ? `${Math.round((m.value / total) * 100)}%` : "—"}</span></span>
-              </div>
-              <div className="mt-1 h-2 overflow-hidden rounded-full bg-muted">
-                <div className="ov-widen h-full rounded-full bg-foreground" style={{ width: `${(m.value / maxMix) * 100}%`, opacity: TONES[i % TONES.length]! * 0.8 + 0.2, animationDelay: `${i * 60}ms` }} />
-              </div>
-            </div>
-          ))}
-        </div>
+    <div className="invert-scope flex h-full min-h-0 flex-col gap-2">
+      <div className="flex items-baseline justify-between gap-3 text-[11px]">
+        <p className="text-muted-foreground">Tipo de benefício</p>
+        <p className="min-w-0 truncate text-center">
+          {info ?? <>Total do ciclo <b className="font-display text-base font-semibold tabular-nums"><CountUp value={format(total)} /></b></>}
+        </p>
+        <p className="text-muted-foreground">Obra</p>
       </div>
-      {/* Distribuição por pessoa */}
-      <div className="flex min-h-0 flex-col">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">Pessoas por faixa recebida no ciclo</p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              {h ? <><b className="text-foreground">{h.names.length} {h.names.length === 1 ? "pessoa" : "pessoas"}</b> entre {format(h.from)} e {format(h.to)}</>
-                : <>média <b className="text-foreground tabular-nums">{format(avg)}</b> · mediana <b className="text-foreground tabular-nums">{format(median)}</b> · {vals.length} pessoas</>}
-            </p>
-          </div>
-        </div>
-        <div className="mt-2 flex min-h-0 flex-1 items-end gap-1.5">
-          {bins.map((b, i) => (
-            <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-stretch justify-end gap-1" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
-              title={`${format(b.from)} a ${format(b.to)}: ${b.names.length} ${b.names.length === 1 ? "pessoa" : "pessoas"}${b.names.length ? `\n${b.names.slice(0, 12).join(", ")}${b.names.length > 12 ? "…" : ""}` : ""}`}>
-              <span className="text-center text-[10px] font-semibold tabular-nums">{b.names.length || ""}</span>
-              <div className={cn("ov-grow w-full rounded-t-md transition-colors", hover === i ? "bg-foreground" : "bg-foreground/55")}
-                style={{ height: `${Math.max(b.names.length ? 4 : 1.5, (b.names.length / maxBin) * 100)}%`, animationDelay: `${i * 50}ms` }} />
-              <span className="truncate text-center text-[9px] tabular-nums text-muted-foreground">{fmtK(b.from)}</span>
-            </div>
-          ))}
-        </div>
+      <div ref={box} className="relative min-h-0 flex-1" onMouseLeave={() => setHover(null)}>
+        {!total ? <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p> : (
+          <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full overflow-visible">
+            {bands.map((b, i) => (
+              <path key={b.key} d={path(b)} className="ov-fade cursor-pointer" onMouseEnter={() => setHover({ kind: "link", key: b.key })}
+                style={{ fill: fill(on(b) ? 0.18 + tone(b.from) * 0.5 : 0.06), transition: "fill 300ms", animationDelay: `${i * 30}ms` }}>
+                <title>{`${b.from} → ${b.to}: ${format(b.value)}`}</title>
+              </path>
+            ))}
+            {froms.map((f) => {
+              const p = fromPos.get(f)!, lit = !hover || (hover.kind === "from" ? hover.key === f : hover.kind === "link" ? hb?.from === f : bands.some((b) => b.from === f && b.to === hover.key));
+              return (
+                <g key={f} className="cursor-pointer" onMouseEnter={() => setHover({ kind: "from", key: f })} style={{ opacity: lit ? 1 : 0.35, transition: "opacity 300ms" }}>
+                  <rect x={x0} y={p.y} width={NW} height={Math.max(1, p.h)} rx={3} style={{ fill: fill(0.35 + tone(f) * 0.65) }} />
+                  <text x={x0 - 8} y={p.y + p.h / 2} textAnchor="end" dominantBaseline="central" className="fill-foreground text-[11px] font-medium">
+                    {cut(f, narrow ? 14 : 20)}{!narrow && <tspan className="fill-muted-foreground font-normal" dx={6}>{format(fromTot.get(f) ?? 0)}</tspan>}
+                  </text>
+                </g>
+              );
+            })}
+            {tos.map((t) => {
+              const p = toPos.get(t)!, lit = !hover || (hover.kind === "to" ? hover.key === t : hover.kind === "link" ? hb?.to === t : bands.some((b) => b.to === t && b.from === hover.key));
+              return (
+                <g key={t} className="cursor-pointer" onMouseEnter={() => setHover({ kind: "to", key: t })} style={{ opacity: lit ? 1 : 0.35, transition: "opacity 300ms" }}>
+                  <rect x={x1} y={p.y} width={NW} height={Math.max(1, p.h)} rx={3} className="fill-foreground" />
+                  <text x={x1 + NW + 8} y={p.y + p.h / 2} dominantBaseline="central" className="fill-foreground text-[11px] font-medium">
+                    {cut(t, narrow ? 16 : 26)}{!narrow && <tspan className="fill-muted-foreground font-normal" dx={6}>{format(toTot.get(t) ?? 0)}</tspan>}
+                  </text>
+                </g>
+              );
+            })}
+          </svg>
+        )}
       </div>
     </div>
   );

@@ -9,7 +9,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
 import { Big, HoverBars, LineArea, OverviewCard, RankBars } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
-import { BenefitMix, DayMoneyTiles, RadialRank, SegmentRing } from "@/components/overview/remuneracao-charts";
+import { BenefitFlow, DayMoneyTiles, RadialRank, SegmentRing } from "@/components/overview/remuneracao-charts";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { loadClosing, periodOf } from "@/lib/closing";
 import { cn } from "@/lib/utils";
@@ -26,6 +26,7 @@ const todayIso = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0
 const brDay = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const SEM_OBRA = "Sem obra";
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 /** Mês do ciclo (26 a 25) que contém o dia: depois do dia 25 já é o ciclo do mês seguinte. */
 function cycleMonth(today: string, back: number) {
@@ -75,34 +76,48 @@ function Overview() {
   const fresh = useMemo(() => {
     if (!closeQ.data || !vaQ.data || !alQ.data) return null;
     const rows = closeQ.data;
-    let vt = 0, prize = 0, meals = 0, manual = 0, manualVt = 0;
+    let vt = 0, prize = 0, meals = 0, manual = 0;
     const days = new Map<string, { vt: number; prize: number }>();
     for (let x = start; x < end; x = addDays(x, 1)) days.set(x, { vt: 0, prize: 0 });
     const works = new Map<string, number>();
-    // Composição por tipo (soma = VT + prêmios) e total por pessoa (histograma do quadro do meio).
-    let motorista = 0, viagem = 0, pernoite = 0;
-    const perPerson: { name: string; value: number }[] = [];
+    // Fluxo tipo de benefício → obra (quadro do meio, Sankey); soma = VT + prêmios do ciclo.
+    // Prêmio Motorista, fixo mensal do motorista e ajustes manuais não têm obra: vão para "Sem obra".
+    const flow = new Map<string, number>();
+    const addFlow = (type: string, work: string, value: number) => { if (value > 0.005) { const k = `${type}\u0000${work || SEM_OBRA}`; flow.set(k, (flow.get(k) ?? 0) + value); } };
     const ranking: { label: string; value: number }[] = [];
     for (const r of rows) {
       const v = r.vtAuto + r.vtManual, p = r.prizeAuto + r.prizeManual;
-      vt += v; prize += p; meals += r.meals; manual += r.vtManual + r.prizeManual; manualVt += r.vtManual;
+      vt += v; prize += p; meals += r.meals; manual += r.vtManual + r.prizeManual;
       for (const x of r.vtRows) if (x.pays) { const t = days.get(x.date); if (t) t.vt += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
       for (const x of r.prizeRows) { const t = days.get(x.date); if (t) t.prize += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
-      for (const x of r.vtRows) if (x.pays && x.work === "Prêmio Motorista") motorista += x.value;
-      for (const x of r.prizeRows) { if (x.work.startsWith("Pernoite")) pernoite += x.value; else viagem += x.value; }
-      if (v + p > 0) perPerson.push({ name: shortPersonName(r.name), value: v + p });
+      let inRows = 0;
+      for (const x of r.vtRows) if (x.pays) {
+        inRows += x.value;
+        if (x.work === "Prêmio Motorista") addFlow("Prêmio Motorista", SEM_OBRA, x.value); else addFlow("VT", x.work, x.value);
+      }
+      for (const x of r.prizeRows) {
+        inRows += x.value;
+        if (x.work.startsWith("Pernoite")) addFlow("Pernoite", x.work.replace(/^Pernoite\s*-\s*/, ""), x.value); else addFlow("Prêmio viagem", x.work, x.value);
+      }
+      addFlow("Fixo e ajustes", SEM_OBRA, v + p - inRows);
       if (p > 0) ranking.push({ label: shortPersonName(r.name), value: p });
     }
     const byWork = [...works.entries()].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }));
     const paid = rows.filter((r) => r.vtAuto + r.vtManual + r.prizeAuto + r.prizeManual > 0).length;
     const clock = [...days.entries()].map(([k, v]) => ({ date: k, label: brDay(k), vt: v.vt, prize: v.prize }));
-    const mix = [
-      { label: "VT", value: vt - manualVt - motorista },
-      { label: "Prêmio Motorista", value: motorista },
-      { label: "Prêmio viagem", value: viagem },
-      { label: "Pernoite", value: pernoite },
-      { label: "Ajustes manuais", value: manual },
-    ].filter((m) => m.value > 0).sort((a, b) => b.value - a.value);
+    // Obras: as 6 maiores; o resto vira "Outras obras"; "Sem obra" fica por último.
+    const destTot = new Map<string, number>();
+    for (const [k, val] of flow) { const w = k.split("\u0000")[1]!; destTot.set(w, (destTot.get(w) ?? 0) + val); }
+    const topDest = new Set([...destTot.entries()].filter(([w]) => w !== SEM_OBRA).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([w]) => w));
+    const links = new Map<string, { from: string; to: string; value: number }>();
+    for (const [k, val] of flow) {
+      const [from, w] = k.split("\u0000") as [string, string];
+      const to = w === SEM_OBRA || topDest.has(w) ? w : "Outras obras";
+      const key = `${from}\u0000${to}`;
+      const cur = links.get(key);
+      if (cur) cur.value += val; else links.set(key, { from, to, value: val });
+    }
+    const flowLinks = [...links.values()];
     ranking.sort((a, b) => b.value - a.value);
     const people = rows.filter((r) => r.meals > 0).length;
     const alDays = new Map<string, number>();
@@ -110,11 +125,11 @@ function Overview() {
     const alSeries = [...days.keys()].map((k) => ({ label: brDay(k), value: alDays.get(k) ?? 0, tip: brDay(k) }));
     const alPeople = new Set(alQ.data.map((a: any) => a.collaborator_id)).size;
     const series = [...days.entries()].map(([k, v]) => ({ label: brDay(k), a: v.vt, b: v.prize, tip: brDay(k) }));
-    return { vt, prize, meals, manual, people, mix, perPerson, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
+    return { vt, prize, meals, manual, people, flowLinks, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
   }, [closeQ.data, vaQ.data, alQ.data, start, end]);
 
   // Abre na hora: o último resultado do ciclo fica guardado no navegador e aparece enquanto o cálculo novo roda.
-  const snapKey = `rem-dash-v3:${month}`;
+  const snapKey = `rem-dash-v4:${month}`;
   const snap = useMemo(() => {
     try { const raw = localStorage.getItem(snapKey); return raw ? (JSON.parse(raw) as NonNullable<typeof fresh>) : null; } catch { return null; }
   }, [snapKey]);
@@ -176,9 +191,9 @@ function Overview() {
           </OverviewCard>
 
         </div>
-        {/* Meio: quadro principal de ponta a ponta (dias do ciclo em quadradinhos, como os RDOs). */}
-        <OverviewCard dark title="Composição e distribuição dos benefícios" to="/fechamento" linkLabel="Abrir Premiações" hint="Esquerda: quanto do ciclo é VT, Prêmio Motorista, prêmio viagem, pernoite e ajustes. Direita: quantas pessoas recebem em cada faixa de valor no ciclo; passe o mouse numa barra para ver quem." className="min-h-0 lg:flex-1" bodyClassName="min-h-0">
-          <BenefitMix mix={d.mix} people={d.perPerson} format={brl} />
+        {/* Meio: quadro principal de ponta a ponta (fluxo tipo de benefício → obra, Sankey). */}
+        <OverviewCard dark title="Para onde vão os benefícios" to="/fechamento" linkLabel="Abrir Premiações" hint="Fluxo do ciclo: à esquerda o tipo (VT, Prêmio Motorista, prêmio viagem, pernoite, fixo e ajustes), à direita a obra; a espessura de cada faixa é o valor. Passe o mouse numa faixa ou num nome para destacar." className="min-h-0 lg:flex-1" bodyClassName="min-h-0">
+          <BenefitFlow links={d.flowLinks} format={brl} />
         </OverviewCard>
 
         {/* Embaixo: um gráfico de 2 colunas e dois menores, cada um de um tipo. */}
