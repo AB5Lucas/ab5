@@ -82,9 +82,12 @@ export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em ped
         {progressLine && (onProgress
           ? <button type="button" onClick={onProgress} title="Clique para alterar o andamento do serviço" className="block w-full rounded-md pt-1 text-left outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring">{progressLine}</button>
           : <div className="pt-1">{progressLine}</div>)}
-        {filter && <div className="pt-1.5">{filter}</div>}
+        {filter && <div className="pt-1.5" onClick={(e) => e.stopPropagation()}>{filter}</div>}
       </div>
-      <div className="-mb-1 -mt-9 flex h-[calc(100%+2.5rem)] min-h-0 items-center justify-center pr-9">{wheel}</div>
+      {/* A roda tem cliques próprios: não deixa o clique chegar ao quadro (que pode abrir um diálogo). */}
+      <div className="pointer-events-none -mb-1 -mt-9 flex h-[calc(100%+2.5rem)] min-h-0 items-center justify-center pr-9">
+        <div className="pointer-events-auto flex h-full max-w-full cursor-default items-center" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>{wheel}</div>
+      </div>
     </div>
   );
 }
