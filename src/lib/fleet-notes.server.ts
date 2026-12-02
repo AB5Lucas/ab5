@@ -55,7 +55,10 @@ export async function executeFleetNotesSync(ym: string, c: Credentials) {
   if (!xmlBase) throw new Error("Informe a pasta dos XML do posto (botão Pastas).");
   const xmlDir = await monthFolder(baseFolderPath(xmlBase), ym, c);
   if (!xmlDir) throw new Error(`Não achei a pasta de ${ym} dentro de ${baseFolderPath(xmlBase)}.`);
-  const files = (await children(xmlDir, c)).filter((i) => i.file && /\.xml$/i.test(i.name));
+  const xmlItems = (await children(xmlDir, c)).filter((i) => i.file);
+  const files = xmlItems.filter((i) => /\.xml$/i.test(i.name));
+  // Cupom NFC-e em PDF salvo na pasta dos XML (outro posto, ex.: Apollo, nov/2026) faz o papel do XML.
+  const xmlPdfs = xmlItems.filter((i) => /\.pdf$/i.test(i.name));
 
   const { data: known } = await supabaseAdmin.from("fleet_fuel_notes")
     .select("access_key, item_no, xml_file, issued_at, nf_number, issuer, plate, km, driver, fuel, quantity, unit_price, total, info, synced_at").eq("ref_month", ym);
@@ -80,31 +83,35 @@ export async function executeFleetNotesSync(ym: string, c: Credentials) {
     }
   })).flat();
 
+  // Cupom NFC-e em PDF sem XML de mesma chave vira abastecimento, com o PDF como "XML" (pasta dos XML ou de notas).
+  const xmlKeys = new Set(rows.map((r) => r.access_key));
+  const { pdfTexts } = await import("./fleet-invoices");
+  const pdfAsRows = async (list: Item[]) => (await pool(list, 4, async (f): Promise<FuelNoteRow[]> => {
+    const old = byFile.get(f.name);
+    if (old?.length && f.lastModifiedDateTime && old.every((o) => Date.parse(o.synced_at) >= Date.parse(f.lastModifiedDateTime!))) return strip(old);
+    try {
+      const buf: ArrayBuffer = await graph(`${DRIVE}/items/${f.id}/content`, c, true);
+      const parsed = parseFuelPdf(await pdfTexts(buf), f.name);
+      if (!parsed) errors.push(`${f.name}: não achei chave e itens do cupom no PDF`);
+      return parsed ?? [];
+    } catch (err) {
+      errors.push(`${f.name}: ${err instanceof Error ? err.message : String(err)}`);
+      return old ? strip(old) : [];
+    }
+  })).flat().filter((r) => !xmlKeys.has(r.access_key));
+  let pdfRows: FuelNoteRow[] = await pdfAsRows(xmlPdfs);
+
   let docs: { id: string; name: string }[] = [];
-  let pdfRows: FuelNoteRow[] = [];
   let notesDir: string | null = null;
   if (notesBase) {
     notesDir = await monthFolder(baseFolderPath(notesBase), ym, c);
     if (notesDir) {
       const items = (await children(notesDir, c)).filter((i) => i.file);
       docs = items.map((i) => ({ id: i.id, name: i.name }));
-      // Cupom NFC-e em PDF sem XML na pasta do posto (ex.: outro posto) vira abastecimento, com o PDF como "XML".
-      const xmlKeys = new Set(rows.map((r) => r.access_key));
-      const { pdfTexts } = await import("./fleet-invoices");
-      // PDF já lido cuja chave tem XML: não baixa de novo (o XML manda).
+      // PDF da pasta de notas já lido cuja chave tem XML: não baixa de novo (o XML manda).
       const { data: readPdfs } = await supabaseAdmin.from("fleet_note_docs").select("file_name, read_key").eq("ref_month", ym).not("read_key", "is", null);
       const hasXml = new Set((readPdfs ?? []).filter((d) => d.read_key && xmlKeys.has(d.read_key)).map((d) => d.file_name));
-      pdfRows = (await pool(items.filter((i) => /\.pdf$/i.test(i.name) && !hasXml.has(i.name)), 4, async (f): Promise<FuelNoteRow[]> => {
-        const old = byFile.get(f.name);
-        if (old?.length && f.lastModifiedDateTime && old.every((o) => Date.parse(o.synced_at) >= Date.parse(f.lastModifiedDateTime!))) return strip(old);
-        try {
-          const buf: ArrayBuffer = await graph(`${DRIVE}/items/${f.id}/content`, c, true);
-          return parseFuelPdf(await pdfTexts(buf), f.name) ?? [];
-        } catch (err) {
-          errors.push(`${f.name}: ${err instanceof Error ? err.message : String(err)}`);
-          return old ? strip(old) : [];
-        }
-      })).flat().filter((r) => !xmlKeys.has(r.access_key));
+      pdfRows = [...pdfRows, ...(await pdfAsRows(items.filter((i) => /\.pdf$/i.test(i.name) && !hasXml.has(i.name))))];
     } else {
       // Meses anteriores ao envio de fotos (antes do 1º mês com nota lida) não têm pasta de notas: sem aviso.
       const { data: first } = await supabaseAdmin.from("fleet_note_docs").select("ref_month").order("ref_month").limit(1).maybeSingle();
