@@ -33,7 +33,7 @@ export function BenefitStrip({ days, people, format, total, vt, prize, paid }: {
       </div>
       {/* Quadradinhos = pessoas que receberam no dia (claro = VT, meio-tom = só prêmio). */}
       <div className="invert-scope h-full min-h-0">
-        <DayMoneyTiles days={people} format={(n) => `${Math.round(n)} ${Math.round(n) === 1 ? "pessoa" : "pessoas"}`} labels={["Com VT", "Só prêmio"]} />
+        <DayMoneyTiles days={people} format={(n) => `${Math.round(n)} ${Math.round(n) === 1 ? "pessoa" : "pessoas"}`} labels={["Com VT", "Só prêmio"]} large />
       </div>
     </div>
   );
@@ -216,20 +216,23 @@ const niceStep = (v: number) => {
  * o resto fica tracejado. 1 quadradinho = um valor "redondo" (R$ 50, 100, 250…) que faz o maior dia caber na altura.
  * Clicar num dia mostra o resumo dele; sem dia escolhido, o do ciclo.
  */
-export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], totalLabel = "Ciclo" }: { days: Day[]; format: (v: number) => string; labels?: [string, string]; /** título do resumo sem dia escolhido */ totalLabel?: string }) {
+export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], totalLabel = "Ciclo", large }: { days: Day[]; format: (v: number) => string; labels?: [string, string]; /** título do resumo sem dia escolhido */ totalLabel?: string;
+  /** Resumo da direita maior e quadradinhos menores (faixa preta da Remuneração). */
+  large?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState(8);
   const [sel, setSel] = useState<number | null>(null);
+  const maxTile = large ? 18 : 24;
   useEffect(() => {
     const el = box.current; if (!el) return;
     const ro = new ResizeObserver(() => {
       const colW = el.clientWidth / Math.max(1, days.length);
-      const tile = Math.min(24, Math.max(6, colW - 4)) + 3;
+      const tile = Math.min(maxTile, Math.max(6, colW - 4)) + 3;
       setRows(Math.max(3, Math.floor((el.clientHeight - 18) / tile)));
     });
     ro.observe(el);
     return () => ro.disconnect();
-  }, [days.length]);
+  }, [days.length, maxTile]);
   const max = Math.max(0, ...days.map((d) => d.vt + d.prize));
   const unit = Math.max(1, niceStep(max / rows));
   const d0 = sel != null ? days[sel] : null;
@@ -247,21 +250,21 @@ export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], total
               {Array.from({ length: rows }, (_, r) => {
                 const fromBottom = rows - 1 - r;
                 const cls = fromBottom < v ? "bg-foreground" : fromBottom < v + p ? "bg-foreground/45" : "border border-dashed border-border bg-muted/40";
-                return <span key={r} className={cn("ov-grow aspect-square max-h-6 w-full shrink-0 rounded-[4px]", cls)} style={{ animationDelay: `${ci * 20 + fromBottom * 12}ms` }} />;
+                return <span key={r} className={cn("ov-grow aspect-square w-full shrink-0 rounded-[4px]", large ? "max-h-[18px]" : "max-h-6", cls)} style={{ animationDelay: `${ci * 20 + fromBottom * 12}ms` }} />;
               })}
               <span className="mt-1 shrink-0 text-center text-[10px] tabular-nums text-muted-foreground">{ci % step === 0 || sel === ci ? d.date.slice(8, 10) : " "}</span>
             </button>
           );
         })}
       </div>
-      <div className="flex w-full flex-col gap-2 border-t pt-3 text-xs md:w-44 md:border-l md:border-t-0 md:pl-4 md:pt-0">
+      <div className={cn("flex w-full flex-col border-t pt-3 md:border-l md:border-t-0 md:pt-0", large ? "gap-3 text-sm md:w-64 md:pl-6" : "gap-2 text-xs md:w-44 md:pl-4")}>
         <div>
-          <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{d0 ? d0.label : totalLabel}</p>
-          <p className="font-display text-xl font-semibold tabular-nums"><CountUp value={format(vt + prize)} /></p>
+          <p className={cn("font-medium uppercase tracking-wider text-muted-foreground", large ? "text-xs" : "text-[10px]")}>{d0 ? d0.label : totalLabel}</p>
+          <p className={cn("font-display font-semibold tabular-nums", large ? "text-4xl" : "text-xl")}><CountUp value={format(vt + prize)} /></p>
         </div>
-        <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-foreground" />{labels[0]}</span><b className="tabular-nums">{format(vt)}</b></p>
-        <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[3px] bg-foreground/45" />{labels[1]}</span><b className="tabular-nums">{format(prize)}</b></p>
-        <p className="mt-auto text-[10px] leading-relaxed text-muted-foreground">{d0 ? `Clique de novo para voltar ao ${totalLabel.toLowerCase()}` : "Clique num dia para ver só ele"}<br />1 quadradinho = {format(unit)}</p>
+        <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className={cn("rounded-[3px] bg-foreground", large ? "h-3.5 w-3.5" : "h-2.5 w-2.5")} />{labels[0]}</span><b className={cn("tabular-nums", large && "font-display text-lg")}>{format(vt)}</b></p>
+        <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className={cn("rounded-[3px] bg-foreground/45", large ? "h-3.5 w-3.5" : "h-2.5 w-2.5")} />{labels[1]}</span><b className={cn("tabular-nums", large && "font-display text-lg")}>{format(prize)}</b></p>
+        <p className={cn("mt-auto leading-relaxed text-muted-foreground", large ? "text-xs" : "text-[10px]")}>{d0 ? `Clique de novo para voltar ao ${totalLabel.toLowerCase()}` : "Clique num dia para ver só ele"}<br />1 quadradinho = {format(unit)}</p>
       </div>
     </div>
   );
