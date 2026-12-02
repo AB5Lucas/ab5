@@ -534,8 +534,10 @@ export function maintenanceState(plan: MaintenancePlan | null, last: { km: numbe
   const lastDate = last?.date ?? plan?.base_date ?? null;
   const ik = plan?.interval_km || null, im = plan?.interval_months || null;
   // Próximo serviço informado à mão (km) vale junto com a regra: o que vier primeiro.
-  // (um serviço já feito — preventiva registrada com km igual ou maior — sai da conta)
-  const manualNext = nextService(plan ? { next_items: (plan.next_items ?? []).filter((i) => last?.km == null || Number(i.km) > last.km) } : null);
+  // Um serviço já feito sai da conta: preventiva registrada com km igual ou maior, ou feita antes dentro da faixa
+  // "Perto" (10% do intervalo; sem intervalo, 1.000 km). Ex.: CYT2B52, serviço aos 218.500 e revisão aos 218.285.
+  const early = ik ? ik * 0.1 : 1000;
+  const manualNext = nextService(plan ? { next_items: (plan.next_items ?? []).filter((i) => last?.km == null || Number(i.km) - early > last.km) } : null);
   const ruleKm = ik && lastKm != null ? lastKm + ik : null;
   const nextKm = [ruleKm, manualNext ? Number(manualNext.km) : null].filter((x): x is number => x != null).sort((a, b) => a - b)[0] ?? null;
   const nextDate = im && lastDate ? addMonthsDay(lastDate, im) : null;

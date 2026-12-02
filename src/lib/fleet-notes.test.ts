@@ -124,6 +124,12 @@ describe("manutenção", () => {
     expect(maintenanceState(plan, { km: 84000, date: "2026-11-01" }, 84320, "2026-11-11").status).toBe("em-dia");
     expect(maintenanceState(null, null, 1000, "2026-11-11").status).toBe("sem-regra");
   });
+  it("revisão feita um pouco antes do próximo serviço informado conta como ele (CYT2B52)", () => {
+    const plan = { interval_km: 10000, interval_months: null, base_km: 208500, base_date: null, next_items: [{ service: "Revisão + troca de óleo e filtros", km: 218500 }] };
+    const s = maintenanceState(plan, { km: 218285, date: "2026-12-02" }, 218285, "2026-12-02");
+    expect(s.nextKm).toBe(228285);
+    expect(s.status).toBe("em-dia");
+  });
 });
 
 describe("ADM como Diretoria", () => {
