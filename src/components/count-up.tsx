@@ -18,9 +18,13 @@ export function parseFormatted(text: string): Parsed | null {
   return { prefix: m[1]!, suffix: m[3]!, value, decimals, group: num.includes(".") || Math.abs(value) >= 1000 };
 }
 
+// Formatador em cache por formato (o toLocaleString criava um Intl novo a cada quadro da animação).
+const fmtCache = new Map<string, Intl.NumberFormat>();
 export function formatLike(p: Parsed, v: number) {
-  const s = v.toLocaleString("pt-BR", { minimumFractionDigits: p.decimals, maximumFractionDigits: p.decimals, useGrouping: p.group });
-  return `${p.prefix}${s}${p.suffix}`;
+  const k = `${p.decimals}|${p.group}`;
+  let f = fmtCache.get(k);
+  if (!f) { f = new Intl.NumberFormat("pt-BR", { minimumFractionDigits: p.decimals, maximumFractionDigits: p.decimals, useGrouping: p.group }); fmtCache.set(k, f); }
+  return `${p.prefix}${f.format(v)}${p.suffix}`;
 }
 
 const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
@@ -28,10 +32,14 @@ const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(pre
 export function CountUp({ value, duration = 900, className }: { value: number | string | null | undefined; duration?: number; className?: string }) {
   const text = value == null ? "—" : typeof value === "number" ? value.toLocaleString("pt-BR") : value;
   const parsed = parseFormatted(text);
-  const [shown, setShown] = useState(() => (parsed && !reduced() ? formatLike(parsed, 0) : text));
+  const [initial] = useState(() => (parsed && !reduced() ? formatLike(parsed, 0) : text));
+  const ref = useRef<HTMLSpanElement>(null);
   const from = useRef(0);
   useEffect(() => {
-    if (!parsed || reduced()) { setShown(text); return; }
+    const el = ref.current;
+    if (!el) return;
+    // Escreve direto no texto do elemento a cada quadro (sem redesenhar pelo React).
+    if (!parsed || reduced() || document.visibilityState === "hidden") { el.textContent = text; from.current = parsed?.value ?? 0; return; }
     const start = performance.now();
     const a = from.current;
     const b = parsed.value;
@@ -39,14 +47,13 @@ export function CountUp({ value, duration = 900, className }: { value: number | 
     const tick = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
       const eased = 1 - Math.pow(1 - t, 3);
-      const v = a + (b - a) * eased;
-      setShown(t < 1 ? formatLike(parsed, v) : text);
+      el.textContent = t < 1 ? formatLike(parsed, a + (b - a) * eased) : text;
       if (t < 1) raf = requestAnimationFrame(tick);
       else from.current = b;
     };
     raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); from.current = b; };
+    return () => { cancelAnimationFrame(raf); from.current = b; el.textContent = text; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [text]);
-  return <span className={className}>{shown}</span>;
+  return <span ref={ref} className={className}>{initial}</span>;
 }

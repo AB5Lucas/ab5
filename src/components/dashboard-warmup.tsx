@@ -4,15 +4,18 @@
  * (mesmas chaves do React Query), então ao clicar no módulo o código e os dados já estão em memória e o dashboard
  * aparece na hora (as consultas velhas se atualizam por trás). Só monta o que passa no mesmo filtro de acesso da
  * página (senão a página redirecionaria) e nunca o dashboard que já está aberto.
+ * Leveza (02/12): só monta com a pessoa parada (8 s sem mexer o mouse/teclado/rolar); qualquer interação desmonta na
+ * hora e espera de novo; a montagem é em transição (o React interrompe para atender um clique). Antes os dashboards
+ * eram calculados por trás enquanto a pessoa trocava de página, e a tela travava.
  */
-import { Suspense, useEffect, useRef, useState, type ComponentType } from "react";
+import { Suspense, startTransition, useEffect, useRef, useState, type ComponentType } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useAccess } from "@/hooks/use-access";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { MENU_GROUPS } from "@/lib/menu";
 
-const START_MS = 2500, REPEAT_MS = 25 * 60_000, MIN_MS = 3000, MAX_MS = 45_000;
+const IDLE_MS = 8000, START_MS = 2500, REPEAT_MS = 25 * 60_000, MIN_MS = 3000, MAX_MS = 45_000;
 
 export function DashboardWarmup() {
   const router = useRouter();
@@ -41,12 +44,22 @@ export function DashboardWarmup() {
     ].filter((x) => x.ok).map((x) => x.path);
     if (!list.length) return;
     let cancelled = false;
+    let lastInput = Date.now();
+    const onInput = () => { lastInput = Date.now(); };
+    const evs = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "scroll"] as const;
+    for (const ev of evs) window.addEventListener(ev, onInput, { passive: true, capture: true });
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    const idle = () => Date.now() - lastInput >= IDLE_MS && document.visibilityState === "visible";
+    const waitIdle = async () => { while (!cancelled && !idle()) await wait(1000); };
     const run = async () => {
       if (running.current || document.visibilityState !== "visible") return;
       running.current = true;
       try {
-        for (const path of list) {
+        const queue = [...list];
+        let retries = 0;
+        for (const path of queue) {
+          if (cancelled) break;
+          await waitIdle();
           if (cancelled) break;
           if (pathRef.current === path || pathRef.current === `${path}/`) continue;
           const route = (router.routesByPath as Record<string, any>)[path];
@@ -54,23 +67,28 @@ export function DashboardWarmup() {
           try { await router.loadRouteChunk(route); } catch { continue; }
           const C = route.options.component as ComponentType | undefined;
           if (!C || cancelled) continue;
-          setCurrent({ path, C });
+          if (!idle()) { await waitIdle(); if (cancelled) break; }
+          startTransition(() => setCurrent({ path, C }));
           // Espera as consultas assentarem (mínimo 3 s, máximo 45 s) e desmonta; os dados ficam no cache.
           const t0 = Date.now();
           let quiet = 0;
+          let interrupted = false;
           while (!cancelled && Date.now() - t0 < MAX_MS) {
-            await wait(1000);
+            await wait(500);
+            if (Date.now() - lastInput < 1000) { interrupted = true; break; }
             quiet = qc.isFetching() === 0 ? quiet + 1 : 0;
-            if (Date.now() - t0 >= MIN_MS && quiet >= 2) break;
+            if (Date.now() - t0 >= MIN_MS && quiet >= 4) break;
           }
           setCurrent(null);
           await wait(300);
+          // Interrompido pela pessoa: tenta o mesmo dashboard de novo quando ela parar (os dados já baixados ficam).
+          if (interrupted && !cancelled) { if (++retries > 12) break; queue.push(path); }
         }
       } finally { running.current = false; }
     };
     const first = setTimeout(() => void run(), START_MS);
     const again = setInterval(() => void run(), REPEAT_MS);
-    return () => { cancelled = true; clearTimeout(first); clearInterval(again); setCurrent(null); };
+    return () => { cancelled = true; clearTimeout(first); clearInterval(again); setCurrent(null); for (const ev of evs) window.removeEventListener(ev, onInput, { capture: true }); };
   }, [loading, roleLoading, role]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!current) return null;

@@ -168,8 +168,9 @@
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
-.page-enter { animation: page-enter 0.35s ease-out both; }
-.page-enter .panel { animation: page-enter 0.45s ease-out both; }
+.page-enter { animation: page-enter 0.28s ease-out both; }
+/* Leveza (02/12): os quadros não animam mais um a um dentro da página (cada um virava uma camada a mais para a
+   placa de vídeo; em telas com muitos quadros a troca de página engasgava). A página inteira já entra suave. */
 @media (prefers-reduced-motion: reduce) {
   .page-enter, .page-enter .panel { animation: none; }
 }
@@ -290,6 +291,11 @@
   background: linear-gradient(135deg, rgba(255,255,255,0.82), rgba(255,255,255,0.7)); /* menos transparente (27/11) */
   box-shadow: inset 0 1px 0 rgba(255,255,255,0.8), 0 8px 24px -16px rgba(0,0,0,0.25); }
 .dark .liquid-glass-bar { background: linear-gradient(135deg, rgba(38,38,38,0.88), rgba(24,24,24,0.8)); border-color: rgba(255,255,255,0.08); box-shadow: inset 0 1px 0 rgba(255,255,255,0.08); }
+
+/* Leveza (02/12): o cabeçalho cobre a largura toda e a página rola por baixo; o desfoque forte + saturação e o reflexo
+   com mix-blend eram refeitos a cada quadro da rolagem. Como a barra já é quase opaca, desfoque menor e sem reflexo. */
+.liquid-glass-bar { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.liquid-glass-bar::after { display: none; }
 
 /* Modo escuro: barras de rolagem escuras (sem isso o navegador desenha brancas). */
 :root { color-scheme: light; }

@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useRef, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, User2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,6 +21,16 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { DashboardWarmup } from "@/components/dashboard-warmup";
 import { AppUpdateWatcher } from "@/components/app-update-watcher";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
+
+// Menu, busca e avisos não dependem das props do layout: memo evita redesenhá-los inteiros a cada troca de página
+// (eles se atualizam sozinhos pelos próprios hooks).
+const RailMenuM = memo(RailMenu);
+const TopMenuM = memo(TopMenu);
+const AppSidebarM = memo(AppSidebar);
+const MenuSearchM = memo(MenuSearch);
+const BellM = memo(NotificationsBell);
+const ThemeToggleM = memo(ThemeToggle);
+const ReloadButtonM = memo(ReloadButton);
 
 let cachedUser: import("@supabase/supabase-js").User | null = null;
 if (typeof window !== "undefined") {
@@ -110,8 +120,8 @@ function AuthenticatedLayout() {
   return (
     <SidebarProvider>
       <div className="flex min-h-screen w-full">
-        {top ? <div className="md:hidden"><RailMenu /></div> : rail ? <RailMenu /> : <AppSidebar />}
-        <MenuSearch />
+        {top ? (isMobile ? <RailMenuM /> : null) : rail ? <RailMenuM /> : <AppSidebarM />}
+        <MenuSearchM />
         <div className={`flex min-w-0 flex-1 flex-col ${rail ? "pb-20 md:pb-0" : ""}`}>
           {/* Cabeçalho de vidro (mesmo liquid glass do menu) na largura toda; a página rola por baixo. */}
           <header className={`liquid-glass liquid-glass-bar sticky top-0 z-30 flex h-14 items-center gap-3 px-3 ${rail && !top ? "md:pl-20" : ""} ${top ? "md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]" : ""}`}>
@@ -124,21 +134,23 @@ function AuthenticatedLayout() {
                 Programação Operacional
               </Link>
             )}
-            {top && (
-              <div className="hidden items-center gap-3 md:flex">
-                <ReloadButton />
-                <ThemeToggle />
-                <NotificationsBell showMenuAlerts />
+            {top && !isMobile && (
+              <div className="flex items-center gap-3">
+                <ReloadButtonM />
+                <ThemeToggleM />
+                <BellM showMenuAlerts />
               </div>
             )}
             </div>
-            {top && <TopMenu />}
+            {top && <TopMenuM />}
             <div className="ml-auto flex items-center justify-end gap-3">
-              <div className={top ? "flex items-center gap-3 md:hidden" : "contents"}>
-                <ReloadButton />
-                <ThemeToggle />
-                <NotificationsBell showMenuAlerts />
-              </div>
+              {(!top || isMobile) && (
+                <div className="contents">
+                  <ReloadButtonM />
+                  <ThemeToggleM />
+                  <BellM showMenuAlerts />
+                </div>
+              )}
               <Badge variant="secondary" className="hidden sm:inline-flex">
                 {ROLE_LABEL[role]}
               </Badge>

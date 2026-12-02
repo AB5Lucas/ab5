@@ -46,7 +46,11 @@ export const getRouter = () => {
     mutationCache,
     queryCache,
     defaultOptions: {
-      queries: { staleTime: 30_000, gcTime: 30 * 60_000, retry: (n, e) => { if (isJwtExpired(e)) { refreshLogin(); return n < 2; } return n < 3; }, retryDelay: jwtDelay },
+      queries: {
+        // Leveza (02/12): 1 min "fresco" e, ao voltar para a aba do navegador, só relê o que tem mais de 5 min
+        // (antes relia todas as consultas abertas a cada volta, inclusive tabelas inteiras).
+        staleTime: 60_000, gcTime: 30 * 60_000,
+        refetchOnWindowFocus: (q) => Date.now() - q.state.dataUpdatedAt > 5 * 60_000, retry: (n, e) => { if (isJwtExpired(e)) { refreshLogin(); return n < 2; } return n < 3; }, retryDelay: jwtDelay },
       mutations: { retry: (n, e) => { if (!isJwtExpired(e)) return false; refreshLogin(); return n < 2; }, retryDelay: jwtDelay },
     },
   });
