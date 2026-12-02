@@ -85,7 +85,7 @@ export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, c
           <button type="button" aria-label="Próximo ano" disabled={maxYear != null && year >= maxYear} onClick={() => onYear(year + 1)}
             className="flex h-5 w-4 items-center justify-center rounded-full text-muted-foreground outline-none hover:text-foreground disabled:opacity-30"><ChevronRight className="h-3.5 w-3.5" /></button>
         </div>
-        {below ? <div className="pointer-events-auto">{below}</div> : <span className="max-w-[4.5rem] truncate text-center text-[9px] text-muted-foreground">{label}</span>}
+        {below ? <div className="pointer-events-auto">{below}</div> : <span className="max-w-[4.75rem] truncate text-center text-[11px] font-medium leading-tight text-muted-foreground">{label}</span>}
       </div>
     </div>
   );
