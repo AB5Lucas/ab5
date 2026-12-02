@@ -1006,6 +1006,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   // Na soma de todos os serviços, faturamento e custos levam às telas do Financeiro (sem diálogos de um serviço).
   const goBilling = aggMode ? () => void navigate({ to: "/financeiro" }) : canEntries && !isAll ? () => openEntries("faturamentos") : undefined;
   const goProgress = canEdit && !aggMode ? () => open("andamento") : undefined;
+  // Andamento no Status gerais: lançado à mão só nos serviços sem modalidade automática (mensal, HH, faturamento parcial).
+  const progressAuto = isAll ? null : w?.monthly_enabled ? "mensal" : w?.hh_enabled ? "automático (HH)" : w?.contract_enabled ? "pelo faturado" : null;
+  const editProgress = !isAll && !progressAuto ? goProgress : undefined;
   const goCosts = aggMode ? () => void navigate({ to: "/fechamentos/financeiro" }) : canEntries ? () => openEntries("lancamentos") : undefined;
   const goBudget = canEdit && !aggMode ? () => open("orcamento") : undefined;
   const goHH = canEdit && !aggMode && w?.hh_enabled ? () => { open("cliente"); setHhDlg(true); } : undefined;
@@ -1121,8 +1124,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             {loading ? <Skel className="h-28 w-full" /> : <MarginBody dark={false} pct={top.pct} margin={top.margin} note={top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`} />}
           </ResCard>
 
-          <ResCard arrowOnly title="Status gerais" hint="Pedidos × o que já foi faturado. A roda escolhe os meses do período (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." onClick={goOrders ?? goBilling} className={fitCls} bodyClassName="flex min-h-0 items-center">
-            <StatusBody ordered={loading ? 0 : vShownOrder} billedToDate={loading ? 0 : vBilled} orderedNote={hasPeriod ? "em pedidos no período" : aggMode ? "em pedidos no mês" : "em pedidos da obra"} wheel={wheel} />
+          <ResCard arrowOnly title="Status gerais" hint={`Pedidos × o que já foi faturado e o andamento do serviço${editProgress ? " (clique para alterar o andamento)" : ""}. A roda escolhe os meses do período (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro.`} onClick={editProgress ?? goOrders ?? goBilling} className={fitCls} bodyClassName="flex min-h-0 items-center">
+            <StatusBody ordered={loading ? 0 : vShownOrder} billedToDate={loading ? 0 : vBilled} orderedNote={hasPeriod ? "em pedidos no período" : aggMode ? "em pedidos no mês" : "em pedidos da obra"} wheel={wheel}
+              progress={aggMode || loading ? undefined : progressPct} progressNote={progressAuto ?? undefined} onProgress={editProgress} />
           </ResCard>
 
           {/* ---------- 2ª e 3ª linhas ---------- */}

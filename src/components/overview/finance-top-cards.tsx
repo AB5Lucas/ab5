@@ -50,19 +50,38 @@ export function MarginBody({ pct, margin, note, dark = true }: { pct: number | n
 }
 
 /** Status gerais: pedidos até o fim do período × faturado deles, com a roda de meses à direita. */
-export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em pedidos até o fim do período", filter }: {
+export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em pedidos até o fim do período", filter, progress, progressNote, onProgress }: {
   ordered: number; billedToDate: number; wheel: React.ReactNode; orderedNote?: string;
   /** Embaixo dos valores (ex.: filtro de clientes do Financeiro). */
   filter?: React.ReactNode;
+  /** Andamento do serviço em % (Resultados); sem ele, a linha não aparece. */
+  progress?: number;
+  /** Texto ao lado do % (ex.: "automático (HH)"). */
+  progressNote?: string;
+  /** Clique na linha do andamento (abre o lançamento do andamento). */
+  onProgress?: () => void;
 }) {
+  const pr = progress == null ? null : Math.max(0, Math.min(100, progress));
+  const progressLine = pr == null ? null : (
+    <div className="space-y-1">
+      <p className="flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
+        <span>Andamento{progressNote ? ` · ${progressNote}` : ""}</span>
+        <b className="font-display text-sm font-semibold tabular-nums text-foreground"><CountUp value={`${Math.round(pr)}%`} /></b>
+      </p>
+      <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-foreground" style={{ width: `${pr}%` }} /></div>
+    </div>
+  );
   return (
     <div className="grid h-full w-full grid-cols-2 items-center gap-3">
-      <div className={cn("min-w-0 space-y-1.5", filter && "-mt-3")}>
+      <div className={cn("min-w-0 space-y-1.5", (filter || pr != null) && "-mt-3")}>
         <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={brlK(ordered)} /></p><p className="text-[11px] text-muted-foreground">{orderedNote} · {ordered ? `${Math.round((billedToDate / ordered) * 100)}% faturado` : "—"}</p></div>
         <div className="flex gap-4">
           <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(billedToDate)} /></p><p className="text-[11px] text-muted-foreground">faturado deles</p></div>
           <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(ordered - billedToDate)} /></p><p className="text-[11px] text-muted-foreground">em aberto</p></div>
         </div>
+        {progressLine && (onProgress
+          ? <button type="button" onClick={onProgress} title="Clique para alterar o andamento do serviço" className="block w-full rounded-md pt-1 text-left outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring">{progressLine}</button>
+          : <div className="pt-1">{progressLine}</div>)}
         {filter && <div className="pt-1.5">{filter}</div>}
       </div>
       <div className="-mb-1 -mt-9 flex h-[calc(100%+2.5rem)] min-h-0 items-center justify-center pr-9">{wheel}</div>
