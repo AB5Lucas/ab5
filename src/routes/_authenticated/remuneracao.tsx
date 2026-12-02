@@ -9,7 +9,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
 import { Big, HoverBars, LineArea, OverviewCard, RankBars } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
-import { BenefitStrip, DayMoneyTiles, RadialRank, SegmentRing } from "@/components/overview/remuneracao-charts";
+import { BenefitMix, DayMoneyTiles, RadialRank, SegmentRing } from "@/components/overview/remuneracao-charts";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { loadClosing, periodOf } from "@/lib/closing";
 import { cn } from "@/lib/utils";
@@ -75,29 +75,34 @@ function Overview() {
   const fresh = useMemo(() => {
     if (!closeQ.data || !vaQ.data || !alQ.data) return null;
     const rows = closeQ.data;
-    let vt = 0, prize = 0, meals = 0, manual = 0;
+    let vt = 0, prize = 0, meals = 0, manual = 0, manualVt = 0;
     const days = new Map<string, { vt: number; prize: number }>();
     for (let x = start; x < end; x = addDays(x, 1)) days.set(x, { vt: 0, prize: 0 });
     const works = new Map<string, number>();
-    // Pessoas por dia: com VT pago e só com prêmio (sem VT no dia).
-    const ppl = new Map<string, { vt: number; prize: number }>();
-    for (const x of days.keys()) ppl.set(x, { vt: 0, prize: 0 });
+    // Composição por tipo (soma = VT + prêmios) e total por pessoa (histograma do quadro do meio).
+    let motorista = 0, viagem = 0, pernoite = 0;
+    const perPerson: { name: string; value: number }[] = [];
     const ranking: { label: string; value: number }[] = [];
     for (const r of rows) {
       const v = r.vtAuto + r.vtManual, p = r.prizeAuto + r.prizeManual;
-      vt += v; prize += p; meals += r.meals; manual += r.vtManual + r.prizeManual;
+      vt += v; prize += p; meals += r.meals; manual += r.vtManual + r.prizeManual; manualVt += r.vtManual;
       for (const x of r.vtRows) if (x.pays) { const t = days.get(x.date); if (t) t.vt += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
       for (const x of r.prizeRows) { const t = days.get(x.date); if (t) t.prize += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
-      const vtDays = new Set(r.vtRows.filter((x) => x.pays && x.value > 0).map((x) => x.date));
-      const prDays = new Set(r.prizeRows.filter((x) => x.value > 0).map((x) => x.date));
-      for (const x of vtDays) { const t = ppl.get(x); if (t) t.vt++; }
-      for (const x of prDays) if (!vtDays.has(x)) { const t = ppl.get(x); if (t) t.prize++; }
+      for (const x of r.vtRows) if (x.pays && x.work === "Prêmio Motorista") motorista += x.value;
+      for (const x of r.prizeRows) { if (x.work.startsWith("Pernoite")) pernoite += x.value; else viagem += x.value; }
+      if (v + p > 0) perPerson.push({ name: shortPersonName(r.name), value: v + p });
       if (p > 0) ranking.push({ label: shortPersonName(r.name), value: p });
     }
     const byWork = [...works.entries()].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }));
     const paid = rows.filter((r) => r.vtAuto + r.vtManual + r.prizeAuto + r.prizeManual > 0).length;
     const clock = [...days.entries()].map(([k, v]) => ({ date: k, label: brDay(k), vt: v.vt, prize: v.prize }));
-    const pplDays = [...ppl.entries()].map(([k, v]) => ({ date: k, label: brDay(k), vt: v.vt, prize: v.prize }));
+    const mix = [
+      { label: "VT", value: vt - manualVt - motorista },
+      { label: "Prêmio Motorista", value: motorista },
+      { label: "Prêmio viagem", value: viagem },
+      { label: "Pernoite", value: pernoite },
+      { label: "Ajustes manuais", value: manual },
+    ].filter((m) => m.value > 0).sort((a, b) => b.value - a.value);
     ranking.sort((a, b) => b.value - a.value);
     const people = rows.filter((r) => r.meals > 0).length;
     const alDays = new Map<string, number>();
@@ -105,11 +110,11 @@ function Overview() {
     const alSeries = [...days.keys()].map((k) => ({ label: brDay(k), value: alDays.get(k) ?? 0, tip: brDay(k) }));
     const alPeople = new Set(alQ.data.map((a: any) => a.collaborator_id)).size;
     const series = [...days.entries()].map(([k, v]) => ({ label: brDay(k), a: v.vt, b: v.prize, tip: brDay(k) }));
-    return { vt, prize, meals, manual, people, peopleDays: pplDays, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
+    return { vt, prize, meals, manual, people, mix, perPerson, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
   }, [closeQ.data, vaQ.data, alQ.data, start, end]);
 
   // Abre na hora: o último resultado do ciclo fica guardado no navegador e aparece enquanto o cálculo novo roda.
-  const snapKey = `rem-dash-v2:${month}`;
+  const snapKey = `rem-dash-v3:${month}`;
   const snap = useMemo(() => {
     try { const raw = localStorage.getItem(snapKey); return raw ? (JSON.parse(raw) as NonNullable<typeof fresh>) : null; } catch { return null; }
   }, [snapKey]);
@@ -172,8 +177,8 @@ function Overview() {
 
         </div>
         {/* Meio: quadro principal de ponta a ponta (dias do ciclo em quadradinhos, como os RDOs). */}
-        <OverviewCard dark title="Benefícios por dia do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada coluna é um dia do ciclo (26 a 25): quadradinhos claros = VT, meio-tom = prêmios, na proporção do dia de maior valor. Passe o mouse para ver o dia." className="min-h-0 lg:flex-1" bodyClassName="min-h-0">
-          <BenefitStrip days={d.clock} people={d.peopleDays} format={brl} total={d.vt + d.prize} vt={d.vt} prize={d.prize} paid={d.paid} />
+        <OverviewCard dark title="Composição e distribuição dos benefícios" to="/fechamento" linkLabel="Abrir Premiações" hint="Esquerda: quanto do ciclo é VT, Prêmio Motorista, prêmio viagem, pernoite e ajustes. Direita: quantas pessoas recebem em cada faixa de valor no ciclo; passe o mouse numa barra para ver quem." className="min-h-0 lg:flex-1" bodyClassName="min-h-0">
+          <BenefitMix mix={d.mix} people={d.perPerson} format={brl} />
         </OverviewCard>
 
         {/* Embaixo: um gráfico de 2 colunas e dois menores, cada um de um tipo. */}
