@@ -3714,6 +3714,253 @@ export type Database = {
         }
         Relationships: []
       }
+      candidate_function_map: {
+        Row: {
+          family: string | null
+          raw: string
+        }
+        ComputedFields: never
+        Insert: {
+          family?: string | null
+          raw: string
+        }
+        Update: {
+          family?: string | null
+          raw?: string
+        }
+        Relationships: []
+      }
+      candidate_sync_files: {
+        Row: {
+          ai_raw: Json | null
+          attempt_date: string | null
+          attempts: number
+          candidate_id: string | null
+          drive_item_id: string
+          last_error: string | null
+          name: string
+          status: string
+          suggested_name: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai_raw?: Json | null
+          attempt_date?: string | null
+          attempts?: number
+          candidate_id?: string | null
+          drive_item_id: string
+          last_error?: string | null
+          name: string
+          status?: string
+          suggested_name?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ai_raw?: Json | null
+          attempt_date?: string | null
+          attempts?: number
+          candidate_id?: string | null
+          drive_item_id?: string
+          last_error?: string | null
+          name?: string
+          status?: string
+          suggested_name?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "candidate_sync_files_candidate_id_fkey"
+            columns: ["candidate_id"]
+            isOneToOne: false
+            referencedRelation: "candidates"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      candidate_sync_runs: {
+        Row: {
+          created: number
+          errors: NonNullable<Json>
+          finished_at: string | null
+          id: string
+          linked: number
+          pending: number
+          processed: number
+          renamed: number
+          started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created?: number
+          errors?: NonNullable<Json>
+          finished_at?: string | null
+          id?: string
+          linked?: number
+          pending?: number
+          processed?: number
+          renamed?: number
+          started_at?: string
+        }
+        Update: {
+          created?: number
+          errors?: NonNullable<Json>
+          finished_at?: string | null
+          id?: string
+          linked?: number
+          pending?: number
+          processed?: number
+          renamed?: number
+          started_at?: string
+        }
+        Relationships: []
+      }
+      candidate_sync_state: {
+        Row: {
+          id: boolean
+          lease_token: string | null
+          lease_until: string | null
+          paused_reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          lease_token?: string | null
+          lease_until?: string | null
+          paused_reason?: string | null
+        }
+        Update: {
+          id?: boolean
+          lease_token?: string | null
+          lease_until?: string | null
+          paused_reason?: string | null
+        }
+        Relationships: []
+      }
+      candidates: {
+        Row: {
+          aba: string | null
+          ai: Json | null
+          ai_raw: Json | null
+          cidade: string | null
+          collaborator_id: string | null
+          contato_principal: string | null
+          contato_secundario: string | null
+          created_at: string
+          data_cadastro: string | null
+          data_entrevista: string | null
+          data_nascimento: string | null
+          data_recebimento: string | null
+          drive_item_id: string | null
+          email: string | null
+          familia_primaria: string | null
+          familia_secundaria: string | null
+          familias: NonNullable<Json>
+          file_name: string | null
+          file_url: string | null
+          funcao_primaria: string | null
+          funcao_secundaria: string | null
+          hiring_request_id: string | null
+          id: string
+          idade: number | null
+          nome: string
+          nome_norm: string
+          observacao: string | null
+          origem: string
+          phones: string[]
+          sexo: string | null
+          status: string
+          suggested_name: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          aba?: string | null
+          ai?: Json | null
+          ai_raw?: Json | null
+          cidade?: string | null
+          collaborator_id?: string | null
+          contato_principal?: string | null
+          contato_secundario?: string | null
+          created_at?: string
+          data_cadastro?: string | null
+          data_entrevista?: string | null
+          data_nascimento?: string | null
+          data_recebimento?: string | null
+          drive_item_id?: string | null
+          email?: string | null
+          familia_primaria?: string | null
+          familia_secundaria?: string | null
+          familias?: NonNullable<Json>
+          file_name?: string | null
+          file_url?: string | null
+          funcao_primaria?: string | null
+          funcao_secundaria?: string | null
+          hiring_request_id?: string | null
+          id?: string
+          idade?: number | null
+          nome: string
+          nome_norm?: string
+          observacao?: string | null
+          origem?: string
+          phones?: string[]
+          sexo?: string | null
+          status?: string
+          suggested_name?: string | null
+          updated_at?: string
+        }
+        Update: {
+          aba?: string | null
+          ai?: Json | null
+          ai_raw?: Json | null
+          cidade?: string | null
+          collaborator_id?: string | null
+          contato_principal?: string | null
+          contato_secundario?: string | null
+          created_at?: string
+          data_cadastro?: string | null
+          data_entrevista?: string | null
+          data_nascimento?: string | null
+          data_recebimento?: string | null
+          drive_item_id?: string | null
+          email?: string | null
+          familia_primaria?: string | null
+          familia_secundaria?: string | null
+          familias?: NonNullable<Json>
+          file_name?: string | null
+          file_url?: string | null
+          funcao_primaria?: string | null
+          funcao_secundaria?: string | null
+          hiring_request_id?: string | null
+          id?: string
+          idade?: number | null
+          nome?: string
+          nome_norm?: string
+          observacao?: string | null
+          origem?: string
+          phones?: string[]
+          sexo?: string | null
+          status?: string
+          suggested_name?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "candidates_collaborator_id_fkey"
+            columns: ["collaborator_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "candidates_hiring_request_id_fkey"
+            columns: ["hiring_request_id"]
+            isOneToOne: false
+            referencedRelation: "hiring_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       cid_codes: {
         Row: {
           code: string
@@ -10092,6 +10339,8 @@ export type Database = {
         Returns: boolean
       }
       can_write: { Args: Record<PropertyKey, never>; Returns: boolean }
+      candidate_sync_acquire: { Args: { p_token: string }; Returns: boolean }
+      candidate_sync_claim: { Args: { p_id: string }; Returns: boolean }
       city_holiday_on: {
         Args: {
           c: Omit<

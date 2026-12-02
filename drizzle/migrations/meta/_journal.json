@@ -1527,6 +1527,13 @@
       "when": 1796234917017,
       "tag": "0217_purchase_validation_buyers_edit_apply",
       "breakpoints": true
+    },
+    {
+      "idx": 218,
+      "version": "7",
+      "when": 1796240135643,
+      "tag": "0218_candidate_bank",
+      "breakpoints": true
     }
   ]
 }

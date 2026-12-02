@@ -68,7 +68,7 @@ export function editDistance(a: string, b: string): number {
   return row[b.length] ?? 0;
 }
 const words = (s: string) => normName(s).split(" ").filter(w => w && !["DE", "DA", "DO", "DOS", "DAS", "E"].includes(w));
-function nameScore(name: string, full: string): number {
+export function nameScore(name: string, full: string): number {
   const a = words(name), b = words(full);
   if (a.length < 2 || !a[0] || !b[0]) return Infinity;
   const distance = (x: string, z: string) => { const d = editDistance(x, z); return d <= (Math.max(x.length, z.length) > 6 ? 2 : 1) ? d : Infinity; };

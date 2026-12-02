@@ -57,8 +57,11 @@ export const Route = createFileRoute("/api/public/jobs/billing-sync")({
     // Ausências › Atestados: arquivos novos da pasta do RH (mês atual; até o dia 5 também o anterior).
     const { executeMedicalLeaveSync } = await import("@/lib/medical-leaves.server");
     const leaves = executeMedicalLeaveSync({ lovableKey, excelKey, onedriveKey: process.env["MICROSOFT_ONEDRIVE_API_KEY"] }).catch(error => console.error("Medical leaves sync failed", error));
-    const work = services.finally(() => Promise.all([industry, fleet, mars, purchases, leaves]));
-    const background = Promise.allSettled([services, industry, fleet, mars, purchases, leaves]).then(r => { if (r[0].status === "rejected") console.error("Billing sync failed", r[0].reason); });
+    // Contratações › Banco de currículos: arquivos novos da raiz da pasta de currículos do RH.
+    const { executeCandidateSync } = await import("@/lib/candidates.server");
+    const cvs = executeCandidateSync({ lovableKey, excelKey, onedriveKey: process.env["MICROSOFT_ONEDRIVE_API_KEY"] }).catch(error => console.error("Candidate sync failed", error));
+    const work = services.finally(() => Promise.all([industry, fleet, mars, purchases, leaves, cvs]));
+    const background = Promise.allSettled([services, industry, fleet, mars, purchases, leaves, cvs]).then(r => { if (r[0].status === "rejected") console.error("Billing sync failed", r[0].reason); });
     // Nitro's Cloudflare adapter attaches the execution context to the request.
     if ("waitUntil" in request && typeof request.waitUntil === "function") {
       request.waitUntil(background);

@@ -23,6 +23,7 @@ import { fetchAll } from "@/lib/results-engine";
 import { findDateConflicts } from "@/lib/date-conflicts";
 import { futureSameKind, replacedText } from "@/lib/appointment-replace";
 import { todayISO } from "@/lib/scheduling";
+import { CandidateBank, SuggestedCandidates } from "@/components/contratacoes/candidate-bank";
 
 export const Route = createFileRoute("/_authenticated/demandas/contratacoes")({
   head: () => ({
@@ -104,9 +105,11 @@ function HiringPage() {
       <Tabs pageTabs defaultValue="req">
         <TabsList>
           <TabsTrigger value="req">Solicitações</TabsTrigger>
+          <TabsTrigger value="cv">Banco de currículos</TabsTrigger>
           {isRh && <TabsTrigger value="mail">Configuração de E-mails</TabsTrigger>}
         </TabsList>
         <TabsContent value="req"><Requests isRh={isRh} /></TabsContent>
+        <TabsContent value="cv"><CandidateBank /></TabsContent>
         {isRh && <TabsContent value="mail"><EmailConfig /></TabsContent>}
       </Tabs>
     </div>
@@ -354,6 +357,7 @@ function Detail({ req, isRh, onClose, cName, wName }: { req: Req; isRh: boolean;
   const [assume, setAssume] = useState(false);
   const closed = req.status === "cancelada" || req.status === "atendida";
   const [mailOpen, setMailOpen] = useState(false);
+  const [cvOpen, setCvOpen] = useState(false);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -399,6 +403,8 @@ function Detail({ req, isRh, onClose, cName, wName }: { req: Req; isRh: boolean;
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto">
         <DialogHeader><DialogTitle>Contratação {num(req.number)}</DialogTitle></DialogHeader>
+        <div><Button size="sm" variant="outline" onClick={() => setCvOpen(true)}>Currículos sugeridos</Button></div>
+        {cvOpen && <SuggestedCandidates requestId={req.id} positionName={req.position_name} onClose={() => setCvOpen(false)} />}
         <div className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
           {info.map(([k, val]) => <div key={k}><span className="text-muted-foreground">{k}: </span>{val}</div>)}
           <div className="col-span-2"><span className="text-muted-foreground">Justificativa: </span>{req.reason}</div>
