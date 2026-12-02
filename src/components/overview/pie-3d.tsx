@@ -4,6 +4,9 @@ import { cn } from "@/lib/utils";
 
 export type PiePart = { key: string; label: string; n: number; names: string[] };
 const PIE_TONES = [1, 0.65, 0.4, 0.2];
+/** Mais de 4 fatias: escala mais longa (até 8 tons). */
+const PIE_TONES_LONG = [1, 0.82, 0.66, 0.52, 0.4, 0.3, 0.21, 0.14];
+const pieTone = (i: number, n: number) => (n <= PIE_TONES.length ? PIE_TONES : PIE_TONES_LONG)[i] ?? 0.14;
 /** Fatia da pizza (ângulos em voltas, 0 = topo). */
 /** Pizza 3D: elipse inclinada (RX × RY) com espessura DEPTH desenhada em camadas mais escuras por baixo. */
 const RX = 48, RY = 30, CY = 34, DEPTH = 12;
@@ -81,7 +84,7 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
                 const out = !entered ? 34 : (hover === sl.key && !cur) ? 4 : 0;
                 const dx = out * Math.sin(2 * Math.PI * sl.mid), dy = -out * 0.62 * Math.cos(2 * Math.PI * sl.mid);
                 const hidden = cur && cur.key !== sl.key;
-                const tone = PIE_TONES[sl.i]!;
+                const tone = pieTone(sl.i, parts.length);
                 return (
                   <g key={`${layer}-${sl.key}`} style={{
                     transform: `translate(${dx}px, ${dy}px)`, opacity: hidden || !entered ? 0 : 1,
@@ -109,7 +112,7 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
               <button key={p.key} type="button" disabled={!p.n} onMouseEnter={() => setHover(p.key)} onMouseLeave={() => setHover(null)}
                 onClick={(e) => { stop(e); setHover(null); setSel(p.key); }}
                 className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs hover:bg-muted disabled:opacity-50">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-foreground" style={{ opacity: PIE_TONES[i] }} />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-foreground" style={{ opacity: pieTone(i, parts.length) }} />
                 <span className="flex-1">{p.label}</span><b className="tabular-nums">{p.n}</b>
               </button>
             ));

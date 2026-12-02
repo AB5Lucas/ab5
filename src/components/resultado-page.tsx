@@ -897,14 +897,14 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     for (const l of vCalc?.laborRows ?? []) { const k = pos.get(l.id) ?? "Sem função"; g.set(k, (g.get(k) ?? 0) + l.hours); }
     return [...g.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([label, value]) => ({ label, value }));
   })();
-  // Pizza das funções (pessoas por função; 3 maiores + Outras, como o Pie3D tem 4 tons).
+  // Pizza das funções (pessoas por função; 6 maiores + Outras).
   const fnParts = (() => {
     const pos = new Map<string, string>(((vPeople ?? []) as any[]).map((p) => [p.id, positionLabel(p.positions?.name) ?? "Sem função"]));
     const g = new Map<string, string[]>();
     for (const l of (vCalc?.laborRows ?? []) as { id: string; name: string }[]) { const k = pos.get(l.id) ?? "Sem função"; g.set(k, [...(g.get(k) ?? []), l.name]); }
     const all = [...g.entries()].sort((a, b) => b[1].length - a[1].length);
-    const top = all.slice(0, 3).map(([k, names]) => ({ key: k, label: k, n: names.length, names }));
-    const rest = all.slice(3);
+    const top = all.slice(0, 6).map(([k, names]) => ({ key: k, label: k, n: names.length, names }));
+    const rest = all.slice(6);
     if (rest.length) top.push({ key: "__outras", label: rest.length === 1 ? rest[0]![0] : `Outras (${rest.length} funções)`, n: rest.reduce((a, [, n]) => a + n.length, 0), names: rest.flatMap(([, n]) => n) });
     return top;
   })();
