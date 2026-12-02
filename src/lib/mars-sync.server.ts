@@ -2,8 +2,9 @@ import * as XLSX from "xlsx";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
 import {
-  MARS_CLIENT, MARS_CONTRACT_ORDER, MARS_CONTRACT_VALUE, contractMeasured, marsFile, marsSheetName, matchWork,
-  findBoilerWork, findScaffoldWork, isQuote, isScaffoldRow, norm, parseMarsSheet, prevMonth, rowsToSync, splitContract, type MarsOrder, type MarsRow, type MarsWork,
+  MARS_CLIENT, MARS_CONTRACT_ORDER, attachOrder, blankNumber, carryContract, contractMonthLines, contractSheetOrder, contractWorkIds,
+  findBoilerWork, findScaffoldWork, isContractPlaceholder, isQuote, isScaffoldRow, marsFile, marsSheetName, matchContractItems, matchWork,
+  norm, orderOf, parseMarsSheet, planContractMonth, prevMonth, rowsToSync, sameName, type ContractItem, type MarsOrder, type MarsRow, type MarsWork,
 } from "./mars-sync";
 
 type Credentials = { lovableKey: string; excelKey: string };
@@ -34,12 +35,20 @@ export async function executeMarsSync(c: Credentials, kind: string, month?: stri
     .insert({ category: "mars", source: "ordens", ref_month: ym, file_path: file, trigger_kind: kind, status: "running" }).select("id").single();
   if (re) throw re;
   const finish = (patch: Record<string, unknown>) => supabaseAdmin.from("billing_sync_runs").update({ finished_at: new Date().toISOString(), ...patch }).eq("id", run.id);
+  // Contrato do mês atual sem a aba do mês (ou sem a planilha do ano novo): a linha sem número de cada serviço do
+  // contrato nasce mesmo assim, com o valor do mês anterior; a planilha e o pedido acertam depois.
+  const carry = async () => {
+    if (ym !== curMonth()) return "";
+    try { return (await applyMars([], ym)).message; }
+    catch (err) { return `Contrato do mês não lançado: ${err instanceof Error ? err.message : dbError("contrato", err).message}`; }
+  };
   try {
     let buf: ArrayBuffer;
     try { buf = await graph(`${DRIVE}/root:/${enc(file)}:/content`, c, true); }
     catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      await finish({ status: "access_error", errors: 1, error_message: `${file}: ${msg}` });
+      const extra = await carry();
+      await finish({ status: "access_error", errors: 1, error_message: [`${file}: ${msg}`, extra].filter(Boolean).join(" · ") });
       return { status: "access_error", message: msg };
     }
     const wb = XLSX.read(new Uint8Array(buf), { cellDates: false });
@@ -48,18 +57,23 @@ export async function executeMarsSync(c: Credentials, kind: string, month?: stri
     let sheet = wb.Sheets[marsSheetName(ym)];
     if (!sheet && !month) { sheetYm = prevMonth(ym); sheet = wb.Sheets[marsSheetName(sheetYm)]; }
     if (!sheet) {
-      await finish({ status: "waiting", error_message: `Aguardando a aba "${marsSheetName(ym)}" em ${file}` });
+      const extra = await carry();
+      await finish({ status: "waiting", error_message: [`Aguardando a aba "${marsSheetName(ym)}" em ${file}`, extra].filter(Boolean).join(" · ") });
       return { status: "waiting" };
     }
     const parsed = parseMarsSheet(XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: "" }));
     const res = await applyMars(parsed, sheetYm, !!opts.overwriteSuffix);
+    if (sheetYm !== ym) {
+      const extra = await carry();
+      if (extra) res.message = [res.message, extra].filter(Boolean).join(" · ");
+    }
     // Faturamentos da MARS pendentes: diz onde o pedido está na planilha (ou que não está) e por que não virou serviço.
     try {
       const { data: pend } = await supabaseAdmin.from("billing_sync_notes").select("order_number").eq("status", "pending").eq("cancelled", false).ilike("client_name", "%MARS%").not("order_number", "is", null);
       for (const o of [...new Set((pend ?? []).map((x) => String(x.order_number ?? "").replace(/\D/g, "")).filter((x) => x.length >= 6))]) {
         const row = parsed.find((r) => (r.order ?? "").replace(/\D/g, "") === o);
         if (row) {
-          const why = row.cancelled ? "cancelado na planilha" : !(row.value > 0) ? "sem valor na planilha" : row.contract ? "linha do contrato"
+          const why = row.cancelled ? "cancelado na planilha" : !(row.value > 0) ? "sem valor na planilha" : row.contract || row.contractItem ? "linha do contrato"
             : `lido como ${row.table}, Nº Orç. "${row.quote}", chave ${row.key}, valor ${row.value} (mesma chave de outra linha ou Nº Orç. já usado em outro serviço)`;
           res.message = [res.message, `Pedido ${o} na aba ${marsSheetName(sheetYm)}: ${why}`].filter(Boolean).join(" · ");
           continue;
@@ -98,7 +112,11 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false)
   const items = rowsToSync(parsed, firstRun);
   const scaffold = findScaffoldWork(works);
   const boiler = findBoilerWork(works); // só para atualizar linhas já gravadas nela
-  const ignored = parsed.filter((r) => !r.contract).length - items.length;
+  const ignored = parsed.filter((r) => !r.contract && !r.contractItem).length - items.length;
+  // Serviços do contrato (vínculo item → serviço gravado nas chaves CI:<nome>): só recebem os itens do contrato.
+  const known = new Map((mapped ?? []).filter((m) => String(m.key).startsWith("CI:") && m.work_id).map((m) => [String(m.key).slice(3), m.work_id as string]));
+  const contractIds = contractWorkIds(works, known.values());
+  const money = (n: unknown) => Math.round(Number(n ?? 0) * 100) / 100;
 
   // Tudo é juntado na memória e gravado em lote no fim (uma linha por vez estourava o tempo do servidor).
   const changedOrders = new Map<string, MarsWork>();
@@ -116,6 +134,13 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false)
   // a mesma descrição gravada antes; senão nada dessa linha é mexido, e com várias assim a leitura inteira é recusada.
   const mismatch: string[] = [];
   const mismatchKeys = new Set<string>();
+  // Itens sem número já ligados a um serviço que junta vários (Contrato Andaimes), menos o próprio item: serve para
+  // saber se uma linha sem número do mesmo valor já é de outro item ou está sobrando (e então é a deste).
+  const trackedBlanks = (workId: string, value: number, key: string) => {
+    const all = new Map<string, Record<string, unknown>>([...byKey].map(([k, v]): [string, Record<string, unknown>] => [k, v as Record<string, unknown>]));
+    for (const x of itemRows) all.set(String(x["key"]), x);
+    return [...all.values()].filter((x) => x["key"] !== key && x["work_id"] === workId && !x["synced_order"] && money(x["synced_value"]) === money(value)).length;
+  };
   for (const r of items) {
     const m = byKey.get(r.key);
     if (m && m.description && norm(m.description) !== norm(r.description)) {
@@ -123,20 +148,37 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false)
       mismatchKeys.add(r.key);
       continue;
     }
-    if (m) {
+    // Controle desencontrado (herança da planilha embaralhada de 19/11): aponta para um serviço de outro Nº Orç., ou
+    // guarda o pedido+valor que nesta leitura é de outra linha. O item é casado de novo, sem nunca criar serviço.
+    const linked = m?.work_id ? works.find((x) => x.id === m.work_id) : undefined;
+    const isPool = !!linked && (linked.id === scaffold?.id || linked.id === boiler?.id);
+    const linkedQuote = (linked?.quote_number ?? "").trim();
+    const so = String(m?.synced_order ?? "");
+    const wrongLink = !!linked && !isPool && isQuote(r.quote) && isQuote(linkedQuote) && linkedQuote !== r.quote;
+    const stale = !!m && !!so && so !== (r.order ?? "") && parsed.some((x) => x.key !== r.key && x.order === so && money(x.value) === money(m.synced_value));
+    const rematch = wrongLink || stale;
+    if (m && !rematch) {
       // Serviço criado pela leitura: o pedido que chegou depois ("SEM" → número) ou o valor novo troca a linha que a leitura gravou.
-      const w = m.work_id ? works.find((x) => x.id === m.work_id) : undefined;
+      const w = linked;
       // Também no Contrato Andaimes, onde a leitura acrescenta as linhas dos pedidos de andaime.
       // Só quando o pedido chega (antes sem número) ou o valor muda com o mesmo pedido; pedido já gravado nunca é trocado por outro.
-      const numberOk = !(m.synced_order ?? "") || (r.order ?? "") === (m.synced_order ?? "");
-      if (!numberOk && ((r.order ?? null) !== (m.synced_order ?? null))) notes.push(`Pedido não trocado (${r.quote || r.key}): gravado ${m.synced_order}, planilha ${r.order ?? "sem número"}`);
-      if (w && numberOk && (m.action === "created" || w.id === scaffold?.id || w.id === boiler?.id) && ((r.order ?? null) !== (m.synced_order ?? null) || r.value !== Number(m.synced_value ?? 0))) {
+      const numberOk = !so || (r.order ?? "") === so;
+      if (!numberOk) notes.push(`Pedido não trocado (${r.quote || r.key}): gravado ${m.synced_order}, planilha ${r.order ?? "sem número"}`);
+      if (w && numberOk && ((r.order ?? null) !== (m.synced_order ?? null) || r.value !== Number(m.synced_value ?? 0))) {
         const orders = (w.orders ?? []).slice();
-        const i = orders.findIndex((o) => String(o.number ?? "") === (m.synced_order ?? "") && Number(o.value ?? 0) === Number(m.synced_value ?? 0));
-        if (i >= 0) {
+        const i = orders.findIndex((o) => String(o.number ?? "") === so && Number(o.value ?? 0) === Number(m.synced_value ?? 0));
+        if (i >= 0 && (m.action === "created" || isPool)) {
           orders[i] = { ...orders[i], number: r.order ?? "", value: r.value };
           await saveOrders(w, orders);
           updated++;
+          await upsertItem({ key: r.key, ...base(r), action: m.action, work_id: w.id, synced_order: r.order, synced_value: r.value });
+          continue;
+        }
+        // Serviço que já existia (criado à mão): quando o pedido chega, o número entra na linha sem número do mesmo
+        // valor (ou vira linha nova se o serviço não tem o número); o valor lançado à mão não é mexido.
+        if (!isPool && !so && r.order) {
+          const next = attachOrder(orders, r.order, r.value, date);
+          if (next) { await saveOrders(w, next); updated++; }
           await upsertItem({ key: r.key, ...base(r), action: m.action, work_id: w.id, synced_order: r.order, synced_value: r.value });
           continue;
         }
@@ -144,25 +186,41 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false)
       await upsertItem({ key: r.key, ...base(r), action: m.action, work_id: m.work_id, synced_order: m.synced_order, synced_value: m.synced_value });
       continue;
     }
-    const hit = matchWork(r, works);
+    const hit = matchWork(r, works, contractIds);
     if (hit) {
-      // Já existe: só acrescenta o pedido se o serviço ainda não o tem (ex.: medição mensal do Inbound).
-      if (r.order && !(hit.orders ?? []).some((o) => String(o.number ?? "") === r.order)) {
-        await saveOrders(hit, [...(hit.orders ?? []), { number: r.order, value: r.value, date }]);
-        updated++;
+      // Já existe: o pedido só entra se o serviço ainda não o tem, e na linha sem número do mesmo valor quando há uma
+      // (pedido que chegou depois), para o valor do serviço não dobrar; senão, linha nova (ex.: medição mensal do Inbound).
+      const next = attachOrder(hit.orders ?? [], r.order, r.value, date);
+      // Ao recasar um controle desencontrado a leitura não acrescenta linha (o serviço pode ter o pedido antigo): só avisa.
+      if (rematch && next && next.length > (hit.orders ?? []).length) {
+        notes.push(`Pedido a conferir (${r.quote || r.key}): "${hit.name.slice(0, 40)}" não tem o pedido ${r.order} da planilha`);
+        continue;
       }
+      if (next) { await saveOrders(hit, next); updated++; }
+      if (rematch) notes.push(`Vínculo corrigido (${r.quote || r.key}): ${hit.name.slice(0, 50)}`);
       await upsertItem({ key: r.key, ...base(r), action: "existing", work_id: hit.id, synced_order: r.order, synced_value: r.value });
       continue;
     }
-    // Andaime → Contrato Andaimes; Caldeiraria → Base Calderaria (pela Categoria): entra como linha nova, não cria serviço.
+    // Andaime → Contrato Andaimes (pela Categoria): entra como linha, não cria serviço. Nunca repete a linha: pedido que
+    // o Contrato Andaimes já tem, ou linha sem número do mesmo valor que não é de outro item, só liga o item a ela.
     // Desde 01/12/2026 Caldeiraria vira serviço próprio, 1 a 1 (Base Calderaria inativada).
     const pool = scaffold && isScaffoldRow(r) ? scaffold : null;
     if (pool) {
-      await saveOrders(pool, [...(pool.orders ?? []), { number: r.order ?? "", value: r.value, date }]);
-      updated++;
+      const orders = pool.orders ?? [];
+      const spare = orders.filter((o) => blankNumber(o.number) && money(o.value) === money(r.value)).length - trackedBlanks(pool.id, r.value, r.key);
+      let next: MarsOrder[] | null = null;
+      if (r.order) {
+        if (!orders.some((o) => String(o.number ?? "").trim() === r.order)) {
+          const i = spare > 0 ? orders.findIndex((o) => blankNumber(o.number) && money(o.value) === money(r.value)) : -1;
+          next = i >= 0 ? orders.map((o, j) => (j === i ? { ...o, number: r.order! } : o)) : [...orders, { number: r.order, value: r.value, date }];
+        }
+      } else if (spare <= 0) next = [...orders, { number: "", value: r.value, date }];
+      if (next) { await saveOrders(pool, next); updated++; }
+      if (rematch) notes.push(`Vínculo corrigido (${r.quote || r.key}): ${pool.name}`);
       await upsertItem({ key: r.key, ...base(r), action: "existing", work_id: pool.id, synced_order: r.order, synced_value: r.value });
       continue;
     }
+    if (rematch) { notes.push(`Vínculo a conferir (${r.quote || r.key}): o controle aponta para ${linked ? `"${linked.name.slice(0, 40)}"` : "outro pedido"} e não há serviço próprio do item`); continue; }
     // Serviço novo só com Nº Orç. de verdade (linhas como "SALDO" ou de controle não viram serviço).
     if (!isQuote(r.quote)) { notes.push(`Linha sem Nº Orç. não virou serviço: ${r.description.slice(0, 60)}`); continue; }
     const id = crypto.randomUUID();
@@ -185,43 +243,82 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false)
   }
   if (mismatch.length) notes.push(`Não alterado (descrição diferente da gravada): ${mismatch.join(" · ")}`);
 
-  // Medição do contrato (só a tabela de ordens): novas linhas nos serviços do contrato. Cada medição tem pedido novo
-  // (na planilha vem "Medição"): usa o pedido do faturamento da MARS no mês com o valor do contrato; sem ele, um
-  // provisório "MEDIÇÃO <mês>", trocado nas leituras seguintes quando o faturamento chegar.
-  const contract = parsed.find((r) => r.table === "ordens" && r.contract);
-  const ckey = `C:${ym}`;
-  if (contract) {
-    const total = contract.value > 0 ? contract.value : MARS_CONTRACT_VALUE;
-    const used = new Set(works.flatMap((w) => (w.orders ?? []).map((o) => String(o.number ?? ""))));
-    const placeholder = `MEDIÇÃO ${ym}`;
-    const { data: noteRows, error: ne } = await supabaseAdmin.from("billing_sync_notes").select("order_number, amount, issued_at")
-      .ilike("client_name", "%MARS%").eq("cancelled", false).gte("issued_at", `${ym}-01`).lt("issued_at", `${nextMonth(ym)}-01`)
-      .gte("amount", total - 1).lte("amount", total + 1).not("order_number", "is", null);
-    if (ne) throw dbError("notas da medição", ne);
-    const realOrder = (noteRows ?? []).map((n) => String(n.order_number ?? "").trim()).find((o) => /^\d{6,}$/.test(o) && (!used.has(o) || byKey.get(ckey)?.synced_order === o));
-    const m = byKey.get(ckey);
-    if (!m) {
-      // Contrato já medido no mês à mão (linhas do pedido do contrato com data no mês): só registra.
-      if (contractMeasured(works, ym)) {
-        await upsertItem({ key: ckey, ...base(contract), action: "contract", work_id: null, synced_order: MARS_CONTRACT_ORDER, synced_value: total });
-      } else {
-        const split = splitContract(works, ym, total);
-        if (!split.length) notes.push("Medição do contrato sem serviços com o pedido do contrato no mês anterior");
-        const number = realOrder ?? placeholder;
-        for (const s of split) {
-          const w = works.find((x) => x.id === s.id)!;
-          await saveOrders(w, [...(w.orders ?? []), { number, value: s.value, date }]);
-          updated++;
-        }
-        if (split.length) await upsertItem({ key: ckey, ...base(contract), action: "contract", work_id: null, synced_order: number, synced_value: total });
-      }
-    } else if (m.synced_order === placeholder && realOrder) {
-      for (const w of works.filter((x) => (x.orders ?? []).some((o) => String(o.number ?? "") === placeholder))) {
-        await saveOrders(w, (w.orders ?? []).map((o) => (String(o.number ?? "") === placeholder ? { ...o, number: realOrder } : o)));
-        updated++;
-      }
-      await upsertItem({ key: ckey, ...base(contract), action: "contract", work_id: null, synced_order: realOrder, synced_value: m.synced_value });
+  // Contrato Sanitation. Desde 12/2026 cada item do contrato vem numa linha própria da planilha (bloco "Medição" abaixo
+  // da linha CONTRATO SANITATION) e entra como a linha do mês no serviço que já existe, com o valor da planilha (sem
+  // rateio). O pedido muda todo mês e chega depois: a linha nasce sem número no começo do mês (com o valor do mês
+  // anterior até a planilha trazer os itens) e recebe o número quando ele aparece na planilha ou no faturamento da MARS
+  // do mês com o valor do contrato (±R$ 1). A nota chega cheia e o faturamento a reparte pelo valor da linha de cada
+  // serviço (billing_sync_process, método split). Uma linha por serviço e por mês: reler nunca cria a segunda.
+  const cAll = parsed.filter((r) => r.contractItem && !r.cancelled && r.value > 0);
+  const cRows = cAll.some((r) => r.table === "ordens") ? cAll.filter((r) => r.table === "ordens") : cAll;
+  const deleteKeys: string[] = [];
+  if (cRows.length || ym === curMonth()) {
+    const ckey = `C:${ym}`;
+    const cm = byKey.get(ckey);
+    const prevReal = orderOf(cm?.synced_order); // pedido do mês já gravado: nunca é trocado por outro
+    const monthOrders = new Set((mapped ?? []).filter((m) => String(m.key).startsWith("C:")).map((m) => orderOf(m.synced_order)).filter((n): n is string => !!n));
+    const isContractNumber = (n: string) => n === MARS_CONTRACT_ORDER || monthOrders.has(n) || isContractPlaceholder(n) || blankNumber(n);
+    // Linhas do contrato que o mês já tem (por serviço).
+    const had: ContractItem[] = works.filter((w) => contractIds.has(w.id)).flatMap((w) => {
+      const idx = contractMonthLines(w, ym, prevReal ?? "");
+      return idx.length ? [{ workId: w.id, name: w.name, value: money(idx.reduce((a, i) => a + Number((w.orders ?? [])[i]?.value ?? 0), 0)), rows: [] }] : [];
+    });
+    let cItems: ContractItem[] = [];
+    let unmatched: MarsRow[] = [];
+    let carried = false;
+    if (cRows.length) ({ items: cItems, unmatched } = matchContractItems(cRows, works, known, contractIds));
+    else if (had.length || cm) cItems = had; // mês já aberto e planilha ainda sem os itens: só falta o número
+    else {
+      cItems = carryContract(works, ym, contractIds, isContractNumber);
+      carried = cItems.length > 0;
+      if (!carried) notes.push("Contrato: nenhum serviço com linha do contrato no mês anterior para abrir o mês");
     }
+    const total = money(cItems.reduce((a, i) => a + i.value, 0));
+    const sheetOrder = contractSheetOrder(cRows);
+    let number = prevReal ?? "";
+    if (cItems.length && !prevReal) {
+      // Número que já é de outro mês (a aba nova costuma vir com o pedido do mês anterior copiado) não vale.
+      const used = new Set<string>([MARS_CONTRACT_ORDER]);
+      for (const w of works) for (const o of w.orders ?? []) { const n = orderOf(o.number); if (n && String(o.date ?? "").slice(0, 7) !== ym) used.add(n); }
+      for (const m of mapped ?? []) { const n = orderOf(m.synced_order); if (n && String(m.key).startsWith("C:") && m.key !== ckey) used.add(n); }
+      if (sheetOrder && !used.has(sheetOrder)) number = sheetOrder;
+      else if (total > 0) {
+        const { data: noteRows, error: ne } = await supabaseAdmin.from("billing_sync_notes").select("order_number, amount, issued_at, status")
+          .ilike("client_name", "%MARS%").eq("cancelled", false).gte("issued_at", `${ym}-01`).lt("issued_at", `${nextMonth(ym)}-01`)
+          .gte("amount", total - 1).lte("amount", total + 1).not("order_number", "is", null);
+        if (ne) throw dbError("notas da medição", ne);
+        // Primeiro a nota ainda pendente (é ela que espera o pedido), depois a mais antiga do mês.
+        const pick = (noteRows ?? []).slice()
+          .sort((a, b) => Number(b.status === "pending") - Number(a.status === "pending") || String(a.issued_at).localeCompare(String(b.issued_at)))
+          .map((n) => orderOf(n.order_number)).find((o) => !!o && !used.has(o));
+        if (pick) number = pick;
+      }
+    } else if (prevReal && sheetOrder && sheetOrder !== prevReal) {
+      notes.push(`Pedido do contrato não trocado (${ym}): gravado ${prevReal}, planilha ${sheetOrder}`);
+    }
+    // Quem tinha linha no mês e saiu da planilha perde a linha (só com todos os itens casados, para não tirar por engano).
+    const drop = cRows.length && !unmatched.length ? had.filter((h) => !cItems.some((i) => i.workId === h.workId)).map((h) => h.workId) : [];
+    const plan = planContractMonth(works, ym, cItems, number, `${ym}-01`, drop);
+    for (const [id, orders] of plan) { await saveOrders(works.find((x) => x.id === id)!, orders); updated++; }
+    if (cItems.length) {
+      const headRow = parsed.find((r) => r.contract && !isQuote(r.quote) && r.table === "ordens") ?? parsed.find((r) => r.contract && !isQuote(r.quote));
+      const now = new Date().toISOString();
+      const ctl = (key: string, description: string, value: number, work_id: string | null) => ({
+        key, ref_month: ym, source: "ordens", quote: "Medição", order_number: number || null, description, value,
+        requester: headRow?.requester || null, category: headRow?.category || null, sheet_status: headRow?.status || null, notes: headRow?.notes || null,
+        updated_at: now, action: "contract", work_id, synced_order: number || null, synced_value: value,
+      });
+      await upsertItem(ctl(ckey, headRow?.description || `CONTRATO SANITATION ${ym}`, total, null));
+      // Vínculo item → serviço: nos meses seguintes o item vai direto ao mesmo serviço, mesmo que o serviço mude de nome.
+      for (const it of cItems) for (const row of it.rows) await upsertItem(ctl(`CI:${row.nameKey}`, row.description, row.value, it.workId));
+      // Registros antigos desses itens como item comum (ligados ao serviço errado pelo pedido) saem do controle.
+      const names = new Set(cItems.flatMap((i) => i.rows.map((x) => x.nameKey)));
+      for (const m of mapped ?? []) if (/^[PD]:/.test(String(m.key)) && !isQuote(String(m.quote ?? "")) && names.has(sameName(m.description))) deleteKeys.push(String(m.key));
+      const brl = total.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+      if (carried) notes.push(`Contrato ${ym}: pedido sem número aberto em ${cItems.length} serviço(s) com o valor do mês anterior (${brl})`);
+      if (number && number !== prevReal) notes.push(`Contrato ${ym}: pedido ${number} lançado em ${cItems.length} serviço(s) (${brl})`);
+    }
+    for (const r of unmatched) notes.push(`Item do contrato sem serviço correspondente (não lançado): ${r.description.slice(0, 60)}`);
   }
   if (newWorks.length) {
     const { error } = await supabaseAdmin.from("works").insert(newWorks as never);
@@ -245,8 +342,8 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false)
   // Ordens primeiro (o faturamento repete o item com outro CC às vezes); Contrato Andaimes junta vários itens e não recebe sufixo.
   const seenSuffix = new Set<string>();
   for (const r of [...parsed.filter((x) => x.table === "ordens"), ...parsed.filter((x) => x.table !== "ordens")]) {
-    if (!r.suffix || r.contract || r.cancelled || isScaffoldRow(r) || mismatchKeys.has(r.key)) continue;
-    const wid = itemWork.get(r.key) ?? byKey.get(r.key)?.work_id ?? matchWork(r, works)?.id ?? null;
+    if (!r.suffix || r.contract || r.contractItem || r.cancelled || isScaffoldRow(r) || mismatchKeys.has(r.key)) continue;
+    const wid = itemWork.get(r.key) ?? byKey.get(r.key)?.work_id ?? matchWork(r, works, contractIds)?.id ?? null;
     const w = wid ? works.find((x) => x.id === wid) : undefined;
     const cur = (w?.cc_suffix ?? "").trim();
     if (!w || suffixFor.has(w.id) || seenSuffix.has(w.id) || newWorks.some((n) => n["id"] === w.id)) continue;
@@ -263,6 +360,10 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false)
   if (itemRows.length) {
     const { error } = await supabaseAdmin.from("mars_sync_items").upsert([...new Map(itemRows.map((x) => [String(x["key"]), x])).values()] as never, { onConflict: "key" });
     if (error) throw dbError("controle da leitura (gravar)", error);
+  }
+  if (deleteKeys.length) {
+    const { error } = await supabaseAdmin.from("mars_sync_items").delete().in("key", deleteKeys);
+    if (error) notes.push(`Controle antigo dos itens do contrato não apagado: ${error.message}`);
   }
   return { created, updated, ignored, firstRun, message: notes.join(" · ") };
 }

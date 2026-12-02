@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { contractMeasured, findBoilerWork, findScaffoldWork, isBoilerRow, isScaffoldRow, marsFile, marsSheetName, matchWork, parseMarsSheet, rowsToSync, splitContract, type MarsWork } from "./mars-sync";
+import {
+  attachOrder, carryContract, contractMonthLines, contractSheetOrder, contractWorkIds, findBoilerWork, findScaffoldWork, isBoilerRow, isScaffoldRow,
+  marsFile, marsSheetName, matchContractItems, matchWork, parseMarsSheet, planContractMonth, rowsToSync, type MarsWork,
+} from "./mars-sync";
 
 const sheet: unknown[][] = [
   ["FATURAMENTO MARS 2026"],
@@ -54,18 +57,12 @@ describe("planilha da MARS", () => {
     expect(matchWork(r!, [{ id: "m", name: ` ${r!.description.toLowerCase()} `, quote_number: null, orders: [] }])?.id).toBe("m");
     expect(matchWork({ ...r!, quote: "Medição", order: "4800321760", description: "Carta de medição Inbound" }, works)?.id).toBe("b");
   });
-  it("divide a medição do contrato na proporção do mês anterior, somando o total", () => {
-    const works: MarsWork[] = [
-      { id: "s", name: "Contrato Sanitation", quote_number: null, orders: [{ number: "4500777910", value: 80000, date: "2026-10-21" }] },
-      { id: "a", name: "Adc - X", quote_number: null, orders: [{ number: "4500777910", value: 20000, date: "2026-10-21" }, { number: "999", value: 50, date: "2026-10-21" }] },
-      { id: "o", name: "Outro", quote_number: null, orders: [{ number: "4500777910", value: 5, date: "2026-09-21" }] },
-    ];
-    const split = splitContract(works, "2026-11", 188131.05);
-    expect(split.map((s) => s.id)).toEqual(["s", "a"]);
-    expect(split.reduce((a, s) => a + s.value, 0)).toBeCloseTo(188131.05, 2);
-    expect(split[0]!.value).toBeCloseTo(150504.84, 2);
-    expect(contractMeasured(works, "2026-10")).toBe(true);
-    expect(contractMeasured(works, "2026-11")).toBe(false);
+  it("serviço do contrato não recebe item comum pelo pedido nem pelo nome", () => {
+    const works: MarsWork[] = [{ id: "c", name: "Contrato Sanitation", quote_number: "10 - Carta", orders: [{ number: "4800321874", value: 80000, date: "2026-11-17" }] }];
+    const [r] = rowsToSync(parseMarsSheet(sheet), false);
+    const row = { ...r!, quote: "26/653", order: "4800321874" };
+    expect(matchWork(row, works)?.id).toBe("c");
+    expect(matchWork(row, works, new Set(["c"]))).toBeUndefined();
   });
   it("andaime vai para o Contrato Andaimes", () => {
     expect(isScaffoldRow({ description: "MONTAGEM DE ANDAIME PARA TROCA DE SILOS" })).toBe(true);
@@ -141,5 +138,108 @@ describe("item só com Nº Orç. (sem pedido)", () => {
     ]);
     const out = rowsToSync(rows, false);
     expect(out.map((r) => [r.key, r.order])).toEqual([["Q:26/700", null], ["Q:26/701", null]]);
+  });
+});
+
+describe("contrato com os itens lançados separados (12/2026)", () => {
+  // Aba de dezembro: a linha cheia sem valor e, abaixo, uma linha "Medição" por item, todas com o pedido do mês.
+  const dez: unknown[][] = [
+    ["GESTÃO DE ORDENS DE SERVIÇOS"],
+    ["Nº ORÇ.", "CATEGORIA", "SULFIXO C.C", "N° PEDIDO", "CLIENTE", "DESCRIÇÃO", "VALOR", "STATUS", "RESPONSÁVEL", "PRAZO", "OBSERVAÇÃO"],
+    ["Medição", "SANITIZAÇÃO", 224, 4800322233, "Beatriz", "CONTRATO SANITATION - DEZEMBRO (Medição Completa)", "", "Em execução", "", "", ""],
+    ["Medição", "SANITIZAÇÃO", 224, 4800322233, "Beatriz", "CONTRATO SANITATION", 81713.12, "Em execução", "", "", ""],
+    ["Medição", "SANITIZAÇÃO", 224, 4800322233, "Beatriz", "Adc - Ciclofiltro MT", 14720.92, "Em execução", "", "", ""],
+    ["Medição", "SANITIZAÇÃO", 224, 4800322233, "Beatriz", "Adc - Ciclofiltro MA/MT", 10468.26, "Em execução", "", "", ""],
+    ["Medição", "SALDO CLIENTE", 237, 4800322233, "Beatriz", "Adc - Roletes C&T", 5598.63, "Em execução", "", "", ""],
+    ["Contrato", "LOGÍSTICA", 235, 4500744891, "Natália", "LIMPEZA E ASPIRAÇÃO DE RACKS", 2713.34, "Em execução", "", "", ""],
+    ["26/540", "OPERAÇÕES", 223, 4500778184, "Luís", "FECHAMENTO VAOS", 30000, "Aguardando execução", "", "", ""],
+    ["Medição", "OPERAÇÕES", 223, "SEM", "Diego", "11 - Carta de medição Inbound - Novembro 2026", 1454.92, "Já realizado", "", "", ""],
+    ["26/653", "SALDO CLIENTE", 237, 4800321874, "Beatriz", "MDO ADICIONAL DE DOMINGO CONTRATO SANITATION - 29.11", 1160.86, "Abatido do Saldo", "", "", ""],
+  ];
+  const line = (number: string, value: number, date: string) => ({ number, value, date });
+  const mk = (): MarsWork[] => [
+    { id: "s", name: "Contrato Sanitation", quote_number: "10 - Carta", orders: [line("4500777910", 81713.12, "2026-10-21"), line("4800321874", 83037.27, "2026-11-17"), line("MEDIÇÃO 2026-12", 83037.27, "2026-12-01")] },
+    { id: "mt", name: "Adc - Ciclfiltro MT", quote_number: "10 - Carta", orders: [line("4500777910", 14720.92, "2026-10-21"), line("4800321874", 14959.47, "2026-11-17"), line("MEDIÇÃO 2026-12", 14959.47, "2026-12-01")] },
+    { id: "mamt", name: "Adc - Ciclofiltro MA/MT", quote_number: "10 - Carta", orders: [line("4500777910", 10468.26, "2026-10-21"), line("4800321874", 10637.89, "2026-11-17"), line("MEDIÇÃO 2026-12", 10637.89, "2026-12-01")] },
+    { id: "rol", name: "Adc - Roletes C&T", quote_number: "10 - Carta", orders: [line("4500777910", 5598.63, "2026-10-21"), line("4800321874", 5689.35, "2026-11-17"), line("MEDIÇÃO 2026-12", 5689.35, "2026-12-01")] },
+    { id: "x", name: "FECHAMENTO VAOS", quote_number: "26/540", orders: [line("4500778184", 30000, "2026-11-10")] },
+  ];
+  const inMonth = (w: MarsWork, ym: string) => (w.orders ?? []).filter((o) => String(o.date).startsWith(ym));
+
+  it("separa a linha cheia, os itens e o que não é do contrato", () => {
+    const rows = parseMarsSheet(dez);
+    expect(rows.filter((r) => r.contractItem).map((r) => r.description)).toEqual(["CONTRATO SANITATION", "Adc - Ciclofiltro MT", "Adc - Ciclofiltro MA/MT", "Adc - Roletes C&T"]);
+    expect(rows[0]!.contract).toBe(true);
+    expect(rows[0]!.contractItem).toBe(false);
+    // Racks ("Contrato"), Inbound (fora do bloco) e o item com Nº Orç. não são itens do contrato.
+    expect(rows.filter((r) => /RACKS|Inbound|DOMINGO/.test(r.description)).some((r) => r.contractItem)).toBe(false);
+    // Nenhum item do contrato segue para a criação de serviço.
+    expect(rowsToSync(rows, false).map((r) => r.quote)).toEqual(["Contrato", "26/540", "Medição"]);
+    expect(contractSheetOrder(rows.filter((r) => r.contractItem))).toBe("4800322233");
+  });
+
+  it("bloco sem a linha cheia: o item CONTRATO SANITATION abre o bloco", () => {
+    const rows = parseMarsSheet([dez[0]!, dez[1]!, dez[3]!, dez[4]!, dez[8]!]);
+    expect(rows.map((r) => r.contractItem)).toEqual([true, true, false]);
+    expect(rows[0]!.contract).toBe(false);
+  });
+
+  it("cada item vai para o serviço que já existe, mesmo com o nome quase igual", () => {
+    const works = mk();
+    const ids = contractWorkIds(works);
+    expect([...ids].sort()).toEqual(["mamt", "mt", "rol", "s"]);
+    const { items, unmatched } = matchContractItems(parseMarsSheet(dez).filter((r) => r.contractItem), works, new Map(), ids);
+    expect(unmatched).toHaveLength(0);
+    expect(Object.fromEntries(items.map((i) => [i.workId, i.value]))).toEqual({ s: 81713.12, mt: 14720.92, mamt: 10468.26, rol: 5598.63 });
+    // Item novo sem serviço não cria nada: fica de fora e é avisado.
+    const extra = parseMarsSheet([dez[0]!, dez[1]!, dez[2]!, ["Medição", "", "", 4800322233, "B", "Adc - Serviço Novo", 100, "", "", "", ""]]).filter((r) => r.contractItem);
+    expect(matchContractItems(extra, works, new Map(), ids).unmatched.map((r) => r.description)).toEqual(["Adc - Serviço Novo"]);
+    // Vínculo gravado vale antes do nome.
+    expect(matchContractItems(extra, works, new Map([["ADC SERVICO NOVO", "rol"]]), ids).items[0]!.workId).toBe("rol");
+  });
+
+  it("troca a linha provisória do mês pelo valor da planilha e o pedido, sem criar a segunda", () => {
+    const works = mk();
+    const ids = contractWorkIds(works);
+    const { items } = matchContractItems(parseMarsSheet(dez).filter((r) => r.contractItem), works, new Map(), ids);
+    const plan = planContractMonth(works, "2026-12", items, "4800322233", "2026-12-01");
+    expect(plan.size).toBe(4);
+    for (const [id, orders] of plan) works.find((w) => w.id === id)!.orders = orders;
+    const dec = works.flatMap((w) => inMonth(w, "2026-12"));
+    expect(dec).toHaveLength(4);
+    expect(dec.every((o) => o.number === "4800322233")).toBe(true);
+    expect(dec.reduce((a, o) => a + Number(o.value), 0)).toBeCloseTo(112500.93, 2);
+    // Outubro e novembro não mudam.
+    expect(works[0]!.orders!.slice(0, 2).map((o) => o.value)).toEqual([81713.12, 83037.27]);
+    // Reler não muda nada.
+    expect(planContractMonth(works, "2026-12", items, "4800322233", "2026-12-01").size).toBe(0);
+  });
+
+  it("começo do mês: linha sem número com o valor do mês anterior; o pedido entra depois na mesma linha", () => {
+    const works = mk();
+    const ids = contractWorkIds(works);
+    const isNum = (n: string) => n === "4500777910" || n === "4800321874" || n.startsWith("MEDIÇÃO") || !n;
+    const carried = carryContract(works, "2027-01", ids, isNum);
+    expect(Object.fromEntries(carried.map((i) => [i.workId, i.value]))).toEqual({ s: 83037.27, mt: 14959.47, mamt: 10637.89, rol: 5689.35 });
+    for (const [id, orders] of planContractMonth(works, "2027-01", carried, "", "2027-01-01")) works.find((w) => w.id === id)!.orders = orders;
+    expect(works.map((w) => contractMonthLines(w, "2027-01").length)).toEqual([1, 1, 1, 1, 0]);
+    expect(inMonth(works[0]!, "2027-01")).toEqual([{ number: "", value: 83037.27, date: "2027-01-01" }]);
+    // O pedido chega: mesma linha, agora com número; reler de novo não muda.
+    for (const [id, orders] of planContractMonth(works, "2027-01", carried, "4800323000", "2027-01-01")) works.find((w) => w.id === id)!.orders = orders;
+    expect(inMonth(works[0]!, "2027-01")).toEqual([{ number: "4800323000", value: 83037.27, date: "2027-01-01" }]);
+    expect(planContractMonth(works, "2027-01", carried, "4800323000", "2027-01-01").size).toBe(0);
+    // Quem saiu do contrato perde a linha do mês.
+    const drop = planContractMonth(works, "2027-01", carried.filter((i) => i.workId !== "rol"), "4800323000", "2027-01-01", ["rol"]);
+    expect(drop.get("rol")!.some((o) => String(o.date).startsWith("2027-01"))).toBe(false);
+  });
+});
+
+describe("pedido que chega depois num serviço que já existe", () => {
+  it("entra na linha sem número do mesmo valor, sem dobrar o valor do serviço", () => {
+    expect(attachOrder([{ number: "", value: 3457.91, date: "2026-11-20" }], "4500782895", 3457.91, "2026-12-02")).toEqual([{ number: "4500782895", value: 3457.91, date: "2026-11-20" }]);
+    expect(attachOrder([{ number: "4500782895", value: 3457.91 }], "4500782895", 3457.91, "2026-12-02")).toBeNull();
+    expect(attachOrder([{ number: "SEM", value: 10 }], null, 10, "2026-12-02")).toBeNull();
+    // Sem linha em branco do mesmo valor (ex.: medição mensal do Inbound): linha nova.
+    expect(attachOrder([{ number: "4800321760", value: 1456.07 }], "4800322000", 1454.92, "2026-12-02")).toHaveLength(2);
   });
 });

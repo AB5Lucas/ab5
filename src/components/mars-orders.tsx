@@ -12,7 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { syncMarsNow } from "@/lib/billing-sync.functions";
 import { RUN_STATUS, syncPoll } from "@/components/industry-billing";
-import { MARS_CONTRACT_ORDER, marsFile } from "@/lib/mars-sync";
+import { marsFile } from "@/lib/mars-sync";
 
 const brl = (n: number | null) => (n == null ? "—" : Number(n).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
 const when = (s: string | null) => (s ? new Date(s).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—");
@@ -25,8 +25,8 @@ const ACTION: Record<string, { label: string; cls: string }> = {
 
 /**
  * Pedidos › MARS MM: leitura diária da planilha "Faturamento MARS <ano>.xlsx" (aba do mês, tabela GESTÃO DE ORDENS DE
- * SERVIÇOS). Cada item vira um serviço (BDI, andamento 100%, gestor Felipe Hideki Oki); a medição do CONTRATO
- * SANITATION vira novas linhas do pedido do contrato nos serviços que já o têm.
+ * SERVIÇOS). Cada item vira um serviço (BDI, andamento 100%, gestor Felipe Hideki Oki); cada item do CONTRATO
+ * SANITATION (uma linha "Medição" por item) vira a linha do mês no serviço do contrato que já existe.
  */
 export function MarsOrders() {
   const qc = useQueryClient();
@@ -92,8 +92,10 @@ export function MarsOrders() {
       </div>
       <p className="text-xs text-muted-foreground">
         Cada item da planilha vira um serviço próprio (não mensal), com BDI e andamento 100% (dá para mudar depois em Resultados). O
-        CONTRATO SANITATION não cria serviço: cada medição entra como nova linha do pedido {MARS_CONTRACT_ORDER} nos serviços do contrato,
-        na proporção da medição anterior, somando o valor do contrato. Itens cancelados e pedidos já lançados em algum serviço não são criados de novo.
+        CONTRATO SANITATION não cria serviço: cada item do contrato (linhas "Medição" abaixo dele na planilha) entra como a linha do mês
+        no serviço que já existe, com o valor da planilha. A linha nasce sem número no começo do mês e recebe o pedido quando ele chega
+        (pela planilha ou pelo faturamento da MARS com o valor do contrato); a nota cheia é repartida entre os serviços. Itens cancelados
+        e pedidos já lançados em algum serviço não são criados de novo.
       </p>
       <div className="space-y-1">
         <Label className="block text-xs">Mostrar</Label>
