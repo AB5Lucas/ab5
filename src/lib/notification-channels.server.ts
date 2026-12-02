@@ -23,6 +23,16 @@ export function vapidKeys(): VapidKeys | null {
   return { publicKey, privateKey, subject: env("VAPID_SUBJECT") ?? "mailto:nao-responda@ab5.com.br" };
 }
 
+/** A Meta não aceita quebra de linha, tabulação nem 4+ espaços seguidos em variável de modelo, nem variável vazia. */
+const metaText = (t: string, max = 1000) => (t.replace(/\s*\n+\s*/g, " | ").replace(/[\t ]{2,}/g, " ").trim() || "—").slice(0, max);
+function metaParams(text: string, params?: [string, string]): string[] {
+  if ((env("WHATSAPP_TEMPLATE_PARAMS") ?? "1") === "2") {
+    const [a, b] = params ?? ["", text];
+    return [metaText(a, 120), metaText(b)];
+  }
+  return [metaText(text)];
+}
+
 export type WhatsAppProvider = "omni" | "zapi" | "meta" | null;
 /**
  * Meta Cloud API primeiro (02/12): é a API oficial do próprio WhatsApp, sem intermediário e sem mensalidade (a Meta cobra
@@ -95,7 +105,11 @@ ${url ? `<p><a href="${esc(url)}" style="background:#111;color:#fff;padding:8px 
   }
 }
 
-export async function sendWhatsApp(phone: string | null, text: string): Promise<SendResult> {
+/**
+ * params: campos do modelo da Meta quando WHATSAPP_TEMPLATE_PARAMS = "2" — {{1}} = nº da SC, {{2}} = o que aconteceu
+ * (02/12: modelo só com a variável a Meta classifica como Marketing; com o nº da SC no texto fica Utilidade).
+ */
+export async function sendWhatsApp(phone: string | null, text: string, params?: [string, string]): Promise<SendResult> {
   const provider = whatsappProvider();
   if (!provider) return { status: "skipped_no_config", error: "Provedor de WhatsApp não configurado (Z-API Omni, Z-API ou Meta Cloud API)" };
   const to = normalizeWhatsApp(phone);
@@ -126,7 +140,7 @@ export async function sendWhatsApp(phone: string | null, text: string): Promise<
           template: {
             name: env("WHATSAPP_TEMPLATE"), language: { code: env("WHATSAPP_TEMPLATE_LANG") ?? "pt_BR" },
             // A Meta não aceita quebra de linha em variável de modelo.
-            components: [{ type: "body", parameters: [{ type: "text", text: text.replace(/\s*\n+\s*/g, " | ").slice(0, 1000) }] }],
+            components: [{ type: "body", parameters: metaParams(text, params).map((t) => ({ type: "text", text: t })) }],
           },
         }),
       });
