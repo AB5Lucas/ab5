@@ -38,7 +38,7 @@ export const epiStatusOf = (sheet: Pick<Sheet, "expires_at" | "archived"> | unde
 type FormState = { collaborator_id: string; delivered_at: string; notes: string };
 const emptyForm = (): FormState => ({ collaborator_id: "", delivered_at: todayISO(), notes: "" });
 
-/** Fichas de EPI: todo colaborador ativo deve ter uma; vence 6 meses após a entrega. */
+/** Fichas de EPI: todo colaborador ativo deve ter uma; vence 1 ano após a entrega (ou a validade do cliente de integração, ex.: COCA 6 meses). */
 export function EpiSheetsPage() {
   const { canWrite } = useCurrentUser();
   const qc = useQueryClient();
@@ -68,6 +68,21 @@ export function EpiSheetsPage() {
       return data;
     },
   });
+  const validity = useQuery({
+    queryKey: ["epi-validity"],
+    queryFn: async () => {
+      const { data: cl, error } = await supabase.from("clients").select("id, epi_validity_months").not("epi_validity_months", "is", null);
+      if (error) throw error;
+      const months = new Map((cl ?? []).map((c) => [c.id, c.epi_validity_months as number]));
+      const out = new Map<string, number>();
+      if (!months.size) return out;
+      const { data: ints, error: e2 } = await supabase.from("client_integrations").select("collaborator_id, client_id").in("client_id", [...months.keys()]).range(0, 9999);
+      if (e2) throw e2;
+      for (const i of ints ?? []) { const m = months.get(i.client_id)!; out.set(i.collaborator_id, Math.min(out.get(i.collaborator_id) ?? 12, m)); }
+      return out;
+    },
+  });
+  const monthsOf = (id: string) => validity.data?.get(id) ?? 12;
   const positions = useQuery({
     queryKey: ["positions"],
     queryFn: async () => {
@@ -187,7 +202,7 @@ export function EpiSheetsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Fichas de EPI"
-        description="Todo colaborador ativo deve ter uma ficha de EPI. O vencimento é calculado automaticamente: 6 meses após a entrega. Clique em Vencida ou Não possui para arquivar."
+        description="Todo colaborador ativo deve ter uma ficha de EPI. O vencimento é calculado automaticamente: vence 1 ano após a entrega (6 meses para quem tem integração na COCA). Clique em Vencida ou Não possui para arquivar."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => void copyNameList("Fichas de EPI", filtered.map((r) => r.person.full_name))}>
@@ -269,7 +284,7 @@ export function EpiSheetsPage() {
                 <TableCell className="font-medium">{p.full_name}</TableCell>
                 <TableCell className="hidden lg:table-cell text-sm text-muted-foreground">{(p.position_id && positionById.get(p.position_id)) || "—"}</TableCell>
                 <TableCell className="hidden md:table-cell">{sheet?.delivered_at ? formatDateBR(sheet.delivered_at) : "—"}</TableCell>
-                <TableCell className="hidden md:table-cell">{sheet?.expires_at ? formatDateBR(sheet.expires_at) : "—"}</TableCell>
+                <TableCell className="hidden md:table-cell">{sheet?.expires_at ? <>{formatDateBR(sheet.expires_at)} <span className="text-xs text-muted-foreground">({monthsOf(p.id)} meses)</span></> : "—"}</TableCell>
                 <TableCell>{statusCell(p.id, status)}</TableCell>
                 <TableCell>
                   {canWrite && (
@@ -305,7 +320,7 @@ export function EpiSheetsPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Ficha de EPI</DialogTitle>
-            <DialogDescription>O vencimento é calculado automaticamente: 6 meses após a data de entrega.</DialogDescription>
+            <DialogDescription>O vencimento é calculado automaticamente: vence 1 ano após a entrega (6 meses para quem tem integração na COCA).</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1">
@@ -329,7 +344,7 @@ export function EpiSheetsPage() {
               </div>
               <div className="space-y-1">
                 <Label>Vencimento (automático)</Label>
-                <Input readOnly value={form.delivered_at ? formatDateBR(expiryFrom(form.delivered_at, 6)) : "—"} />
+                <Input readOnly value={form.delivered_at ? formatDateBR(expiryFrom(form.delivered_at, monthsOf(form.collaborator_id))) + ` (${monthsOf(form.collaborator_id)} meses)` : "—"} />
               </div>
             </div>
             <div className="space-y-1">

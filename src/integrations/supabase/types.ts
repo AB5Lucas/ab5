@@ -4033,6 +4033,7 @@ export type Database = {
           city: string | null
           created_at: string
           distance_km: number | null
+          epi_validity_months: number | null
           has_toll: boolean
           id: string
           image_origin: string | null
@@ -4065,6 +4066,7 @@ export type Database = {
           city?: string | null
           created_at?: string
           distance_km?: number | null
+          epi_validity_months?: number | null
           has_toll?: boolean
           id?: string
           image_origin?: string | null
@@ -4096,6 +4098,7 @@ export type Database = {
           city?: string | null
           created_at?: string
           distance_km?: number | null
+          epi_validity_months?: number | null
           has_toll?: boolean
           id?: string
           image_origin?: string | null
@@ -4847,7 +4850,7 @@ export type Database = {
           collaborator_id: string
           created_at?: string
           delivered_at?: string | null
-          expires_at?: never
+          expires_at?: string | null
           id?: string
           notes?: string | null
           updated_at?: string
@@ -4857,7 +4860,7 @@ export type Database = {
           collaborator_id?: string
           created_at?: string
           delivered_at?: string | null
-          expires_at?: never
+          expires_at?: string | null
           id?: string
           notes?: string | null
           updated_at?: string
@@ -10124,6 +10127,11 @@ export type Database = {
       driver_bonus_default: { Args: { _driver_id: string }; Returns: boolean }
       easter_date: { Args: { y: number }; Returns: string }
       ensure_schedule: { Args: { _date: string }; Returns: string }
+      epi_sheet_expiry: {
+        Args: { _collab: string; _delivered: string }
+        Returns: string
+      }
+      epi_validity_for: { Args: { _collab: string }; Returns: number }
       fleet_expenses_replace: {
         Args: { p_file: string; p_rows: Json; p_source: string }
         Returns: number
