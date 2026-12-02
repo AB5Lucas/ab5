@@ -1081,8 +1081,8 @@ export function SchedulePlannerBoard({
           <LodgingDialog date={date} open={openLodging} onOpenChange={setOpenLodging} editable={editable} />
           <ScheduleExportButton date={date} />
           <ScheduleAlertsButton date={date} />
-          <ScheduleSendButton />
         </div>
+        <div className="order-2 ml-auto"><ScheduleSendButton /></div>
         <div className="order-4 basis-full empty:hidden">
           <SchedulePresence date={date} />
         </div>
