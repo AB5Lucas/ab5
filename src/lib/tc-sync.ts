@@ -198,7 +198,7 @@ export function planItem(item: TcItem, works: TcWork[], chosen: Map<string, stri
  * Rateio das lavadoras (pedido do usuário, 02/12/2026): o custo de cada lavadora é dividido em 24 execuções. Cada
  * execução (linha de pedido do serviço, da mais antiga para a mais nova, a partir da primeira) recebe um lançamento por
  * item = valor unitário (total ÷ 24) × quantidade, com a data do pedido, até a 24ª. Vale para todo pedido, mesmo em mês
- * com lavadora lançada à mão (os manuais mensais de out–dez/2026 ficaram; a recorrência deles terminou em 12/2026).
+ * com lavadora lançada à mão (os manuais mensais de out–nov/2026 ficaram; a recorrência deles terminou em 11/2026).
  */
 export const TC_RATEIO_EXECUTIONS = 24;
 export const TC_RATEIO_CATEGORY = "ferramentas";
