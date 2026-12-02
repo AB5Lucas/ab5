@@ -19,6 +19,10 @@ describe("coordinator result scope", () => {
   it("does not give unassigned coordinators any services", () => {
     expect(resultWorksForRole(works, "coordenador", [])).toEqual([]);
   });
+  it("gives an encarregado every service of a client with at least one assigned service", () => {
+    expect(resultWorksForRole(works, "encarregado", assignments).map((w) => w.id)).toEqual(["premix", "locacao"]);
+    expect(resultWorksForRole(works, "encarregado", [])).toEqual([]);
+  });
   it("keeps Cliente access limited to individual assigned services", () => {
     expect(resultWorksForRole(works, "cliente", assignments).map((w) => w.id)).toEqual(["premix"]);
   });
