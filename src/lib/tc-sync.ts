@@ -197,8 +197,8 @@ export function planItem(item: TcItem, works: TcWork[], chosen: Map<string, stri
 /**
  * Rateio das lavadoras (pedido do usuário, 02/12/2026): o custo de cada lavadora é dividido em 24 execuções. Cada
  * execução (linha de pedido do serviço, da mais antiga para a mais nova, a partir da primeira) recebe um lançamento por
- * item = valor unitário (total ÷ 24) × quantidade, até a 24ª. Execução de um mês que já tem lançamento manual de
- * lavadora (descrição com "lavadora", fora do rateio) não recebe: vale o manual; ela conta nas 24 do mesmo jeito.
+ * item = valor unitário (total ÷ 24) × quantidade, com a data do pedido, até a 24ª. Vale para todo pedido, mesmo em mês
+ * com lavadora lançada à mão (os manuais mensais de out–dez/2026 ficaram; a recorrência deles terminou em 12/2026).
  */
 export const TC_RATEIO_EXECUTIONS = 24;
 export const TC_RATEIO_CATEGORY = "ferramentas";
@@ -223,12 +223,10 @@ const rateioKey = (description: string) => { const m = description.match(RATEIO_
 export type RateioEntry = { entry_date: string; description: string; amount: number; category: string };
 /**
  * Lançamentos do rateio que faltam num serviço: as 24 primeiras execuções (linhas com número de pedido e data) × itens,
- * menos as que já existem (mesmo item e pedido na descrição) e as de mês com lavadora lançada à mão. Nunca apaga nem
- * renumera os já lançados.
+ * menos as que já existem (mesmo item e pedido na descrição). Nunca apaga nem renumera os já lançados.
  */
 export function rateioEntries(orders: TcOrder[], items: RateioItem[], existing: { description: string; entry_date: string }[]): RateioEntry[] {
   const have = new Set(existing.map((e) => rateioKey(e.description)).filter((k): k is string => !!k));
-  const manualMonths = new Set(existing.filter((e) => /lavadora/i.test(e.description) && !RATEIO_RE.test(e.description)).map((e) => String(e.entry_date).slice(0, 7)));
   const execs = orders
     .filter((o) => String(o.number ?? "").trim() && /^\d{4}-\d{2}-\d{2}/.test(String(o.date ?? "")))
     .slice().sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.number).localeCompare(String(b.number)))
@@ -236,7 +234,6 @@ export function rateioEntries(orders: TcOrder[], items: RateioItem[], existing: 
   const out: RateioEntry[] = [];
   execs.forEach((o, i) => {
     const date = String(o.date).slice(0, 10);
-    if (manualMonths.has(date.slice(0, 7))) return;
     const order = String(o.number).trim();
     for (const it of items) {
       if (have.has(`${it.name}|${order}`)) continue;

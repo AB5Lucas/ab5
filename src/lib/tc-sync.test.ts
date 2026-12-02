@@ -89,7 +89,7 @@ describe("tc-sync", () => {
     expect(workForProduct("EXTRUSADOS", ws, new Map())?.id).toBe("yok");
   });
 
-  it("rateio das lavadoras: 24 primeiras execuções, sem repetir e sem o mês com lançamento manual", () => {
+  it("rateio das lavadoras: 24 primeiras execuções, sem repetir, em todo pedido", () => {
     const batata = TC_RATEIO.find((c) => c.product === "BATATA")!.items;
     const orders = Array.from({ length: 26 }, (_, i) => ({ number: String(200800000 + i), value: 1, date: `2026-${String(8 + Math.floor(i / 5)).padStart(2, "0")}-${String(1 + (i % 5)).padStart(2, "0")}` }));
     const first = rateioEntries(orders, batata, []);
@@ -98,10 +98,12 @@ describe("tc-sync", () => {
     expect(first[0]!.description).toBe("Lavadora 10/25 new (4 un) · rateio 1/24 · pedido 200800000");
     // Relido: nada novo.
     expect(rateioEntries(orders, batata, first)).toHaveLength(0);
-    // Agosto com lavadora lançada à mão: as 5 execuções de agosto não recebem (e continuam contando nas 24).
+    // Lavadora lançada à mão no mês não muda nada: todo pedido recebe, com a data do pedido.
     const manual = rateioEntries(orders, batata, [{ description: "4 Lavadoras Frias, 1 Quente e 1 Extreme", entry_date: "2026-08-01" }]);
-    expect(manual).toHaveLength(19 * 3);
-    expect(manual[0]!.description).toContain("rateio 6/24");
+    expect(manual).toHaveLength(24 * 3);
+    expect(manual[0]).toMatchObject({ entry_date: "2026-08-01", description: expect.stringContaining("rateio 1/24") });
+    // Com os 5 primeiros já lançados, os próximos continuam a numeração.
+    expect(rateioEntries(orders, batata, first.slice(0, 15))[0]!.description).toContain("rateio 6/24");
     const yok = TC_RATEIO.find((c) => c.product === "EXTRUSADOS")!.items;
     expect(rateioEntries(orders.slice(0, 1), yok, []).map((e) => e.amount)).toEqual([1500, 675]);
   });
