@@ -1008,7 +1008,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const goBudget = canEdit && !aggMode ? () => open("orcamento") : undefined;
   const goHH = canEdit && !aggMode && w?.hh_enabled ? () => { open("cliente"); setHhDlg(true); } : undefined;
   const fitCls = embedded ? "" : "lg:min-h-0";
-  const tall = cn("min-h-[17rem]", fitCls);
+  // Fora da tela inteira (painel embutido, tela estreita) a grade não tem altura fixa: o quadro vai no máximo até o fim da tela e a lista rola dentro dele.
+  const tall = cn("min-h-[17rem]", fitCls, embedded ? "max-h-[calc(100dvh-7rem)]" : "max-lg:max-h-[calc(100dvh-7rem)]");
 
   const body = (
     <div className={cn("flex flex-col gap-3", !embedded && "lg:h-full")}>
@@ -1177,8 +1178,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           </ResCard>
 
           {/* Despesas lançadas (comprido na vertical) → Lançamentos */}
-          <ResCard title="Despesas lançadas" hint={aggMode ? "Lançamentos de custo de todos os serviços no período; a seta abre o Fechamento" : goCosts ? "Lançamentos de custo do período (compras, MO lançada, ferramentas…); a seta abre os lançamentos" : "Lançamentos de custo do período"}
-            arrowOnly onClick={goCosts} className={cn("lg:row-span-2", tall)} bodyClassName="flex min-h-0 flex-col">
+          <ResCard title="Despesas lançadas" hint={aggMode ? "Lançamentos de custo de todos os serviços no período; clique para abrir o Fechamento" : goCosts ? "Lançamentos de custo do período (compras, MO lançada, ferramentas…); clique para abrir os lançamentos" : "Lançamentos de custo do período"}
+            onClick={goCosts} className={cn("lg:row-span-2", tall)} bodyClassName="flex min-h-0 flex-col">
             <ExpensesBody entries={expQ.data} loading={expQ.isLoading} catLabel={catLabel} workName={obraIds.length > 1 ? (id) => workNames.get(id ?? "") : undefined} />
           </ResCard>
 
