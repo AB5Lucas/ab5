@@ -255,6 +255,16 @@ function HubOverview() {
       const n = Math.max(1, days.length);
       return { key: b, label: monthLabel(b), title: `${monthLabel(b)}/${b.slice(2, 4)}`, max, fin: Math.round(fin / n), draft: Math.round(draft / n), expected: Math.round(exp / n), totalFin: fin, totalDraft: draft, totalExpected: exp };
     });
+    // RDOs por dia: mostra o mês inteiro; os dias depois de hoje entram vazios (tracejados) e não contam como esperados.
+    if (P.unit === "day" && P.buckets.length) {
+      const ym = P.buckets[0]!.slice(0, 7);
+      const lastDay = new Date(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0).getDate();
+      const max = activeByMonth.get(ym)?.size ?? 0;
+      for (let dd = P.buckets.length + 1; dd <= lastDay; dd++) {
+        const b = `${ym}-${String(dd).padStart(2, "0")}`;
+        cols.push({ key: b, label: String(dd), title: `${b.slice(8, 10)}/${b.slice(5, 7)}`, max, fin: 0, draft: 0, expected: 0 });
+      }
+    }
 
     // Despesas por dia (MO das escalações + lançamentos de custo) e MO normal × HE por cliente.
     const hol = new Set<string>((q.data.hol ?? []).map((h: any) => String(h.date)));
