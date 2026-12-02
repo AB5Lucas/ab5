@@ -16,6 +16,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { computeVA, eligibleVAPeople, vaPaths, vaPeriod, type VALine, type VASettings } from "@/lib/vale-alimentacao";
 import { loadVASheets } from "@/lib/va.functions";
+import { formatCpf } from "@/lib/copy-names";
 
 export const Route = createFileRoute("/_authenticated/relatorios/vale-alimentacao")({
   head: () => ({ meta: [
@@ -56,10 +57,12 @@ function Report() {
   const settings = useSettings();
   const sheets = useQuery({ queryKey: ["va-sheets", ym], queryFn: () => load({ data: { ym } }), retry: false, staleTime: 0, gcTime: 0, refetchOnMount: "always" });
   const people = useQuery({ queryKey: ["va-people", "efetivo"], queryFn: async () => {
-    const { data, error } = await supabase.from("collaborators").select("id, registration_number, full_name, contract_type").eq("status", "active").or("contract_type.is.null,contract_type.eq.efetivo").order("full_name");
+    const { data, error } = await supabase.from("collaborators").select("id, registration_number, full_name, cpf, contract_type").eq("status", "active").or("contract_type.is.null,contract_type.eq.efetivo").order("full_name");
     if (error) throw error;
-    return (data ?? []).map((c) => ({ id: c.id, reg: c.registration_number ?? "", name: c.full_name, type: c.contract_type ?? "efetivo" }));
+    return (data ?? []).map((c) => ({ id: c.id, reg: c.registration_number ?? "", name: c.full_name, cpf: c.cpf ?? "", type: c.contract_type ?? "efetivo" }));
   } });
+  // CPF formatado (000.000.000-00) por colaborador; vazio quando não cadastrado.
+  const cpfOf = useMemo(() => new Map((people.data ?? []).map((p) => [p.id, p.cpf ? formatCpf(p.cpf) : ""])), [people.data]);
   const [editing, setEditing] = useState<{ id: string; v: string } | null>(null);
   const qc = useQueryClient();
   const overrides = useQuery({ queryKey: ["va-overrides", ym], queryFn: async () => {
@@ -81,15 +84,15 @@ function Report() {
     return computeVA(eligibleVAPeople(people.data), sheets.data.just, sheets.data.punches, settings.data)
       .map((l) => ({ ...l, calc: l.value, manual: ov.has(l.id), value: ov.get(l.id) ?? l.value }));
   }, [sheets.data, settings.data, people.data, overrides.data]);
-  const shown = lines.filter((l) => `${l.reg} ${l.name}`.toLowerCase().includes(q.toLowerCase()));
+  const shown = lines.filter((l) => `${l.reg} ${l.name} ${cpfOf.get(l.id) ?? ""} ${(cpfOf.get(l.id) ?? "").replace(/\D/g, "")}`.toLowerCase().includes(q.toLowerCase()));
   const per = vaPeriod(ym); const paths = vaPaths(ym);
   const total = lines.reduce((a, l) => a + l.value, 0);
 
   async function exportXlsx() {
     const XLSX = await import("xlsx");
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Matrícula", "Nome", "Faltas Injustificadas", "Faltas Justificadas", "Atrasos", "Desconto %", "Valor VA"], ...lines.map((l) => [l.reg, l.name, l.unjust, l.just, l.late, l.pct, l.value])]), "Controle");
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Data", "Matrícula", "Nome", "Tipo", "Motivo", "Detalhe"], ...lines.flatMap((l) => l.events.map((e) => [br(e.date), l.reg, l.name, e.kind === "atraso" ? "Atraso/Saída" : e.kind === "justificada" ? "Falta justificada" : "Falta injustificada", e.reason, e.detail]))]), "Ocorrências");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Matrícula", "Nome", "CPF", "Faltas Injustificadas", "Faltas Justificadas", "Atrasos", "Desconto %", "Valor VA"], ...lines.map((l) => [l.reg, l.name, cpfOf.get(l.id) ?? "", l.unjust, l.just, l.late, l.pct, l.value])]), "Controle");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Data", "Matrícula", "Nome", "CPF", "Tipo", "Motivo", "Detalhe"], ...lines.flatMap((l) => l.events.map((e) => [br(e.date), l.reg, l.name, cpfOf.get(l.id) ?? "", e.kind === "atraso" ? "Atraso/Saída" : e.kind === "justificada" ? "Falta justificada" : "Falta injustificada", e.reason, e.detail]))]), "Ocorrências");
     XLSX.writeFile(wb, `Controle VA ${ym}.xlsx`);
   }
 
@@ -100,7 +103,7 @@ function Report() {
     <div className="flex flex-wrap items-end gap-3">
       <div className="flex flex-col gap-1.5"><Label htmlFor="va-ym">Competência</Label><Input id="va-ym" type="month" value={ym} onChange={(e) => e.target.value && setYm(e.target.value)} className="w-44" /></div>
       <p className="pb-2 text-sm text-muted-foreground">{MONTHS[per.m - 1]}/{per.y}: {br(per.from)} a {br(per.to)}</p>
-      <div className="flex min-w-48 flex-1 flex-col gap-1.5"><Label htmlFor="va-q">Nome ou matrícula</Label><Input id="va-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar" /></div>
+      <div className="flex min-w-48 flex-1 flex-col gap-1.5"><Label htmlFor="va-q">Nome, matrícula ou CPF</Label><Input id="va-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar" /></div>
       <Button variant="outline" onClick={exportXlsx} disabled={!lines.length}><Download className="h-4 w-4" />Exportar planilha</Button>
     </div>
     {sheets.isLoading && <p className="text-sm text-muted-foreground">Lendo as planilhas do mês…</p>}
@@ -112,13 +115,13 @@ function Report() {
     </div>}
     {sheets.data?.found && <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{[["Colaboradores", lines.length], ["Recebem integral", lines.filter((l) => l.pct === 0).length], ["Com desconto", lines.filter((l) => l.pct > 0).length], ["Total a pagar", brl(total)]].map(([l, v]) => <div key={String(l)} className="rounded-md border border-border bg-card p-4"><p className="text-sm text-muted-foreground">{l}</p><p className="mt-2 text-2xl font-semibold tabular-nums"><CountUp value={v} /></p></div>)}</div>
-      <div className="overflow-x-auto"><Table><TableHeader><TableRow>{["Matrícula", "Nome", "Faltas injustificadas", "Faltas justificadas", "Atrasos", "Desconto", "Valor VA"].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
-        <TableBody>{shown.map((l) => <TableRow key={l.id}><TableCell className="tabular-nums">{l.reg}</TableCell><TableCell className="min-w-64 font-medium">{l.events.length ? <button className="text-left hover:underline" onClick={() => setDetail({ line: l, kind: "all" })}>{l.name}</button> : l.name}</TableCell>
+      <div className="overflow-x-auto"><Table><TableHeader><TableRow>{["Matrícula", "Nome", "CPF", "Faltas injustificadas", "Faltas justificadas", "Atrasos", "Desconto", "Valor VA"].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
+        <TableBody>{shown.map((l) => <TableRow key={l.id}><TableCell className="tabular-nums">{l.reg}</TableCell><TableCell className="min-w-64 font-medium">{l.events.length ? <button className="text-left hover:underline" onClick={() => setDetail({ line: l, kind: "all" })}>{l.name}</button> : l.name}</TableCell><TableCell className="whitespace-nowrap tabular-nums">{cpfOf.get(l.id) || <span className="text-muted-foreground">—</span>}</TableCell>
           <TableCell className="text-center"><Cell l={l} k="injustificada" n={l.unjust} /></TableCell><TableCell className="text-center"><Cell l={l} k="justificada" n={l.just} /></TableCell><TableCell className="text-center"><Cell l={l} k="atraso" n={l.late} /></TableCell>
           <TableCell className="tabular-nums">{l.pct}%</TableCell><TableCell className="text-right tabular-nums">{editing?.id === l.id
             ? <Input autoFocus className="ml-auto h-8 w-28 text-right" value={editing.v} placeholder={String(l.calc).replace(".", ",")} onChange={(e) => setEditing({ id: l.id, v: e.target.value })} onBlur={() => saveOverride.mutate(editing)} onKeyDown={(e) => { if (e.key === "Enter") saveOverride.mutate(editing); if (e.key === "Escape") setEditing(null); }} />
             : <button className={`hover:underline ${l.manual ? "font-semibold text-primary" : ""}`} title={l.manual ? `Editado manualmente (calculado: ${brl(l.calc)}). Apague o valor para voltar ao cálculo.` : "Clique para editar"} onClick={() => setEditing({ id: l.id, v: l.manual ? String(l.value).replace(".", ",") : "" })}>{brl(l.value)}</button>}</TableCell></TableRow>)}
-          {!shown.length && <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">Nenhum colaborador encontrado</TableCell></TableRow>}</TableBody></Table></div>
+          {!shown.length && <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">Nenhum colaborador encontrado</TableCell></TableRow>}</TableBody></Table></div>
     </>}
     <Dialog open={!!detail} onOpenChange={(v) => !v && setDetail(null)}><DialogContent className="max-w-2xl"><DialogHeader><DialogTitle>{detail?.line.name}</DialogTitle><DialogDescription>Dias e horários que geraram a penalidade · desconto {detail?.line.pct}%</DialogDescription></DialogHeader>
       <Table><TableHeader><TableRow><TableHead>Data</TableHead><TableHead>Tipo</TableHead><TableHead>Motivo</TableHead><TableHead>Horários</TableHead></TableRow></TableHeader>
