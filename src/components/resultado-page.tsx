@@ -1007,12 +1007,14 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const goCosts = aggMode ? () => void navigate({ to: "/fechamentos/financeiro" }) : canEntries ? () => openEntries("lancamentos") : undefined;
   const goBudget = canEdit && !aggMode ? () => open("orcamento") : undefined;
   const goHH = canEdit && !aggMode && w?.hh_enabled ? () => { open("cliente"); setHhDlg(true); } : undefined;
-  const fitCls = embedded ? "" : "lg:min-h-0";
+  // Embutido (popup de 96vh do Fechamento, Financeiro e Clientes › Serviços): em tela larga o painel inteiro cabe no
+  // popup sem rolar (altura = 96vh menos margens e título do popup) e as 2 linhas de baixo dividem o que sobra.
+  const fitCls = embedded ? "xl:min-h-0" : "lg:min-h-0";
   // Fora da tela inteira (painel embutido, tela estreita) a grade não tem altura fixa: o quadro vai no máximo até o fim da tela e a lista rola dentro dele.
-  const tall = cn("min-h-[17rem]", fitCls, embedded ? "max-h-[calc(100dvh-7rem)]" : "max-lg:max-h-[calc(100dvh-7rem)]");
+  const tall = cn("min-h-[17rem]", fitCls, embedded ? "max-xl:max-h-[calc(100dvh-7rem)]" : "max-lg:max-h-[calc(100dvh-7rem)]");
 
   const body = (
-    <div className={cn("flex flex-col gap-3", !embedded && "lg:h-full")}>
+    <div className={cn("flex flex-col gap-3", embedded ? "xl:h-[calc(96vh-5.5rem)]" : "lg:h-full")}>
       {/* Topo: título, filtros e ações (títulos sempre em cima dos campos) */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
@@ -1100,7 +1102,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
 
       {(work || aggMode) && (
         <div key={`${workId}|${clientKey}`} className={cn("grid gap-3 md:grid-cols-2",
-          embedded ? "xl:grid-cols-4" : "lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]")}>
+          embedded ? "xl:min-h-0 xl:flex-1 xl:grid-cols-4 xl:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]" : "lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]")}>
 
           {/* ---------- 1ª linha: os mesmos 4 quadros do dashboard do Financeiro ---------- */}
           <ResCard dark title="Resultado do período" hint="Faturado, todas as despesas e a margem; os % são sobre o faturado" onClick={goCosts} className={fitCls}>
