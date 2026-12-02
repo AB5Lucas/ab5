@@ -88,7 +88,7 @@ export function TopMenu() {
         <div ref={barRef} role="menubar" className="relative flex items-center gap-0.5 rounded-full bg-foreground/[0.04] p-1">
           {pill && (
             <span aria-hidden
-              className={cn("absolute inset-y-1 left-0 rounded-full bg-foreground shadow-[0_4px_14px_rgba(0,0,0,0.25)]",
+              className={cn("absolute inset-y-1 left-0 overflow-hidden rounded-full bg-foreground [clip-path:inset(0_round_9999px)]",
                 pill.ready && "transition-[transform,width] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]")}
               style={{ transform: `translateX(${pill.x}px)`, width: pill.w, opacity: pill.w ? 1 : 0 }} />
           )}
@@ -104,7 +104,7 @@ export function TopMenu() {
                   // Título com dashboard: abre o dashboard e mantém a barra de páginas aberta.
                   if (g.overview && current !== g.overview) { keepOpen.current = true; navigate({ to: g.overview as never }); }
                 }}
-                className={cn("relative z-10 flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium outline-none transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-foreground/30",
+                className={cn("relative z-10 flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium outline-none [-webkit-tap-highlight-color:transparent] transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-foreground/30",
                   active ? "text-background" : hover === g.label ? "text-foreground" : "text-foreground/65 hover:text-foreground")}>
                 {g.label}
                 {tone && <span className={cn("h-1.5 w-1.5 rounded-full", tone === "red" ? "bg-destructive" : "bg-warning")} />}

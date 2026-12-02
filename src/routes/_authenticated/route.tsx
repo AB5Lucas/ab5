@@ -19,6 +19,7 @@ import { useAccess } from "@/hooks/use-access";
 import { menuUrlFor, MENU_GROUPS } from "@/lib/menu";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { DashboardWarmup } from "@/components/dashboard-warmup";
+import { AppUpdateWatcher } from "@/components/app-update-watcher";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 
 let cachedUser: import("@supabase/supabase-js").User | null = null;
@@ -159,6 +160,7 @@ function AuthenticatedLayout() {
             ) : (
               <>
                 <DashboardWarmup />
+                <AppUpdateWatcher />
                 {dashboardPending && <DashboardSkeleton />}
                 <div className={dashboardPending ? "hidden" : "contents"}><PageEnter><Outlet /></PageEnter></div>
               </>
