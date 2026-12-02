@@ -1,7 +1,8 @@
 /**
  * Gráficos do dashboard de Remuneração (01/12, a pedido):
- * - BenefitFlow (02/12, no lugar da faixa de dias, que repetia o "VT × prêmios por dia"): fluxo tipo de benefício → obra
- *   (Sankey), faixas com espessura do valor.
+ * - BenefitStrip: faixa preta de ponta a ponta com os dias do ciclo em colunas de quadradinhos (como os RDOs):
+ *   claro = VT, meio-tom = prêmios; passar o mouse mostra o dia no resumo da esquerda.
+ * - AllocTreemap (02/12, no lugar do "VT × prêmios por dia", que repetia a faixa): diárias por cliente em mapa de blocos.
  * - SegmentRing: anel dividido por obra (top 5 + outras), lista ao lado.
  * - RadialRank: arcos concêntricos com os maiores prêmios (cada arco = uma pessoa).
  */
@@ -12,109 +13,110 @@ import { CountUp } from "@/components/count-up";
 type Day = { date: string; label: string; vt: number; prize: number };
 const WD = ["D", "S", "T", "Q", "Q", "S", "S"];
 
+export function BenefitStrip({ days, people, format, total, vt, prize, paid }: {
+  days: Day[]; people: Day[]; format: (v: number) => string; total: number; vt: number; prize: number; paid: number;
+}) {
+  const avg = paid ? total / paid : 0;
+  return (
+    <div className="grid h-full min-h-0 gap-4 lg:grid-cols-[13rem_minmax(0,1fr)]">
+      <div className="flex min-h-0 flex-col justify-between gap-3">
+        <div>
+          <p className="text-[11px] text-background/55">Total do ciclo</p>
+          <p className="font-display text-3xl font-semibold tabular-nums"><CountUp value={format(total)} /></p>
+        </div>
+        <div className="space-y-1.5 text-[11px]">
+          <p className="flex justify-between gap-2"><span className="text-background/60">VT</span><b className="tabular-nums">{format(vt)}</b></p>
+          <p className="flex justify-between gap-2"><span className="text-background/60">Prêmios</span><b className="tabular-nums">{format(prize)}</b></p>
+          <p className="flex justify-between gap-2 border-t border-background/15 pt-1.5"><span className="text-background/60">Média por pessoa</span><b className="tabular-nums">{format(avg)}</b></p>
+          <p className="flex justify-between gap-2"><span className="text-background/60">Recebem</span><b className="tabular-nums">{paid} pessoas</b></p>
+        </div>
+      </div>
+      {/* Quadradinhos = pessoas que receberam no dia (claro = VT, meio-tom = só prêmio). */}
+      <div className="invert-scope h-full min-h-0">
+        <DayMoneyTiles days={people} format={(n) => `${Math.round(n)} ${Math.round(n) === 1 ? "pessoa" : "pessoas"}`} labels={["Com VT", "Só prêmio"]} />
+      </div>
+    </div>
+  );
+}
+
+type TreeRow = { label: string; value: number; people: number };
+type TreeRect = TreeRow & { x: number; y: number; w: number; h: number; i: number };
+/** Treemap "squarified": blocos o mais quadrados possível, área = valor (coordenadas em px do quadro). */
+function squarify(items: TreeRow[], x: number, y: number, w: number, h: number): TreeRect[] {
+  const out: TreeRect[] = [];
+  const total = items.reduce((a, r) => a + r.value, 0);
+  if (!total || w <= 0 || h <= 0) return out;
+  const scale = (w * h) / total;
+  let rest = items.map((r, i) => ({ ...r, i, area: r.value * scale }));
+  const worst = (row: { area: number }[], side: number) => {
+    const s = row.reduce((a, r) => a + r.area, 0);
+    const mx = Math.max(...row.map((r) => r.area)), mn = Math.min(...row.map((r) => r.area));
+    return Math.max((side * side * mx) / (s * s), (s * s) / (side * side * mn));
+  };
+  while (rest.length) {
+    const side = Math.min(w, h);
+    const row = [rest[0]!];
+    let i = 1;
+    while (i < rest.length && worst([...row, rest[i]!], side) <= worst(row, side)) { row.push(rest[i]!); i++; }
+    rest = rest.slice(i);
+    const s = row.reduce((a, r) => a + r.area, 0);
+    if (w >= h) {
+      const cw = s / h; let cy = y;
+      for (const r of row) { const ch = r.area / cw; out.push({ ...r, x, y: cy, w: cw, h: ch }); cy += ch; }
+      x += cw; w -= cw;
+    } else {
+      const ch = s / w; let cx = x;
+      for (const r of row) { const cw = r.area / ch; out.push({ ...r, x: cx, y, w: cw, h: ch }); cx += cw; }
+      y += ch; h -= ch;
+    }
+  }
+  return out;
+}
+
 /**
- * Para onde vão os benefícios (quadro preto do meio, 02/12): diagrama de fluxo (Sankey). À esquerda o tipo de benefício,
- * à direita a obra; cada faixa liga um tipo a uma obra com espessura proporcional ao valor. Passar o mouse numa faixa,
- * num tipo ou numa obra destaca o caminho e mostra o valor na linha de cima.
+ * Diárias por cliente (aba Alocações), em mapa de blocos: a área de cada bloco é o número de diárias do ciclo;
+ * os 9 maiores clientes e "Outros". Passar o mouse destaca o bloco e mostra diárias, pessoas e % no rodapé.
  */
-export function BenefitFlow({ links, format }: { links: { from: string; to: string; value: number }[]; format: (v: number) => string }) {
+export function AllocTreemap({ rows }: { rows: TreeRow[] }) {
   const box = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: 900, h: 220 });
-  const [hover, setHover] = useState<{ kind: "link" | "from" | "to"; key: string } | null>(null);
+  const [size, setSize] = useState({ w: 600, h: 200 });
+  const [hover, setHover] = useState<number | null>(null);
   useEffect(() => {
     const el = box.current; if (!el) return;
-    const ro = new ResizeObserver(() => setSize({ w: Math.max(320, el.clientWidth), h: Math.max(120, el.clientHeight) }));
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const total = links.reduce((a, l) => a + l.value, 0);
-  const sum = (pick: (l: { from: string; to: string }) => string) => {
-    const m = new Map<string, number>();
-    for (const l of links) m.set(pick(l), (m.get(pick(l)) ?? 0) + l.value);
-    return m;
-  };
-  const fromTot = sum((l) => l.from), toTot = sum((l) => l.to);
-  const LAST = ["Outras obras", "Sem obra"];
-  const froms = [...fromTot.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
-  const tos = [...toTot.entries()].sort((a, b) => (LAST.indexOf(a[0]) - LAST.indexOf(b[0])) || b[1] - a[1]).map(([k]) => k);
-  const { w: W, h: H } = size;
-  const narrow = W < 640;
-  const LW = narrow ? 104 : 190, RW = narrow ? 120 : 240, NW = 10, GAP = 8, PAD = 2;
-  const x0 = LW, x1 = W - RW - NW;
-  const k = total ? Math.min((H - PAD * 2 - GAP * Math.max(0, froms.length - 1)) / total, (H - PAD * 2 - GAP * Math.max(0, tos.length - 1)) / total) : 0;
-  const place = (keys: string[], tot: Map<string, number>) => {
-    const used = keys.reduce((a, key) => a + (tot.get(key) ?? 0) * k, 0) + GAP * Math.max(0, keys.length - 1);
-    let y = (H - used) / 2;
-    return new Map(keys.map((key) => { const h = (tot.get(key) ?? 0) * k; const r = { y, h }; y += h + GAP; return [key, r] as const; }));
-  };
-  const fromPos = place(froms, fromTot), toPos = place(tos, toTot);
-  const tone = (from: string) => TONES[Math.min(froms.indexOf(from), TONES.length - 1)]!;
-  // Faixas: saem de cada tipo na ordem das obras e chegam em cada obra na ordem dos tipos (sem cruzar à toa).
-  const outOff = new Map(froms.map((f) => [f, 0])), inOff = new Map(tos.map((t) => [t, 0]));
-  const bands = [...links].sort((a, b) => froms.indexOf(a.from) - froms.indexOf(b.from) || tos.indexOf(a.to) - tos.indexOf(b.to)).map((l) => {
-    const h = l.value * k;
-    const sy = fromPos.get(l.from)!.y + outOff.get(l.from)!; outOff.set(l.from, outOff.get(l.from)! + h);
-    return { ...l, key: `${l.from}→${l.to}`, h, sy, ty: 0 };
-  });
-  for (const b of [...bands].sort((a, c) => tos.indexOf(a.to) - tos.indexOf(c.to) || froms.indexOf(a.from) - froms.indexOf(c.from))) {
-    b.ty = toPos.get(b.to)!.y + inOff.get(b.to)!; inOff.set(b.to, inOff.get(b.to)! + b.h);
-  }
-  const on = (b: { key: string; from: string; to: string }) => !hover || (hover.kind === "link" ? hover.key === b.key : hover.kind === "from" ? hover.key === b.from : hover.key === b.to);
-  const mx = (x0 + NW + x1) / 2;
-  const path = (b: (typeof bands)[number]) => {
-    const a = x0 + NW, c = x1, h = Math.max(0.6, b.h);
-    return `M${a},${b.sy} C${mx},${b.sy} ${mx},${b.ty} ${c},${b.ty} L${c},${b.ty + h} C${mx},${b.ty + h} ${mx},${b.sy + h} ${a},${b.sy + h} Z`;
-  };
-  const hb = hover?.kind === "link" ? bands.find((b) => b.key === hover.key) : null;
-  const info = hb ? `${hb.from} → ${hb.to}: ${format(hb.value)} · ${total ? Math.round((hb.value / total) * 100) : 0}%`
-    : hover?.kind === "from" ? `${hover.key}: ${format(fromTot.get(hover.key) ?? 0)} · ${total ? Math.round(((fromTot.get(hover.key) ?? 0) / total) * 100) : 0}% do ciclo`
-    : hover?.kind === "to" ? `${hover.key}: ${format(toTot.get(hover.key) ?? 0)} · ${total ? Math.round(((toTot.get(hover.key) ?? 0) / total) * 100) : 0}% do ciclo`
-    : null;
-  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
-  const fill = (p: number) => `color-mix(in oklab, var(--foreground) ${Math.round(p * 100)}%, transparent)`;
+  const top = rows.slice(0, 9);
+  const rest = rows.slice(9);
+  const items: TreeRow[] = rest.length ? [...top, { label: `Outros (${rest.length})`, value: rest.reduce((a, r) => a + r.value, 0), people: rest.reduce((a, r) => a + r.people, 0) }] : top;
+  const total = items.reduce((a, r) => a + r.value, 0);
+  const rects = squarify(items, 0, 0, size.w, size.h);
+  const h = hover != null ? items[hover] : null;
+  const GAP = 3;
   return (
-    <div className="invert-scope flex h-full min-h-0 flex-col gap-2">
-      <div className="flex items-baseline justify-between gap-3 text-[11px]">
-        <p className="text-muted-foreground">Tipo de benefício</p>
-        <p className="min-w-0 truncate text-center">
-          {info ?? <>Total do ciclo <b className="font-display text-base font-semibold tabular-nums"><CountUp value={format(total)} /></b></>}
-        </p>
-        <p className="text-muted-foreground">Obra</p>
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      <div ref={box} className="relative min-h-[9rem] flex-1" onMouseLeave={() => setHover(null)}>
+        {rects.map((r) => {
+          const tone = TONES[Math.min(r.i, TONES.length - 1)]!;
+          const darkTile = tone >= 0.5;
+          const big = r.w > 90 && r.h > 46, mid = r.w > 54 && r.h > 26;
+          return (
+            <div key={r.label} onMouseEnter={() => setHover(r.i)} title={`${r.label}: ${r.value} diárias · ${r.people} pessoas · ${total ? Math.round((r.value / total) * 100) : 0}%`}
+              className={cn("ov-fade absolute overflow-hidden rounded-lg p-2 transition-[opacity,transform] duration-300", darkTile ? "text-background" : "text-foreground", hover != null && hover !== r.i && "opacity-40")}
+              style={{ left: r.x + GAP / 2, top: r.y + GAP / 2, width: Math.max(0, r.w - GAP), height: Math.max(0, r.h - GAP), animationDelay: `${r.i * 60}ms`,
+                background: `color-mix(in oklab, var(--foreground) ${Math.round(tone * 100)}%, var(--card))` }}>
+              {mid && <p className={cn("truncate font-medium leading-tight", big ? "text-xs" : "text-[10px]")}>{r.label}</p>}
+              {big && <p className="font-display text-lg font-semibold leading-tight tabular-nums">{r.value.toLocaleString("pt-BR")}</p>}
+              {big && r.h > 70 && <p className={cn("text-[10px]", darkTile ? "text-background/70" : "text-muted-foreground")}>{r.people} pessoas · {total ? Math.round((r.value / total) * 100) : 0}%</p>}
+            </div>
+          );
+        })}
       </div>
-      <div ref={box} className="relative min-h-0 flex-1" onMouseLeave={() => setHover(null)}>
-        {!total ? <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p> : (
-          <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="absolute inset-0 h-full w-full overflow-visible">
-            {bands.map((b, i) => (
-              <path key={b.key} d={path(b)} className="ov-fade cursor-pointer" onMouseEnter={() => setHover({ kind: "link", key: b.key })}
-                style={{ fill: fill(on(b) ? 0.18 + tone(b.from) * 0.5 : 0.06), transition: "fill 300ms", animationDelay: `${i * 30}ms` }}>
-                <title>{`${b.from} → ${b.to}: ${format(b.value)}`}</title>
-              </path>
-            ))}
-            {froms.map((f) => {
-              const p = fromPos.get(f)!, lit = !hover || (hover.kind === "from" ? hover.key === f : hover.kind === "link" ? hb?.from === f : bands.some((b) => b.from === f && b.to === hover.key));
-              return (
-                <g key={f} className="cursor-pointer" onMouseEnter={() => setHover({ kind: "from", key: f })} style={{ opacity: lit ? 1 : 0.35, transition: "opacity 300ms" }}>
-                  <rect x={x0} y={p.y} width={NW} height={Math.max(1, p.h)} rx={3} style={{ fill: fill(0.35 + tone(f) * 0.65) }} />
-                  <text x={x0 - 8} y={p.y + p.h / 2} textAnchor="end" dominantBaseline="central" className="fill-foreground text-[11px] font-medium">
-                    {cut(f, narrow ? 14 : 20)}{!narrow && <tspan className="fill-muted-foreground font-normal" dx={6}>{format(fromTot.get(f) ?? 0)}</tspan>}
-                  </text>
-                </g>
-              );
-            })}
-            {tos.map((t) => {
-              const p = toPos.get(t)!, lit = !hover || (hover.kind === "to" ? hover.key === t : hover.kind === "link" ? hb?.to === t : bands.some((b) => b.to === t && b.from === hover.key));
-              return (
-                <g key={t} className="cursor-pointer" onMouseEnter={() => setHover({ kind: "to", key: t })} style={{ opacity: lit ? 1 : 0.35, transition: "opacity 300ms" }}>
-                  <rect x={x1} y={p.y} width={NW} height={Math.max(1, p.h)} rx={3} className="fill-foreground" />
-                  <text x={x1 + NW + 8} y={p.y + p.h / 2} dominantBaseline="central" className="fill-foreground text-[11px] font-medium">
-                    {cut(t, narrow ? 16 : 26)}{!narrow && <tspan className="fill-muted-foreground font-normal" dx={6}>{format(toTot.get(t) ?? 0)}</tspan>}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
-        )}
-      </div>
+      <p className="truncate text-[11px] text-muted-foreground">
+        {h ? <><b className="text-foreground">{h.label}</b> · {h.value.toLocaleString("pt-BR")} diárias · {h.people} pessoas · {total ? Math.round((h.value / total) * 100) : 0}% do ciclo</>
+          : <><b className="text-foreground tabular-nums">{total.toLocaleString("pt-BR")}</b> diárias em {rows.length} clientes · passe o mouse num bloco</>}
+      </p>
     </div>
   );
 }

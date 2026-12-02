@@ -9,7 +9,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
 import { Big, HoverBars, LineArea, OverviewCard, RankBars } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
-import { BenefitFlow, DayMoneyTiles, RadialRank, SegmentRing } from "@/components/overview/remuneracao-charts";
+import { AllocTreemap, BenefitStrip, RadialRank, SegmentRing } from "@/components/overview/remuneracao-charts";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { loadClosing, periodOf } from "@/lib/closing";
 import { cn } from "@/lib/utils";
@@ -26,7 +26,7 @@ const todayIso = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0
 const brDay = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
-const SEM_OBRA = "Sem obra";
+const SEM_CLIENTE = "Sem cliente";
 const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 /** Mês do ciclo (26 a 25) que contém o dia: depois do dia 25 já é o ciclo do mês seguinte. */
 function cycleMonth(today: string, back: number) {
@@ -68,8 +68,8 @@ function Overview() {
     },
   });
   const alQ = useQuery({
-    queryKey: ["overview", "rem-al", start, last], staleTime: 60_000, placeholderData: keepPreviousData,
-    queryFn: async () => fetchAll<any>((a, b) => supabase.from("daily_allocations").select("id, collaborator_id, daily_schedules!inner(schedule_date)")
+    queryKey: ["overview", "rem-al-v2", start, last], staleTime: 60_000, placeholderData: keepPreviousData,
+    queryFn: async () => fetchAll<any>((a, b) => supabase.from("daily_allocations").select("id, collaborator_id, works(name, clients(name)), daily_schedules!inner(schedule_date)")
       .gte("daily_schedules.schedule_date", start).lte("daily_schedules.schedule_date", last).order("id").range(a, b)),
   });
 
@@ -80,56 +80,45 @@ function Overview() {
     const days = new Map<string, { vt: number; prize: number }>();
     for (let x = start; x < end; x = addDays(x, 1)) days.set(x, { vt: 0, prize: 0 });
     const works = new Map<string, number>();
-    // Fluxo tipo de benefício → obra (quadro do meio, Sankey); soma = VT + prêmios do ciclo.
-    // Prêmio Motorista, fixo mensal do motorista e ajustes manuais não têm obra: vão para "Sem obra".
-    const flow = new Map<string, number>();
-    const addFlow = (type: string, work: string, value: number) => { if (value > 0.005) { const k = `${type}\u0000${work || SEM_OBRA}`; flow.set(k, (flow.get(k) ?? 0) + value); } };
+    // Pessoas por dia: com VT pago e só com prêmio (sem VT no dia).
+    const ppl = new Map<string, { vt: number; prize: number }>();
+    for (const x of days.keys()) ppl.set(x, { vt: 0, prize: 0 });
     const ranking: { label: string; value: number }[] = [];
     for (const r of rows) {
       const v = r.vtAuto + r.vtManual, p = r.prizeAuto + r.prizeManual;
       vt += v; prize += p; meals += r.meals; manual += r.vtManual + r.prizeManual;
       for (const x of r.vtRows) if (x.pays) { const t = days.get(x.date); if (t) t.vt += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
       for (const x of r.prizeRows) { const t = days.get(x.date); if (t) t.prize += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
-      let inRows = 0;
-      for (const x of r.vtRows) if (x.pays) {
-        inRows += x.value;
-        if (x.work === "Prêmio Motorista") addFlow("Prêmio Motorista", SEM_OBRA, x.value); else addFlow("VT", x.work, x.value);
-      }
-      for (const x of r.prizeRows) {
-        inRows += x.value;
-        if (x.work.startsWith("Pernoite")) addFlow("Pernoite", x.work.replace(/^Pernoite\s*-\s*/, ""), x.value); else addFlow("Prêmio viagem", x.work, x.value);
-      }
-      addFlow("Fixo e ajustes", SEM_OBRA, v + p - inRows);
+      const vtDays = new Set(r.vtRows.filter((x) => x.pays && x.value > 0).map((x) => x.date));
+      const prDays = new Set(r.prizeRows.filter((x) => x.value > 0).map((x) => x.date));
+      for (const x of vtDays) { const t = ppl.get(x); if (t) t.vt++; }
+      for (const x of prDays) if (!vtDays.has(x)) { const t = ppl.get(x); if (t) t.prize++; }
       if (p > 0) ranking.push({ label: shortPersonName(r.name), value: p });
     }
     const byWork = [...works.entries()].sort((a, b) => b[1] - a[1]).map(([label, value]) => ({ label, value }));
     const paid = rows.filter((r) => r.vtAuto + r.vtManual + r.prizeAuto + r.prizeManual > 0).length;
     const clock = [...days.entries()].map(([k, v]) => ({ date: k, label: brDay(k), vt: v.vt, prize: v.prize }));
-    // Obras: as 6 maiores; o resto vira "Outras obras"; "Sem obra" fica por último.
-    const destTot = new Map<string, number>();
-    for (const [k, val] of flow) { const w = k.split("\u0000")[1]!; destTot.set(w, (destTot.get(w) ?? 0) + val); }
-    const topDest = new Set([...destTot.entries()].filter(([w]) => w !== SEM_OBRA).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([w]) => w));
-    const links = new Map<string, { from: string; to: string; value: number }>();
-    for (const [k, val] of flow) {
-      const [from, w] = k.split("\u0000") as [string, string];
-      const to = w === SEM_OBRA || topDest.has(w) ? w : "Outras obras";
-      const key = `${from}\u0000${to}`;
-      const cur = links.get(key);
-      if (cur) cur.value += val; else links.set(key, { from, to, value: val });
-    }
-    const flowLinks = [...links.values()];
+    const pplDays = [...ppl.entries()].map(([k, v]) => ({ date: k, label: brDay(k), vt: v.vt, prize: v.prize }));
     ranking.sort((a, b) => b.value - a.value);
     const people = rows.filter((r) => r.meals > 0).length;
     const alDays = new Map<string, number>();
-    for (const a of alQ.data) { const k = a.daily_schedules?.schedule_date; if (k) alDays.set(k, (alDays.get(k) ?? 0) + 1); }
+    // Diárias por cliente (mapa de blocos da aba Alocações): diárias e pessoas diferentes por cliente.
+    const alCli = new Map<string, { n: number; people: Set<string> }>();
+    for (const a of alQ.data) {
+      const k = a.daily_schedules?.schedule_date; if (k) alDays.set(k, (alDays.get(k) ?? 0) + 1);
+      const c = String(a.works?.clients?.name ?? a.works?.name ?? SEM_CLIENTE);
+      const e = alCli.get(c) ?? { n: 0, people: new Set<string>() };
+      e.n++; if (a.collaborator_id) e.people.add(a.collaborator_id); alCli.set(c, e);
+    }
+    const alByClient = [...alCli.entries()].map(([label, e]) => ({ label, value: e.n, people: e.people.size })).sort((a, b) => b.value - a.value);
     const alSeries = [...days.keys()].map((k) => ({ label: brDay(k), value: alDays.get(k) ?? 0, tip: brDay(k) }));
     const alPeople = new Set(alQ.data.map((a: any) => a.collaborator_id)).size;
     const series = [...days.entries()].map(([k, v]) => ({ label: brDay(k), a: v.vt, b: v.prize, tip: brDay(k) }));
-    return { vt, prize, meals, manual, people, flowLinks, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
+    return { vt, prize, meals, manual, people, peopleDays: pplDays, alByClient, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
   }, [closeQ.data, vaQ.data, alQ.data, start, end]);
 
   // Abre na hora: o último resultado do ciclo fica guardado no navegador e aparece enquanto o cálculo novo roda.
-  const snapKey = `rem-dash-v4:${month}`;
+  const snapKey = `rem-dash-v5:${month}`;
   const snap = useMemo(() => {
     try { const raw = localStorage.getItem(snapKey); return raw ? (JSON.parse(raw) as NonNullable<typeof fresh>) : null; } catch { return null; }
   }, [snapKey]);
@@ -191,15 +180,15 @@ function Overview() {
           </OverviewCard>
 
         </div>
-        {/* Meio: quadro principal de ponta a ponta (fluxo tipo de benefício → obra, Sankey). */}
-        <OverviewCard dark title="Para onde vão os benefícios" to="/fechamento" linkLabel="Abrir Premiações" hint="Fluxo do ciclo: à esquerda o tipo (VT, Prêmio Motorista, prêmio viagem, pernoite, fixo e ajustes), à direita a obra; a espessura de cada faixa é o valor. Passe o mouse numa faixa ou num nome para destacar." className="min-h-0 lg:flex-1" bodyClassName="min-h-0">
-          <BenefitFlow links={d.flowLinks} format={brl} />
+        {/* Meio: quadro principal de ponta a ponta (dias do ciclo em quadradinhos, como os RDOs). */}
+        <OverviewCard dark title="Benefícios por dia do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada coluna é um dia do ciclo (26 a 25): quadradinhos claros = VT, meio-tom = prêmios, na proporção do dia de maior valor. Passe o mouse para ver o dia." className="min-h-0 lg:flex-1" bodyClassName="min-h-0">
+          <BenefitStrip days={d.clock} people={d.peopleDays} format={brl} total={d.vt + d.prize} vt={d.vt} prize={d.prize} paid={d.paid} />
         </OverviewCard>
 
         {/* Embaixo: um gráfico de 2 colunas e dois menores, cada um de um tipo. */}
         <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4">
-          <OverviewCard title="VT × prêmios por dia" to="/fechamento" linkLabel="Abrir Premiações" hint="Valores automáticos do Fechamento por dia (sem ajustes manuais)" className="min-h-0 md:col-span-2" bodyClassName="flex min-h-0 flex-col justify-end">
-            <DayMoneyTiles days={d.clock} format={brl} />
+          <OverviewCard title="Diárias por cliente" to="/relatorios" linkLabel="Abrir Alocações" hint="Diárias escaladas no ciclo por cliente: a área de cada bloco é o número de diárias. Passe o mouse para ver diárias, pessoas e %." className="min-h-0 md:col-span-2" bodyClassName="min-h-0">
+            {d.alByClient.length ? <AllocTreemap rows={d.alByClient} /> : <p className="text-xs text-muted-foreground">Nenhuma alocação no ciclo.</p>}
           </OverviewCard>
 
           <OverviewCard title="Benefícios por obra" to="/fechamento" linkLabel="Abrir Premiações" hint="VT e prêmios automáticos somados pela obra do dia (5 maiores + outras)" className="min-h-0" bodyClassName="min-h-0">
