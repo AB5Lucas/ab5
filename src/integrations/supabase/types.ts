@@ -3714,6 +3714,22 @@ export type Database = {
         }
         Relationships: []
       }
+      cid_codes: {
+        Row: {
+          code: string
+          description: string
+        }
+        ComputedFields: never
+        Insert: {
+          code: string
+          description: string
+        }
+        Update: {
+          code?: string
+          description?: string
+        }
+        Relationships: []
+      }
       city_distances: {
         Row: {
           city_a: string
@@ -6352,33 +6368,85 @@ export type Database = {
           },
         ]
       }
+      medical_leave_sync_runs: {
+        Row: {
+          created: number
+          errors: NonNullable<Json>
+          finished_at: string | null
+          folder: string | null
+          id: string
+          processed: number
+          renamed: number
+          started_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created?: number
+          errors?: NonNullable<Json>
+          finished_at?: string | null
+          folder?: string | null
+          id?: string
+          processed?: number
+          renamed?: number
+          started_at?: string
+        }
+        Update: {
+          created?: number
+          errors?: NonNullable<Json>
+          finished_at?: string | null
+          folder?: string | null
+          id?: string
+          processed?: number
+          renamed?: number
+          started_at?: string
+        }
+        Relationships: []
+      }
       medical_leaves: {
         Row: {
+          ai_raw: Json | null
+          cid: string | null
+          cid_description: string | null
           collaborator_id: string
           created_at: string
           document_url: string | null
+          drive_item_id: string | null
           end_date: string
+          file_path: string | null
           id: string
           notes: string | null
+          source: string
           start_date: string
         }
         ComputedFields: never
         Insert: {
+          ai_raw?: Json | null
+          cid?: string | null
+          cid_description?: string | null
           collaborator_id: string
           created_at?: string
           document_url?: string | null
+          drive_item_id?: string | null
           end_date: string
+          file_path?: string | null
           id?: string
           notes?: string | null
+          source?: string
           start_date: string
         }
         Update: {
+          ai_raw?: Json | null
+          cid?: string | null
+          cid_description?: string | null
           collaborator_id?: string
           created_at?: string
           document_url?: string | null
+          drive_item_id?: string | null
           end_date?: string
+          file_path?: string | null
           id?: string
           notes?: string | null
+          source?: string
           start_date?: string
         }
         Relationships: [

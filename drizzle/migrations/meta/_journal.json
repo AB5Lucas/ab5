@@ -1457,6 +1457,13 @@
       "when": 1796206460275,
       "tag": "0207_lock_calderaria_backups",
       "breakpoints": true
+    },
+    {
+      "idx": 208,
+      "version": "7",
+      "when": 1796228974397,
+      "tag": "0208_medical_leaves_sync",
+      "breakpoints": true
     }
   ]
 }
