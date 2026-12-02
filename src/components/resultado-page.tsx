@@ -992,10 +992,12 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const teamDays = new Set([...hourDays.entries()].filter(([, h]) => h.people.size > 0).map(([d]) => d));
   const workNames = new Map(((works.data ?? []) as any[]).map((x) => [x.id as string, `${x.clients?.name ?? x.client ?? ""} · ${x.name}`]));
   const obraOrders = (() => {
-    if (!aggMode && !isAll) return ordersList;
+    // Com período, só os pedidos com data nos meses do período (pedido sem data continua aparecendo), como o cálculo do faturado.
+    const inPer = (o: any) => !hasPeriod || !o?.date || isResultMonth(String(o.date).slice(0, 7), fromMonth, untilMonth, selectedMonths);
+    if (!aggMode && !isAll) return ordersList.filter(inPer);
     const src = aggMode ? (aggList as any[]) : ((works.data ?? []) as any[]).filter((x) => workIds.includes(x.id));
     const inP = (o: any) => !obraFrom || !o?.date || (String(o.date).slice(0, 10) >= obraFrom && String(o.date).slice(0, 10) <= (obraTo ?? "9999"));
-    return src.flatMap((x) => ((Array.isArray(x.orders) ? x.orders : []) as any[]).filter((o) => o && (o.number || Number(o.value)) && (!aggMode || inP(o))).map((o) => ({ ...o, workName: workNames.get(x.id) })));
+    return src.flatMap((x) => ((Array.isArray(x.orders) ? x.orders : []) as any[]).filter((o) => o && (o.number || Number(o.value)) && (aggMode ? inP(o) : inPer(o))).map((o) => ({ ...o, workName: workNames.get(x.id) })));
   })();
 
   // Ações (as mesmas caixas/botões do modelo anterior)
