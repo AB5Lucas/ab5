@@ -11,6 +11,7 @@ import { CountUp } from "@/components/count-up";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { MultiFilter } from "@/components/multi-filter";
 import { MonthWheel } from "@/components/month-wheel";
+import { HoursBody, MarginBody, ResultBody, StatusBody } from "@/components/overview/finance-top-cards";
 import { MarginPercent } from "@/components/margin-percent";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -180,71 +181,19 @@ function Overview() {
         {loading || !yms.length ? (yms.length ? <DashboardSkeleton /> : <p className="text-sm text-muted-foreground">Selecione ao menos um mês.</p>) : (
           <div key={`${year}|${yms.join(",")}|${hidden.join(",")}`} className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)]">
             <OverviewCard dark title="Resultado do período" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Faturado, todas as despesas e a margem; os % são sobre o faturado" className="min-h-0">
-              <div className="invert-scope">
-                <div className="grid grid-cols-3 gap-2">
-                  <div><p className="text-[11px] text-muted-foreground">Faturado</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brlK(d.billed)} /></p></div>
-                  <div><p className="text-[11px] text-muted-foreground">Despesas</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brlK(d.spent)} /></p></div>
-                  <div><p className="text-[11px] text-muted-foreground">Margem</p><p className={cn("font-display text-lg font-semibold tabular-nums", d.margin < 0 && "text-destructive")}><CountUp value={brlK(d.margin)} /></p></div>
-                </div>
-                <div className="mt-3"><StackBar format={brlK} base={d.billed} parts={[
-                  { label: "Impostos", value: d.tax, className: "bg-foreground/25" },
-                  { label: "Mão de obra", value: d.mo, className: "bg-foreground" },
-                  { label: "Transporte", value: d.transport, className: "bg-foreground/60" },
-                  { label: "Materiais", value: d.materials, className: "bg-foreground/40" },
-                ]} /></div>
-              </div>
+              <ResultBody billed={d.billed} spent={d.spent} margin={d.margin} tax={d.tax} mo={d.mo} transport={d.transport} materials={d.materials} />
             </OverviewCard>
 
             <OverviewCard dark title="Margem de contribuição" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`Margem ÷ faturado por competência; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
-              <div className="invert-scope grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
-                <BandGauge pct={d.pct} />
-                <div className="min-w-0 space-y-2">
-                  <div><p className={cn("font-display text-3xl font-semibold leading-none tabular-nums", (d.pct ?? 0) < 0 && "text-destructive")}>{d.pct == null ? "—" : <CountUp value={`${d.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p><p className="mt-1 text-sm font-semibold tabular-nums">{brlK(d.margin)}</p><p className="text-[10px] text-muted-foreground">{d.below} de {d.lines.length} abaixo da meta</p></div>
-                  <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[9.5px] text-muted-foreground">
-                    {GAUGE_BANDS.map((x) => <div key={x.label} className="flex items-center gap-1.5"><span className={cn("h-1.5 w-4 rounded-full", x.cls)} />{x.label}</div>)}
-                  </div>
-                </div>
-              </div>
+              <MarginBody pct={d.pct} margin={d.margin} note={`${d.below} de ${d.lines.length} abaixo da meta`} />
             </OverviewCard>
 
             <OverviewCard arrowOnly title="Status gerais" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
-              <div className="grid h-full w-full grid-cols-2 items-center gap-3">
-                <div className="min-w-0 space-y-1.5">
-                  <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={brlK(d.ordered)} /></p><p className="text-[11px] text-muted-foreground">em pedidos até o fim do período · {d.ordered ? `${Math.round((d.billedToDate / d.ordered) * 100)}% faturado` : "—"}</p></div>
-                  <div className="flex gap-4">
-                    <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(d.billedToDate)} /></p><p className="text-[11px] text-muted-foreground">faturado deles</p></div>
-                    <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(d.open)} /></p><p className="text-[11px] text-muted-foreground">em aberto</p></div>
-                  </div>
-                </div>
-                <div className="-mb-1 -mt-9 flex h-[calc(100%+2.5rem)] min-h-0 items-center justify-center pr-9">{wheel}</div>
-              </div>
+              <StatusBody ordered={d.ordered} billedToDate={d.billedToDate} wheel={wheel} />
             </OverviewCard>
 
             <OverviewCard title="Horas normais × extras" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Horas de MO dos serviços exibidos: normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado" className="min-h-0">
-              <div className="space-y-2.5">
-                <div>
-                  <div className="flex items-end justify-between">
-                    <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={d.hN + d.hE ? `${Math.round((d.hE / (d.hN + d.hE)) * 100)}%` : "—"} /></p><p className="text-[11px] text-muted-foreground">das horas são extras</p></div>
-                    <div className="flex gap-4 text-right text-[11px]">
-                      <div><p className="font-semibold tabular-nums text-foreground">{hrs(d.hN)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground/25" />normais</p></div>
-                      <div><p className="font-semibold tabular-nums text-foreground">{hrs(d.hE)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground" />extras</p></div>
-                    </div>
-                  </div>
-                  <HourBar n={d.hN} e={d.hE} className="mt-2 h-2.5" />
-                </div>
-                <div>
-                  <p className="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">Clientes com mais hora extra</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {d.heByClient.map((c, i) => (
-                      <div key={c.name} className="min-w-0 rounded-lg bg-muted/50 px-2 py-1.5" title={`${c.name}: ${hrs(c.e)} extras de ${hrs(c.n + c.e)}`}>
-                        <p className="truncate text-[10px] font-medium">{c.name}</p>
-                        <p className="font-display text-sm font-semibold tabular-nums">{hrs(c.e)} <span className="text-[9px] font-normal text-muted-foreground">{Math.round((c.e / Math.max(1, c.n + c.e)) * 100)}%</span></p>
-                        <HourBar n={c.n} e={c.e} className="mt-1 h-1" delay={i * 90} />
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              </div>
+              <HoursBody n={d.hN} e={d.hE} top={d.heByClient} topLabel="Clientes com mais hora extra" />
             </OverviewCard>
 
             {/* Resumo das obras: colunas com largura fixa, números alinhados à direita, cliente com subtotal (sempre aberto). */}
@@ -351,17 +300,6 @@ function CostBar({ lines, total }: { lines: FinanceLine[]; total: number }) {
   );
 }
 
-/** Barra normais (claro) × extras (cheio), proporcional ao total de horas. */
-function HourBar({ n, e, className, delay = 0 }: { n: number; e: number; className?: string; delay?: number }) {
-  const t = n + e || 1;
-  return (
-    <div className={cn("flex overflow-hidden rounded-full bg-muted", className)} title={`Normais ${hrs(n)} · Extras ${hrs(e)}`}>
-      <div className="ov-widen h-full bg-foreground/25" style={{ width: `${(n / t) * 100}%`, animationDelay: `${delay}ms` }} />
-      <div className="ov-widen h-full bg-foreground" style={{ width: `${(e / t) * 100}%`, animationDelay: `${delay + 120}ms` }} />
-    </div>
-  );
-}
-
 /** Andamento do pedido: barra do quanto já foi faturado (sem pedido = —). */
 function OrderBar({ o }: { o: { ordered: number; billed: number } }) {
   if (!o.ordered) return <span className="text-[11px] text-muted-foreground">sem pedido</span>;
@@ -370,36 +308,6 @@ function OrderBar({ o }: { o: { ordered: number; billed: number } }) {
     <div className="flex items-center gap-2" title={`${brl(o.billed)} faturados de ${brl(o.ordered)} em pedidos`}>
       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full bg-foreground/70" style={{ width: `${Math.min(100, f * 100)}%` }} /></div>
       <span className="w-9 text-right text-[11px] tabular-nums text-muted-foreground">{Math.round(f * 100)}%</span>
-    </div>
-  );
-}
-
-/** Faixas do medidor da margem (tons de cinza, da pior para a melhor). */
-const GAUGE_MAX = 50;
-const GAUGE_BANDS = [
-  { from: 0, to: 10, label: "Crítica · < 10%", cls: "bg-foreground/20", stroke: "stroke-foreground/20" },
-  { from: 10, to: MARGIN_GOAL, label: `Abaixo · 10–${MARGIN_GOAL}%`, cls: "bg-foreground/45", stroke: "stroke-foreground/45" },
-  { from: MARGIN_GOAL, to: 35, label: `Na meta · ${MARGIN_GOAL}–35%`, cls: "bg-foreground/75", stroke: "stroke-foreground/75" },
-  { from: 35, to: GAUGE_MAX, label: "Ótima · > 35%", cls: "bg-foreground", stroke: "stroke-foreground" },
-];
-/** Medidor de ponteiro moderno (gauge do Excel repaginado): faixas arredondadas com respiro, agulha fina e valor no centro. */
-function BandGauge({ pct }: { pct: number | null }) {
-  const cx = 80, cy = 78, r = 60;
-  const pt = (v: number, rr: number) => { const a = Math.PI * (1 - Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX); return [cx + rr * Math.cos(a), cy - rr * Math.sin(a)] as const; };
-  const arc = (a: number, b: number) => { const [x1, y1] = pt(a, r), [x2, y2] = pt(b, r); return `M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}`; };
-  const v = pct ?? 0;
-  const ang = -90 + (Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX) * 180;
-  return (
-    <div className="relative">
-      <svg viewBox="0 0 160 92" className="h-[8.75rem] w-auto overflow-visible">
-        {GAUGE_BANDS.map((b, i) => <path key={b.label} d={arc(b.from + 1.6, b.to - 1.6)} pathLength={1} fill="none" strokeWidth="11" strokeLinecap="round" className={cn("ov-draw", b.stroke)} style={{ animationDelay: `${i * 140}ms` }} />)}
-        {Array.from({ length: 26 }, (_, i) => i * 2).map((t) => { const [x1, y1] = pt(t, r - 11), [x2, y2] = pt(t, r - (t % 10 ? 14 : 17)); return <line key={t} x1={x1} y1={y1} x2={x2} y2={y2} className="stroke-foreground/30" strokeWidth={t % 10 ? 0.6 : 1} />; })}
-        {[0, 10, MARGIN_GOAL, 35, GAUGE_MAX].map((t) => { const [x, y] = pt(t, r + 12); return <text key={t} x={x} y={y + 2} textAnchor="middle" className="fill-muted-foreground text-[6.5px]">{t}%</text>; })}
-        <g className="gauge-needle" style={{ transform: `rotate(${ang}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
-          <line x1={cx} y1={cy} x2={cx} y2={cy - r + 6} className="stroke-foreground" strokeWidth="2" strokeLinecap="round" />
-        </g>
-        <circle cx={cx} cy={cy} r="5.5" className="fill-background stroke-foreground" strokeWidth="2" />
-      </svg>
     </div>
   );
 }

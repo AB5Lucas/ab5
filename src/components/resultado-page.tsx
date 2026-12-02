@@ -29,6 +29,10 @@ import { Trash2, Plus, Pencil, Check, X, CalendarDays, Download, Repeat2, Histor
 import { Gauge, HoverBars, MarginGauge, MarginMonths, MiniBars, RankBars, StackBar } from "@/components/overview/charts";
 import { DayMoneyTiles } from "@/components/overview/remuneracao-charts";
 import { FitScreen } from "@/components/overview/fit-screen";
+import { HoursBody, MarginBody, ResultBody, StatusBody } from "@/components/overview/finance-top-cards";
+import { ExpensesBody, OrdersBody, RdoPhotosBody, useObraExpenses, useObraRdos } from "@/components/resultado/obra-cards";
+import { MonthWheel } from "@/components/month-wheel";
+import { MARGIN_GOAL } from "@/lib/director-overview";
 import { cn } from "@/lib/utils";
 import { resultSharedPromise, workResultKey } from "@/lib/result-prefetch";
 import { supabase } from "@/integrations/supabase/client";
@@ -413,6 +417,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const scope = useWorkScope();
   const navigate = useNavigate();
   const aggMode = !initialWorkId && !clientKey && !workId;
+  const [wheelYear, setWheelYear] = useState(() => Number((range?.from ?? String(new Date().getFullYear())).slice(0, 4)));
   const nowYm = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })();
   const aggFrom = range?.from ?? `${nowYm}-01`;
   const aggTo = range?.to ?? monthEnd(nowYm);
@@ -920,6 +925,67 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const freightDays = new Set(((vCalc?.transportRows ?? []) as { date: string }[]).map((t) => t.date)).size;
   const vtPeopleDays = ((vCalc?.vtRows ?? []) as { people: number }[]).reduce((a, r) => a + r.people, 0);
 
+  // 1ª linha igual ao Financeiro (01/12): receita, imposto, custos e margem do período.
+  const top = (() => {
+    const items = (vScaledItems ?? []) as { key: string; real: number }[];
+    const real = (k: string) => items.filter((i) => i.key === k).reduce((a, i) => a + i.real, 0);
+    const cost = Number(vLast?.cost ?? vTotReal) || 0;
+    const rev = Number(vLast?.revenue ?? 0) || 0;
+    const tax = rev * TAX_RATE;
+    const margin = rev - tax - cost;
+    const mo = real("mo"), transport = real("transporte");
+    const ms = marginMonths.filter((m) => m.pct != null);
+    return { cost, tax, margin, pct: rev > 0 ? marginPercent(margin, rev) : null, mo, transport, materials: Math.max(0, cost - mo - transport),
+      monthsN: ms.length, monthsBelow: ms.filter((m) => (m.pct ?? 0) < MARGIN_GOAL).length };
+  })();
+  // Horas extras: os 3 meses (ou semanas, num mês só) com mais hora extra.
+  const heTop = (() => {
+    const ents = [...hourDays.entries()];
+    const byMonth = new Set(ents.map(([d]) => d.slice(0, 7))).size > 1;
+    const g = new Map<string, { name: string; n: number; e: number }>();
+    for (const [d, h] of ents) {
+      let k: string, name: string;
+      if (byMonth) { k = d.slice(0, 7); name = monthLabel(k); }
+      else {
+        const t = Date.parse(`${d}T12:00:00Z`);
+        k = new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+        name = `Semana ${fmtDate(k).slice(0, 5)}`;
+      }
+      const x = g.get(k) ?? { name, n: 0, e: 0 };
+      x.n += h.normal; x.e += h.he60 + h.he100;
+      g.set(k, x);
+    }
+    return { rows: [...g.values()].filter((x) => x.e > 0).sort((a, b) => b.e - a.e).slice(0, 3), label: byMonth ? "Meses com mais hora extra" : "Semanas com mais hora extra" };
+  })();
+  // Roda de meses: escolhe o período (meses inteiros do ano do centro).
+  const p2 = (m: number) => String(m).padStart(2, "0");
+  const wheelMonths = Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => {
+    const ym = `${wheelYear}-${p2(m)}`;
+    if (!range) return aggMode && ym === nowYm;
+    return range.from <= `${ym}-01` && range.to >= monthEnd(ym);
+  });
+  const wheel = (
+    <MonthWheel className="h-full max-h-full w-auto max-w-full" year={wheelYear} onYear={setWheelYear} months={wheelMonths}
+      onMonths={(m) => { if (!m.length) return; setSelectedMonths([]); setRange({ from: `${wheelYear}-${p2(Math.min(...m))}-01`, to: monthEnd(`${wheelYear}-${p2(Math.max(...m))}`) }); }}
+      below={range ? (
+        <button type="button" onClick={clearPeriod} className="text-[9px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" title="Tirar o período">{aggMode ? "Mês atual" : "Obra toda"}</button>
+      ) : <span className="text-[9px] text-muted-foreground">{aggMode ? "mês atual" : "obra toda"}</span>} />
+  );
+  // RDOs, fotos, despesas e pedidos dos serviços mostrados.
+  const obraIds = aggMode ? aggList.map((x: any) => x.id as string) : workIds.filter((id) => id !== ALL);
+  const obraFrom = range?.from ?? (aggMode ? aggFrom : undefined);
+  const obraTo = range?.to ?? (aggMode ? aggTo : undefined);
+  const rdoQ = useObraRdos(obraIds, obraFrom, obraTo);
+  const expQ = useObraExpenses(obraIds, obraFrom, obraTo);
+  const teamDays = new Set([...hourDays.entries()].filter(([, h]) => h.people.size > 0).map(([d]) => d));
+  const workNames = new Map(((works.data ?? []) as any[]).map((x) => [x.id as string, `${x.clients?.name ?? x.client ?? ""} · ${x.name}`]));
+  const obraOrders = (() => {
+    if (!aggMode && !isAll) return ordersList;
+    const src = aggMode ? (aggList as any[]) : ((works.data ?? []) as any[]).filter((x) => workIds.includes(x.id));
+    const inP = (o: any) => !obraFrom || !o?.date || (String(o.date).slice(0, 10) >= obraFrom && String(o.date).slice(0, 10) <= (obraTo ?? "9999"));
+    return src.flatMap((x) => ((Array.isArray(x.orders) ? x.orders : []) as any[]).filter((o) => o && (o.number || Number(o.value)) && (!aggMode || inP(o))).map((o) => ({ ...o, workName: workNames.get(x.id) })));
+  })();
+
   // Ações (as mesmas caixas/botões do modelo anterior)
   const canEntries = !!work && canWrite && !aggMode;
   const goOrders = canEdit && !aggMode ? () => open("cliente") : undefined;
@@ -1021,164 +1087,95 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
 
       {(work || aggMode) && (
         <div key={`${workId}|${clientKey}`} className={cn("grid gap-3 md:grid-cols-2",
-          embedded ? "xl:grid-cols-4" : "lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1.15fr)_minmax(0,1fr)]")}>
+          embedded ? "xl:grid-cols-4" : "lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]")}>
 
-          {/* ---------- 1ª linha ---------- */}
-          {/* Pedido (preto) → Dados do cliente / pedidos */}
-          <ResCard dark title={aggMode ? "Pedidos dos serviços" : "Pedido"} hint={aggMode ? "Soma do valor do pedido dos serviços com movimento no período (mensais: pedidos do período)" : goOrders ? "Clique para adicionar ou editar os pedidos, Nº Orç., HH e modalidade" : "Valor do pedido"} onClick={goOrders} className={fitCls}>
-            <div className="invert-scope flex h-full flex-col">
-              <p className="font-display text-3xl font-semibold tracking-tight tabular-nums" title={brl(pedido)}>{pedido || !loading ? <CountUp value={brlK(pedido)} /> : <Skel className="h-8 w-32" />}</p>
-              <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-muted-foreground">
-                {aggMode ? <span>Clientes que mais faturaram no período</span> : <>
-                  <span title={orderLabel.tip}>Pedido <span className="font-medium text-foreground">{orderLabel.text}</span></span>
-                  <span title={quoteLabel.tip}>Orç. AB5 <span className="font-medium text-foreground">{quoteLabel.text}</span></span>
-                </>}
-              </div>
-              {aggMode ? (
-                <div className="mt-2 min-h-0 flex-1 space-y-1 overflow-hidden text-[11px]">
-                  {(A?.top ?? []).slice(0, 4).map((t, i) => (
-                    <div key={t.label} className="ov-fade flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-2 py-1" style={{ animationDelay: `${i * 70}ms` }}>
-                      <span className="truncate">{t.label}</span>
-                      <span className="shrink-0 font-medium tabular-nums" title={`Faturado ${brl(t.billed)} · receita ${brl(t.revenue)} · custos ${brl(t.cost)}`}>{brlK(t.billed)}</span>
+          {/* ---------- 1ª linha: os mesmos 4 quadros do dashboard do Financeiro ---------- */}
+          <ResCard dark title="Resultado do período" hint="Faturado, todas as despesas e a margem; os % são sobre o faturado" onClick={goCosts} className={fitCls}>
+            {loading ? <Skel dark className="h-24 w-full" /> : <ResultBody billed={vBilled} spent={top.tax + top.cost} margin={top.margin} tax={top.tax} mo={top.mo} transport={top.transport} materials={top.materials} />}
+          </ResCard>
+
+          <ResCard dark title="Margem de contribuição" hint={`Margem ÷ receita do período (receita × (1 − imposto) − custos); margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
+            {loading ? <Skel dark className="h-28 w-full" /> : <MarginBody pct={top.pct} margin={top.margin} note={top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`} />}
+          </ResCard>
+
+          <ResCard arrowOnly title="Status gerais" hint="Pedidos × o que já foi faturado. A roda escolhe os meses do período (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." onClick={goOrders ?? goBilling} className={fitCls} bodyClassName="flex min-h-0 items-center">
+            <StatusBody ordered={loading ? 0 : vShownOrder} billedToDate={loading ? 0 : vBilled} orderedNote={hasPeriod ? "em pedidos no período" : aggMode ? "em pedidos no mês" : "em pedidos da obra"} wheel={wheel} />
+          </ResCard>
+
+          <ResCard title="Horas normais × extras" hint="Horas de MO lançadas (RDO; escalado sem RDO = 8 h). Normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado. Clique para ver por pessoa." onClick={aggMode ? undefined : () => setDetail("mo")} className={fitCls}>
+            {loading ? <Skel className="h-24 w-full" /> : <HoursBody n={hoursSum.n} e={hoursSum.e60 + hoursSum.e100} top={heTop.rows} topLabel={heTop.label} />}
+          </ResCard>
+
+          {/* ---------- 2ª e 3ª linhas ---------- */}
+          {/* Orçado × realizado (comprido) → Custos orçados */}
+          <ResCard title="Custos orçados × realizado" hint={goBudget ? "Clique para editar o orçado; clique no valor realizado para o detalhe" : "Clique no valor realizado para o detalhe"} onClick={goBudget} className={cn("md:col-span-2", tall)} bodyClassName="min-h-0 overflow-auto">
+            {loading ? <Skel className="h-40 w-full" /> : (
+              <div className="grid h-full gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                <div className="flex min-w-0 flex-col">
+                  <div className="mb-3 flex items-end justify-between gap-2">
+                    <div>
+                      <p className="font-display text-2xl font-semibold tabular-nums" title={brl(vTotReal)}><CountUp value={brlK(vTotReal)} /></p>
+                      <p className={cn("text-[11px] tabular-nums", vTotBudget && vTotReal > vTotBudget ? "text-destructive" : "text-muted-foreground")}>{vTotBudget ? `${Math.round((vTotReal / vTotBudget) * 100)}% de ${brlK(vTotBudget)} orçado` : "sem orçado"}</p>
                     </div>
-                  ))}
-                  {!loading && !(A?.top ?? []).length && <p className="text-muted-foreground">Nenhum serviço com movimento no período.</p>}
-                </div>
-              ) : (
-              <div className="mt-2 min-h-0 flex-1 space-y-1 overflow-hidden text-[11px]">
-                {ordersList.slice(0, 3).map((o, i) => (
-                  <div key={i} className="ov-fade flex items-center justify-between gap-2 rounded-lg bg-muted/40 px-2 py-1" style={{ animationDelay: `${i * 70}ms` }}>
-                    <span className="truncate">{o.number || "Sem número"}{o.date ? ` · ${fmtDate(String(o.date).slice(0, 10))}` : ""}</span>
-                    <span className="shrink-0 font-medium tabular-nums">{brlK(Number(o.value ?? 0))}</span>
                   </div>
-                ))}
-                {ordersList.length > 3 && <p className="text-muted-foreground">+ {ordersList.length - 3} pedido(s)</p>}
-                {!ordersList.length && <p className="text-muted-foreground">{goOrders ? "Nenhum pedido lançado — clique para adicionar." : "Nenhum pedido lançado."}</p>}
-              </div>
-              )}
-            </div>
-          </ResCard>
-
-          {/* Faturamento → Faturamentos */}
-          <ResCard title="Faturamento" hint={aggMode ? "Faturado no período por todos os serviços; clique para abrir o Financeiro" : goBilling ? "Clique para lançar ou ver os faturamentos" : "Faturado × pedido"} onClick={goBilling} className={fitCls}>
-            <div className="flex h-full flex-col">
-              <div className="flex items-baseline justify-between gap-2">
-                <p className="font-display text-2xl font-semibold tabular-nums" title={brl(vBilled)}>{loading ? <Skel className="h-7 w-28" /> : <CountUp value={brlK(vBilled)} />}</p>
-                <p className="text-[11px] tabular-nums text-muted-foreground">{!loading && vShownOrder && !aggMode ? `${Math.round((vBilled / vShownOrder) * 100)}% do pedido` : aggMode ? "faturado no período" : ""}</p>
-              </div>
-              <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-muted">
-                <div className="ov-widen h-full bg-foreground" style={{ width: `${vShownOrder ? Math.max(0, Math.min(100, (vBilled / vShownOrder) * 100)) : 0}%` }} />
-              </div>
-              <p className="mt-1 flex justify-between text-[11px] text-muted-foreground">
-                {aggMode
-                  ? <span>Receita pelo andamento <b className="font-medium tabular-nums text-foreground" title={brl(A?.revenue ?? 0)}>{loading ? "…" : brlK(A?.revenue ?? 0)}</b></span>
-                  : <span>Saldo a faturar <b className="font-medium tabular-nums text-foreground" title={brl(vShownOrder - vBilled)}>{loading ? "…" : brlK(vShownOrder - vBilled)}</b></span>}
-                <span className="tabular-nums">{vCalc?.billingCount ?? 0} nota(s)</span>
-              </p>
-              <div className="mt-auto pt-2">
-                {loading ? <Skel className="h-12 w-full" /> : billedMonths.length ? <HoverBars data={billedMonths} format={brl} height="h-12" /> : <p className="text-[11px] text-muted-foreground">Sem faturamento no período.</p>}
-              </div>
-            </div>
-          </ResCard>
-
-          {/* Margem de contribuição (preto): realizado no medidor, orçado como meta */}
-          <ResCard dark title="Margem de contribuição" hint={`Realizado × orçado (o traço é a margem orçada, ${pct(vFixedBudget.pct)})`} className={fitCls} bodyClassName="flex min-h-0">
-            <div className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-              {loading ? <Skel dark className="h-28 w-full rounded-full" /> : <MarginGauge pct={vFixedReal.pct} goal={goal} label="realizado" />}
-              <div className="invert-scope min-w-[7.5rem] space-y-2 text-right">
-                <div>
-                  <p className="text-[11px] text-muted-foreground">Realizado</p>
-                  <p className={cn("font-display text-base font-semibold tabular-nums", vFixedReal.margin < 0 && "text-destructive")} title={brl(vFixedReal.margin)}>{loading ? <Skel className="ml-auto h-5 w-20" /> : <CountUp value={brlK(vFixedReal.margin)} />}</p>
-                  <p className="text-[11px] tabular-nums">{loading ? "" : <MarginPercent value={vFixedReal.pct} margin={vFixedReal.margin} />}</p>
+                  {vBarItems.length > 0 ? <ItemBars items={vBarItems} /> : <p className="text-[11px] text-muted-foreground">Sem custos no período.</p>}
                 </div>
-                <div>
-                  <p className="text-[11px] text-muted-foreground">Orçado</p>
-                  <p className="font-display text-base font-semibold tabular-nums" title={brl(vFixedBudget.margin)}>{loading ? <Skel className="ml-auto h-5 w-20" /> : <CountUp value={brlK(vFixedBudget.margin)} />}</p>
-                  <p className="text-[11px] tabular-nums"><CountUp value={pct(vFixedBudget.pct)} /></p>
-                </div>
-                {vMonthlyInfo && hasPeriod && !loading && (
-                  <div className="rounded-lg bg-muted/40 px-2 py-1" title="Margem mensal do período (pedidos do período − custos do período)">
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Margem mensal</p>
-                    <p className={cn("text-xs font-semibold tabular-nums", vRealMargin < 0 && "text-destructive")}>{brlK(vRealMargin)} · <MarginPercent value={vLast?.marginPct ?? null} margin={vRealMargin} /></p>
-                  </div>
-                )}
+                <table className="w-full self-start text-[12px]">
+                  <thead>
+                    <tr className="border-b text-[10px] text-muted-foreground">
+                      <th className="py-1 text-left font-normal">Tipo</th>
+                      <th className="text-right font-normal">Orçado</th>
+                      <th className="text-right font-normal">Realizado</th>
+                      <th className="text-right font-normal">Saldo</th>
+                      <th className="w-10 text-right font-normal">%</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {vScaledItems.map((i) => (
+                      <tr key={i.key} className="border-b border-border/50">
+                        <td className="py-1">{relabel(i.key, i.label)}</td>
+                        <td className="text-right tabular-nums text-muted-foreground">{brlK(i.budget)}</td>
+                        <td className="text-right tabular-nums">
+                          {aggMode ? <span title={brl(i.real)}>{brlK(i.real)}</span> : (
+                            <button type="button" className="underline-offset-2 hover:underline" title={`${brl(i.real)} · ver detalhes`}
+                              onClick={(e) => { e.stopPropagation(); setDetail(i.key as ItemKey); }}>{brlK(i.real)}</button>
+                          )}
+                        </td>
+                        <td className={cn("text-right tabular-nums", i.budget - i.real < 0 ? "text-destructive" : "text-muted-foreground")}>{brlK(i.budget - i.real)}</td>
+                        <td className={cn("text-right tabular-nums", i.used > 100 && "text-destructive")}>{Math.round(i.used)}%</td>
+                      </tr>
+                    ))}
+                    <tr className="font-semibold">
+                      <td className="py-1">Total</td>
+                      <td className="text-right tabular-nums">{brlK(vTotBudget)}</td>
+                      <td className="text-right tabular-nums">{brlK(vTotReal)}</td>
+                      <td className={cn("text-right tabular-nums", vTotBudget - vTotReal < 0 && "text-destructive")}>{brlK(vTotBudget - vTotReal)}</td>
+                      <td className="text-right tabular-nums">{vTotBudget ? Math.round((vTotReal / vTotBudget) * 100) : 0}%</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
-            </div>
+            )}
           </ResCard>
 
-          {/* Conclusão da obra → Andamento */}
-          <ResCard title="Conclusão da obra" hint={goProgress ? "Clique para lançar o andamento" : "Andamento apontado"} onClick={goProgress} className={fitCls}>
-            <div className="grid h-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
-              {loading ? <Skel className="h-24 w-full rounded-full" /> : <Gauge pct={progressPct} label={aggMode ? "andamento médio (pelo pedido)" : vMonthlyInfo || allMonthlyGroup ? "mensal" : "andamento"} />}
-              <div className="min-w-[7.5rem] space-y-1 text-[11px] leading-tight">
-                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Primeiro dia</span><span className="font-medium tabular-nums">{vCalc?.first ? fmtDate(vCalc.first) : "—"}</span></div>
-                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Último dia</span><span className="font-medium tabular-nums">{vCalc?.lastDay ? fmtDate(vCalc.lastDay) : "—"}</span></div>
-                <div className="flex justify-between gap-3"><span className="text-muted-foreground">Dias totais</span><span className="font-medium tabular-nums">{loading ? "…" : <CountUp value={vCalc?.days ?? 0} />}</span></div>
-                {progressMonths.length > 1 && (
-                  <div className="border-t pt-1.5" title="Andamento acumulado mês a mês">
-                    <p className="mb-1 text-[10px] text-muted-foreground">Andamento por mês</p>
-                    <MiniBars values={progressMonths} />
-                  </div>
-                )}
-              </div>
-            </div>
+          {/* RDOs + fotos (comprido na vertical) */}
+          <ResCard title="RDOs preenchidos" hint="RDOs do período (finalizados e rascunho), dias com equipe sem RDO e as fotos mais recentes; clique numa foto para ampliar. A seta abre o Relatório Diário."
+            arrowOnly onClick={() => void navigate({ to: "/externo/relatorio-diario" })} className={cn("lg:row-span-2", tall)} bodyClassName="flex min-h-0 flex-col">
+            <RdoPhotosBody data={rdoQ.data} loading={rdoQ.isLoading || loading} teamDays={teamDays} from={obraFrom} to={obraTo} />
           </ResCard>
 
-          {/* ---------- 2ª linha ---------- */}
-          {/* Horas normais × extras (2 colunas) */}
-          <ResCard title={`Horas normais × extras ${byDay ? "por dia" : "por mês"}`} hint="Horas de MO lançadas no serviço (RDO; escalado sem RDO = 8 h). Normais = até 8 h em dia útil; extras = acima disso, sábado (60%), domingo e feriado (100%)."
-            className={cn("md:col-span-2", tall)} bodyClassName="flex min-h-0 flex-col"
-            extra={aggMode ? undefined : canEdit || goHH ? (
-              <div className="flex gap-1">
-                {goHH && <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={(e) => { e.stopPropagation(); goHH(); }}>Valor hora (HH)</Button>}
-                <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={(e) => { e.stopPropagation(); setDetail("mo"); }}>Horas por pessoa</Button>
-              </div>
-            ) : (
-              <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={(e) => { e.stopPropagation(); setDetail("mo"); }}>Horas por pessoa</Button>
-            )}>
-            <div className="mb-2 grid grid-cols-4 gap-2">
-              {[
-                { label: "Horas totais", v: hoursAll, sub: `${team} pessoa${team === 1 ? "" : "s"}` },
-                { label: "Normais", v: hoursSum.n, sub: hoursAll ? `${Math.round((hoursSum.n / hoursAll) * 100)}%` : "—" },
-                { label: "Extras 60%", v: hoursSum.e60, sub: "dia útil e sábado" },
-                { label: "Extras 100%", v: hoursSum.e100, sub: "domingo e feriado" },
-              ].map((k, i) => (
-                <div key={k.label} className={cn("rounded-xl px-3 py-1.5", i === 0 ? "bg-foreground text-background" : "bg-muted/50")}>
-                  <p className={cn("text-[10px]", i === 0 ? "text-background/70" : "text-muted-foreground")}>{k.label}</p>
-                  <p className="font-display text-lg font-semibold leading-tight tabular-nums">{loading ? "…" : <CountUp value={hrs(k.v)} />}</p>
-                  <p className={cn("text-[10px]", i === 0 ? "text-background/60" : "text-muted-foreground")}>{k.sub}</p>
-                </div>
-              ))}
-            </div>
-            <div className="min-h-[9rem] flex-1">
-              {loading ? <Skel className="h-full w-full" /> : hourTiles.length ? (
-                <DayMoneyTiles days={hourTiles} format={hrs} labels={["Normais", "Extras"]} totalLabel="Período" />
-              ) : <p className="pt-8 text-center text-sm text-muted-foreground">Sem horas de mão de obra no período.</p>}
-            </div>
+          {/* Despesas lançadas (comprido na vertical) → Lançamentos */}
+          <ResCard title="Despesas lançadas" hint={aggMode ? "Lançamentos de custo de todos os serviços no período; a seta abre o Fechamento" : goCosts ? "Lançamentos de custo do período (compras, MO lançada, ferramentas…); a seta abre os lançamentos" : "Lançamentos de custo do período"}
+            arrowOnly onClick={goCosts} className={cn("lg:row-span-2", tall)} bodyClassName="flex min-h-0 flex-col">
+            <ExpensesBody entries={expQ.data} loading={expQ.isLoading} catLabel={catLabel} workName={obraIds.length > 1 ? (id) => workNames.get(id ?? "") : undefined} />
           </ResCard>
 
-          {/* Custos realizados por mês (2 colunas) → Lançamentos */}
-          <ResCard title="Custos realizados e faturamento por mês" hint={aggMode ? "Custos de todos os serviços; clique para abrir o Fechamento" : goCosts ? "Clique para adicionar custos (lançamentos)" : "Custos por mês e faturamento"} onClick={goCosts}
-            className={cn("md:col-span-2", tall)} bodyClassName="flex min-h-0 flex-col">
-            <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-4">
-              <div>
-                <p className="font-display text-2xl font-semibold tabular-nums" title={brl(vTotReal)}>{loading ? <Skel className="h-7 w-28" /> : <CountUp value={brlK(vTotReal)} />}</p>
-                <p className={cn("text-[11px] tabular-nums", vTotBudget && vTotReal > vTotBudget ? "text-destructive" : "text-muted-foreground")}>
-                  {loading ? "" : vTotBudget ? `${Math.round((vTotReal / vTotBudget) * 100)}% de ${brlK(vTotBudget)} orçado` : "sem orçado"}
-                </p>
-              </div>
-              <div>{loading ? <Skel className="h-10 w-full" /> : <StackBar format={brlK} parts={costParts} />}</div>
-            </div>
-            <div className="mt-2 min-h-[9rem] flex-1">
-              {loading ? <Skel className="h-full w-full" /> : vCalc && vCalc.monthBars.length > 0 ? (
-                <Suspense fallback={<Skel className="h-full w-full" />}><MonthBarsChart data={vCalc.monthBars} /></Suspense>
-              ) : (
-                <p className="pt-10 text-center text-sm text-muted-foreground">Sem custos lançados.</p>
-              )}
-            </div>
+          {/* Pedidos e valores → Dados do cliente / pedidos */}
+          <ResCard title="Pedidos e valores" hint={goOrders ? "Clique para adicionar ou editar os pedidos, Nº Orç., HH e modalidade" : "Pedidos e valores"} onClick={goOrders} className={tall} bodyClassName="flex min-h-0 flex-col"
+            extra={goHH ? <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={(e) => { e.stopPropagation(); goHH(); }}>Valor hora (HH)</Button> : undefined}>
+            <OrdersBody orders={obraOrders} billed={loading ? 0 : vBilled} emptyHint={goOrders ? "Nenhum pedido lançado — clique para adicionar." : "Nenhum pedido lançado."} />
           </ResCard>
 
-          {/* ---------- 3ª linha ---------- */}
           {/* Equipe → horas por pessoa */}
           <ResCard title="Equipe" hint="Clique para ver horas e custo por pessoa" onClick={aggMode ? undefined : () => setDetail("mo")} className={tall} bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-end justify-between gap-2">
@@ -1198,72 +1195,6 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
               {topFns.length ? <RankBars rows={topFns} format={hrs} /> : <p className="text-[11px] text-muted-foreground">—</p>}
             </div>
             {missingRdo > 0 && <p className="mt-1 text-[11px] text-destructive">{missingRdo} escalação(ões) sem RDO</p>}
-          </ResCard>
-
-          {/* Orçado × realizado por item → Custos orçados */}
-          <ResCard title="Custos orçados × realizado" hint={goBudget ? "Clique para editar o orçado; clique no valor realizado para o detalhe" : "Clique no valor realizado para o detalhe"} onClick={goBudget} className={tall} bodyClassName="min-h-0 overflow-auto">
-            {loading ? <Skel className="h-40 w-full" /> : (
-              <>
-                {vBarItems.length > 0 && <ItemBars items={vBarItems} />}
-                <table className="mt-2 w-full text-[12px]">
-                  <thead>
-                    <tr className="border-b text-[10px] text-muted-foreground">
-                      <th className="py-1 text-left font-normal">Tipo</th>
-                      <th className="text-right font-normal">Orçado</th>
-                      <th className="text-right font-normal">Realizado</th>
-                      <th className="w-10 text-right font-normal">%</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {vScaledItems.map((i) => (
-                      <tr key={i.key} className="border-b border-border/50">
-                        <td className="py-1">{relabel(i.key, i.label)}</td>
-                        <td className="text-right tabular-nums text-muted-foreground">{brlK(i.budget)}</td>
-                        <td className="text-right tabular-nums">
-                          {aggMode ? <span title={brl(i.real)}>{brlK(i.real)}</span> : (
-                            <button type="button" className="underline-offset-2 hover:underline" title={`${brl(i.real)} · ver detalhes`}
-                              onClick={(e) => { e.stopPropagation(); setDetail(i.key as ItemKey); }}>{brlK(i.real)}</button>
-                          )}
-                        </td>
-                        <td className={cn("text-right tabular-nums", i.used > 100 && "text-destructive")}>{Math.round(i.used)}%</td>
-                      </tr>
-                    ))}
-                    <tr className="font-semibold">
-                      <td className="py-1">Total</td>
-                      <td className="text-right tabular-nums">{brlK(vTotBudget)}</td>
-                      <td className="text-right tabular-nums">{brlK(vTotReal)}</td>
-                      <td className="text-right tabular-nums">{vTotBudget ? Math.round((vTotReal / vTotBudget) * 100) : 0}%</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </>
-            )}
-          </ResCard>
-
-          {/* Margem por mês × orçada */}
-          <ResCard title="Margem do mês × orçada" hint={`Margem de cada mês (receita do mês × (1 − imposto) − custos do mês); a linha tracejada é a margem orçada (${pct(vFixedBudget.pct)})`} className={tall} bodyClassName="flex min-h-0 flex-col justify-end">
-            {loading ? <Skel className="h-40 w-full" /> : marginMonths.length ? (
-              <>
-                <div className="mb-auto flex items-baseline justify-between gap-2 text-[11px]">
-                  <span className="text-muted-foreground">{marginMonths.filter((m) => m.pct != null && m.pct >= goal).length} de {marginMonths.filter((m) => m.pct != null).length} meses na meta</span>
-                  <span className="text-muted-foreground">orçada <b className="text-foreground">{pct(vFixedBudget.pct)}</b></span>
-                </div>
-                <MarginMonths data={marginMonths} goal={goal} />
-              </>
-            ) : <p className="pt-8 text-center text-sm text-muted-foreground">Sem meses com receita.</p>}
-          </ResCard>
-
-          {/* Transporte → detalhe do transporte */}
-          <ResCard title="Transporte" hint="Clique para ver o transporte dia a dia (veículos, VT e prêmios)" onClick={aggMode ? undefined : () => setDetail("transporte")} className={tall} bodyClassName="flex min-h-0 flex-col">
-            <div className="flex items-baseline justify-between gap-2">
-              <p className="font-display text-2xl font-semibold tabular-nums" title={brl(transpReal)}>{loading ? <Skel className="h-7 w-24" /> : <CountUp value={brlK(transpReal)} />}</p>
-              <p className="text-[11px] tabular-nums text-muted-foreground">{vTotReal ? `${Math.round((transpReal / vTotReal) * 100)}% dos custos` : ""}</p>
-            </div>
-            <div className="mt-2 grid grid-cols-2 gap-2 text-[11px]">
-              <div className="rounded-lg bg-muted/50 px-2 py-1.5"><p className="text-muted-foreground">Dias com frete</p><p className="font-display text-base font-semibold tabular-nums"><CountUp value={freightDays} /></p></div>
-              <div className="rounded-lg bg-muted/50 px-2 py-1.5"><p className="text-muted-foreground">VT (pessoa·dia)</p><p className="font-display text-base font-semibold tabular-nums"><CountUp value={vtPeopleDays} /></p></div>
-            </div>
-            <div className="mt-auto pt-2">{loading ? <Skel className="h-16 w-full" /> : transpParts.length ? <StackBar format={brlK} parts={transpParts} /> : <p className="text-[11px] text-muted-foreground">Sem custo de transporte.</p>}</div>
           </ResCard>
         </div>
       )}
@@ -1777,9 +1708,28 @@ function barItemsOf(src: { key: string; label: string; budget: number; real: num
   return out.filter((i) => i.budget || i.real);
 }
 
-function ResCard({ title, hint, dark, onClick, className, bodyClassName, extra, children }: {
+function ResCard({ title, hint, dark, onClick, className, bodyClassName, extra, children, arrowOnly }: {
   title: string; hint?: string; dark?: boolean; onClick?: (() => void) | undefined; className?: string; bodyClassName?: string; extra?: React.ReactNode; children: React.ReactNode;
+  /** Só a seta abre (o corpo tem botões próprios, ex.: a roda de meses). */
+  arrowOnly?: boolean;
 }) {
+  if (arrowOnly) return (
+    <div title={hint}
+      className={cn("ov-card group relative flex min-h-[13.25rem] flex-col rounded-2xl border p-4 transition-all duration-300",
+        dark ? "border-transparent bg-foreground text-background" : "border-border bg-card", className)}>
+      <div className="flex items-start justify-between gap-2">
+        <p className={cn("text-xs font-medium", dark ? "text-background/70" : "text-muted-foreground")}>{title}</p>
+        <div className="flex shrink-0 items-center gap-1.5">
+          {extra}
+          {onClick && (
+            <button type="button" onClick={onClick} aria-label={`Abrir ${title}`} className={cn("relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-transform duration-300 hover:rotate-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              dark ? "border-background/25" : "border-border")}><ArrowUpRight className="h-3.5 w-3.5" /></button>
+          )}
+        </div>
+      </div>
+      <div className={cn("mt-2 min-h-0 flex-1", bodyClassName)}>{children}</div>
+    </div>
+  );
   return (
     <div title={hint} onClick={onClick} role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined}
       onKeyDown={onClick ? (e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onClick(); } } : undefined}

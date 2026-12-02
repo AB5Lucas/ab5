@@ -1,0 +1,140 @@
+/**
+ * Corpo dos 4 quadros de cima do dashboard do Financeiro (Resultado do período, Margem de contribuição,
+ * Status gerais e Horas normais × extras). Também usados nos Resultados (01/12, a pedido: "exatamente igual
+ * ao Financeiro"), cada tela com o seu cartão (link ou diálogo) por fora.
+ */
+import type React from "react";
+import { CountUp } from "@/components/count-up";
+import { StackBar } from "@/components/overview/charts";
+import { MARGIN_GOAL } from "@/lib/director-overview";
+import { cn } from "@/lib/utils";
+
+const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+export const brlK = (v: number) => Math.abs(v) >= 1e6 ? `R$ ${(v / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} mi` : Math.abs(v) >= 1e4 ? `R$ ${(v / 1e3).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mil` : brl(v);
+export const hrs = (v: number) => `${Math.round(v).toLocaleString("pt-BR")} h`;
+
+/** Resultado do período: Faturado, Despesas e Margem + barra empilhada das despesas sobre o faturado. */
+export function ResultBody({ billed, spent, margin, tax, mo, transport, materials }: {
+  billed: number; spent: number; margin: number; tax: number; mo: number; transport: number; materials: number;
+}) {
+  return (
+    <div className="invert-scope">
+      <div className="grid grid-cols-3 gap-2">
+        <div><p className="text-[11px] text-muted-foreground">Faturado</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brlK(billed)} /></p></div>
+        <div><p className="text-[11px] text-muted-foreground">Despesas</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brlK(spent)} /></p></div>
+        <div><p className="text-[11px] text-muted-foreground">Margem</p><p className={cn("font-display text-lg font-semibold tabular-nums", margin < 0 && "text-destructive")}><CountUp value={brlK(margin)} /></p></div>
+      </div>
+      <div className="mt-3"><StackBar format={brlK} base={billed} parts={[
+        { label: "Impostos", value: tax, className: "bg-foreground/25" },
+        { label: "Mão de obra", value: mo, className: "bg-foreground" },
+        { label: "Transporte", value: transport, className: "bg-foreground/60" },
+        { label: "Materiais", value: materials, className: "bg-foreground/40" },
+      ]} /></div>
+    </div>
+  );
+}
+
+/** Margem de contribuição: medidor de faixas + % + valor + linha de baixo (ex.: "2 de 9 abaixo da meta"). */
+export function MarginBody({ pct, margin, note }: { pct: number | null; margin: number; note: string }) {
+  return (
+    <div className="invert-scope grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
+      <BandGauge pct={pct} />
+      <div className="min-w-0 space-y-2">
+        <div><p className={cn("font-display text-3xl font-semibold leading-none tabular-nums", (pct ?? 0) < 0 && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p><p className="mt-1 text-sm font-semibold tabular-nums">{brlK(margin)}</p><p className="text-[10px] text-muted-foreground">{note}</p></div>
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[9.5px] text-muted-foreground">
+          {GAUGE_BANDS.map((x) => <div key={x.label} className="flex items-center gap-1.5"><span className={cn("h-1.5 w-4 rounded-full", x.cls)} />{x.label}</div>)}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Status gerais: pedidos até o fim do período × faturado deles, com a roda de meses à direita. */
+export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em pedidos até o fim do período" }: {
+  ordered: number; billedToDate: number; wheel: React.ReactNode; orderedNote?: string;
+}) {
+  return (
+    <div className="grid h-full w-full grid-cols-2 items-center gap-3">
+      <div className="min-w-0 space-y-1.5">
+        <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={brlK(ordered)} /></p><p className="text-[11px] text-muted-foreground">{orderedNote} · {ordered ? `${Math.round((billedToDate / ordered) * 100)}% faturado` : "—"}</p></div>
+        <div className="flex gap-4">
+          <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(billedToDate)} /></p><p className="text-[11px] text-muted-foreground">faturado deles</p></div>
+          <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(ordered - billedToDate)} /></p><p className="text-[11px] text-muted-foreground">em aberto</p></div>
+        </div>
+      </div>
+      <div className="-mb-1 -mt-9 flex h-[calc(100%+2.5rem)] min-h-0 items-center justify-center pr-9">{wheel}</div>
+    </div>
+  );
+}
+
+/** Horas normais × extras: % de extras, totais, barra e os 3 maiores (clientes, funções…). */
+export function HoursBody({ n, e, top, topLabel }: { n: number; e: number; top: { name: string; n: number; e: number }[]; topLabel: string }) {
+  return (
+    <div className="space-y-2.5">
+      <div>
+        <div className="flex items-end justify-between">
+          <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={n + e ? `${Math.round((e / (n + e)) * 100)}%` : "—"} /></p><p className="text-[11px] text-muted-foreground">das horas são extras</p></div>
+          <div className="flex gap-4 text-right text-[11px]">
+            <div><p className="font-semibold tabular-nums text-foreground">{hrs(n)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground/25" />normais</p></div>
+            <div><p className="font-semibold tabular-nums text-foreground">{hrs(e)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground" />extras</p></div>
+          </div>
+        </div>
+        <HourBar n={n} e={e} className="mt-2 h-2.5" />
+      </div>
+      <div>
+        <p className="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">{topLabel}</p>
+        <div className="grid grid-cols-3 gap-2">
+          {top.map((c, i) => (
+            <div key={c.name} className="min-w-0 rounded-lg bg-muted/50 px-2 py-1.5" title={`${c.name}: ${hrs(c.e)} extras de ${hrs(c.n + c.e)}`}>
+              <p className="truncate text-[10px] font-medium">{c.name}</p>
+              <p className="font-display text-sm font-semibold tabular-nums">{hrs(c.e)} <span className="text-[9px] font-normal text-muted-foreground">{Math.round((c.e / Math.max(1, c.n + c.e)) * 100)}%</span></p>
+              <HourBar n={c.n} e={c.e} className="mt-1 h-1" delay={i * 90} />
+            </div>
+          ))}
+          {!top.length && <p className="col-span-3 text-[11px] text-muted-foreground">Sem horas extras no período.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Barra normais (claro) × extras (cheio), proporcional ao total de horas. */
+export function HourBar({ n, e, className, delay = 0 }: { n: number; e: number; className?: string; delay?: number }) {
+  const t = n + e || 1;
+  return (
+    <div className={cn("flex overflow-hidden rounded-full bg-muted", className)} title={`Normais ${hrs(n)} · Extras ${hrs(e)}`}>
+      <div className="ov-widen h-full bg-foreground/25" style={{ width: `${(n / t) * 100}%`, animationDelay: `${delay}ms` }} />
+      <div className="ov-widen h-full bg-foreground" style={{ width: `${(e / t) * 100}%`, animationDelay: `${delay + 120}ms` }} />
+    </div>
+  );
+}
+
+/** Faixas do medidor da margem (tons de cinza, da pior para a melhor). */
+const GAUGE_MAX = 50;
+const GAUGE_BANDS = [
+  { from: 0, to: 10, label: "Crítica · < 10%", cls: "bg-foreground/20", stroke: "stroke-foreground/20" },
+  { from: 10, to: MARGIN_GOAL, label: `Abaixo · 10–${MARGIN_GOAL}%`, cls: "bg-foreground/45", stroke: "stroke-foreground/45" },
+  { from: MARGIN_GOAL, to: 35, label: `Na meta · ${MARGIN_GOAL}–35%`, cls: "bg-foreground/75", stroke: "stroke-foreground/75" },
+  { from: 35, to: GAUGE_MAX, label: "Ótima · > 35%", cls: "bg-foreground", stroke: "stroke-foreground" },
+];
+/** Medidor de ponteiro moderno (gauge do Excel repaginado): faixas arredondadas com respiro, agulha fina e valor no centro. */
+export function BandGauge({ pct }: { pct: number | null }) {
+  const cx = 80, cy = 78, r = 60;
+  const pt = (v: number, rr: number) => { const a = Math.PI * (1 - Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX); return [cx + rr * Math.cos(a), cy - rr * Math.sin(a)] as const; };
+  const arc = (a: number, b: number) => { const [x1, y1] = pt(a, r), [x2, y2] = pt(b, r); return `M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}`; };
+  const v = pct ?? 0;
+  const ang = -90 + (Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX) * 180;
+  return (
+    <div className="relative">
+      <svg viewBox="0 0 160 92" className="h-[8.75rem] w-auto overflow-visible">
+        {GAUGE_BANDS.map((b, i) => <path key={b.label} d={arc(b.from + 1.6, b.to - 1.6)} pathLength={1} fill="none" strokeWidth="11" strokeLinecap="round" className={cn("ov-draw", b.stroke)} style={{ animationDelay: `${i * 140}ms` }} />)}
+        {Array.from({ length: 26 }, (_, i) => i * 2).map((t) => { const [x1, y1] = pt(t, r - 11), [x2, y2] = pt(t, r - (t % 10 ? 14 : 17)); return <line key={t} x1={x1} y1={y1} x2={x2} y2={y2} className="stroke-foreground/30" strokeWidth={t % 10 ? 0.6 : 1} />; })}
+        {[0, 10, MARGIN_GOAL, 35, GAUGE_MAX].map((t) => { const [x, y] = pt(t, r + 12); return <text key={t} x={x} y={y + 2} textAnchor="middle" className="fill-muted-foreground text-[6.5px]">{t}%</text>; })}
+        <g className="gauge-needle" style={{ transform: `rotate(${ang}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
+          <line x1={cx} y1={cy} x2={cx} y2={cy - r + 6} className="stroke-foreground" strokeWidth="2" strokeLinecap="round" />
+        </g>
+        <circle cx={cx} cy={cy} r="5.5" className="fill-background stroke-foreground" strokeWidth="2" />
+      </svg>
+    </div>
+  );
+}
