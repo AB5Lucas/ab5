@@ -32,6 +32,7 @@ import { FitScreen } from "@/components/overview/fit-screen";
 import { HoursBody, MarginBody, ResultBody, StatusBody } from "@/components/overview/finance-top-cards";
 import { ExpensesBody, OrdersBody, RdoPhotosBody, useObraExpenses, useObraRdos } from "@/components/resultado/obra-cards";
 import { MonthWheel } from "@/components/month-wheel";
+import { Pie3D } from "@/components/overview/pie-3d";
 import { MARGIN_GOAL } from "@/lib/director-overview";
 import { cn } from "@/lib/utils";
 import { resultSharedPromise, workResultKey } from "@/lib/result-prefetch";
@@ -896,6 +897,17 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     return [...g.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([label, value]) => ({ label, value }));
   })();
   const missingRdo = vCalc?.missingRdo?.length ?? 0;
+  // Pizza das funções (pessoas por função; 3 maiores + Outras, como o Pie3D tem 4 tons).
+  const fnParts = (() => {
+    const pos = new Map<string, string>(((vPeople ?? []) as any[]).map((p) => [p.id, positionLabel(p.positions?.name) ?? "Sem função"]));
+    const g = new Map<string, string[]>();
+    for (const l of (vCalc?.laborRows ?? []) as { id: string; name: string }[]) { const k = pos.get(l.id) ?? "Sem função"; g.set(k, [...(g.get(k) ?? []), l.name]); }
+    const all = [...g.entries()].sort((a, b) => b[1].length - a[1].length);
+    const top = all.slice(0, 3).map(([k, names]) => ({ key: k, label: k, n: names.length, names }));
+    const rest = all.slice(3);
+    if (rest.length) top.push({ key: "__outras", label: rest.length === 1 ? rest[0]![0] : `Outras (${rest.length} funções)`, n: rest.reduce((a, [, n]) => a + n.length, 0), names: rest.flatMap(([, n]) => n) });
+    return top;
+  })();
 
   // Mês a mês (faturado, margem do mês, andamento)
   const monthRows = (vCalc?.rows ?? []) as any[];
@@ -1189,10 +1201,10 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                 <p><b className="tabular-nums">{workDays.length}</b> <span className="text-muted-foreground">dias com equipe</span></p>
               </div>
             </div>
-            {hourTiles.length > 1 && <div className="mt-2"><HoverBars data={hourTiles.map((d) => ({ label: d.label, value: d.people, tip: d.label }))} format={(v) => `${v} pessoa${v === 1 ? "" : "s"}`} height="h-10" /></div>}
-            <div className="mt-2 min-h-0 flex-1 overflow-hidden">
-              <p className="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">Funções com mais horas</p>
-              {topFns.length ? <RankBars rows={topFns} format={hrs} /> : <p className="text-[11px] text-muted-foreground">—</p>}
+            <div className="mt-2 min-h-0 flex-1" onClick={(e) => e.stopPropagation()} title="Pessoas por função no período; clique numa fatia para ver os nomes">
+              {loading ? <Skel className="h-full w-full" /> : fnParts.length ? (
+                <Pie3D total={team} totalLabel="pessoas por função" parts={fnParts} unit={["pessoa", "pessoas"]} compact listSide />
+              ) : <p className="text-[11px] text-muted-foreground">Sem mão de obra no período.</p>}
             </div>
             {missingRdo > 0 && <p className="mt-1 text-[11px] text-destructive">{missingRdo} escalação(ões) sem RDO</p>}
           </ResCard>
