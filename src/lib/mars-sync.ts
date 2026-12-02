@@ -105,13 +105,26 @@ export function parseMarsSheet(rows: unknown[][]): MarsRow[] {
 export type MarsOrder = { number?: string | null; value?: number | string | null; date?: string | null };
 export type MarsWork = { id: string; name: string; quote_number: string | null; orders: MarsOrder[] | null; active?: boolean | null };
 
-/** Serviço que já tem o item: mesmo Nº Orç., ou o pedido já lançado em algum serviço; medição Inbound vai ao serviço Inbound. */
+/**
+ * Serviço que já tem o item: mesmo Nº Orç.; o pedido já lançado em algum serviço (menos a Base Calderaria, encerrada em
+ * 01/12, e menos um serviço de outro Nº Orç. — mesmo pedido em outro orçamento é serviço próprio); serviço com o mesmo
+ * nome (criado à mão, sem Nº Orç.); medição Inbound vai ao serviço Inbound. Assim a leitura não duplica serviços.
+ */
 export function matchWork(r: MarsRow, works: MarsWork[]): MarsWork | undefined {
   if (isQuote(r.quote)) { const w = works.find((x) => (x.quote_number ?? "").trim() === r.quote); if (w) return w; }
-  if (r.order) { const w = works.find((x) => (x.orders ?? []).some((o) => String(o.number ?? "") === r.order)); if (w) return w; }
+  const pool = works.filter((x) => !/^BASE CALDE?I?RARIA/.test(norm(x.name)));
+  if (r.order) {
+    const w = pool.find((x) => (x.orders ?? []).some((o) => String(o.number ?? "") === r.order)
+      && !(isQuote(r.quote) && isQuote(x.quote_number ?? "") && (x.quote_number ?? "").trim() !== r.quote));
+    if (w) return w;
+  }
+  const name = sameName(r.description);
+  if (name) { const w = pool.find((x) => sameName(x.name) === name); if (w) return w; }
   if (/INBOUND/.test(norm(r.description))) return works.find((x) => /INBOU/.test(norm(x.name)));
   return undefined;
 }
+/** Nome comparável (sem acento, pontuação e espaços repetidos). */
+export const sameName = (s: string | null | undefined) => norm(s ?? "").replace(/[^A-Z0-9]+/g, " ").trim();
 
 /**
  * Itens a tratar: a tabela de ordens e, da de faturamento, só o que não está nas ordens (mesmo Nº Orç. ou pedido):

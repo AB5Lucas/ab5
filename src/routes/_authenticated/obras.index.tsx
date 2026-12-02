@@ -236,6 +236,12 @@ function WorksPage() {
         cc_suffix: nn(form.cc_suffix),
       };
 
+      // Sem serviço duplicado: o mesmo nome (sem acento/pontuação) no mesmo cliente é recusado.
+      const key = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").trim();
+      const { data: same } = await supabase.from("works").select("id, name, active").eq("client_id", form.client_id);
+      const dup = (same ?? []).find((x) => x.id !== editing?.id && key(x.name ?? "") === key(payload.name));
+      if (dup) throw new Error(`Já existe o serviço "${dup.name}" neste cliente${dup.active ? "" : " (inativo)"}. Use o existente.`);
+
       if (editing) {
         const { error } = await supabase.from("works").update(payload).eq("id", editing.id);
         if (error) throw error;

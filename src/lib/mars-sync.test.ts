@@ -42,11 +42,16 @@ describe("planilha da MARS", () => {
   });
   it("acha o serviço pelo orçamento, pelo pedido ou Inbound", () => {
     const works: MarsWork[] = [
-      { id: "a", name: "Base", quote_number: "26/484", orders: [{ number: "4500778184", value: 1 }] },
+      { id: "a", name: "Serviço", quote_number: null, orders: [{ number: "4500778184", value: 1 }] },
       { id: "b", name: "MARS MM - INBOUD", quote_number: null, orders: [] },
     ];
     const [r] = rowsToSync(parseMarsSheet(sheet), false);
     expect(matchWork(r!, works)?.id).toBe("a");
+    // Mesmo pedido em outro Nº Orç. é serviço próprio; Base Calderaria (encerrada) nunca recebe item.
+    expect(matchWork(r!, [{ ...works[0]!, quote_number: "26/484" }])).toBeUndefined();
+    expect(matchWork(r!, [{ ...works[0]!, name: "Base Calderaria" }])).toBeUndefined();
+    // Serviço criado à mão com o mesmo nome (sem Nº Orç./pedido) não é duplicado.
+    expect(matchWork(r!, [{ id: "m", name: ` ${r!.description.toLowerCase()} `, quote_number: null, orders: [] }])?.id).toBe("m");
     expect(matchWork({ ...r!, quote: "Medição", order: "4800321760", description: "Carta de medição Inbound" }, works)?.id).toBe("b");
   });
   it("divide a medição do contrato na proporção do mês anterior, somando o total", () => {
