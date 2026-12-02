@@ -73,7 +73,8 @@ export function MarsOrders() {
   const items = useQuery({
     queryKey: ["mars-sync", "items"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("mars_sync_items").select("*, works(name)").order("updated_at", { ascending: false });
+      // Linhas "3C…" são da aba Três Corações (mesma tabela de controle).
+      const { data, error } = await supabase.from("mars_sync_items").select("*, works(name)").not("key", "like", "3C%").order("updated_at", { ascending: false });
       if (error) throw error;
       return (data ?? []) as any[];
     },

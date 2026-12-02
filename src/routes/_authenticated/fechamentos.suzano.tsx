@@ -14,6 +14,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { IndustryOrders } from "@/components/industry-billing";
 import { MarsOrders } from "@/components/mars-orders";
+import { TcOrders } from "@/components/tc-orders";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { monthEnd } from "@/lib/results-engine";
 import { billingMatchesOrder } from "@/lib/billing-sync";
@@ -55,7 +56,8 @@ function SuzanoPage() {
   const idOf = (re: RegExp) => (clients.data ?? []).find((c) => re.test(c.name ?? ""))?.id;
   const showInd = !scope.scoped || scope.allowClient(idOf(/^ind[uú]stria$/i));
   const showMars = !scope.scoped || scope.allowClient(idOf(/^mars mm$/i));
-  return <div className="space-y-6"><PageHeader title="Pedidos" description="Pedidos e faturamentos do cliente selecionado." /><Tabs pageTabs defaultValue="servicos"><TabsList><TabsTrigger value="servicos">Serviços</TabsTrigger>{showInd && <TabsTrigger value="industria">Indústria</TabsTrigger>}{showMars && <TabsTrigger value="mars">MARS MM</TabsTrigger>}</TabsList><TabsContent value="servicos"><ServicesOrders /></TabsContent>{showInd && <TabsContent value="industria"><IndustryOrders /></TabsContent>}{showMars && <TabsContent value="mars" className="mt-4"><MarsOrders /></TabsContent>}</Tabs></div>;
+  const showTc = !scope.scoped || scope.allowClient(idOf(/^tr[eê]s cora[cç][oõ]es$/i));
+  return <div className="space-y-6"><PageHeader title="Pedidos" description="Pedidos e faturamentos do cliente selecionado." /><Tabs pageTabs defaultValue="servicos"><TabsList><TabsTrigger value="servicos">Serviços</TabsTrigger>{showInd && <TabsTrigger value="industria">Indústria</TabsTrigger>}{showMars && <TabsTrigger value="mars">MARS MM</TabsTrigger>}{showTc && <TabsTrigger value="tres-coracoes">Três Corações</TabsTrigger>}</TabsList><TabsContent value="servicos"><ServicesOrders /></TabsContent>{showInd && <TabsContent value="industria"><IndustryOrders /></TabsContent>}{showMars && <TabsContent value="mars" className="mt-4"><MarsOrders /></TabsContent>}{showTc && <TabsContent value="tres-coracoes" className="mt-4"><TcOrders /></TabsContent>}</Tabs></div>;
 }
 
 function ServicesOrders() {

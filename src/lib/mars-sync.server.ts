@@ -106,7 +106,8 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   const { data: worksData, error: we } = await supabaseAdmin.from("works").select("id, name, quote_number, orders, active, order_number, order_value, cc_suffix").eq("client_id", client.id);
   if (we) throw dbError("serviços da MARS", we);
   const works = (worksData ?? []) as (MarsWork & { order_number: string | null; order_value: number | null; cc_suffix?: string | null })[];
-  const { data: mapped, error: me } = await supabaseAdmin.from("mars_sync_items").select("*");
+  // Linhas "3C…" são da leitura da Três Corações (lib/tc-sync.server.ts), que usa a mesma tabela de controle.
+  const { data: mapped, error: me } = await supabaseAdmin.from("mars_sync_items").select("*").not("key", "like", "3C%");
   if (me) throw dbError("controle da leitura", me);
   const byKey = new Map((mapped ?? []).map((m) => [m.key, m]));
   // 1ª leitura = a tabela de faturamento ainda não foi lida (nenhum item dela registrado); depois só a de ordens.

@@ -5,7 +5,14 @@ export const Route = createFileRoute("/api/public/jobs/billing-sync")({
     const failure = await authenticateCronRequest(request);
     if (failure) return failure;
     const body = await request.json().catch(() => null);
-    if (!body || !["daily", "industry", "mars"].includes(body.kind)) return Response.json({ error: "Invalid request" }, { status: 400 });
+    if (!body || !["daily", "industry", "mars", "tc"].includes(body.kind)) return Response.json({ error: "Invalid request" }, { status: 400 });
+    if (body.kind === "tc") {
+      // Relê a planilha da Três Corações (cron-secret).
+      const lk = process.env["LOVABLE_API_KEY"]; const ek = process.env["MICROSOFT_EXCEL_API_KEY"];
+      if (!lk || !ek) return Response.json({ error: "Invalid request" }, { status: 400 });
+      const { executeTcSync } = await import("@/lib/tc-sync.server");
+      return Response.json(await executeTcSync({ lovableKey: lk, excelKey: ek }, "manual"));
+    }
     if (body.kind === "mars") {
       // Reprocessa meses da MARS (cron-secret); overwriteSuffix troca o sufixo do CC pelo da planilha (coluna C).
       const months = Array.isArray(body.months) ? body.months.filter((m: unknown) => typeof m === "string" && /^\d{4}-\d{2}$/.test(m)) : [];
@@ -37,7 +44,10 @@ export const Route = createFileRoute("/api/public/jobs/billing-sync")({
     // MARS primeiro: os serviços que a planilha da MARS cria já recebem o faturamento na mesma execução.
     const { executeMarsSync } = await import("@/lib/mars-sync.server");
     const mars = executeMarsSync({ lovableKey, excelKey }, "daily").catch(error => console.error("MARS sync failed", error));
-    const services = mars.then(() => executeBillingSync({ lovableKey, excelKey }, "daily"));
+    // Três Corações (GM - FATURAMENTO - <ano>.xlsx) também antes do faturamento: o pedido novo já recebe a nota.
+    const { executeTcSync } = await import("@/lib/tc-sync.server");
+    const tc = mars.then(() => executeTcSync({ lovableKey, excelKey }, "daily")).catch(error => console.error("Três Corações sync failed", error));
+    const services = tc.then(() => executeBillingSync({ lovableKey, excelKey }, "daily"));
     const industry = executeIndustrySync({ lovableKey, excelKey }, "daily").catch(error => console.error("Industry sync failed", error));
     const { executeFleetSync } = await import("@/lib/fleet-costs.server");
     const fleet = executeFleetSync({ lovableKey, excelKey }).catch(error => console.error("Fleet costs sync failed", error));

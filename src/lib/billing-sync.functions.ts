@@ -33,3 +33,30 @@ export const syncMarsNow = createServerFn({ method: "POST" }).middleware([requir
   const { executeMarsSync } = await import("./mars-sync.server");
   return executeMarsSync({ lovableKey, excelKey }, "manual", data.month, { overwriteSuffix: true });
 });
+/** Pedidos › Três Corações: lê agora a planilha GM - FATURAMENTO - <ano>.xlsx (lib/tc-sync.server.ts). */
+export const syncTcNow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  const { data: ok } = await context.supabase.rpc("can_access_page", { _path: "/fechamentos/suzano" });
+  if (!ok) throw new Error("Você não tem acesso a Pedidos");
+  const lovableKey = process.env["LOVABLE_API_KEY"];
+  const excelKey = process.env["MICROSOFT_EXCEL_API_KEY"];
+  if (!lovableKey || !excelKey) throw new Error("Conexão do Excel indisponível");
+  const { executeTcSync } = await import("./tc-sync.server");
+  return executeTcSync({ lovableKey, excelKey }, "manual");
+});
+/** Pedidos › Três Corações: serviço escolhido para um produto pendente; a leitura roda em seguida e lança os pedidos. */
+export const setTcProductNow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
+  .inputValidator((d: { product: string; workId: string | null }) => ({
+    product: String(d?.product ?? "").trim().slice(0, 120),
+    workId: typeof d?.workId === "string" && /^[0-9a-f-]{36}$/i.test(d.workId) ? d.workId : null,
+  }))
+  .handler(async ({ context, data }) => {
+  const { data: ok } = await context.supabase.rpc("can_access_page", { _path: "/fechamentos/suzano" });
+  if (!ok) throw new Error("Você não tem acesso a Pedidos");
+  if (!data.product) throw new Error("Produto não informado");
+  const { setTcProductWork, executeTcSync } = await import("./tc-sync.server");
+  await setTcProductWork(data.product, data.workId);
+  const lovableKey = process.env["LOVABLE_API_KEY"];
+  const excelKey = process.env["MICROSOFT_EXCEL_API_KEY"];
+  if (!lovableKey || !excelKey) return { status: "saved" };
+  return executeTcSync({ lovableKey, excelKey }, "manual");
+});
