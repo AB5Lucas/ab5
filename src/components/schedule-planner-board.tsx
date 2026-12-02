@@ -1,5 +1,4 @@
 import { ScheduleExportButton } from "@/components/schedule-export-dialog";
-import { ScheduleSendButton } from "@/components/schedule-send-dialog";
 import { ScheduleAlertsButton } from "@/components/schedule-alerts-button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -1082,7 +1081,6 @@ export function SchedulePlannerBoard({
           <ScheduleExportButton date={date} />
           <ScheduleAlertsButton date={date} />
         </div>
-        <div className="order-2 ml-auto"><ScheduleSendButton /></div>
         <div className="order-4 basis-full empty:hidden">
           <SchedulePresence date={date} />
         </div>
