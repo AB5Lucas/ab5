@@ -123,7 +123,9 @@ export function parseMarsSheet(rows: unknown[][]): MarsRow[] {
   return out;
 }
 
-export type MarsOrder = { number?: string | null; value?: number | string | null; date?: string | null };
+/** ref "saldo:<Nº Orç.>" = linha de abatimento de saldo (lib/mars-saldo.ts): não é a linha do contrato do mês. */
+export type MarsOrder = { number?: string | null; value?: number | string | null; date?: string | null; ref?: string | null };
+export const isSaldoLine = (o: MarsOrder) => String(o.ref ?? "").startsWith("saldo:");
 export type MarsWork = { id: string; name: string; quote_number: string | null; orders: MarsOrder[] | null; active?: boolean | null };
 
 /**
@@ -264,7 +266,7 @@ export function contractSheetOrder(rows: MarsRow[]): string | null {
  */
 export function contractMonthLines(w: MarsWork, ym: string, number = ""): number[] {
   return (w.orders ?? []).flatMap((o, i) =>
-    (monthOf(o) === ym && (blankNumber(o.number) || isContractPlaceholder(numOf(o)) || (!!number && numOf(o) === number)) ? [i] : []));
+    (!isSaldoLine(o) && monthOf(o) === ym && (blankNumber(o.number) || isContractPlaceholder(numOf(o)) || (!!number && numOf(o) === number)) ? [i] : []));
 }
 
 /**
@@ -273,7 +275,7 @@ export function contractMonthLines(w: MarsWork, ym: string, number = ""): number
  */
 export function carryContract(works: MarsWork[], ym: string, ids: Set<string>, isContractNumber: (n: string) => boolean): ContractItem[] {
   const lines = works.filter((w) => ids.has(w.id)).flatMap((w) => (w.orders ?? [])
-    .filter((o) => monthOf(o) && monthOf(o) < ym && isContractNumber(numOf(o)))
+    .filter((o) => !isSaldoLine(o) && monthOf(o) && monthOf(o) < ym && isContractNumber(numOf(o)))
     .map((o) => ({ w, month: monthOf(o), value: Number(o.value ?? 0) })));
   const last = lines.reduce((m, l) => (l.month > m ? l.month : m), "");
   const out = new Map<string, ContractItem>();

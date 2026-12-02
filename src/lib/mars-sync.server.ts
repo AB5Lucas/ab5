@@ -5,7 +5,9 @@ import {
   MARS_CLIENT, MARS_CONTRACT_ORDER, attachOrder, blankNumber, carryContract, contractMonthLines, contractSheetOrder, contractWorkIds,
   findBoilerWork, findScaffoldWork, isContractPlaceholder, isQuote, isScaffoldRow, marsFile, marsSheetName, matchContractItems, matchWork,
   norm, orderOf, parseMarsSheet, planContractMonth, prevMonth, rowsToSync, sameName, type ContractItem, type MarsOrder, type MarsRow, type MarsWork,
+  isSaldoLine,
 } from "./mars-sync";
+import { SALDO_RESIDUAL, SALDO_SHEET, applySaldoLines, holderLine, looksAdditional, parseSaldoSheet, planSaldo, saldoLines, type SaldoDebit, type SaldoRow } from "./mars-saldo";
 
 type Credentials = { lovableKey: string; excelKey: string };
 const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
@@ -62,7 +64,9 @@ export async function executeMarsSync(c: Credentials, kind: string, month?: stri
       return { status: "waiting" };
     }
     const parsed = parseMarsSheet(XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: "" }));
-    const res = await applyMars(parsed, sheetYm, !!opts.overwriteSuffix);
+    const saldoSheet = wb.Sheets[SALDO_SHEET];
+    const saldo = saldoSheet ? parseSaldoSheet(XLSX.utils.sheet_to_json<unknown[]>(saldoSheet, { header: 1, raw: true, defval: "" })) : null;
+    const res = await applyMars(parsed, sheetYm, !!opts.overwriteSuffix, saldo);
     if (sheetYm !== ym) {
       const extra = await carry();
       if (extra) res.message = [res.message, extra].filter(Boolean).join(" · ");
@@ -95,7 +99,7 @@ export async function executeMarsSync(c: Credentials, kind: string, month?: stri
   }
 }
 
-async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false) {
+async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false, saldo: SaldoRow[] | null = null) {
   const { data: client, error: ce } = await supabaseAdmin.from("clients").select("id").eq("name", MARS_CLIENT).maybeSingle();
   if (ce) throw dbError("clientes", ce);
   if (!client) throw new Error(`Cliente ${MARS_CLIENT} não encontrado`);
@@ -109,14 +113,29 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false)
   const firstRun = !(mapped ?? []).some((m) => m.source === "faturamento");
   const date = ym === curMonth() ? today() : `${ym}-01`;
   let created = 0; let updated = 0; const notes: string[] = [];
-  const items = rowsToSync(parsed, firstRun);
+  const allItems = rowsToSync(parsed, firstRun);
   const scaffold = findScaffoldWork(works);
   const boiler = findBoilerWork(works); // só para atualizar linhas já gravadas nela
-  const ignored = parsed.filter((r) => !r.contract && !r.contractItem).length - items.length;
+  const ignored = parsed.filter((r) => !r.contract && !r.contractItem).length - allItems.length;
   // Serviços do contrato (vínculo item → serviço gravado nas chaves CI:<nome>): só recebem os itens do contrato.
   const known = new Map((mapped ?? []).filter((m) => String(m.key).startsWith("CI:") && m.work_id).map((m) => [String(m.key).slice(3), m.work_id as string]));
   const contractIds = contractWorkIds(works, known.values());
   const money = (n: unknown) => Math.round(Number(n ?? 0) * 100) / 100;
+  // Saldo do cliente: plano de abatimento e destino de cada saída (lib/mars-saldo.ts); aplicado mais abaixo.
+  const brlN = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const splan = saldo?.length ? planSaldo(saldo) : null;
+  const saldoOk = !!splan && (splan.sheetBalance == null || Math.abs(splan.balance - splan.sheetBalance) <= 0.05);
+  const saldoItemWork = (name: string) => {
+    const k = sameName(name);
+    return (known.has(k) ? works.find((w) => w.id === known.get(k)) : undefined)
+      ?? works.find((w) => contractIds.has(w.id) && sameName(w.name) === k) ?? works.find((w) => sameName(w.name) === k);
+  };
+  const sdebits: { d: SaldoDebit; kind: "adicional" | "proprio" | "classificar"; target: MarsWork | undefined }[] = (saldoOk && splan ? splan.debits : []).map((d) => ({
+    d, kind: d.row.item ? "adicional" : looksAdditional(d.row.description) ? "classificar" : "proprio", target: d.row.item ? saldoItemWork(d.row.item) : undefined,
+  }));
+  // Adicional (com ou sem item definido) nunca vira serviço próprio pela leitura comum.
+  const saldoSkip = new Set(sdebits.filter((x) => x.kind !== "proprio").map((x) => x.d.row.quote));
+  const items = allItems.filter((r) => !saldoSkip.has(r.quote));
 
   // Tudo é juntado na memória e gravado em lote no fim (uma linha por vez estourava o tempo do servidor).
   const changedOrders = new Map<string, MarsWork>();
@@ -319,6 +338,104 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false)
       if (number && number !== prevReal) notes.push(`Contrato ${ym}: pedido ${number} lançado em ${cItems.length} serviço(s) (${brl})`);
     }
     for (const r of unmatched) notes.push(`Item do contrato sem serviço correspondente (não lançado): ${r.description.slice(0, 60)}`);
+  }
+  // Saldo do cliente (aba SALDO CLIENTE, lib/mars-saldo.ts). Cada saída do saldo vira linhas "pedido de saldo → valor
+  // abatido" no serviço de destino (o próprio serviço, ou o item do contrato da coluna "Adicional de") e a linha do
+  // pedido no serviço de origem diminui o mesmo tanto: o pedido de saldo nunca conta em dobro. Só aplica quando o saldo
+  // calculado bate com o da planilha; adicional sem item fica "a classificar" (sem serviço e sem desconto na origem).
+  if (splan && !saldoOk) {
+    notes.push(`Saldo não aplicado: o saldo calculado (${brlN(splan.balance)}) não bate com o da planilha (${brlN(splan.sheetBalance ?? 0)})`);
+  }
+  if (splan && saldoOk) {
+    const now = new Date().toISOString();
+    const setOrders = async (w: MarsWork, orders: MarsOrder[]) => {
+      const nw = newWorks.find((n) => n["id"] === w.id);
+      if (!nw) { await saveOrders(w, orders); return; }
+      // Serviço criado nesta mesma leitura: ainda não foi gravado, então muda o registro que vai ser inserido.
+      w.orders = orders;
+      nw["orders"] = orders;
+      nw["order_number"] = [...new Set(orders.map((o) => String(o.number ?? "")).filter(Boolean))].join(" / ") || null;
+      nw["order_value"] = orders.reduce((a, o) => a + Number(o.value ?? 0), 0);
+    };
+    const creditOrders = new Set(splan.credits.map((c) => c.row.order).filter((n): n is string => !!n));
+    const targetOf = new Map<string, string | null>();
+    for (const x of sdebits) {
+      const q = x.d.row.quote;
+      const target = x.kind === "adicional" ? x.target : x.kind === "proprio" ? works.find((w) => (w.quote_number ?? "").trim() === q) : undefined;
+      targetOf.set(q, target?.id ?? null);
+    }
+    // Linha de abatimento que ficou num serviço que não é mais o destino (a saída mudou de item ou saiu da planilha).
+    for (const w of works) {
+      const cur = w.orders ?? [];
+      const next = cur.filter((o) => !isSaldoLine(o) || targetOf.get(String(o.ref).slice(6)) === w.id);
+      if (next.length !== cur.length) { await setOrders(w, next); updated++; }
+    }
+    const placed = new Map<number, number>(); // entrada → valor já colocado em algum serviço
+    const seenQuote = new Set<string>();
+    for (const x of sdebits) {
+      const row = x.d.row;
+      const q = row.quote;
+      if (seenQuote.has(q)) continue; // mesmo Nº Orç. em duas linhas: as linhas somam
+      seenQuote.add(q);
+      const group = sdebits.filter((y) => y.d.row.quote === q).map((y) => y.d);
+      const target = works.find((w) => w.id === targetOf.get(q));
+      const value = money(group.reduce((a, d) => a + d.row.value, 0));
+      const uncovered = money(group.reduce((a, d) => a + d.uncovered, 0));
+      const where = [...group.flatMap((d) => d.uses).reduce((m2, u) => m2.set(u.order ?? SALDO_RESIDUAL, money((m2.get(u.order ?? SALDO_RESIDUAL) ?? 0) + u.value)), new Map<string, number>())]
+        .map(([n, v]) => `${n}: ${brlN(v)}`).concat(uncovered > 0 ? [`a descoberto: ${brlN(uncovered)}`] : []).join(" · ");
+      if (target) {
+        const next = applySaldoLines(target.orders ?? [], q, group.flatMap((d) => saldoLines(d, date)), x.kind === "proprio" ? creditOrders : undefined);
+        if (next) { await setOrders(target, next); updated++; }
+        for (const u of group.flatMap((d) => d.uses)) placed.set(u.credit, money((placed.get(u.credit) ?? 0) + u.value));
+      } else {
+        notes.push(x.kind === "classificar" ? `Adicional a classificar (${q}): preencha "Adicional de" na aba SALDO CLIENTE`
+          : x.kind === "adicional" ? `Adicional (${q}) sem serviço para o item "${row.item}"` : `Saída de saldo (${q}) sem serviço no Hub`);
+      }
+      if (uncovered > 0) notes.push(`Saldo insuficiente para ${q}: ${brlN(uncovered)} a descoberto`);
+      await upsertItem({
+        key: `SD:${q}`, ref_month: ym, source: "saldo", quote: q, order_number: null, description: row.description, value,
+        requester: row.account || null, category: x.kind === "adicional" ? "Adicional" : x.kind === "proprio" ? "Serviço próprio" : "Adicional a classificar",
+        sheet_status: row.item || null, notes: where || null, updated_at: now, action: "existing", work_id: target?.id ?? null,
+        synced_order: null, synced_value: money(value - uncovered),
+      });
+    }
+    const occ = new Map<string, number>();
+    for (const [ci, c] of splan.credits.entries()) {
+      const name = c.row.order ?? "RESIDUAL";
+      const n = (occ.get(name) ?? 0) + 1;
+      occ.set(name, n);
+      const key = `SC:${name}:${n}`;
+      const m = byKey.get(key);
+      const put = placed.get(ci) ?? 0;
+      let base = c.row.value; // valor original da linha do pedido no serviço de origem (guardado em sheet_status)
+      let reduced = c.row.value;
+      let holder: MarsWork | undefined;
+      if (c.row.order) {
+        const tracked = m?.synced_value != null ? Number(m.synced_value) : null;
+        const cands = works.map((w) => ({ w, i: holderLine(w.orders ?? [], c.row.order!, c.row.value, tracked) })).filter((y) => y.i >= 0);
+        const pick = cands.find((y) => y.w.id === m?.work_id) ?? (cands.length === 1 ? cands[0] : undefined);
+        if (pick) {
+          const orders = (pick.w.orders ?? []).slice();
+          const line = orders[pick.i]!;
+          const cur = money(Number(line.value ?? 0));
+          // Linha já reduzida numa leitura anterior: a conta parte do valor original gravado, não do reduzido.
+          base = m && tracked != null && cur === money(tracked) ? Number(m.sheet_status ?? m.value) : cur;
+          reduced = Math.max(0, money(base - put));
+          if (reduced !== cur) { orders[pick.i] = { ...line, value: reduced }; await setOrders(pick.w, orders); updated++; }
+          holder = pick.w;
+        } else if (put > 0) {
+          notes.push(`Pedido de saldo ${c.row.order}: linha de origem não encontrada; ${brlN(put)} abatidos não foram descontados dela`);
+        }
+      }
+      await upsertItem({
+        key, ref_month: ym, source: "saldo", quote: c.row.quote || null, order_number: c.row.order, description: c.row.description, value: c.row.value,
+        requester: c.row.account || null, category: "Entrada de saldo", sheet_status: String(base), notes: `usado ${brlN(c.used)} · saldo ${brlN(c.left)}`,
+        updated_at: now, action: "existing", work_id: holder?.id ?? null, synced_order: c.row.order, synced_value: reduced,
+      });
+    }
+    // Entradas e saídas que saíram da planilha deixam o controle.
+    const live = new Set(itemRows.map((r) => String(r["key"])));
+    for (const m of mapped ?? []) if (/^S[CD]:/.test(String(m.key)) && !live.has(String(m.key))) deleteKeys.push(String(m.key));
   }
   if (newWorks.length) {
     const { error } = await supabaseAdmin.from("works").insert(newWorks as never);

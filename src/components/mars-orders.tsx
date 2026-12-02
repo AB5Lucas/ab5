@@ -61,7 +61,12 @@ export function MarsOrders() {
     onError: (e: Error) => toast.error(e.message),
   });
   const last = runs.data?.[0];
-  const rows = useMemo(() => (items.data ?? []).filter((r) => view === "all" || r.action === view), [items.data, view]);
+  // Saldo do cliente (aba SALDO CLIENTE): entradas e saídas ficam num quadro próprio, fora da lista dos itens.
+  const main = useMemo(() => (items.data ?? []).filter((r) => r.source !== "saldo"), [items.data]);
+  const saldoIn = useMemo(() => (items.data ?? []).filter((r) => r.source === "saldo" && String(r.key).startsWith("SC:")).sort((a, b) => String(a.key).localeCompare(String(b.key))), [items.data]);
+  const saldoOut = useMemo(() => (items.data ?? []).filter((r) => r.source === "saldo" && String(r.key).startsWith("SD:")).sort((a, b) => String(a.quote ?? "").localeCompare(String(b.quote ?? ""))), [items.data]);
+  const saldoLeft = saldoIn.reduce((a, r) => a + Number(r.value ?? 0), 0) - saldoOut.reduce((a, r) => a + Number(r.value ?? 0), 0);
+  const rows = useMemo(() => main.filter((r) => view === "all" || r.action === view), [main, view]);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -97,13 +102,41 @@ export function MarsOrders() {
         (pela planilha ou pelo faturamento da MARS com o valor do contrato); a nota cheia é repartida entre os serviços. Itens cancelados
         e pedidos já lançados em algum serviço não são criados de novo.
       </p>
+      {(saldoIn.length > 0 || saldoOut.length > 0) && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Saldo do cliente <span className="font-normal text-muted-foreground">· aba SALDO CLIENTE · saldo atual {brl(saldoLeft)}</span></p>
+          <p className="text-xs text-muted-foreground">
+            Cada saída é abatida dos pedidos de saldo, do mais antigo para o mais novo, e pode pegar um pouco de cada um. O valor abatido entra no serviço
+            de destino (o próprio serviço ou o item do contrato da coluna "Adicional de") e sai da linha do pedido no serviço de origem, para o pedido não
+            contar em dobro. Adicional sem o item preenchido fica "a classificar" e não vira serviço.
+          </p>
+          <div className="panel overflow-x-auto">
+            <Table className="text-xs">
+              <TableHeader><TableRow>{["Tipo", "Pedido / Nº Orç.", "Descrição", "Valor", "Abatimento", "Adicional de", "Serviço no Hub"].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
+              <TableBody>
+                {[...saldoIn, ...saldoOut].map((r) => (
+                  <TableRow key={r.key}>
+                    <TableCell className="whitespace-nowrap"><Badge variant="outline" className={r.category === "Adicional a classificar" ? "text-destructive" : String(r.key).startsWith("SC:") ? "text-success" : "text-muted-foreground"}>{r.category ?? "—"}</Badge></TableCell>
+                    <TableCell className="whitespace-nowrap">{String(r.key).startsWith("SC:") ? r.order_number ?? "Residual" : r.quote ?? "—"}</TableCell>
+                    <TableCell className="min-w-64">{r.description}</TableCell>
+                    <TableCell className="whitespace-nowrap tabular-nums">{brl(Number(r.value))}</TableCell>
+                    <TableCell className="min-w-48">{r.notes ?? "—"}</TableCell>
+                    <TableCell>{String(r.key).startsWith("SD:") ? r.sheet_status ?? "—" : "—"}</TableCell>
+                    <TableCell className="min-w-48">{r.work_id ? r.works?.name ?? "—" : "—"}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+      )}
       <div className="space-y-1">
         <Label className="block text-xs">Mostrar</Label>
         <Select value={view} onValueChange={setView}>
           <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">Todos ({items.data?.length ?? 0})</SelectItem>
-            {Object.entries(ACTION).map(([k, v]) => <SelectItem key={k} value={k}>{v.label} ({(items.data ?? []).filter((r) => r.action === k).length})</SelectItem>)}
+            <SelectItem value="all">Todos ({main.length})</SelectItem>
+            {Object.entries(ACTION).map(([k, v]) => <SelectItem key={k} value={k}>{v.label} ({main.filter((r) => r.action === k).length})</SelectItem>)}
           </SelectContent>
         </Select>
       </div>
