@@ -1471,6 +1471,27 @@
       "when": 1796229199067,
       "tag": "0209_epi_validity_6_months",
       "breakpoints": true
+    },
+    {
+      "idx": 210,
+      "version": "7",
+      "when": 1796230917569,
+      "tag": "0210_medical_sync_resumable",
+      "breakpoints": true
+    },
+    {
+      "idx": 211,
+      "version": "7",
+      "when": 1796230999577,
+      "tag": "0211_medical_sync_read_cache",
+      "breakpoints": true
+    },
+    {
+      "idx": 212,
+      "version": "7",
+      "when": 1796231124624,
+      "tag": "0212_medical_sync_atomic_store",
+      "breakpoints": true
     }
   ]
 }

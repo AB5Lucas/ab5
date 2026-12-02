@@ -1,0 +1,16 @@
+CREATE TABLE public.medical_leave_sync_files (drive_item_id text PRIMARY KEY, name text NOT NULL, folder text NOT NULL, status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','done','error')), last_error text, suggested_name text, attempts integer NOT NULL DEFAULT 0, attempt_date date, updated_at timestamptz NOT NULL DEFAULT now());
+GRANT SELECT ON public.medical_leave_sync_files TO authenticated;
+GRANT ALL ON public.medical_leave_sync_files TO service_role;
+ALTER TABLE public.medical_leave_sync_files ENABLE ROW LEVEL SECURITY;
+CREATE POLICY medical_sync_files_read ON public.medical_leave_sync_files FOR SELECT TO authenticated USING (public.can_access_page('/ausencias'));
+CREATE TABLE public.medical_leave_sync_state (id boolean PRIMARY KEY DEFAULT true CHECK(id), lease_until timestamptz, lease_token uuid, paused_reason text);
+GRANT ALL ON public.medical_leave_sync_state TO service_role;
+ALTER TABLE public.medical_leave_sync_state ENABLE ROW LEVEL SECURITY;
+INSERT INTO public.medical_leave_sync_state(id) VALUES (true);
+ALTER TABLE public.medical_leave_sync_runs ADD COLUMN pending integer NOT NULL DEFAULT 0;
+CREATE FUNCTION public.medical_sync_acquire(p_token uuid) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$ BEGIN UPDATE public.medical_leave_sync_state SET lease_until=now()+interval '10 minutes',lease_token=p_token WHERE id AND (lease_until IS NULL OR lease_until<now()); RETURN FOUND; END $$;
+REVOKE ALL ON FUNCTION public.medical_sync_acquire(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.medical_sync_acquire(uuid) TO service_role;
+CREATE FUNCTION public.medical_sync_claim(p_id text) RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$ BEGIN UPDATE public.medical_leave_sync_files SET attempts=CASE WHEN attempt_date=(now() AT TIME ZONE 'America/Sao_Paulo')::date THEN attempts+1 ELSE 1 END,attempt_date=(now() AT TIME ZONE 'America/Sao_Paulo')::date,status='processing',updated_at=now() WHERE drive_item_id=p_id AND status<>'done' AND (attempt_date IS DISTINCT FROM (now() AT TIME ZONE 'America/Sao_Paulo')::date OR attempts<3); RETURN FOUND; END $$;
+REVOKE ALL ON FUNCTION public.medical_sync_claim(text) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.medical_sync_claim(text) TO service_role;

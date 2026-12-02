@@ -6368,6 +6368,49 @@ export type Database = {
           },
         ]
       }
+      medical_leave_sync_files: {
+        Row: {
+          ai_raw: Json | null
+          attempt_date: string | null
+          attempts: number
+          drive_item_id: string
+          folder: string
+          last_error: string | null
+          name: string
+          needs_review: boolean
+          status: string
+          suggested_name: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          ai_raw?: Json | null
+          attempt_date?: string | null
+          attempts?: number
+          drive_item_id: string
+          folder: string
+          last_error?: string | null
+          name: string
+          needs_review?: boolean
+          status?: string
+          suggested_name?: string | null
+          updated_at?: string
+        }
+        Update: {
+          ai_raw?: Json | null
+          attempt_date?: string | null
+          attempts?: number
+          drive_item_id?: string
+          folder?: string
+          last_error?: string | null
+          name?: string
+          needs_review?: boolean
+          status?: string
+          suggested_name?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       medical_leave_sync_runs: {
         Row: {
           created: number
@@ -6375,6 +6418,7 @@ export type Database = {
           finished_at: string | null
           folder: string | null
           id: string
+          pending: number
           processed: number
           renamed: number
           started_at: string
@@ -6386,6 +6430,7 @@ export type Database = {
           finished_at?: string | null
           folder?: string | null
           id?: string
+          pending?: number
           processed?: number
           renamed?: number
           started_at?: string
@@ -6396,9 +6441,32 @@ export type Database = {
           finished_at?: string | null
           folder?: string | null
           id?: string
+          pending?: number
           processed?: number
           renamed?: number
           started_at?: string
+        }
+        Relationships: []
+      }
+      medical_leave_sync_state: {
+        Row: {
+          id: boolean
+          lease_token: string | null
+          lease_until: string | null
+          paused_reason: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          id?: boolean
+          lease_token?: string | null
+          lease_until?: string | null
+          paused_reason?: string | null
+        }
+        Update: {
+          id?: boolean
+          lease_token?: string | null
+          lease_until?: string | null
+          paused_reason?: string | null
         }
         Relationships: []
       }
@@ -10122,6 +10190,9 @@ export type Database = {
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_cliente: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_hiring_rh: { Args: Record<PropertyKey, never>; Returns: boolean }
+      medical_sync_acquire: { Args: { p_token: string }; Returns: boolean }
+      medical_sync_claim: { Args: { p_id: string }; Returns: boolean }
+      medical_sync_store: { Args: { p: Json }; Returns: boolean }
       menu_badge_counts: {
         Args: {
           p_billing: boolean

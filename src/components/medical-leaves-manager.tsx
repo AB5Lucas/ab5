@@ -1,5 +1,5 @@
 // Ausências › Atestados: layout da planilha Controle_Atestados do RH + sincronização da pasta do RH.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -44,6 +44,7 @@ export function MedicalLeavesManager() {
   const [cid, setCid] = useState("");
   const [cidDesc, setCidDesc] = useState("");
   const [notes, setNotes] = useState("");
+  const [syncIds, setSyncIds] = useState<string[]>([]);
 
   const people = useQuery({ queryKey: ["collaborators-min"], queryFn: async () => {
     const { data, error } = await supabase.from("collaborators").select("id, full_name").eq("status", "active").order("full_name");
@@ -59,9 +60,23 @@ export function MedicalLeavesManager() {
   const rows = useQuery({ queryKey: ["medical_leaves"], queryFn: async () => (await fetchAll<Row>((a, b) =>
     supabase.from("medical_leaves").select("*").order("start_date", { ascending: false }).order("id").range(a, b) as never)) });
   const lastRun = useQuery({ queryKey: ["medical-leave-sync-runs"], queryFn: async () => {
-    const { data } = await supabase.from("medical_leave_sync_runs").select("*").order("started_at", { ascending: false }).limit(2);
+    const { data, error } = await supabase.from("medical_leave_sync_runs").select("*").order("started_at", { ascending: false }).order("id").limit(10);
+    if (error) throw error;
     return data ?? [];
-  } });
+  }, refetchInterval: (q) => syncIds.length || q.state.data?.some(r => !r.finished_at && Date.now() - Date.parse(r.started_at) < 600_000) ? 3000 : 30_000 });
+  const running = lastRun.data?.some(r => !r.finished_at && Date.now() - Date.parse(r.started_at) < 600_000) ?? false;
+  const syncFiles = useQuery({ queryKey: ["medical-leave-sync-files"], queryFn: () => fetchAll((a,b) =>
+    supabase.from("medical_leave_sync_files").select("drive_item_id,name,folder,status,last_error,suggested_name,attempts,needs_review,updated_at").order("drive_item_id").range(a,b)), refetchInterval: running || syncIds.length ? 3000 : 30_000 });
+  const activeBefore = useRef(false);
+  useEffect(() => {
+    if (syncIds.length && syncIds.every(id => { const r = lastRun.data?.find(r => r.id === id); return r && (r.finished_at || Date.now() - Date.parse(r.started_at) >= 600_000); })) setSyncIds([]);
+    if (activeBefore.current && !running) {
+      void qc.invalidateQueries({ queryKey: ["medical_leaves"] });
+      void qc.invalidateQueries({ queryKey: ["medical-leave-sync-files"] });
+      invalidateScheduleDay(qc);
+    }
+    activeBefore.current = running;
+  }, [lastRun.data, running, syncIds, qc]);
 
   const shown = (rows.data ?? []).filter((r) => (!month || r.start_date.slice(0, 7) === month)
     && (!fq.trim() || normName(allNames.data?.get(r.collaborator_id)).includes(normName(fq))));
@@ -69,9 +84,9 @@ export function MedicalLeavesManager() {
   const runSync = useMutation({
     mutationFn: () => sync(),
     onSuccess: (res) => {
-      const c = res.reduce((s, r) => s + r.created, 0), e = res.reduce((s, r) => s + r.errors.length, 0);
-      toast.success(`Sincronizado: ${c} atestado(s) novo(s)${e ? `, ${e} com erro` : ""}.`);
-      qc.invalidateQueries({ queryKey: ["medical_leaves"] }); qc.invalidateQueries({ queryKey: ["medical-leave-sync-runs"] }); invalidateScheduleDay(qc);
+      setSyncIds(res.runIds);
+      toast.success(res.started ? "Sincronização iniciada em segundo plano." : "Já existe uma sincronização em andamento.");
+      qc.invalidateQueries({ queryKey: ["medical-leave-sync-runs"] });
     },
     onError: (e: Error) => { toast.error(e.message); qc.invalidateQueries({ queryKey: ["medical-leave-sync-runs"] }); },
   });
@@ -125,17 +140,23 @@ export function MedicalLeavesManager() {
     <div className="space-y-4">
       <PageHeader title="Atestados" description="Atestados médicos no layout do controle do RH, sincronizados todo dia com a pasta de atestados."
         actions={<div className="flex flex-wrap gap-2">
-          {canAccess("/ausencias") && <Button size="sm" variant="outline" disabled={runSync.isPending} onClick={() => runSync.mutate()}><RefreshCw className={`h-4 w-4 ${runSync.isPending ? "animate-spin" : ""}`} /> {runSync.isPending ? "Sincronizando…" : "Sincronizar agora"}</Button>}
+          {canAccess("/ausencias") && <Button size="sm" variant="outline" disabled={runSync.isPending || running || syncIds.length > 0} onClick={() => runSync.mutate()}><RefreshCw className={`h-4 w-4 ${runSync.isPending || running ? "animate-spin" : ""}`} /> {runSync.isPending || running || syncIds.length ? "Sincronizando…" : "Sincronizar agora"}</Button>}
           <Button size="sm" variant="outline" onClick={exportXlsx}><Download className="h-4 w-4" /> Exportar</Button>
           {canWrite && <Button size="sm" onClick={() => { reset(); setEditingId(null); setOpen(true); }}><Plus className="h-4 w-4" /> Lançar atestado</Button>}
         </div>} />
 
       {run && (
         <div className="panel p-3 text-sm">
-          <div>Última sincronização: <b>{new Date(run.started_at).toLocaleString("pt-BR")}</b>{!run.finished_at && " (em andamento)"} · {run.processed} lido(s) · {run.created} criado(s) · {run.renamed} renomeado(s) · {runErrors.length} erro(s)</div>
+          <div>Última sincronização: <b>{new Date(run.started_at).toLocaleString("pt-BR")}</b>{!run.finished_at && (running ? " (em andamento)" : " (interrompida — pode tentar novamente)")} · {run.processed} lido(s) · {run.created} criado(s) · {run.renamed} renomeado(s) · {run.pending} pendente(s) · {runErrors.length} aviso(s)</div>
           {runErrors.length > 0 && <ul className="mt-1 max-h-32 list-disc overflow-y-auto pl-5 text-xs text-destructive">{runErrors.map((e, i) => <li key={i}><b>{e.file}</b>: {e.error}</li>)}</ul>}
         </div>
       )}
+      {(syncFiles.data ?? []).some(f => f.status !== "done" || f.last_error) && <details className="border-b pb-3 text-sm">
+        <summary className="cursor-pointer font-medium">Arquivos pendentes e avisos ({(syncFiles.data ?? []).filter(f => f.status !== "done" || f.last_error).length})</summary>
+        <div className="mt-2 max-h-64 overflow-auto"><Table><TableHeader><TableRow><TableHead>Arquivo</TableHead><TableHead>Pasta</TableHead><TableHead>Situação</TableHead><TableHead>Tentativas no dia da leitura</TableHead><TableHead>Aviso</TableHead><TableHead>Nome sugerido</TableHead></TableRow></TableHeader><TableBody>
+          {(syncFiles.data ?? []).filter(f => f.status !== "done" || f.last_error).map(f => <TableRow key={f.drive_item_id}><TableCell>{f.name}</TableCell><TableCell className="max-w-48 truncate" title={f.folder}>{f.folder.match(/\/(\d{6})\//)?.[1] ?? f.folder}</TableCell><TableCell>{f.needs_review ? "Conferir leitura da IA" : ({pending:"Pendente",processing:"Lendo",done:"Importado",error:"Erro"}[f.status] ?? f.status)}</TableCell><TableCell>{f.attempts}/3</TableCell><TableCell className="min-w-64">{f.last_error ?? "—"}</TableCell><TableCell className="min-w-48">{f.suggested_name ?? "—"}</TableCell></TableRow>)}
+        </TableBody></Table></div>
+      </details>}
 
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">

@@ -90,3 +90,5 @@
 - [x] Almoxarifado fase 1: estrutura, telas, SC gerada (sem saldo; fases 2–4 pendentes).
 - [x] Almoxarifado fase 1: estrutura, telas, SC gerada (sem saldo; fases 2–4 pendentes).
 - [x] Almoxarifado fase 1: estrutura, telas, SC gerada (sem saldo; fases 2–4 pendentes).
+
+- [ ] Atestados: sincronização retomável com progresso, datas/CIDs/nomes corrigidos e reparação dos registros.
