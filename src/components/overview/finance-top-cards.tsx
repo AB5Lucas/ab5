@@ -35,9 +35,9 @@ export function ResultBody({ billed, spent, margin, tax, mo, transport, material
 }
 
 /** Margem de contribuição: medidor de faixas + % + valor + linha de baixo (ex.: "2 de 9 abaixo da meta"). */
-export function MarginBody({ pct, margin, note }: { pct: number | null; margin: number; note: string }) {
+export function MarginBody({ pct, margin, note, dark = true }: { pct: number | null; margin: number; note: string; dark?: boolean }) {
   return (
-    <div className="invert-scope grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-4">
+    <div className={cn(dark && "invert-scope", "grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-4")}>
       <BandGauge pct={pct} />
       <div className="min-w-0 space-y-2">
         <div><p className={cn("font-display text-3xl font-semibold leading-none tabular-nums", (pct ?? 0) < 0 && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p><p className="mt-1 text-sm font-semibold tabular-nums">{brlK(margin)}</p><p className="text-[10px] text-muted-foreground">{note}</p></div>

@@ -22,7 +22,7 @@ const toneFill = (tone: number, side = false) =>
  * Clicar numa fatia: a pizza encolhe para o canto, as outras fatias somem e a lista entra; clicar de novo na fatia
  * (pizza pequena) faz o caminho inverso.
  */
-export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], badge, compact, listSide }: {
+export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], badge, compact, listSide, scrollAfter }: {
   total: number; totalLabel: string; parts: PiePart[];
   /** Singular e plural do que está na lista. */
   unit?: [string, string];
@@ -32,6 +32,8 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
   compact?: boolean;
   /** Lista abre à direita da pizza (a pizza fica no lugar), textos mais compactos e para cima. */
   listSide?: boolean;
+  /** Com mais itens que isso, a legenda mostra só esse tanto e ganha rolagem. */
+  scrollAfter?: number;
 }) {
   const [sel, setSel] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -100,14 +102,20 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
         </div>
         <div className={cn("min-w-0 transition-opacity duration-300", listSide ? "flex flex-1 flex-col justify-start gap-2 self-stretch pb-6 pr-1" : "space-y-2", cur ? "pointer-events-none opacity-0" : "opacity-100 delay-300")}>
           <div><span className="font-display text-3xl font-semibold tabular-nums"><CountUp value={total} /></span><p className="text-xs text-muted-foreground">{totalLabel}</p></div>
-          {parts.map((p, i) => (
-            <button key={p.key} type="button" disabled={!p.n} onMouseEnter={() => setHover(p.key)} onMouseLeave={() => setHover(null)}
-              onClick={(e) => { stop(e); setHover(null); setSel(p.key); }}
-              className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs hover:bg-muted disabled:opacity-50">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-foreground" style={{ opacity: PIE_TONES[i] }} />
-              <span className="flex-1">{p.label}</span><b className="tabular-nums">{p.n}</b>
-            </button>
-          ))}
+          {(() => {
+            const items = parts.map((p, i) => (
+              <button key={p.key} type="button" disabled={!p.n} onMouseEnter={() => setHover(p.key)} onMouseLeave={() => setHover(null)}
+                onClick={(e) => { stop(e); setHover(null); setSel(p.key); }}
+                className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs hover:bg-muted disabled:opacity-50">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-foreground" style={{ opacity: PIE_TONES[i] }} />
+                <span className="flex-1">{p.label}</span><b className="tabular-nums">{p.n}</b>
+              </button>
+            ));
+            // Mais itens que o limite: a lista mostra só esse tanto e rola para baixo.
+            return scrollAfter && parts.length > scrollAfter
+              ? <div className="flex flex-col gap-0.5 overflow-y-auto pr-1" style={{ maxHeight: `${scrollAfter * 1.5 + (scrollAfter - 1) * 0.125}rem` }}>{items}</div>
+              : items;
+          })()}
           <p className={cn("text-[10px] text-muted-foreground", listSide && "")}>Clique numa fatia para ver a lista.</p>
         </div>
       </div>

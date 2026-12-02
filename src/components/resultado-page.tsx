@@ -1104,21 +1104,23 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
         <div key={`${workId}|${clientKey}`} className={cn("grid gap-3 md:grid-cols-2",
           embedded ? "xl:min-h-0 xl:flex-1 xl:grid-cols-4 xl:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]" : "lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]")}>
 
-          {/* ---------- 1ª linha: os mesmos 4 quadros do dashboard do Financeiro ---------- */}
-          <ResCard dark title="Resultado do período" hint="Faturado, todas as despesas e a margem; os % são sobre o faturado" onClick={goCosts} className={fitCls}>
+          {/* ---------- 1ª linha: Pedidos e valores, Resultado do período, Margem e Status gerais ---------- */}
+          {/* Pedidos e valores → Dados do cliente / pedidos */}
+          <ResCard dark title="Pedidos e valores" hint={goOrders ? "Clique para adicionar ou editar os pedidos, Nº Orç., HH e modalidade" : "Pedidos e valores"} onClick={goOrders} className={fitCls} bodyClassName="flex min-h-0 flex-col"
+            extra={goHH ? <Button type="button" variant="outline" size="sm" className="h-7 border-background/25 bg-transparent px-2 text-[11px] text-background hover:bg-background/10 hover:text-background" onClick={(e) => { e.stopPropagation(); goHH(); }}>Valor hora (HH)</Button> : undefined}>
+            <OrdersBody dark orders={obraOrders} billed={loading ? 0 : vBilled} emptyHint={goOrders ? "Nenhum pedido lançado — clique para adicionar." : "Nenhum pedido lançado."} />
+          </ResCard>
+
+          <ResCard dark title="Resultado do período" hint="Faturado, todas as despesas e a margem; os % são sobre o faturado. Clique para abrir os faturamentos" onClick={goBilling} className={fitCls}>
             {loading ? <Skel dark className="h-24 w-full" /> : <ResultBody billed={vBilled} spent={top.tax + top.cost} margin={top.margin} tax={top.tax} mo={top.mo} transport={top.transport} materials={top.materials} />}
           </ResCard>
 
-          <ResCard dark title="Margem de contribuição" hint={`Margem ÷ receita do período (receita × (1 − imposto) − custos); margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
-            {loading ? <Skel dark className="h-28 w-full" /> : <MarginBody pct={top.pct} margin={top.margin} note={top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`} />}
+          <ResCard title="Margem de contribuição" hint={`Margem ÷ receita do período (receita × (1 − imposto) − custos); margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
+            {loading ? <Skel className="h-28 w-full" /> : <MarginBody dark={false} pct={top.pct} margin={top.margin} note={top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`} />}
           </ResCard>
 
           <ResCard arrowOnly title="Status gerais" hint="Pedidos × o que já foi faturado. A roda escolhe os meses do período (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." onClick={goOrders ?? goBilling} className={fitCls} bodyClassName="flex min-h-0 items-center">
             <StatusBody ordered={loading ? 0 : vShownOrder} billedToDate={loading ? 0 : vBilled} orderedNote={hasPeriod ? "em pedidos no período" : aggMode ? "em pedidos no mês" : "em pedidos da obra"} wheel={wheel} />
-          </ResCard>
-
-          <ResCard title="Horas normais × extras" hint="Horas de MO lançadas (RDO; escalado sem RDO = 8 h). Normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado. Clique para ver por pessoa." onClick={aggMode ? undefined : () => setDetail("mo")} className={fitCls}>
-            {loading ? <Skel className="h-24 w-full" /> : <HoursBody n={hoursSum.n} e={hoursSum.e60 + hoursSum.e100} top={heTop.rows} topLabel={heTop.label} />}
           </ResCard>
 
           {/* ---------- 2ª e 3ª linhas ---------- */}
@@ -1185,10 +1187,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             <ExpensesBody entries={expQ.data} loading={expQ.isLoading} catLabel={catLabel} workName={obraIds.length > 1 ? (id) => workNames.get(id ?? "") : undefined} />
           </ResCard>
 
-          {/* Pedidos e valores → Dados do cliente / pedidos */}
-          <ResCard title="Pedidos e valores" hint={goOrders ? "Clique para adicionar ou editar os pedidos, Nº Orç., HH e modalidade" : "Pedidos e valores"} onClick={goOrders} className={tall} bodyClassName="flex min-h-0 flex-col"
-            extra={goHH ? <Button type="button" variant="outline" size="sm" className="h-7 px-2 text-[11px]" onClick={(e) => { e.stopPropagation(); goHH(); }}>Valor hora (HH)</Button> : undefined}>
-            <OrdersBody orders={obraOrders} billed={loading ? 0 : vBilled} emptyHint={goOrders ? "Nenhum pedido lançado — clique para adicionar." : "Nenhum pedido lançado."} />
+          {/* Horas normais × extras (no lugar antigo de Pedidos e valores) */}
+          <ResCard title="Horas normais × extras" hint="Horas de MO lançadas (RDO; escalado sem RDO = 8 h). Normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado. Clique para ver por pessoa." onClick={aggMode ? undefined : () => setDetail("mo")} className={tall}>
+            {loading ? <Skel className="h-24 w-full" /> : <HoursBody n={hoursSum.n} e={hoursSum.e60 + hoursSum.e100} top={heTop.rows} topLabel={heTop.label} />}
           </ResCard>
 
           {/* Equipe → horas por pessoa */}
@@ -1206,7 +1207,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             </div>
             <div className="mt-2 min-h-0 flex-1" onClick={(e) => e.stopPropagation()} title="Pessoas por função no período; clique numa fatia para ver os nomes">
               {loading ? <Skel className="h-full w-full" /> : fnParts.length ? (
-                <Pie3D total={team} totalLabel="pessoas por função" parts={fnParts} unit={["pessoa", "pessoas"]} compact listSide />
+                <Pie3D total={team} totalLabel="pessoas por função" parts={fnParts} unit={["pessoa", "pessoas"]} compact listSide scrollAfter={3} />
               ) : <p className="text-[11px] text-muted-foreground">Sem mão de obra no período.</p>}
             </div>
             {missingRdo > 0 && <p className="mt-1 text-[11px] text-destructive">{missingRdo} escalação(ões) sem RDO</p>}

@@ -195,12 +195,12 @@ export function ExpensesBody({ entries, loading, catLabel, workName }: {
 type Order = { number?: unknown; value?: unknown; date?: unknown; workName?: string };
 
 /** Pedidos e valores: total, faturado × saldo e a lista dos pedidos (maior primeiro). */
-export function OrdersBody({ orders, billed, emptyHint }: { orders: Order[]; billed: number; emptyHint: string }) {
+export function OrdersBody({ orders, billed, emptyHint, dark }: { orders: Order[]; billed: number; emptyHint: string; dark?: boolean }) {
   const list = orders.map((o) => ({ ...o, v: Number(o.value) || 0 })).sort((a, b) => b.v - a.v);
   const total = list.reduce((a, o) => a + o.v, 0);
   const max = Math.max(1, ...list.map((o) => o.v));
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div className={cn("flex h-full min-h-0 flex-col", dark && "invert-scope")}>
       <div className="flex items-end justify-between gap-2">
         <div>
           <p className="font-display text-2xl font-semibold tabular-nums" title={brl(total)}><CountUp value={brlK(total)} /></p>
