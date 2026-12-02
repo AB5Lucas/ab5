@@ -114,4 +114,13 @@ describe("apoio diário incluindo mensais", () => {
     expect(supportShare(weights, "2026-10-27", "a", new Set(["a"]))).toBe(0.75);
     expect(supportShare(weights, "2026-10-28", "a", new Set(["a"]))).toBe(0.25);
   });
+  it("apoio em dia sem horas de outros usa as horas do mês (Três Corações: apoio seg–sex, equipe no fim de semana)", () => {
+    const allocations = [alloc("s", "y", "2026-11-03"), alloc("p1", "b", "2026-11-01"), alloc("p2", "b", "2026-11-08"), alloc("p3", "c", "2026-10-31")];
+    const weights = supportDailyWeights(allocations, [], [], new Set(["s"]));
+    expect(supportShare(weights, "2026-11-03", "y", new Set(["b"]))).toBe(1);
+    expect(supportShare(weights, "2026-11-03", "y", new Set(["y"]))).toBe(0);
+    expect(supportShare(weights, "2026-11-03", "y", new Set(["c"]))).toBe(0);
+    // Mês sem horas de ninguém: fica no serviço da escalação.
+    expect(supportShare(weights, "2026-12-01", "y", new Set(["y"]))).toBe(1);
+  });
 });

@@ -1,4 +1,4 @@
-import { resultHours, resultAbsenceCheck, supportDailyWeights, type ResultAbsences } from "./result-labor";
+import { resultHours, resultAbsenceCheck, supportDailyWeights, supportWeightsFor, type ResultAbsences } from "./result-labor";
 
 type Work = { id: string; client_id: string | null };
 type Allocation = { work_id: string | null; collaborator_id: string | null; daily_schedules: { schedule_date: string } | null };
@@ -22,7 +22,8 @@ export function purchaseMonthHours(works: Work[], allocations: Allocation[], row
     const weights = supportDailyWeights(ownAllocations, ownRows, ownHeaders, supportIds, rows.filter((r) => !ids.has(r.work_id)), absent);
     const seen = new Set<string>();
     const distribute = (id: string | null, date: string, person: string, hours: number) => {
-      const daily = supportIds.has(person) ? weights.get(date) : undefined;
+      // Apoio: horas dos outros no dia; dia sem ninguém = horas do mês (supportWeightsFor).
+      const daily = supportIds.has(person) ? supportWeightsFor(weights, date) : undefined;
       const total = [...(daily?.values() ?? [])].reduce((s, h) => s + h, 0);
       if (total > 0) for (const [wid, weight] of daily ?? []) add(wid, hours * weight / total);
       else add(id, hours);

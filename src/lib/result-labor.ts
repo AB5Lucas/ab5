@@ -73,9 +73,34 @@ export function supportDailyWeights(allocs: any[], rdos: any[], headers: any[], 
   return weights;
 }
 
+const MONTH_WEIGHTS = new WeakMap<Map<string, Map<string, number>>, Map<string, Map<string, number>>>();
+const sumOf = (m: Map<string, number> | undefined) => [...(m?.values() ?? [])].reduce((s, h) => s + h, 0);
+/**
+ * Base do rateio do apoio num dia: as horas dos outros nesse dia; dia sem horas de mais ninguém (ex.: o apoio
+ * trabalha de segunda a sexta e a equipe no fim de semana) = as horas do mês inteiro (horas trabalhadas no período).
+ * Sem horas no mês, undefined (o custo fica no serviço da escalação).
+ */
+export function supportWeightsFor(weights: Map<string, Map<string, number>>, date: string): Map<string, number> | undefined {
+  const day = weights.get(date);
+  if (sumOf(day) > 0) return day;
+  let months = MONTH_WEIGHTS.get(weights);
+  if (!months) {
+    months = new Map();
+    for (const [d, m] of weights) {
+      const ym = String(d).slice(0, 7);
+      const acc = months.get(ym) ?? new Map<string, number>();
+      for (const [wid, h] of m) acc.set(wid, (acc.get(wid) ?? 0) + h);
+      months.set(ym, acc);
+    }
+    MONTH_WEIGHTS.set(weights, months);
+  }
+  const month = months.get(String(date).slice(0, 7));
+  return sumOf(month) > 0 ? month : undefined;
+}
+
 export function supportShare(weights: Map<string, Map<string, number>>, date: string, sourceWork: string, selected: Set<string>): number {
-  const m = weights.get(date);
-  const total = [...(m?.values() ?? [])].reduce((s, h) => s + h, 0);
+  const m = supportWeightsFor(weights, date);
+  const total = sumOf(m);
   if (!total) return selected.has(sourceWork) ? 1 : 0;
   return [...(m?.entries() ?? [])].reduce((s, [wid, h]) => s + (selected.has(wid) ? h : 0), 0) / total;
 }

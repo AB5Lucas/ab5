@@ -1,4 +1,4 @@
-import { resultHours, resultAbsenceCheck, marginPercent, supportDailyWeights, supportShare } from "./result-labor";
+import { resultHours, resultAbsenceCheck, marginPercent, supportDailyWeights, supportShare, supportWeightsFor } from "./result-labor";
 import { withIntegrationTravel } from "@/lib/integration-travel";
 import { integrationTravelOn } from "@/lib/schedule-box-benefits";
 import { isResultMonth } from "./result-period";
@@ -577,7 +577,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       }
       if (seen.has(key)) continue;
       seen.add(key);
-      if (supportIds.has(a.collaborator_id) && !weights.get(date)?.size && idSet.has(a.work_id)) supportNoActivity.push({ id: a.collaborator_id, date, workId: a.work_id });
+      if (supportIds.has(a.collaborator_id) && !supportWeightsFor(weights, date)?.size && idSet.has(a.work_id)) supportNoActivity.push({ id: a.collaborator_id, date, workId: a.work_id });
       const hours = hoursOf(key, a.work_id);
       if (hours > 0) charge(a.collaborator_id, date, hours, fraction(a, date));
     }
