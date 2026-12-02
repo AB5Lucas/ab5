@@ -158,13 +158,13 @@ function Overview() {
   const maxBilled = Math.max(1, ...shown.map((g) => g.lines.reduce((a, l) => a + l.billed, 0)));
 
   const clientFilter = (
-    <MultiFilter compact noun="clientes" title="Clientes" mode="show" hint="Marque os clientes considerados nos quadros e na tabela."
+    <MultiFilter compact noun="clientes" className="-ml-1 gap-1.5 px-1.5 py-1 text-xs [&>svg]:h-3.5 [&>svg]:w-3.5" title="Clientes" mode="show" hint="Marque os clientes considerados nos quadros e na tabela."
       options={groupsShown.map((g) => ({ value: g.key, label: g.name }))}
       values={groupsShown.filter((g) => !hidden.includes(g.key)).map((g) => g.key)}
       onChange={(vis) => saveHidden([...hidden.filter((k) => !groups.some((g) => g.key === k)), ...groups.filter((g) => !vis.includes(g.key)).map((g) => g.key)])} />
   );
   const wheel = (
-    <MonthWheel className="h-full max-h-full w-auto max-w-full" below={clientFilter} year={Number(year)} onYear={(y) => setYear(String(y))} minYear={Number(years[0])} maxYear={Number(years[years.length - 1])}
+    <MonthWheel className="h-full max-h-full w-auto max-w-full" year={Number(year)} onYear={(y) => setYear(String(y))} minYear={Number(years[0])} maxYear={Number(years[years.length - 1])}
       months={months} onMonths={(m) => m.length && setMonths(m)} />
   );
 
@@ -189,7 +189,7 @@ function Overview() {
             </OverviewCard>
 
             <OverviewCard arrowOnly title="Status gerais" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
-              <StatusBody ordered={d.ordered} billedToDate={d.billedToDate} wheel={wheel} />
+              <StatusBody ordered={d.ordered} billedToDate={d.billedToDate} wheel={wheel} filter={clientFilter} />
             </OverviewCard>
 
             <OverviewCard title="Horas normais × extras" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Horas de MO dos serviços exibidos: normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado" className="min-h-0">

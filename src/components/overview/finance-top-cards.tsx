@@ -50,17 +50,20 @@ export function MarginBody({ pct, margin, note, dark = true }: { pct: number | n
 }
 
 /** Status gerais: pedidos até o fim do período × faturado deles, com a roda de meses à direita. */
-export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em pedidos até o fim do período" }: {
+export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em pedidos até o fim do período", filter }: {
   ordered: number; billedToDate: number; wheel: React.ReactNode; orderedNote?: string;
+  /** Embaixo dos valores (ex.: filtro de clientes do Financeiro). */
+  filter?: React.ReactNode;
 }) {
   return (
     <div className="grid h-full w-full grid-cols-2 items-center gap-3">
-      <div className="min-w-0 space-y-1.5">
+      <div className={cn("min-w-0 space-y-1.5", filter && "-mt-3")}>
         <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={brlK(ordered)} /></p><p className="text-[11px] text-muted-foreground">{orderedNote} · {ordered ? `${Math.round((billedToDate / ordered) * 100)}% faturado` : "—"}</p></div>
         <div className="flex gap-4">
           <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(billedToDate)} /></p><p className="text-[11px] text-muted-foreground">faturado deles</p></div>
           <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(ordered - billedToDate)} /></p><p className="text-[11px] text-muted-foreground">em aberto</p></div>
         </div>
+        {filter && <div className="pt-1.5">{filter}</div>}
       </div>
       <div className="-mb-1 -mt-9 flex h-[calc(100%+2.5rem)] min-h-0 items-center justify-center pr-9">{wheel}</div>
     </div>

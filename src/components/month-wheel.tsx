@@ -52,7 +52,7 @@ export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, c
     return () => { window.removeEventListener("pointerup", up); window.removeEventListener("pointercancel", up); };
   }, []);
   const cur = draft ?? months;
-  const label = !cur.length ? "Nenhum mês" : cur.length === 1 ? NAMES[cur[0]! - 1] : `${cur.length} meses`;
+  const label = !cur.length ? "Nenhum mês" : cur.length === 1 ? NAMES[cur[0]! - 1] : "Múltiplos";
   return (
     <div className={cn("relative aspect-square select-none", className)}>
       <svg viewBox="-70 -70 140 140" className="h-full w-full overflow-visible" role="group" aria-label="Meses">
