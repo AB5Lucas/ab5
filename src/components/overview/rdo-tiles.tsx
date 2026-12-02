@@ -11,10 +11,11 @@ export type TileCol = { key: string; label: string; title: string; max: number; 
 
 
 /** fill: os quadradinhos esticam para ocupar a altura do quadro (dashboard do tamanho da tela). */
-export function RdoTiles({ cols, unit, fill }: { cols: TileCol[]; unit: "day" | "month"; fill?: boolean }) {
+/** per = itens por quadradinho (padrão 2 clientes); noun = [singular, plural] do item (padrão cliente/clientes). */
+export function RdoTiles({ cols, unit, fill, per: perProp, noun = ["cliente", "clientes"] }: { cols: TileCol[]; unit: "day" | "month"; fill?: boolean; per?: number; noun?: [string, string] }) {
   const [sel, setSel] = useState<number | null>(null);
   const top = Math.max(1, ...cols.map((c) => c.max));
-  const per: number = 2; // clientes por quadradinho (fixo)
+  const per: number = perProp ?? 2;
   const rows = Math.ceil(top / per);
   const i = sel ?? -1;
   const c0 = cols[i];
@@ -35,7 +36,7 @@ export function RdoTiles({ cols, unit, fill }: { cols: TileCol[]; unit: "day" | 
             const cap = Math.ceil(col.max / per);
             const f = Math.round(col.fin / per), dr = Math.min(cap - f, Math.round(col.draft / per));
             return (
-              <button key={col.key} type="button" onClick={() => setSel(sel === ci ? null : ci)} title={`${col.title}: ${col.fin + col.draft} de ${col.max} clientes`}
+              <button key={col.key} type="button" onClick={() => setSel(sel === ci ? null : ci)} title={`${col.title}: ${col.fin + col.draft} de ${col.max} ${noun[1]}`}
                 className={cn("flex flex-1 flex-col items-stretch gap-[3px] rounded-md p-[2px] transition-colors", fill && "justify-end", ci === i && "bg-muted ring-1 ring-border")}>
                 {Array.from({ length: rows }, (_, r) => {
                   const fromBottom = rows - 1 - r;
@@ -63,7 +64,7 @@ export function RdoTiles({ cols, unit, fill }: { cols: TileCol[]; unit: "day" | 
             <SummaryRow dot="bg-foreground/45" label="Rascunho" value={draft} sub={pct(draft)} />
             <SummaryRow dot="border border-dashed border-border bg-muted/40" label="Sem RDO" value={Math.max(0, exp - fin - draft)} sub={pct(Math.max(0, exp - fin - draft))} />
           </div>
-          <p className="mt-auto text-[10px] leading-relaxed text-muted-foreground">{c0 ? `${c.max} clientes com equipe no mês` : "Clique num dia para ver só ele"}<br />1 quadradinho = {per} {per === 1 ? "cliente" : "clientes"}{unit === "month" ? " (média por dia)" : ""}</p>
+          <p className="mt-auto text-[10px] leading-relaxed text-muted-foreground">{c0 ? `${c.max} ${c.max === 1 ? noun[0] : noun[1]} com equipe no mês` : `Clique num ${unit === "day" ? "dia" : "mês"} para ver só ele`}<br />1 quadradinho = {per} {per === 1 ? noun[0] : noun[1]}{unit === "month" ? " (média por dia)" : ""}</p>
         </SummaryPanel>
       )}
     </div>
