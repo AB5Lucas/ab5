@@ -86,6 +86,20 @@ export async function startCandidateSync(k: Keys) {
   } catch (e) { await db.from("candidate_sync_state").update({ lease_until: null, lease_token: null }).eq("lease_token", token); throw e; }
 }
 export async function executeCandidateSync(k: Keys) { return (await startCandidateSync(k)).task; }
+/** Arquivos ainda na fila (sem done/skipped e com menos de 3 tentativas). */
+export async function candidatePendingCount() {
+  const q = await db.from("candidate_sync_files").select("drive_item_id", { count: "exact", head: true }).not("status", "in", "(done,skipped)").lt("attempts", 3); check(q);
+  return q.count ?? 0;
+}
+/** Lote seguinte da rotina da manhã: só roda com pendência e sem pausa da IA (o lease impede duas ao mesmo tempo). */
+export async function continueCandidateSync(k: Keys) {
+  const pending = await candidatePendingCount();
+  if (!pending) return { started: false, pending, task: Promise.resolve(null) };
+  const st = await db.from("candidate_sync_state").select("paused_reason").eq("id", true).single(); check(st);
+  if (st.data?.paused_reason && !st.data.paused_reason.startsWith("RATE:")) return { started: false, pending, task: Promise.resolve(null) };
+  const r = await startCandidateSync(k);
+  return { started: r.started, pending, task: r.task };
+}
 
 async function processRun(k: Keys, runId: string, token: string): Promise<CandidateSyncResult> {
   const deadline = Date.now() + 100_000; let stopped = false, rateLimits = 0;
@@ -111,7 +125,8 @@ async function processRun(k: Keys, runId: string, token: string): Promise<Candid
     const tracked = await fetchAll((a, b) => db.from("candidate_sync_files").select("*").order("drive_item_id").range(a, b));
     const prev = new Map(tracked.map(x => [x.drive_item_id, x]));
     for (let i = 0; i < files.length; i += 500) check(await db.from("candidate_sync_files").upsert(files.slice(i, i + 500).map(f => ({ drive_item_id: f.id, name: f.name })), { onConflict: "drive_item_id", ignoreDuplicates: true }));
-    const queue = files.filter(f => !done.has(f.id) && !["done", "skipped"].includes(prev.get(f.id)?.status ?? ""));
+    // 3 tentativas no total: depois fica como erro e sai da fila (não prende o ciclo).
+    const queue = files.filter(f => !done.has(f.id) && !["done", "skipped"].includes(prev.get(f.id)?.status ?? "") && (prev.get(f.id)?.attempts ?? 0) < 3);
     r.pending = queue.length; await save();
     const taken = new Set(items.map(i => i.name.toLowerCase())); let cursor = 0;
     await Promise.all(Array.from({ length: 5 }, async () => {

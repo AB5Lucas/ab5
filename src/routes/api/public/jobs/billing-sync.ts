@@ -5,7 +5,19 @@ export const Route = createFileRoute("/api/public/jobs/billing-sync")({
     const failure = await authenticateCronRequest(request);
     if (failure) return failure;
     const body = await request.json().catch(() => null);
-    if (!body || !["daily", "industry", "mars", "tc"].includes(body.kind)) return Response.json({ error: "Invalid request" }, { status: 400 });
+    if (!body || !["daily", "industry", "mars", "tc", "candidates"].includes(body.kind)) return Response.json({ error: "Invalid request" }, { status: 400 });
+    if (body.kind === "candidates") {
+      // Banco de currículos: lotes seguidos 06:00–08:00 enquanto houver pendência (lease = nunca dois ao mesmo tempo).
+      const lk = process.env["LOVABLE_API_KEY"]; const ek = process.env["MICROSOFT_EXCEL_API_KEY"];
+      if (!lk || !ek) return Response.json({ error: "Excel connection missing" }, { status: 503 });
+      const { continueCandidateSync } = await import("@/lib/candidates.server");
+      const { deferBilling } = await import("@/lib/billing-background.server");
+      const { started, pending, task } = await continueCandidateSync({ lovableKey: lk, excelKey: ek, onedriveKey: process.env["MICROSOFT_ONEDRIVE_API_KEY"] });
+      const bg = task.catch(e => console.error("Candidate sync failed", e));
+      if ("waitUntil" in request && typeof request.waitUntil === "function") request.waitUntil(bg);
+      else if (!deferBilling(bg)) await bg;
+      return Response.json({ started, pending }, { status: started ? 202 : 200 });
+    }
     if (body.kind === "tc") {
       // Relê a planilha da Três Corações (cron-secret).
       const lk = process.env["LOVABLE_API_KEY"]; const ek = process.env["MICROSOFT_EXCEL_API_KEY"];

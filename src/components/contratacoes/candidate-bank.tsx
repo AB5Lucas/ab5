@@ -1,5 +1,5 @@
 // Contratações › Banco de currículos (lista, filtros, detalhe, sincronização e sugestões para a vaga).
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -50,10 +50,19 @@ export function CandidateBank() {
   const runs = useQuery({ queryKey: ["candidate-sync-runs"], queryFn: async () => (await supabase.from("candidate_sync_runs").select("*").order("started_at", { ascending: false }).limit(5)).data ?? [],
     refetchInterval: (qq) => qq.state.data?.some(r => !r.finished_at && Date.now() - Date.parse(r.started_at) < 600_000) ? 3000 : 60_000 });
   const running = runs.data?.some(r => !r.finished_at && Date.now() - Date.parse(r.started_at) < 600_000) ?? false;
-  const files = useQuery({ queryKey: ["candidate-sync-files", running], queryFn: () => fetchAll((a, b) => supabase.from("candidate_sync_files").select("drive_item_id,name,status,last_error,suggested_name").order("drive_item_id").range(a, b)) });
-  const runSync = useMutation({ mutationFn: () => sync(), onSuccess: (r) => { toast[r.started ? "success" : "info"](r.started ? "Sincronização iniciada." : "Já existe uma sincronização em andamento."); void qc.invalidateQueries({ queryKey: ["candidate-sync-runs"] }); }, onError: (e: Error) => toast.error(e.message) });
+  const files = useQuery({ queryKey: ["candidate-sync-files", running], queryFn: () => fetchAll((a, b) => supabase.from("candidate_sync_files").select("drive_item_id,name,status,last_error,suggested_name,attempts").order("drive_item_id").range(a, b)) });
+  // "Sincronizar agora" segue lote após lote até zerar a fila (ou até um lote não avançar / a IA pausar).
+  const [loop, setLoop] = useState(false);
+  const runSync = useMutation({ mutationFn: () => sync(), onSuccess: (r) => { if (!loop) toast[r.started ? "success" : "info"](r.started ? "Sincronização iniciada; continua até zerar os pendentes." : "Já existe uma sincronização em andamento; acompanhando."); setLoop(true); void qc.invalidateQueries({ queryKey: ["candidate-sync-runs"] }); }, onError: (e: Error) => { setLoop(false); toast.error(e.message); } });
   const [wasRunning, setWasRunning] = useState(false);
   if (wasRunning !== running) { setWasRunning(running); if (!running) { void qc.invalidateQueries({ queryKey: ["candidates"] }); void qc.invalidateQueries({ queryKey: ["candidate-sync-files"] }); } }
+  useEffect(() => {
+    if (!loop || running || runSync.isPending || !runs.data?.[0]?.finished_at) return;
+    const lr = runs.data[0];
+    if (!lr.pending) { setLoop(false); toast.success("Currículos pendentes zerados."); return; }
+    if (!lr.processed) { setLoop(false); toast.info("O último lote não avançou; confira os avisos."); return; }
+    const t = setTimeout(() => runSync.mutate(), 1500); return () => clearTimeout(t);
+  }, [loop, running, runs.data, runSync]);
 
   const cities = useMemo(() => [...new Set((cands.data ?? []).map(c => (c.cidade ?? "").trim().toUpperCase()).filter(Boolean))].sort(), [cands.data]);
   const shown = useMemo(() => {
@@ -64,9 +73,9 @@ export function CandidateBank() {
       && (!fk.size || [c.familia_primaria, c.familia_secundaria, ...fams(c).map(f => f.family)].some(f => fk.has(familyKey(f))))
       && (!q.trim() || normName(c.nome).includes(qn) || (qd.length >= 4 && `${c.contato_principal ?? ""}${c.contato_secundario ?? ""}`.replace(/\D/g, "").includes(qd))));
   }, [cands.data, range, fn, city, status, q]);
-  const fileProblems = (files.data ?? []).filter(f => f.status === "error" || f.suggested_name);
-  const pendingFiles = (files.data ?? []).filter(f => f.status === "pending" || f.status === "processing").length;
   const last = runs.data?.[0];
+  const fileProblems = (files.data ?? []).filter(f => f.status === "error" || f.suggested_name);
+  const pendingFiles = running && last ? (last.pending ?? 0) : (files.data ?? []).filter(f => !["done", "skipped"].includes(f.status) && (f.attempts ?? 0) < 3).length;
 
   const exportXlsx = async () => {
     const XLSX = await import("xlsx");
@@ -86,13 +95,13 @@ export function CandidateBank() {
         <div className="space-y-1"><Label>Busca</Label><Input className="w-56" placeholder="Nome ou telefone" value={q} onChange={e => setQ(e.target.value)} /></div>
         <div className="ml-auto flex gap-2">
           <Button variant="outline" onClick={exportXlsx}><Download className="mr-1 h-4 w-4" />Exportar</Button>
-          <Button onClick={() => runSync.mutate()} disabled={running || runSync.isPending}><RefreshCw className={`mr-1 h-4 w-4 ${running ? "animate-spin" : ""}`} />{running ? "Sincronizando…" : "Sincronizar agora"}</Button>
+          <Button onClick={() => runSync.mutate()} disabled={running || loop || runSync.isPending}><RefreshCw className={`mr-1 h-4 w-4 ${running ? "animate-spin" : ""}`} />{running || loop ? "Sincronizando…" : "Sincronizar agora"}</Button>
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
         <span>{shown.length} de {cands.data?.length ?? 0} candidatos</span>
         {last && <span>Última leitura {new Date(last.started_at).toLocaleString("pt-BR")}: {last.processed} processados, {last.created} novos, {last.linked} vinculados, {last.renamed} renomeados{running ? " (em andamento)" : ""}</span>}
-        <span>{pendingFiles} arquivos pendentes</span>
+        <span className={pendingFiles ? "font-medium text-foreground" : ""}>Faltam {pendingFiles} arquivos{loop ? " · continuando até zerar" : ""}</span>
         {fileProblems.length > 0 && <button className="underline" onClick={() => setShowLog(true)}>{fileProblems.length} avisos/erros</button>}
       </div>
       <div className="panel overflow-x-auto">
