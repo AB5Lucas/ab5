@@ -577,3 +577,48 @@ export function pdfNoteFields(parts: string[]): { nf: string | null; chave: stri
   if (!nf && !chave) return null;
   return { nf, chave, placa, total };
 }
+
+/**
+ * Cupom NFC-e em PDF que não tem XML na pasta do posto (ex.: abastecimento em outro posto): vira abastecimento
+ * como um XML, com os dados escritos no cupom (itens, data, posto, placa, km, usuário). `xml_file` fica com o nome
+ * do PDF. Null se o PDF não tiver chave de acesso ou itens legíveis (PDF escaneado, outro documento).
+ */
+export function parseFuelPdf(parts: string[], fileName: string): FuelNoteRow[] | null {
+  const text = parts.join(" ").replace(/\s+/g, " ");
+  const head = pdfNoteFields(parts);
+  if (!head?.chave) return null;
+  const money = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
+  // "001 C1 B15-GASOLINA COMUM 37,980 L X 6,290 238,89"
+  const itemRe = /(?:^|\s)(\d{3}) (\S+) (.+?) (\d+,\d{2,4}) ([A-Z]{1,3}) X (\d+,\d{2,4}) (\d{1,3}(?:\.\d{3})*,\d{2})(?=\s|$)/g;
+  const items = [...text.matchAll(itemRe)].map((m) => ({ name: m[3]!.trim(), qty: money(m[4]!), price: money(m[6]!), value: money(m[7]!) }));
+  if (!items.length) return null;
+  const fuels = items.filter((i) => FUEL.test(i.name));
+  const groups = fuels.length > 1 ? fuels.map((i) => [i]) : [fuels.length ? fuels : items];
+  const noteTotal = head.total ?? items.reduce((s, i) => s + i.value, 0);
+  const cents = groups.map((g) => Math.round(g.reduce((s, i) => s + i.value, 0) * 100));
+  cents[cents.length - 1] = cents[cents.length - 1]! + Math.round(noteTotal * 100) - cents.reduce((s, c) => s + c, 0);
+  const when = text.match(/NF(?:C)?-?e\s*n\S{0,2}\s*\d{1,9}\s+S[ée]rie\s*\d+\s+(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}:\d{2}(?::\d{2})?)/i)
+    ?? text.match(/(?:Emiss[aã]o|Data de autoriza[cç][aã]o)\s*:?\s*(\d{2})\/(\d{2})\/(\d{4})\s+(\d{2}:\d{2}(?::\d{2})?)/i);
+  const issued_at = when ? `${when[3]}-${when[2]}-${when[1]}T${when[4]!.length === 5 ? `${when[4]}:00` : when[4]}-03:00` : null;
+  const issuer = text.match(/CNPJ:?\s*\d{2}\.?\d{3}\.?\d{3}\/?\d{4}-?\d{2}\s+(.+?\b(?:LTDA|EIRELI|S\/?A|EPP|ME)\b)/i)?.[1]?.trim() ?? null;
+  const info = text.match(/PLACA\s*:?.*?(?=\s+ASS:|\s+ICMS\b|$)/i)?.[0]?.slice(0, 500) ?? null;
+  const fields = infoFields(info ?? "");
+  const user = info?.match(/USU[AÁ]RIO\s*:?\s*([A-Za-zÀ-ú][A-Za-zÀ-ú .']{1,40}?)(?=\s+\(|\s+[A-Z]+\s*:|$)/i)?.[1]?.trim() ?? null;
+  const base = {
+    access_key: head.chave, xml_file: fileName, issued_at, nf_number: head.nf, issuer,
+    plate: fields.plate ?? (head.placa ? normalizePlate(head.placa) : null), km: fields.km,
+    driver: fields.driver ?? (user && user.length > 2 ? titleCase(user) : null), info,
+  };
+  return groups.map((g, idx) => {
+    const qty = g.reduce((s, i) => s + i.qty, 0);
+    const value = g.reduce((s, i) => s + i.value, 0);
+    return {
+      ...base, item_no: idx + 1,
+      fuel: [...new Set(g.map((i) => i.name))].join(" + ") || null,
+      quantity: qty ? Math.round(qty * 1000) / 1000 : null,
+      // Um item só: o preço por litro impresso no cupom (6,290), e não a conta valor ÷ litros (6,2899).
+      unit_price: g.length === 1 ? g[0]!.price : qty ? Math.round((value / qty) * 10000) / 10000 : null,
+      total: groups.length === 1 ? noteTotal : cents[idx]! / 100,
+    };
+  });
+}

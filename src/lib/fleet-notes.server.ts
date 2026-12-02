@@ -1,7 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
 import { normalizePlate } from "./fleet-costs";
-import { baseFolderPath, parseFuelXml, pdfNoteFields, pickMonthFolder, type FuelNoteRow } from "./fleet-notes";
+import { baseFolderPath, parseFuelPdf, parseFuelXml, pdfNoteFields, pickMonthFolder, type FuelNoteRow } from "./fleet-notes";
 
 type Credentials = { lovableKey: string; excelKey: string };
 type Item = { id: string; name: string; folder?: unknown; file?: unknown; lastModifiedDateTime?: string };
@@ -79,19 +79,39 @@ export async function executeFleetNotesSync(ym: string, c: Credentials) {
       return old ? strip(old) : [];
     }
   })).flat();
-  const unique = [...new Map(rows.map((r) => [`${r.access_key}|${r.item_no}`, r])).values()];
 
   let docs: { id: string; name: string }[] = [];
+  let pdfRows: FuelNoteRow[] = [];
   let notesDir: string | null = null;
   if (notesBase) {
     notesDir = await monthFolder(baseFolderPath(notesBase), ym, c);
-    if (notesDir) docs = (await children(notesDir, c)).filter((i) => i.file).map((i) => ({ id: i.id, name: i.name }));
-    else {
+    if (notesDir) {
+      const items = (await children(notesDir, c)).filter((i) => i.file);
+      docs = items.map((i) => ({ id: i.id, name: i.name }));
+      // Cupom NFC-e em PDF sem XML na pasta do posto (ex.: outro posto) vira abastecimento, com o PDF como "XML".
+      const xmlKeys = new Set(rows.map((r) => r.access_key));
+      const { pdfTexts } = await import("./fleet-invoices");
+      // PDF já lido cuja chave tem XML: não baixa de novo (o XML manda).
+      const { data: readPdfs } = await supabaseAdmin.from("fleet_note_docs").select("file_name, read_key").eq("ref_month", ym).not("read_key", "is", null);
+      const hasXml = new Set((readPdfs ?? []).filter((d) => d.read_key && xmlKeys.has(d.read_key)).map((d) => d.file_name));
+      pdfRows = (await pool(items.filter((i) => /\.pdf$/i.test(i.name) && !hasXml.has(i.name)), 4, async (f): Promise<FuelNoteRow[]> => {
+        const old = byFile.get(f.name);
+        if (old?.length && f.lastModifiedDateTime && old.every((o) => Date.parse(o.synced_at) >= Date.parse(f.lastModifiedDateTime!))) return strip(old);
+        try {
+          const buf: ArrayBuffer = await graph(`${DRIVE}/items/${f.id}/content`, c, true);
+          return parseFuelPdf(await pdfTexts(buf), f.name) ?? [];
+        } catch (err) {
+          errors.push(`${f.name}: ${err instanceof Error ? err.message : String(err)}`);
+          return old ? strip(old) : [];
+        }
+      })).flat().filter((r) => !xmlKeys.has(r.access_key));
+    } else {
       // Meses anteriores ao envio de fotos (antes do 1º mês com nota lida) não têm pasta de notas: sem aviso.
       const { data: first } = await supabaseAdmin.from("fleet_note_docs").select("ref_month").order("ref_month").limit(1).maybeSingle();
       if (first?.ref_month && ym >= first.ref_month) errors.push(`Não achei a pasta de notas de ${ym} dentro de ${baseFolderPath(notesBase)}.`);
     }
   } else errors.push("Pasta das notas ainda não informada: todas as linhas ficam sem nota.");
+  const unique = [...new Map([...rows, ...pdfRows].map((r) => [`${r.access_key}|${r.item_no}`, r])).values()];
 
   // Sem ligação pela hora da foto (os motoristas mandam as fotos em lote e a hora erra: nov/2026, 17 de 30).
   // A IA lê o que está escrito em cada foto ainda não lida; a ligação é feita no banco pelo nº da NF/chave.

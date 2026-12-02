@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseFolderPath, clientCc, closestPlate, driverRanking, fixedRateio, matchDriverName, plateRuleSplit, folderMonthScore, fuelRateio, infoFields, itemAccountFor, maintenanceState, matchPhotosByTime, otherPlates, parseFuelXml, pdfNoteFields, photoTime, pickMonthFolder, sharepointPath } from "./fleet-notes";
+import { baseFolderPath, clientCc, closestPlate, driverRanking, fixedRateio, matchDriverName, plateRuleSplit, folderMonthScore, fuelRateio, infoFields, itemAccountFor, maintenanceState, matchPhotosByTime, otherPlates, parseFuelPdf, parseFuelXml, pdfNoteFields, photoTime, pickMonthFolder, sharepointPath } from "./fleet-notes";
 
 const KEY = "35261112345678000199550010000482111000482115";
 const XML = `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe${KEY}" versao="4.00">
@@ -323,5 +323,29 @@ describe("cupom em PDF (NFC-e do posto)", () => {
   it("PDF sem texto de cupom devolve null (vai para a IA)", () => {
     expect(pdfNoteFields([])).toBeNull();
     expect(pdfNoteFields(["Fatura", "123"])).toBeNull();
+  });
+});
+
+describe("cupom em PDF sem XML vira abastecimento", () => {
+  const PARTS = ("CNPJ 16.581.582/0001-87 COMERCIAL DE COMBUSTIVEIS APOLLO ANHANGUERA LTDA AVENIDA GRACILIANO RAMOS, 22, ANTONIO ZANAGA, "
+    + "Americana, 13474-480 ------ Documento Auxiliar da Nota Fiscal de Consumidor Eletrônica ------ # COD DESC QTD UN VL UNIT VL TOTAL ------ "
+    + "001 C1 B15-GASOLINA COMUM 37,980 L X 6,290 238,89 ------ Qtde. total de itens 1 Valor total R$ 238,89 Valor a Pagar R$ 238,89 "
+    + "FORMA DE PAGAMENTO VALOR PAGO R$ Crédito Loja 238,89 ------ Consulte pela Chave de Acesso em https://www.nfce.fazenda.sp.gov.br/consulta "
+    + "3526 1116 5815 8200 0187 6500 1000 1521 3310 4345 4970 CONSUMIDOR - CNPJ 03.102.481/0001-34 NFC-e nº 000152133 Série 001 27/11/2026 17:48:46 "
+    + "Via consumidor Protocolo de autorização: 13526008192923049 Data de autorização: 27/11/2026 17:48:42 "
+    + "PLACA: TDJ9B45 KM: 83457 MARCA: ONIX USUARIO: VIVINEY (F-1809) AB5 INDUSTRIA E COMERCIO LTDA ASS: ____ ICMS monofasico").split(" ");
+
+  it("lê os mesmos campos do XML", () => {
+    const rows = parseFuelPdf(PARTS, "NFC-e_152133_27-11-2026_1748.pdf")!;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      access_key: "35261116581582000187650010001521331043454970", item_no: 1, xml_file: "NFC-e_152133_27-11-2026_1748.pdf",
+      issued_at: "2026-11-27T17:48:46-03:00", nf_number: "152133", issuer: "COMERCIAL DE COMBUSTIVEIS APOLLO ANHANGUERA LTDA",
+      plate: "TDJ9B45", km: 83457, driver: "Viviney", fuel: "B15-GASOLINA COMUM", quantity: 37.98, unit_price: 6.29, total: 238.89,
+    });
+  });
+
+  it("PDF sem itens de cupom não vira linha", () => {
+    expect(parseFuelPdf(["Fatura", "3526 1116 5815 8200 0187 6500 1000 1521 3310 4345 4970"], "f.pdf")).toBeNull();
   });
 });
