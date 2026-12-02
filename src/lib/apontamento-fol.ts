@@ -3,10 +3,10 @@ import tplUrl from "@/assets/templates/apontamentos-fol.xlsx?url";
 /**
  * Planilha Apontamentos_FOL no modelo do RH (aba Apontamentos_Mensais, sem a aba BASE e sem fórmulas).
  * Colunas pela linha 2: C Prêmio sem Inc. (Horas Prêmio), D Vale Transporte (+ Prêmio Motorista),
- * E refeições × 5,20, F Prêmio Viagem, G Prêmio (Prêmios Gerais), O Café Descontar, S Desconto Farmácia, V Horas Folga (horas, não valor).
+ * E refeições × 5,20, F Prêmio Viagem, G Prêmio (Prêmios Gerais), N Vale Refeição (refeições × 20 × 1%), O Café Descontar, S Desconto Farmácia, V Horas Folga (horas, não valor).
  */
 type N = number | undefined;
-export type FolRow = { reg: string; name: string; C?: N; D?: N; E?: N; F?: N; G?: N; O?: N; S?: N; V?: N };
+export type FolRow = { reg: string; name: string; C?: N; D?: N; E?: N; F?: N; G?: N; N?: N; O?: N; S?: N; V?: N };
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export async function buildApontamentoFol(rows: FolRow[]): Promise<Uint8Array> {
