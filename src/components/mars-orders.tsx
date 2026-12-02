@@ -9,7 +9,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Table, TableBody, TableCell, TableFooter, TableHeader, TableRow } from "@/components/ui/table";
+import { applyColumnFilters, FilterHead, rowsForColumn, type ColumnDef, type ColumnFilters, type ColumnSort } from "@/components/column-filter";
 import { syncMarsNow } from "@/lib/billing-sync.functions";
 import { RUN_STATUS, syncPoll } from "@/components/industry-billing";
 import { marsFile } from "@/lib/mars-sync";
@@ -22,6 +23,32 @@ const ACTION: Record<string, { label: string; cls: string }> = {
   existing: { label: "Já existia", cls: "text-muted-foreground" },
   contract: { label: "Medição do contrato", cls: "text-primary" },
 };
+
+const isSaldoIn = (r: any) => String(r.key).startsWith("SC:");
+const one = (get: (r: any) => unknown) => (r: any) => [String(get(r) ?? "")];
+const num = (r: any) => Number(r.value ?? 0);
+/** Colunas das duas tabelas, com filtro e ordenação como no Excel (components/column-filter.tsx). */
+const SALDO_COLS: ColumnDef<any>[] = [
+  { key: "tipo", label: "Tipo", values: one((r) => r.category) },
+  { key: "ref", label: "Pedido / Nº Orç.", values: one((r) => (isSaldoIn(r) ? r.order_number ?? "Residual" : r.quote)) },
+  { key: "descricao", label: "Descrição", values: one((r) => r.description) },
+  { key: "valor", label: "Valor", values: one((r) => brl(num(r))), sort: num },
+  { key: "abatimento", label: "Abatimento", values: one((r) => r.notes) },
+  { key: "item", label: "Adicional de", values: one((r) => (isSaldoIn(r) ? "" : r.sheet_status)) },
+  { key: "servico", label: "Serviço no Hub", values: one((r) => (r.work_id ? r.works?.name : "")) },
+];
+const MAIN_COLS: ColumnDef<any>[] = [
+  { key: "orc", label: "Nº Orç.", values: one((r) => r.quote) },
+  { key: "pedido", label: "Pedido", values: one((r) => r.order_number ?? "sem pedido") },
+  { key: "descricao", label: "Descrição", values: one((r) => r.description) },
+  { key: "valor", label: "Valor", values: one((r) => brl(num(r))), sort: num },
+  { key: "cliente", label: "Cliente (MARS)", values: one((r) => r.requester) },
+  { key: "categoria", label: "Categoria", values: one((r) => r.category) },
+  { key: "status", label: "Status na planilha", values: one((r) => r.sheet_status) },
+  { key: "aba", label: "Aba", values: one((r) => r.ref_month) },
+  { key: "resultado", label: "Resultado", values: one((r) => ACTION[r.action]?.label ?? r.action) },
+  { key: "servico", label: "Serviço", values: one((r) => (r.work_id ? r.works?.name : r.action === "contract" ? "Serviços do contrato" : "")) },
+];
 
 /**
  * Pedidos › MARS MM: leitura diária da planilha "Faturamento MARS <ano>.xlsx" (aba do mês, tabela GESTÃO DE ORDENS DE
@@ -67,6 +94,22 @@ export function MarsOrders() {
   const saldoOut = useMemo(() => (items.data ?? []).filter((r) => r.source === "saldo" && String(r.key).startsWith("SD:")).sort((a, b) => String(a.quote ?? "").localeCompare(String(b.quote ?? ""))), [items.data]);
   const saldoLeft = saldoIn.reduce((a, r) => a + Number(r.value ?? 0), 0) - saldoOut.reduce((a, r) => a + Number(r.value ?? 0), 0);
   const rows = useMemo(() => main.filter((r) => view === "all" || r.action === view), [main, view]);
+  // Filtros e ordenação por coluna (como no Excel) e totais no pé de cada tabela, sempre sobre as linhas filtradas.
+  const [mainF, setMainF] = useState<ColumnFilters>({});
+  const [mainS, setMainS] = useState<ColumnSort>(null);
+  const [saldoF, setSaldoF] = useState<ColumnFilters>({});
+  const [saldoS, setSaldoS] = useState<ColumnSort>(null);
+  const saldoAll = useMemo(() => [...saldoIn, ...saldoOut], [saldoIn, saldoOut]);
+  const saldoRows = useMemo(() => applyColumnFilters(saldoAll, SALDO_COLS, saldoF, saldoS), [saldoAll, saldoF, saldoS]);
+  const mainRows = useMemo(() => applyColumnFilters(rows, MAIN_COLS, mainF, mainS), [rows, mainF, mainS]);
+  const sumOf = (list: any[]) => list.reduce((a: number, r: any) => a + Number(r.value ?? 0), 0);
+  const saldoInSum = sumOf(saldoRows.filter(isSaldoIn));
+  const saldoOutSum = sumOf(saldoRows.filter((r) => !isSaldoIn(r)));
+  // A medição cheia do contrato (C:<mês>) repete a soma dos itens do mesmo mês (CI:): no total entra uma vez só.
+  const itemMonths = new Set(mainRows.filter((r) => String(r.key).startsWith("CI:")).map((r) => String(r.ref_month)));
+  const isFullDup = (r: any) => String(r.key).startsWith("C:") && itemMonths.has(String(r.key).slice(2));
+  const fullSkipped = mainRows.some(isFullDup);
+  const mainTotal = sumOf(mainRows.filter((r) => !isFullDup(r)));
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -112,20 +155,30 @@ export function MarsOrders() {
           </p>
           <div className="panel overflow-x-auto">
             <Table className="text-xs">
-              <TableHeader><TableRow>{["Tipo", "Pedido / Nº Orç.", "Descrição", "Valor", "Abatimento", "Adicional de", "Serviço no Hub"].map((h) => <TableHead key={h}>{h}</TableHead>)}</TableRow></TableHeader>
+              <TableHeader><TableRow>{SALDO_COLS.map((c) => <FilterHead key={c.key} column={c} rows={rowsForColumn(saldoAll, SALDO_COLS, saldoF, c.key)} filters={saldoF} setFilters={setSaldoF} sort={saldoS} setSort={setSaldoS} />)}</TableRow></TableHeader>
               <TableBody>
-                {[...saldoIn, ...saldoOut].map((r) => (
+                {!saldoRows.length ? (
+                  <TableRow><TableCell colSpan={SALDO_COLS.length} className="text-center text-muted-foreground">Nenhuma linha com esses filtros.</TableCell></TableRow>
+                ) : saldoRows.map((r) => (
                   <TableRow key={r.key}>
-                    <TableCell className="whitespace-nowrap"><Badge variant="outline" className={r.category === "Adicional a classificar" ? "text-destructive" : String(r.key).startsWith("SC:") ? "text-success" : "text-muted-foreground"}>{r.category ?? "—"}</Badge></TableCell>
-                    <TableCell className="whitespace-nowrap">{String(r.key).startsWith("SC:") ? r.order_number ?? "Residual" : r.quote ?? "—"}</TableCell>
+                    <TableCell className="whitespace-nowrap"><Badge variant="outline" className={r.category === "Adicional a classificar" ? "text-destructive" : isSaldoIn(r) ? "text-success" : "text-muted-foreground"}>{r.category ?? "—"}</Badge></TableCell>
+                    <TableCell className="whitespace-nowrap">{isSaldoIn(r) ? r.order_number ?? "Residual" : r.quote ?? "—"}</TableCell>
                     <TableCell className="min-w-64">{r.description}</TableCell>
                     <TableCell className="whitespace-nowrap tabular-nums">{brl(Number(r.value))}</TableCell>
                     <TableCell className="min-w-48">{r.notes ?? "—"}</TableCell>
-                    <TableCell>{String(r.key).startsWith("SD:") ? r.sheet_status ?? "—" : "—"}</TableCell>
+                    <TableCell>{isSaldoIn(r) ? "—" : r.sheet_status ?? "—"}</TableCell>
                     <TableCell className="min-w-48">{r.work_id ? r.works?.name ?? "—" : "—"}</TableCell>
                   </TableRow>
                 ))}
               </TableBody>
+              <TableFooter>
+                <TableRow>
+                  <TableCell colSpan={3} className="font-medium">Total · {saldoRows.length} linha{saldoRows.length === 1 ? "" : "s"}{saldoRows.length !== saldoAll.length ? ` de ${saldoAll.length}` : ""}</TableCell>
+                  <TableCell colSpan={4} className="whitespace-nowrap font-medium tabular-nums">
+                    Entradas {brl(saldoInSum)} · Saídas {brl(saldoOutSum)} · Saldo {brl(saldoInSum - saldoOutSum)}
+                  </TableCell>
+                </TableRow>
+              </TableFooter>
             </Table>
           </div>
         </div>
@@ -142,15 +195,11 @@ export function MarsOrders() {
       </div>
       <div className="panel overflow-x-auto">
         <Table className="text-xs">
-          <TableHeader>
-            <TableRow>
-              {["Nº Orç.", "Pedido", "Descrição", "Valor", "Cliente (MARS)", "Categoria", "Status na planilha", "Aba", "Resultado", "Serviço"].map((h) => <TableHead key={h}>{h}</TableHead>)}
-            </TableRow>
-          </TableHeader>
+          <TableHeader><TableRow>{MAIN_COLS.map((c) => <FilterHead key={c.key} column={c} rows={rowsForColumn(rows, MAIN_COLS, mainF, c.key)} filters={mainF} setFilters={setMainF} sort={mainS} setSort={setMainS} />)}</TableRow></TableHeader>
           <TableBody>
-            {!rows.length ? (
-              <TableRow><TableCell colSpan={10} className="text-center text-muted-foreground">{items.isLoading ? "Carregando..." : "Nada lido ainda."}</TableCell></TableRow>
-            ) : rows.map((r) => (
+            {!mainRows.length ? (
+              <TableRow><TableCell colSpan={MAIN_COLS.length} className="text-center text-muted-foreground">{items.isLoading ? "Carregando..." : rows.length ? "Nenhuma linha com esses filtros." : "Nada lido ainda."}</TableCell></TableRow>
+            ) : mainRows.map((r) => (
               <TableRow key={r.key}>
                 <TableCell className="whitespace-nowrap">{r.quote ?? "—"}</TableCell>
                 <TableCell className="whitespace-nowrap">{r.order_number ?? <span className="text-muted-foreground">sem pedido</span>}</TableCell>
@@ -161,12 +210,17 @@ export function MarsOrders() {
                 <TableCell className="whitespace-nowrap">{r.sheet_status ?? "—"}</TableCell>
                 <TableCell>{r.ref_month}</TableCell>
                 <TableCell><Badge variant="outline" className={ACTION[r.action]?.cls}>{ACTION[r.action]?.label ?? r.action}</Badge></TableCell>
-                <TableCell className="min-w-48">
-                  {r.work_id ? r.works?.name ?? "—" : r.action === "contract" ? "Serviços do contrato" : "—"}
-                </TableCell>
+                <TableCell className="min-w-48">{r.work_id ? r.works?.name ?? "—" : r.action === "contract" ? "Serviços do contrato" : "—"}</TableCell>
               </TableRow>
             ))}
           </TableBody>
+          <TableFooter>
+            <TableRow>
+              <TableCell colSpan={3} className="font-medium">Total de pedidos · {mainRows.length} linha{mainRows.length === 1 ? "" : "s"}{mainRows.length !== rows.length ? ` de ${rows.length}` : ""}</TableCell>
+              <TableCell className="whitespace-nowrap font-medium tabular-nums">{brl(mainTotal)}</TableCell>
+              <TableCell colSpan={6} className="text-muted-foreground">{fullSkipped ? "A medição cheia do contrato não soma quando os itens do mesmo mês estão na lista." : ""}</TableCell>
+            </TableRow>
+          </TableFooter>
         </Table>
       </div>
     </div>
