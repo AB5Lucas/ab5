@@ -24,10 +24,21 @@ export function vapidKeys(): VapidKeys | null {
 }
 
 export type WhatsAppProvider = "omni" | "zapi" | "meta" | null;
+/**
+ * Meta Cloud API primeiro (02/12): é a API oficial do próprio WhatsApp, sem intermediário e sem mensalidade (a Meta cobra
+ * por mensagem de modelo); a Z-API deixou de enviar ("instance subscription is not active"). WHATSAPP_PROVIDER força um.
+ */
 export function whatsappProvider(): WhatsAppProvider {
-  if (env("ZAPI_OMNI_SECRET_KEY") && env("ZAPI_OMNI_CHANNEL_ID")) return "omni";
-  if (env("ZAPI_INSTANCE_ID") && env("ZAPI_TOKEN")) return "zapi";
-  if (env("WHATSAPP_CLOUD_TOKEN") && env("WHATSAPP_PHONE_NUMBER_ID") && env("WHATSAPP_TEMPLATE")) return "meta";
+  const meta = !!(env("WHATSAPP_CLOUD_TOKEN") && env("WHATSAPP_PHONE_NUMBER_ID") && env("WHATSAPP_TEMPLATE"));
+  const omni = !!(env("ZAPI_OMNI_SECRET_KEY") && env("ZAPI_OMNI_CHANNEL_ID"));
+  const zapi = !!(env("ZAPI_INSTANCE_ID") && env("ZAPI_TOKEN"));
+  const forced = env("WHATSAPP_PROVIDER");
+  if (forced === "meta" && meta) return "meta";
+  if (forced === "omni" && omni) return "omni";
+  if (forced === "zapi" && zapi) return "zapi";
+  if (meta) return "meta";
+  if (omni) return "omni";
+  if (zapi) return "zapi";
   return null;
 }
 
@@ -107,7 +118,7 @@ export async function sendWhatsApp(phone: string | null, text: string): Promise<
       });
     } else {
       // Meta: mensagem iniciada pela empresa só com modelo aprovado; o texto vai como a variável {{1}} do corpo.
-      res = await fetch(`https://graph.facebook.com/v20.0/${encodeURIComponent(env("WHATSAPP_PHONE_NUMBER_ID")!)}/messages`, {
+      res = await fetch(`https://graph.facebook.com/${env("WHATSAPP_GRAPH_VERSION") ?? "v23.0"}/${encodeURIComponent(env("WHATSAPP_PHONE_NUMBER_ID")!)}/messages`, {
         method: "POST",
         headers: { Authorization: `Bearer ${env("WHATSAPP_CLOUD_TOKEN")}`, "Content-Type": "application/json" },
         body: JSON.stringify({
