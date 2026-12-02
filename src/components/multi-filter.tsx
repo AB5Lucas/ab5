@@ -35,6 +35,7 @@ export function MultiFilter({
   disabled = false,
   compact = false,
   noun,
+  applyOnClose = false,
 }: {
   title: string;
   options: MultiFilterOption[];
@@ -54,10 +55,23 @@ export function MultiFilter({
   /** Versão mínima (dentro de quadros): sem título, ícone pequeno + "N de M <noun>" em texto clicável. */
   compact?: boolean;
   noun?: string;
+  /** Marcações ficam num rascunho e só são aplicadas (onChange) quando o quadro fecha (clique fora, Esc). */
+  applyOnClose?: boolean;
 }) {
   const id = useId();
   const [q, setQ] = useState("");
-  const set = useMemo(() => new Set(values), [values]);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const cur = applyOnClose && draft ? draft : values;
+  const emit = (next: string[]) => (applyOnClose ? setDraft(next) : onChange(next));
+  const onOpenChange = (open: boolean) => {
+    if (open) { setQ(""); if (applyOnClose) setDraft(values); return; }
+    if (applyOnClose && draft) {
+      const a = [...draft].sort().join("|"), b = [...values].sort().join("|");
+      if (a !== b) onChange(draft);
+      setDraft(null);
+    }
+  };
+  const set = useMemo(() => new Set(cur), [cur]);
   const known = options.filter((o) => set.has(o.value));
   const total = options.length;
   const filtered = mode === "show" ? known.length < total : known.length > 0;
@@ -70,7 +84,7 @@ export function MultiFilter({
         : `${known.length} selecionados`;
   const count = mode === "show" ? total - known.length : known.length;
   const shown = q.trim() ? options.filter((o) => norm(o.label).includes(norm(q.trim()))) : options;
-  const toggle = (v: string, on: boolean) => onChange(on ? [...values.filter((x) => x !== v), v] : values.filter((x) => x !== v));
+  const toggle = (v: string, on: boolean) => emit(on ? [...cur.filter((x) => x !== v), v] : cur.filter((x) => x !== v));
 
   const content = (
         <PopoverContent className="max-h-80 w-72 overflow-y-auto" align="start">
@@ -80,12 +94,12 @@ export function MultiFilter({
           )}
           {mode === "show" ? (
             <div className="mb-2 flex gap-1">
-              <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => onChange(options.map((o) => o.value))}>Marcar todos</Button>
-              <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => onChange([])}>Desmarcar todos</Button>
+              <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => emit(options.map((o) => o.value))}>Marcar todos</Button>
+              <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => emit([])}>Desmarcar todos</Button>
             </div>
           ) : (
             <label className="mb-2 flex items-center gap-2 text-sm">
-              <Checkbox checked={!known.length} onCheckedChange={() => onChange([])} />
+              <Checkbox checked={!known.length} onCheckedChange={() => emit([])} />
               <span>{allLabel}</span>
             </label>
           )}
@@ -101,7 +115,7 @@ export function MultiFilter({
         </PopoverContent>
   );
   if (compact) return (
-    <Popover onOpenChange={(o) => { if (o) setQ(""); }}>
+    <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <button type="button" disabled={disabled} aria-label={title} title={`${title}: ${known.map((o) => o.label).join(", ")}`}
           className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-1 py-0.5 text-[9px] text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", className)}>
@@ -115,7 +129,7 @@ export function MultiFilter({
   return (
     <div className="space-y-1">
       <Label htmlFor={id} className={cn("block", labelClassName)}>{title}</Label>
-      <Popover onOpenChange={(o) => { if (o) setQ(""); }}>
+      <Popover onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>
           <Button id={id} type="button" variant="outline" disabled={disabled} className={cn("w-48 justify-start font-normal", className)} title={known.map((o) => o.label).join(", ")}>
             <Filter className="h-4 w-4 shrink-0" />

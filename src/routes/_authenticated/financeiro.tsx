@@ -158,7 +158,7 @@ function Overview() {
   const maxBilled = Math.max(1, ...shown.map((g) => g.lines.reduce((a, l) => a + l.billed, 0)));
 
   const clientFilter = (
-    <MultiFilter compact noun="clientes" className="-ml-1 gap-1.5 px-1.5 py-1 text-xs [&>svg]:h-3.5 [&>svg]:w-3.5" title="Clientes" mode="show" hint="Marque os clientes considerados nos quadros e na tabela."
+    <MultiFilter compact applyOnClose noun="clientes" className="-ml-1 gap-1.5 px-1.5 py-1 text-xs [&>svg]:h-3.5 [&>svg]:w-3.5" title="Clientes" mode="show" hint="Marque os clientes considerados nos quadros e na tabela."
       options={groupsShown.map((g) => ({ value: g.key, label: g.name }))}
       values={groupsShown.filter((g) => !hidden.includes(g.key)).map((g) => g.key)}
       onChange={(vis) => saveHidden([...hidden.filter((k) => !groups.some((g) => g.key === k)), ...groups.filter((g) => !vis.includes(g.key)).map((g) => g.key)])} />

@@ -128,6 +128,7 @@ function FinanceiroPage() {
         <MultiFilter
           title="Clientes"
           mode="show"
+          applyOnClose
           hint="Marque os clientes exibidos."
           options={allGroups.map((g) => ({ value: g.key, label: g.name }))}
           values={allGroups.filter((g) => !hidden.includes(g.key)).map((g) => g.key)}
