@@ -1,0 +1,1 @@
+ALTER TABLE public.epi_sheets ALTER COLUMN expires_at SET EXPRESSION AS (((delivered_at + interval '6 months')::date - 1));

@@ -1,0 +1,1 @@
+- Fichas de EPI vencem 6 meses após a entrega − 1 dia (epi_sheets.expires_at gerada, migração 0209; antes 1 ano). Why: user request.

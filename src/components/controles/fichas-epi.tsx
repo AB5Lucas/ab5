@@ -38,7 +38,7 @@ export const epiStatusOf = (sheet: Pick<Sheet, "expires_at" | "archived"> | unde
 type FormState = { collaborator_id: string; delivered_at: string; notes: string };
 const emptyForm = (): FormState => ({ collaborator_id: "", delivered_at: todayISO(), notes: "" });
 
-/** Fichas de EPI: todo colaborador ativo deve ter uma; vence 1 ano após a entrega. */
+/** Fichas de EPI: todo colaborador ativo deve ter uma; vence 6 meses após a entrega. */
 export function EpiSheetsPage() {
   const { canWrite } = useCurrentUser();
   const qc = useQueryClient();
@@ -187,7 +187,7 @@ export function EpiSheetsPage() {
     <div className="space-y-4">
       <PageHeader
         title="Fichas de EPI"
-        description="Todo colaborador ativo deve ter uma ficha de EPI. O vencimento é calculado automaticamente: 1 ano após a entrega. Clique em Vencida ou Não possui para arquivar."
+        description="Todo colaborador ativo deve ter uma ficha de EPI. O vencimento é calculado automaticamente: 6 meses após a entrega. Clique em Vencida ou Não possui para arquivar."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" onClick={() => void copyNameList("Fichas de EPI", filtered.map((r) => r.person.full_name))}>
@@ -305,7 +305,7 @@ export function EpiSheetsPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Ficha de EPI</DialogTitle>
-            <DialogDescription>O vencimento é calculado automaticamente: 1 ano após a data de entrega.</DialogDescription>
+            <DialogDescription>O vencimento é calculado automaticamente: 6 meses após a data de entrega.</DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
             <div className="space-y-1">
@@ -329,7 +329,7 @@ export function EpiSheetsPage() {
               </div>
               <div className="space-y-1">
                 <Label>Vencimento (automático)</Label>
-                <Input readOnly value={form.delivered_at ? formatDateBR(expiryFrom(form.delivered_at, 12)) : "—"} />
+                <Input readOnly value={form.delivered_at ? formatDateBR(expiryFrom(form.delivered_at, 6)) : "—"} />
               </div>
             </div>
             <div className="space-y-1">
