@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseFolderPath, clientCc, closestPlate, driverRanking, fixedRateio, matchDriverName, plateRuleSplit, folderMonthScore, fuelRateio, infoFields, itemAccountFor, maintenanceState, matchPhotosByTime, otherPlates, parseFuelXml, photoTime, pickMonthFolder, sharepointPath } from "./fleet-notes";
+import { baseFolderPath, clientCc, closestPlate, driverRanking, fixedRateio, matchDriverName, plateRuleSplit, folderMonthScore, fuelRateio, infoFields, itemAccountFor, maintenanceState, matchPhotosByTime, otherPlates, parseFuelXml, pdfNoteFields, photoTime, pickMonthFolder, sharepointPath } from "./fleet-notes";
 
 const KEY = "35261112345678000199550010000482111000482115";
 const XML = `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe${KEY}" versao="4.00">
@@ -301,5 +301,27 @@ describe("revisão junto com a troca de óleo", () => {
     expect(withOilRevision("Troca de óleo e filtros")).toBe("Revisão + troca de óleo e filtros");
     expect(withOilRevision("Revisão + troca de óleo")).toBe("Revisão + troca de óleo");
     expect(withOilRevision("Verificar freios")).toBe("Verificar freios");
+  });
+});
+
+describe("cupom em PDF (NFC-e do posto)", () => {
+  // Textos como o pdfTexts devolve (um por Tj) do PDF da Linx Posto Fácil.
+  const PARTS = ("CNPJ 16.581.582/0001-87 COMERCIAL DE COMBUSTIVEIS APOLLO ANHANGUERA LTDA Valor total R$ 238,89 Valor a Pagar R$ 238,89 "
+    + "Consulte pela Chave de Acesso em https://www.nfce.fazenda.sp.gov.br/consulta 3526 1116 5815 8200 0187 6500 1000 1521 3310 4345 4970 "
+    + "CONSUMIDOR - CNPJ 03.102.481/0001-34 NFC-e nº 000152133 Série 001 27/11/2026 17:48:46 Protocolo de autorização: 13526008192923049 "
+    + "PLACA: TDJ9B45 KM: 83457 MARCA: ONIX USUARIO: VIVINEY CNPJ: 03102481000134 IE: 455143410113").split(" ");
+
+  it("lê NF (sem zeros à esquerda), chave, placa e valor a pagar", () => {
+    expect(pdfNoteFields(PARTS)).toEqual({ nf: "152133", chave: "35261116581582000187650010001521331043454970", placa: "TDJ9B45", total: 238.89 });
+  });
+
+  it("sem o nº escrito, tira a NF da chave", () => {
+    const parts = PARTS.filter((p) => p !== "NFC-e" && p !== "nº" && p !== "000152133");
+    expect(pdfNoteFields(parts)?.nf).toBe("152133");
+  });
+
+  it("PDF sem texto de cupom devolve null (vai para a IA)", () => {
+    expect(pdfNoteFields([])).toBeNull();
+    expect(pdfNoteFields(["Fatura", "123"])).toBeNull();
   });
 });

@@ -30,16 +30,21 @@ export async function pdfTexts(buf: ArrayBuffer | Uint8Array): Promise<string[]>
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   const raw = latin1(bytes);
   const out: string[] = [];
-  const re = /stream\r?\n/g;
+  const re = /(?<!end)stream\r?\n/g;
   let m: RegExpExecArray | null;
   while ((m = re.exec(raw))) {
     const start = m.index + m[0].length;
     const end = raw.indexOf("endstream", start);
     if (end < 0) break;
+    re.lastIndex = end;
     const dict = raw.slice(Math.max(0, raw.lastIndexOf("<<", m.index)), m.index);
-    let content = raw.slice(start, end);
+    // Os dados vão até o /Length; a quebra de linha antes do "endstream" (PDFsharp, cupom NFC-e do posto)
+    // não faz parte deles e faz o descompactador recusar o stream.
+    const len = dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/)?.[1];
+    const dataEnd = len && start + Number(len) <= end ? start + Number(len) : end - (raw.slice(end - 2, end) === "\r\n" ? 2 : raw[end - 1] === "\n" || raw[end - 1] === "\r" ? 1 : 0);
+    let content = raw.slice(start, dataEnd);
     if (/FlateDecode/.test(dict)) {
-      try { content = latin1(await inflate(bytes.subarray(start, end))); } catch { continue; }
+      try { content = latin1(await inflate(bytes.subarray(start, dataEnd))); } catch { continue; }
     }
     if (!/T[jJ]/.test(content)) continue;
     // (texto) Tj  e  [(a) -10 (b)] TJ
@@ -49,7 +54,6 @@ export async function pdfTexts(buf: ArrayBuffer | Uint8Array): Promise<string[]>
       if (o[1] != null) out.push(literal(o[1]));
       else out.push([...o[2]!.matchAll(/\(((?:\\.|[^\\)])*)\)/g)].map((x) => literal(x[1]!)).join(""));
     }
-    re.lastIndex = end;
   }
   return out.map((t) => t.trim()).filter(Boolean);
 }

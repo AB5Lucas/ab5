@@ -1,7 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
 import { normalizePlate } from "./fleet-costs";
-import { baseFolderPath, parseFuelXml, pickMonthFolder, type FuelNoteRow } from "./fleet-notes";
+import { baseFolderPath, parseFuelXml, pdfNoteFields, pickMonthFolder, type FuelNoteRow } from "./fleet-notes";
 
 type Credentials = { lovableKey: string; excelKey: string };
 type Item = { id: string; name: string; folder?: unknown; file?: unknown; lastModifiedDateTime?: string };
@@ -97,47 +97,57 @@ export async function executeFleetNotesSync(ym: string, c: Credentials) {
   // A IA lê o que está escrito em cada foto ainda não lida; a ligação é feita no banco pelo nº da NF/chave.
   const { data: readDocs } = await supabaseAdmin.from("fleet_note_docs").select("file_name, read_at").eq("ref_month", ym);
   const alreadyRead = new Set((readDocs ?? []).filter((d) => d.read_at).map((d) => d.file_name));
-  const toRead = docs.filter((d) => !alreadyRead.has(d.name) && IMAGE.test(d.name)).slice(0, READ_LIMIT);
+  const toRead = docs.filter((d) => !alreadyRead.has(d.name) && READABLE.test(d.name)).slice(0, READ_LIMIT);
   const readings = new Map<string, PhotoReading>();
   if (toRead.length) {
     await pool(toRead, 4, async (d) => {
-      try { readings.set(d.name, await readPhoto(d.id, d.name, c)); }
+      try { readings.set(d.name, await readNote(d.id, d.name, c)); }
       catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        errors.push(`Leitura da foto ${d.name}: ${msg}`);
+        errors.push(`Leitura da nota ${d.name}: ${msg}`);
         if (/402|429|crédito|credit/i.test(msg)) return; // sem crédito ou limite: tenta de novo na próxima leitura
         readings.set(d.name, { read_nf: null, read_key: null, read_plate: null, read_total: null, read_error: msg.slice(0, 300) });
       }
     });
   }
-  const pendingRead = docs.filter((d) => !alreadyRead.has(d.name) && IMAGE.test(d.name)).length - readings.size;
+  const pendingRead = docs.filter((d) => !alreadyRead.has(d.name) && READABLE.test(d.name)).length - readings.size;
   const now = new Date().toISOString();
   const docPayload = docs.map((d) => { const r = readings.get(d.name); return r ? { ...d, ...r, read_at: now } : d; });
   const payload = unique.map((u) => ({ ...u, doc_guess: null }));
 
   const { data: n, error } = await supabaseAdmin.rpc("fleet_fuel_notes_sync", { p_month: ym, p_notes: JSON.parse(JSON.stringify(payload)), p_docs: JSON.parse(JSON.stringify(docPayload)) });
   if (error) throw error;
-  if (pendingRead > 0) errors.unshift(`Faltam ler ${pendingRead} foto(s): clique em Sincronizar de novo.`);
+  if (pendingRead > 0) errors.unshift(`Faltam ler ${pendingRead} nota(s): clique em Sincronizar de novo.`);
   return { xmlDir, notesDir, xml: files.length, saved: n as number, docs: docs.length, photosRead: readings.size, errors: errors.slice(0, 20) };
 }
 
-// ---------- Leitura das fotos das notas (IA da Lovable) ----------
-const IMAGE = /\.(jpe?g|png|webp)$/i;
+// ---------- Leitura das notas: fotos pela IA da Lovable; PDF pelo texto (IA só se o PDF for imagem) ----------
+const READABLE = /\.(jpe?g|png|webp|pdf)$/i;
 const READ_LIMIT = 40;
 const AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
 const AI_MODEL = "google/gemini-2.5-flash";
 const toBase64 = (bytes: Uint8Array) => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
 type PhotoReading = { read_nf: string | null; read_key: string | null; read_plate: string | null; read_total: number | null; read_error: string | null };
 
-const PROMPT = `Esta foto deve ser um cupom de abastecimento (DANFE simplificado / NFC-e) de um posto de combustível.
+const PROMPT = `Esta foto (ou PDF) deve ser um cupom de abastecimento (DANFE simplificado / NFC-e) de um posto de combustível.
 Leia e devolva SOMENTE um JSON, sem texto em volta, no formato:
 {"nf": "número da NF (campo NF, só dígitos)", "chave": "chave de acesso com 44 dígitos, só dígitos", "placa": "placa do veículo", "total": valor total em reais como número (ex.: 1434.98)}
 Regras: use null em qualquer campo cortado, borrado ou ilegível — nunca complete dígitos que você não consegue ler.
 Se a foto não for um cupom de abastecimento, devolva {"nf": null, "chave": null, "placa": null, "total": null}.`;
 
-async function readPhoto(itemId: string, name: string, c: Credentials): Promise<PhotoReading> {
+/**
+ * Lê uma nota da pasta: PDF com texto (cupom gerado pelo sistema do posto) é lido direto, sem IA;
+ * foto, ou PDF que é só imagem escaneada, vai para a IA.
+ */
+async function readNote(itemId: string, name: string, c: Credentials): Promise<PhotoReading> {
   const buf: ArrayBuffer = await graph(`${DRIVE}/items/${itemId}/content`, c, true);
-  const mime = /\.png$/i.test(name) ? "image/png" : /\.webp$/i.test(name) ? "image/webp" : "image/jpeg";
+  const isPdf = /\.pdf$/i.test(name);
+  if (isPdf) {
+    const { pdfTexts } = await import("./fleet-invoices");
+    const fields = pdfNoteFields(await pdfTexts(buf).catch(() => []));
+    if (fields) return parsePhotoReading(JSON.stringify(fields));
+  }
+  const mime = isPdf ? "application/pdf" : /\.png$/i.test(name) ? "image/png" : /\.webp$/i.test(name) ? "image/webp" : "image/jpeg";
   const b64 = toBase64(new Uint8Array(buf));
   const res = await fetch(AI_URL, {
     method: "POST",

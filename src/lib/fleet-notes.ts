@@ -557,3 +557,23 @@ export function scaleRateio(r: Rateio, total: number): Rateio {
   if (diff) { const big = parts.reduce((a, b) => (b.value > a.value ? b : a)); big.value = Math.round((big.value + diff) * 100) / 100; }
   return { ...r, parts };
 }
+
+/**
+ * Cupom de abastecimento em PDF (DANFE NFC-e gerado pelo sistema do posto, ex.: Linx Posto Fácil): o texto vem
+ * em claro, então NF, chave, placa e total são lidos direto, sem IA. Devolve os campos no mesmo formato da
+ * resposta da IA para as fotos ({ nf, chave, placa, total }); null quando o PDF não tem texto de cupom
+ * (ex.: foto escaneada dentro do PDF), para a leitura cair na IA.
+ */
+export function pdfNoteFields(parts: string[]): { nf: string | null; chave: string | null; placa: string | null; total: number | null } | null {
+  const text = parts.join(" ").replace(/\s+/g, " ");
+  const keyMatch = text.match(/(?<!\d)\d{4}(?: ?\d{4}){10}(?!\d)/);
+  const chave = keyMatch ? keyMatch[0].replace(/\D/g, "") : null;
+  // "NFC-e nº 000152133 Série 001"; sem isso, o nº da NF sai da chave (posições 26 a 34).
+  const nfText = text.match(/NF(?:C)?-?e\s*(?:n\S{0,2}|n[uú]mero)\s*:?\s*(\d{1,9})(?!\d)/i)?.[1] ?? (chave ? chave.slice(25, 34) : null);
+  const nf = nfText ? nfText.replace(/^0+(?=\d)/, "") : null;
+  const placa = text.match(/PLACA\s*:?\s*([A-Z]{3}-?\d[A-Z0-9]\d{2})(?![A-Z0-9])/i)?.[1]?.toUpperCase() ?? null;
+  const money = (re: RegExp) => { const m = text.match(re)?.[1]; return m ? Number(m.replace(/\./g, "").replace(",", ".")) : null; };
+  const total = money(/Valor\s+a\s+Pagar\s+R\$\s*:?\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i) ?? money(/Valor\s+total\s+R\$\s*:?\s*(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+  if (!nf && !chave) return null;
+  return { nf, chave, placa, total };
+}
