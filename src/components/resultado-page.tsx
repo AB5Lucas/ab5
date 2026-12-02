@@ -1222,15 +1222,21 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                 <p className="font-display text-3xl font-semibold tabular-nums">{loading ? "…" : <CountUp value={team} />}</p>
                 <p className="text-[11px] text-muted-foreground">pessoas diferentes</p>
               </div>
+              {fnParts.length > 0 && !loading && (
+                <div className="min-w-0 flex-1 pl-[12%]">
+                  <p className="font-display text-3xl font-semibold tabular-nums"><CountUp value={team} /></p>
+                  <p className="text-[11px] text-muted-foreground">pessoas por função</p>
+                </div>
+              )}
               <div className="text-right text-[11px] leading-tight">
                 <p><b className="tabular-nums">{avgPeople.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</b> <span className="text-muted-foreground">por dia (média)</span></p>
                 <p><b className="tabular-nums">{maxPeople}</b> <span className="text-muted-foreground">no dia mais cheio</span></p>
                 <p><b className="tabular-nums">{workDays.length}</b> <span className="text-muted-foreground">dias com equipe</span></p>
               </div>
             </div>
-            <div className="mt-2 min-h-0 flex-1" onClick={(e) => e.stopPropagation()} title="Pessoas por função no período; clique numa fatia para ver os nomes">
+            <div className="mt-2 min-h-0 flex-1" onClick={(e) => e.stopPropagation()} title="Pessoas por função no período; clique numa fatia ou numa função para ver os nomes">
               {loading ? <Skel className="h-full w-full" /> : fnParts.length ? (
-                <Pie3D total={team} totalLabel="pessoas por função" parts={fnParts} unit={["pessoa", "pessoas"]} compact listSide scrollAfter={3} />
+                <Pie3D total={team} totalLabel="pessoas por função" parts={fnParts} unit={["pessoa", "pessoas"]} compact listSide bare />
               ) : <p className="text-[11px] text-muted-foreground">Sem mão de obra no período.</p>}
             </div>
           </ResCard>

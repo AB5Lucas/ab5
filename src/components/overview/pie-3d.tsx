@@ -22,7 +22,7 @@ const toneFill = (tone: number, side = false) =>
  * Clicar numa fatia: a pizza encolhe para o canto, as outras fatias somem e a lista entra; clicar de novo na fatia
  * (pizza pequena) faz o caminho inverso.
  */
-export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], badge, compact, listSide, scrollAfter }: {
+export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], badge, compact, listSide, scrollAfter, bare }: {
   total: number; totalLabel: string; parts: PiePart[];
   /** Singular e plural do que está na lista. */
   unit?: [string, string];
@@ -34,6 +34,8 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
   listSide?: boolean;
   /** Com mais itens que isso, a legenda mostra só esse tanto e ganha rolagem. */
   scrollAfter?: number;
+  /** Sem o total e sem a dica embaixo: só a lista (o total fica fora, no cabeçalho do quadro), ocupando a altura toda. */
+  bare?: boolean;
 }) {
   const [sel, setSel] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -100,8 +102,8 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
             </svg>
           )}
         </div>
-        <div className={cn("min-w-0 transition-opacity duration-300", listSide ? "flex flex-1 flex-col justify-start gap-2 self-stretch pb-6 pr-1" : "space-y-2", cur ? "pointer-events-none opacity-0" : "opacity-100 delay-300")}>
-          <div><span className="font-display text-3xl font-semibold tabular-nums"><CountUp value={total} /></span><p className="text-xs text-muted-foreground">{totalLabel}</p></div>
+        <div className={cn("min-w-0 transition-opacity duration-300", listSide ? cn("flex flex-1 flex-col justify-start gap-2 self-stretch pr-1", bare ? "min-h-0 pb-1" : "pb-6") : "space-y-2", cur ? "pointer-events-none opacity-0" : "opacity-100 delay-300")}>
+          {!bare && <div><span className="font-display text-3xl font-semibold tabular-nums"><CountUp value={total} /></span><p className="text-xs text-muted-foreground">{totalLabel}</p></div>}
           {(() => {
             const items = parts.map((p, i) => (
               <button key={p.key} type="button" disabled={!p.n} onMouseEnter={() => setHover(p.key)} onMouseLeave={() => setHover(null)}
@@ -112,11 +114,12 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
               </button>
             ));
             // Mais itens que o limite: a lista mostra só esse tanto e rola para baixo.
+            if (bare) return <div className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto pr-1">{items}</div>;
             return scrollAfter && parts.length > scrollAfter
               ? <div className="flex flex-col gap-0.5 overflow-y-auto pr-1" style={{ maxHeight: `${scrollAfter * 1.5 + (scrollAfter - 1) * 0.125}rem` }}>{items}</div>
               : items;
           })()}
-          <p className={cn("text-[10px] text-muted-foreground", listSide && "")}>Clique numa fatia para ver a lista.</p>
+          {!bare && <p className={cn("text-[10px] text-muted-foreground", listSide && "")}>Clique numa fatia para ver a lista.</p>}
         </div>
       </div>
       {/* Pessoas da fatia escolhida. */}
