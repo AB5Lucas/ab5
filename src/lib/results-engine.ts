@@ -593,11 +593,13 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     for (const a of d.sibAllocs) {
       const dt = a.daily_schedules?.schedule_date as string | undefined;
       if (!dt || absent(a.collaborator_id, dt)) continue;
+      // Apoio conta para o serviço pelo mesmo rateio da MO dele (supportShare), não pelo serviço da escalação.
+      const mineFrac = supportIds.has(a.collaborator_id) ? supportShare(weights, dt, a.work_id, idSet) : idSet.has(a.work_id) ? 1 : 0;
       dayTotal.set(dt, (dayTotal.get(dt) ?? 0) + 1);
-      if (idSet.has(a.work_id)) dayMine.set(dt, (dayMine.get(dt) ?? 0) + 1);
+      if (mineFrac) dayMine.set(dt, (dayMine.get(dt) ?? 0) + mineFrac);
       const h = hoursOf(`${a.collaborator_id}|${dt}`, a.work_id);
       dayHoursTotal.set(dt, (dayHoursTotal.get(dt) ?? 0) + h);
-      if (idSet.has(a.work_id)) dayHoursMine.set(dt, (dayHoursMine.get(dt) ?? 0) + h);
+      if (mineFrac) dayHoursMine.set(dt, (dayHoursMine.get(dt) ?? 0) + h * mineFrac);
     }
     // Fretes deste cliente: o principal (client_id, ou Suzano Local na Suzano) e os extras (extra_client_ids) com o km de
     // cada um como na Frota (dayKm: principal = km × 2 × viagens; extras = extra_km dividido entre eles).
