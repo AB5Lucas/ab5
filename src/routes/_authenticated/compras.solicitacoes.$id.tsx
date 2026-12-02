@@ -124,10 +124,10 @@ function Page() {
   // Emergência: administrador envia/edita o rascunho de outro solicitante.
   const canSendDraft = !!r && r.stage === "rascunho" && (r.requester_id === user?.id || isAdmin);
   // O validador (gestor ou substituto) também pode editar a SC enquanto ela está com ele, antes de validar.
-  const isValidator = !!r && !!user?.id && r.stage === "aprovacao" && (isAdmin || r.approver_id === user.id || r.substitute_id === user.id);
-  // Marcelo e Compradores também validam/devolvem qualquer SC em validação (sem editar); comprador fora da obra escreve observação.
+  // Marcelo e Compradores validam, devolvem e editam qualquer SC em validação; comprador fora da obra escreve observação.
   const valPerms = scValidationPerms({ uid: user?.id ?? "", isAdmin, isBuyer: canAccess("/compras/comprador") });
-  const canValidate = !!r && (isValidator || valPerms.canValidate(r));
+  const isValidator = !!r && !!user?.id && valPerms.canValidate(r);
+  const canValidate = isValidator;
   const { edit: editParam, tab: tabParam, from: fromParam } = Route.useSearch();
   const [editMode, setEditMode] = useState(!!editParam);
   const canEdit = canSendDraft || isValidator;
@@ -254,11 +254,11 @@ function Page() {
   // Validador (gestor ou substituto) valida ou devolve aqui mesmo, como na aba Validação.
   const [deciding, setDeciding] = useState<boolean | null>(null);
   const [decNotes, setDecNotes] = useState("");
-  const decNotesRequired = !!r && !isValidator && valPerms.notesRequired(r);
+  const decNotesRequired = !!r && valPerms.notesRequired(r);
   const decide = useMutation({
     mutationFn: async () => {
       await settleAuto();
-      if (deciding && isValidator) await saveItems(); // validador editou os itens: salva antes de validar
+      if (deciding) await saveItems(); // validador editou os itens: salva antes de validar
       const { error } = await supabase.rpc("purchase_request_decide", { _id: id, _approve: !!deciding, _notes: decNotes });
       if (error) throw error;
     },
