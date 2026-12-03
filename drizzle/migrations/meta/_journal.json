@@ -1604,6 +1604,13 @@
       "when": 1796400000001,
       "tag": "0228_purchase_fa_oper_items_in_budget_apply",
       "breakpoints": true
+    },
+    {
+      "idx": 229,
+      "version": "7",
+      "when": 1796410000000,
+      "tag": "0229_purchase_status_partial_in_approval",
+      "breakpoints": true
     }
   ]
 }
