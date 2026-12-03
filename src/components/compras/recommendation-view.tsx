@@ -46,7 +46,7 @@ function budgetText(total: number | null | undefined, budget: number | null | un
 }
 
 /** O que a pessoa pode fazer no Aprovador, pelas Alçadas (purchase_fa_my_perms no banco). */
-export type FaPerms = { exec: boolean; oper: boolean; shared: boolean; editor: boolean; decide: Set<string> };
+export type FaPerms = { exec: boolean; oper: boolean; shared: boolean; editor: boolean; decide: Set<string>; items: Set<string>; itemsPending: Set<string> };
 export function useFaPerms() {
   const { user } = useCurrentUser();
   return useQuery({
@@ -54,8 +54,8 @@ export function useFaPerms() {
     queryFn: async (): Promise<FaPerms> => {
       const { data, error } = await supabase.rpc("purchase_fa_my_perms" as never);
       if (error) throw error;
-      const d = (data ?? {}) as { exec?: boolean; oper?: boolean; shared?: boolean; editor?: boolean; decide?: string[] };
-      return { exec: !!d.exec, oper: !!d.oper, shared: !!d.shared, editor: !!d.editor, decide: new Set(d.decide ?? []) };
+      const d = (data ?? {}) as { exec?: boolean; oper?: boolean; shared?: boolean; editor?: boolean; decide?: string[]; items?: string[]; items_pending?: string[] };
+      return { exec: !!d.exec, oper: !!d.oper, shared: !!d.shared, editor: !!d.editor, decide: new Set(d.decide ?? []), items: new Set(d.items ?? []), itemsPending: new Set(d.items_pending ?? []) };
     },
   });
 }
@@ -252,6 +252,11 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
   const critLabel = criteria.map((c) => (c === "frete" ? "Frete grátis" : CRITERIA.find((k) => k.value === c)?.label ?? c)).join(" + ");
 
   const mayDecide = mode === "aprovacao" && !!perms.data?.decide.has(r.id);
+  // Nível Operacional numa SC acima da verba: decide só os itens cujo valor cabe na verba do próprio item.
+  const operItems = mode === "aprovacao" && !mayDecide && !!perms.data?.items.has(r.id);
+  const inOwnBudget = (x: RecRow) => !!x.chosen && Number(x.item.budget ?? 0) > 0 && !itemsOverBudget([x]);
+  const mayDecideItem = (x: RecRow) => mayDecide || (operItems && inOwnBudget(x));
+  const mayAct = mayDecide || operItems;
   const cols: Col[] = [
     { key: "item", label: "Item", values: (x) => [String(x.item.item_no)], sort: (x) => x.item.item_no, fixed: true, cell: (x) => x.item.item_no },
     { key: "qty", label: "Qtd", values: (x) => [String(x.item.quantity)], sort: (x) => Number(x.item.quantity), className: "tabular-nums", cell: (x) => x.item.quantity },
@@ -304,7 +309,7 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
         const it = full(x);
         const inFa = ["APROVAÇÃO PENDENTE", "APROVADO", "RECUSADO"].includes(it.status);
         const reason = it.status === "RECUSADO" ? it.fa_item_reason : null;
-        if (mayDecide && inFa) {
+        if (mayDecideItem(x) && inFa) {
           return (
             <div className="space-y-0.5">
               <Select value={it.status === "APROVAÇÃO PENDENTE" ? "" : it.status} disabled={itemDecide.isPending}
@@ -406,12 +411,12 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
           <h2 className="font-display text-xl font-semibold uppercase tracking-wide">{r.number}</h2>
         </>}
         <div className="ml-auto flex flex-wrap gap-2">
-          {(mode === "aprovacao" ? mayDecide : editable) && (
+          {(mode === "aprovacao" ? mayAct : editable) && (
             <span className="flex items-center gap-1 self-center text-xs text-muted-foreground" title="Cada mudança (critérios, escolha, cotações) é gravada na hora; não precisa salvar">
               <Check className="h-3.5 w-3.5" /> Salvo automaticamente
             </span>
           )}
-          {!outerHistory && (mode === "aprovacao" ? mayDecide : editable) && (
+          {!outerHistory && (mode === "aprovacao" ? mayAct : editable) && (
             <UndoRedoButtons undoLabels={history.undoLabels} redoLabels={history.redoLabels} onUndo={(n) => void history.undo(n)} onRedo={(n) => void history.redo(n)} />
           )}
           {mode === "aprovacao" && (
@@ -474,6 +479,12 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
       )}
 
       <FaBanner r={r} userName={userName} rule={rule} />
+      {operItems && (
+        <p className="rounded-md border border-emerald-500/40 bg-emerald-500/10 p-2 text-xs">
+          <b>Nível Operacional:</b> você pode aprovar ou recusar os itens dentro da própria verba ({rec.rows.filter(inOwnBudget).map((x) => x.item.item_no).join(", ") || "nenhum"}).
+          Os aprovados já ficam liberados para o comprador; o restante da SC continua com o nível Executivo.
+        </p>
+      )}
       {mode === "aprovacao" && partialWaiting && !mayDecide && (
         <p className="rounded-md bg-muted p-2 text-xs">Aguardando a aprovação do {r.fa_partial_side === "gestor" ? "nível Operacional" : "gestor da obra"}.</p>
       )}

@@ -195,8 +195,8 @@ export function itemsOverBudget(rows: RecRow[]): boolean {
 }
 export const RULE_LABEL: Record<FaRule, string> = {
   verba: "Dentro da verba (total e todos os itens) ou compra programada: aprova o nível Operacional (depois a ciência do Executivo)",
-  dupla: "Acima da verba (total ou algum item) com prazo em até 2 dias: aprovação dupla (Operacional + Gestor da obra; depois a ciência do Executivo)",
-  diretor: "Acima da verba (total ou algum item) e prazo maior que 2 dias: só o nível Executivo aprova",
+  dupla: "Acima da verba (total ou algum item) com prazo em até 2 dias: aprovação dupla (Operacional + Gestor da obra; depois a ciência do Executivo). Itens dentro da própria verba: o nível Operacional já pode aprovar",
+  diretor: "Acima da verba (total ou algum item) e prazo maior que 2 dias: o nível Executivo aprova a SC. Itens dentro da própria verba: o nível Operacional já pode aprovar",
 };
 
 /** Semelhança simples de descrições (palavras em comum), para sugerir a ligação quando a IA não indicou. */

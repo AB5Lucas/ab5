@@ -92,8 +92,8 @@ function useBadgeData() {
       // Aprovador: SCs que a pessoa pode aprovar agora (pelas Alçadas) + ciências pendentes (nível Executivo).
       const faApproval = can.faApproval && uid ? await (async () => {
         const { data } = await supabase.rpc("purchase_fa_my_perms" as never);
-        const p = (data ?? {}) as { exec?: boolean; decide?: string[] };
-        const ids = p.decide ?? [];
+        const p = (data ?? {}) as { exec?: boolean; decide?: string[]; items_pending?: string[] };
+        const ids = [...new Set([...(p.decide ?? []), ...(p.items_pending ?? [])])];
         let ack = 0, urgent = 0;
         if (p.exec) {
           const { count } = await supabase.from("purchase_requests").select("id", { count: "exact", head: true }).eq("fa_ack_needed", true);
