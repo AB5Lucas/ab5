@@ -22,19 +22,19 @@ export function HoursCompareCard({ month }: { month: string }) {
   const diff = t?.pago ? t.pago.total - t.apontado.total : null;
   return (
     <OverviewCard title="Apontado × espelho" to="/relatorios/comparativo" linkLabel="Abrir Comparativo"
-      hint="Horas dos RDOs (escalado sem RDO conta 8 h) comparadas com as horas pagas no espelho de ponto do ciclo (normais, HE 60% e HE 100%). Clique para ver a diferença por colaborador."
+      hint="Horas dos RDOs (escalado sem RDO conta a jornada) comparadas com as horas pagas no espelho de ponto do ciclo (normais, HE 60% e HE 100%). Abonos e ponto sem escala/RDO no HUB ficam à parte, fora da diferença. Clique para ver por colaborador."
       className="min-h-0" bodyClassName={cn("flex min-h-0 flex-col", q.isPlaceholderData && "opacity-70")}>
       {!t ? <p className="text-xs text-muted-foreground">Calculando…</p> : (
         <>
           <div className="flex items-baseline gap-2">
             {diff !== null
-              ? <><span className={cn("font-display text-3xl font-semibold tabular-nums", diff > 0 ? "text-amber-600 dark:text-amber-400" : "")}>{sign(diff)}{hFmt(Math.abs(diff))}</span><span className="text-xs text-muted-foreground">pago − apontado</span></>
+              ? <><span className={cn("font-display text-3xl font-semibold tabular-nums", diff > 0 ? "text-amber-600 dark:text-amber-400" : "")}>{sign(diff)}{hFmt(Math.abs(diff))}</span><span className="text-xs text-muted-foreground">diferença RDO</span></>
               : <><span className="font-display text-3xl font-semibold tabular-nums">{hFmt(t.apontado.total)}</span><span className="text-xs text-muted-foreground">apontadas · sem espelho importado</span></>}
           </div>
-          <div className="mt-auto flex h-20 items-end gap-3">
+          <div className="mt-auto flex h-16 items-end gap-3">
             {groups.map((g) => (
               <div key={g.label} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                <div className="flex h-14 w-full items-end justify-center gap-1">
+                <div className="flex h-11 w-full items-end justify-center gap-1">
                   <div title={`${g.label} apontado: ${hFmt(g.a)}`} className="ov-grow w-1/3 rounded-t bg-foreground/35" style={{ height: `${(g.a / max) * 100}%` }} />
                   {g.p !== null && <div title={`${g.label} espelho: ${hFmt(g.p)}`} className="ov-grow w-1/3 rounded-t bg-foreground" style={{ height: `${(g.p / max) * 100}%`, animationDelay: "90ms" }} />}
                 </div>
@@ -46,6 +46,7 @@ export function HoursCompareCard({ month }: { month: string }) {
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-foreground/35" />Apontado {hFmt(t.apontado.total)}</span>
             {t.pago && <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-foreground" />Espelho {hFmt(t.pago.total)}</span>}
           </div>
+          {t.pago && <p className="mt-0.5 truncate text-[10px] text-muted-foreground" title="Fora da diferença: dias pagos sem trabalho (abonos) e ponto batido sem escala/RDO no HUB (treinamentos, motorista)">À parte: abonos {hFmt(t.abonos)} · sem apontamento {hFmt(t.semApont)}</p>}
         </>
       )}
     </OverviewCard>

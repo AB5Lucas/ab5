@@ -8744,6 +8744,51 @@ export type Database = {
           },
         ]
       }
+      timesheet_mirror_days: {
+        Row: {
+          day_kind: string
+          extra_min: number
+          holiday_min: number
+          id: string
+          justification: string | null
+          mark: string | null
+          mirror_id: string
+          normal_min: number
+          work_date: string
+        }
+        ComputedFields: never
+        Insert: {
+          day_kind?: string
+          extra_min?: number
+          holiday_min?: number
+          id?: string
+          justification?: string | null
+          mark?: string | null
+          mirror_id: string
+          normal_min?: number
+          work_date: string
+        }
+        Update: {
+          day_kind?: string
+          extra_min?: number
+          holiday_min?: number
+          id?: string
+          justification?: string | null
+          mark?: string | null
+          mirror_id?: string
+          normal_min?: number
+          work_date?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timesheet_mirror_days_mirror_id_fkey"
+            columns: ["mirror_id"]
+            isOneToOne: false
+            referencedRelation: "timesheet_mirrors"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       timesheet_mirrors: {
         Row: {
           abonadas_min: number

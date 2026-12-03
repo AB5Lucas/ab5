@@ -68,8 +68,20 @@ function ComparativoPage() {
     if (delErr) throw delErr;
     const rows = people.map((p) => ({ cycle_month: month, kind, registration_number: p.reg, name: p.name || p.reg, collaborator_id: idOf.get(p.reg) ?? null,
       period_start: p.start, period_end: p.end, normal_min: p.normal, he60_min: p.he60, he100_min: p.he100, abonadas_min: p.abonadas, dsr_min: p.dsr, days_worked: p.days, source_file: file }));
+    const dayRows: { mirror_id: string; work_date: string; mark: string; justification: string; day_kind: string; normal_min: number; extra_min: number; holiday_min: number }[] = [];
     for (let i = 0; i < rows.length; i += 200) {
-      const { error } = await supabase.from("timesheet_mirrors").insert(rows.slice(i, i + 200));
+      const part = people.slice(i, i + 200);
+      const { data: saved, error } = await supabase.from("timesheet_mirrors").insert(rows.slice(i, i + 200)).select("id, registration_number, period_start");
+      if (error) throw error;
+      const idOfKey = new Map((saved ?? []).map((s) => [`${s.registration_number}|${s.period_start ?? ""}`, s.id]));
+      for (const p of part) {
+        const id = idOfKey.get(`${p.reg}|${p.start ?? ""}`);
+        if (!id) continue;
+        for (const d of p.days_list ?? []) dayRows.push({ mirror_id: id, work_date: d.date, mark: d.mark.slice(0, 120), justification: d.just.slice(0, 120), day_kind: d.kind, normal_min: d.normal, extra_min: d.extra, holiday_min: d.holiday });
+      }
+    }
+    for (let i = 0; i < dayRows.length; i += 500) {
+      const { error } = await supabase.from("timesheet_mirror_days").insert(dayRows.slice(i, i + 500));
       if (error) throw error;
     }
     return rows.length;
@@ -111,13 +123,14 @@ function ComparativoPage() {
     } catch (e) { toast.error((e as Error).message); } finally { setBusy(null); if (fileRef.current) fileRef.current.value = ""; }
   }
 
-  // Mês sem espelho importado: busca na pasta do OneDrive uma vez ao abrir.
+  // Mês sem espelho importado (ou importado antes da tabela diária): busca na pasta do OneDrive uma vez ao abrir.
   const tried = useRef(new Set<string>());
   useEffect(() => {
-    if (!status.data || status.data.size || busy || tried.current.has(month)) return;
+    if (!status.data || !cmp.data || busy || tried.current.has(month)) return;
+    if (status.data.size && cmp.data.hasDays) return;
     tried.current.add(month);
     void importFromDrive();
-  }, [status.data, month]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [status.data, cmp.data, month]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = cmp.data?.rows ?? [];
   const shown = useMemo(() => {
@@ -130,8 +143,8 @@ function ComparativoPage() {
 
   async function exportXlsx() {
     const XLSX = await import("xlsx");
-    const head = ["Matrícula", "Nome", "Tipo", "Início", "Fim", "Apontado normais", "Apontado HE 60%", "Apontado HE 100%", "Apontado total", "Espelho normais", "Espelho HE 60%", "Espelho HE 100%", "Espelho total", "Diferença (pago − apontado)"];
-    const body = shown.map((r) => [r.reg, r.name, KIND_LABEL[r.kind ?? ""] ?? "", br(r.start), br(r.end), r.apontado.normal, r.apontado.he60, r.apontado.he100, r.apontado.total,
+    const head = ["Matrícula", "Nome", "Tipo", "Início", "Fim", "Espelho total pago", "Abonos", "Sem apontamento", "Apontado normais", "Apontado HE 60%", "Apontado HE 100%", "Apontado total", "Espelho comparável normais", "Espelho comparável HE 60%", "Espelho comparável HE 100%", "Espelho comparável total", "Diferença RDO (comparável − apontado)"];
+    const body = shown.map((r) => [r.reg, r.name, KIND_LABEL[r.kind ?? ""] ?? "", br(r.start), br(r.end), r.pagoTotal ?? "", r.pago ? r.abonos : "", r.pago ? r.semApont : "", r.apontado.normal, r.apontado.he60, r.apontado.he100, r.apontado.total,
       r.pago?.normal ?? "", r.pago?.he60 ?? "", r.pago?.he100 ?? "", r.pago?.total ?? "", r.diff ?? ""]);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), "Comparativo");
@@ -143,7 +156,7 @@ function ComparativoPage() {
     : <TableCell colSpan={4} className="text-center text-xs text-muted-foreground">sem espelho</TableCell>;
 
   return <div className="space-y-5">
-    <PageHeader title="Comparativo" description="Horas apontadas (RDO; escalado sem RDO = 8 h) × horas pagas no espelho de ponto, por colaborador, no período de cada espelho." />
+    <PageHeader title="Comparativo" description="Horas apontadas (RDO; escalado sem RDO = jornada) × horas pagas no espelho de ponto, por colaborador, no período de cada espelho. Abonos e ponto sem apontamento ficam à parte." />
     <div className="flex flex-wrap items-end gap-3">
       <div className="flex flex-col gap-1.5"><Label htmlFor="cmp-m">Ciclo</Label><Input id="cmp-m" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="w-44" /></div>
       <p className="pb-2 text-sm text-muted-foreground">{MONTHS[m! - 1]}/{y}{cmp.data && `: ${br(cmp.data.period.start)} a ${br(cmp.data.period.end)}`}</p>
@@ -168,15 +181,20 @@ function ComparativoPage() {
 
     {cmp.error && <div role="alert" className="rounded-md border border-destructive/30 p-3 text-sm text-destructive">{(cmp.error as Error).message}</div>}
     {cmp.isLoading && <p className="text-sm text-muted-foreground">Calculando as horas apontadas…</p>}
-    {tot && <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      {[["Colaboradores", String(tot.people)], ["Apontado", `${h(tot.apontado.total)} h`], ["Espelho", tot.pago ? `${h(tot.pago.total)} h` : "—"], ["Diferença", tot.pago ? `${signed(tot.pago.total - tot.apontado.total)} h` : "—"]].map(([l, v]) =>
-        <div key={l} className="rounded-xl border p-3"><p className="text-xs text-muted-foreground">{l}</p><p className="font-display text-xl font-semibold tabular-nums">{v}</p></div>)}
+    {tot && <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+      {[["Espelho (total)", tot.pagoTotal !== null ? `${h(tot.pagoTotal)} h` : "—", "Normais + HE 60% + HE 100% pagos"],
+        ["Abonos", tot.pago ? `${h(tot.abonos)} h` : "—", "Dias pagos sem trabalho: abono, folga compensatória, atestado, ASO, declaração, aviso"],
+        ["Sem apontamento", tot.pago ? `${h(tot.semApont)} h` : "—", "Ponto batido em dia sem escala, sem RDO e sem ausência no HUB (treinamentos, motorista, fora da escala)"],
+        ["Espelho comparável", tot.pago ? `${h(tot.pago.total)} h` : "—", "Espelho sem abonos e sem os dias sem apontamento"],
+        ["Apontado", `${h(tot.apontado.total)} h`, "RDO; escalado sem RDO = jornada do dia"],
+        ["Diferença RDO", tot.pago ? `${signed(tot.pago.total - tot.apontado.total)} h` : "—", "Espelho comparável − apontado"]].map(([l, v, t]) =>
+        <div key={l} title={t} className={cn("rounded-xl border p-3", l === "Diferença RDO" && "bg-muted/40")}><p className="text-xs text-muted-foreground">{l}</p><p className="font-display text-xl font-semibold tabular-nums">{v}</p></div>)}
     </div>}
 
     {cmp.data && <div className="overflow-x-auto"><Table>
       <TableHeader>
-        <TableRow><TableHead colSpan={4} /><TableHead colSpan={4} className="text-center">Apontado (h)</TableHead><TableHead colSpan={4} className="text-center">Espelho (h)</TableHead><TableHead /></TableRow>
-        <TableRow>{["Matrícula", "Nome", "Tipo", "Período", "Normais", "HE 60%", "HE 100%", "Total", "Normais", "HE 60%", "HE 100%", "Total", "Diferença"].map((t, i) => <TableHead key={i} className={i >= 4 ? "text-right" : ""}>{t}</TableHead>)}</TableRow>
+        <TableRow><TableHead colSpan={4} /><TableHead colSpan={3} className="text-center">Espelho, à parte (h)</TableHead><TableHead colSpan={4} className="text-center">Apontado (h)</TableHead><TableHead colSpan={4} className="text-center">Espelho comparável (h)</TableHead><TableHead /></TableRow>
+        <TableRow>{["Matrícula", "Nome", "Tipo", "Período", "Total pago", "Abonos", "Sem apont.", "Normais", "HE 60%", "HE 100%", "Total", "Normais", "HE 60%", "HE 100%", "Total", "Diferença RDO"].map((t, i) => <TableHead key={i} className={i >= 4 ? "text-right" : ""}>{t}</TableHead>)}</TableRow>
       </TableHeader>
       <TableBody>
         {shown.map((r) => <TableRow key={r.key}>
@@ -184,12 +202,17 @@ function ComparativoPage() {
           <TableCell className="min-w-56 font-medium">{r.name}{!r.collaboratorId && <span className="ml-2 text-xs text-muted-foreground">(matrícula não cadastrada)</span>}</TableCell>
           <TableCell className="text-xs text-muted-foreground">{KIND_LABEL[r.kind ?? ""] ?? "—"}</TableCell>
           <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{br(r.start).slice(0, 5)} a {br(r.end).slice(0, 5)}</TableCell>
+          {r.pago ? <>
+            <TableCell className="text-right tabular-nums text-muted-foreground">{h(r.pagoTotal ?? 0)}</TableCell>
+            <TableCell className="text-right tabular-nums text-muted-foreground">{r.abonos ? h(r.abonos) : "—"}</TableCell>
+            <TableCell className="text-right tabular-nums text-muted-foreground" title={r.semApontDays ? `${r.semApontDays} dia(s) com ponto sem escala/RDO no HUB` : undefined}>{r.semApont ? h(r.semApont) : "—"}</TableCell>
+          </> : <TableCell colSpan={3} />}
           <Split s={r.apontado} strong /><Split s={r.pago} strong />
           <TableCell className={cn("text-right font-semibold tabular-nums", r.diff !== null && r.diff > 0.05 && "text-amber-600 dark:text-amber-400", r.diff !== null && r.diff < -0.05 && "text-sky-600 dark:text-sky-400")}>{r.diff === null ? "—" : signed(r.diff)}</TableCell>
         </TableRow>)}
-        {!shown.length && <TableRow><TableCell colSpan={13} className="py-10 text-center text-muted-foreground">Nenhum colaborador encontrado</TableCell></TableRow>}
+        {!shown.length && <TableRow><TableCell colSpan={16} className="py-10 text-center text-muted-foreground">Nenhum colaborador encontrado</TableCell></TableRow>}
       </TableBody>
     </Table></div>}
-    <p className="text-xs text-muted-foreground">Diferença = espelho − apontado: positivo (laranja) pagamos mais horas do que o apontado; negativo (azul) o apontado passou do espelho. Apontado: RDO do dia (presente: horas do RDO), escalado sem RDO conta 8 h; folga, férias e atestado não contam. Dia útil até a jornada (9 h seg–qui, 8 h sex) é normal, o excedente HE 60%; sábado HE 60%; domingo e feriado HE 100%.</p>
+    <p className="text-xs text-muted-foreground">Abonos (dias pagos sem trabalho) e Sem apontamento (ponto batido em dia sem escala, sem RDO e sem ausência no HUB, como treinamentos em quadro e motorista) ficam à parte e não entram na diferença. Diferença RDO = espelho comparável − apontado: positivo (laranja) pagamos mais horas do que o apontado; negativo (azul) o apontado passou do ponto. Apontado: RDO do dia (pessoa em dois RDOs no mesmo dia: soma até a jornada, acima disso vale o maior); escalado sem RDO conta a jornada (9 h seg–qui, 8 h sex, 8 h no fim de semana); folga, férias e atestado não contam. Dia útil até a jornada é normal, o excedente HE 60%; sábado HE 60%; domingo e feriado HE 100%.</p>
   </div>;
 }

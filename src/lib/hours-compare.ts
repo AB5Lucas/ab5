@@ -5,14 +5,21 @@ import { standardHours } from "./labor-cost";
 import { periodOf } from "./closing";
 
 /**
- * Comparativo: horas apontadas × horas pagas no espelho de ponto (timesheet_mirrors), por pessoa, no período do espelho.
- * Apontado por pessoa e dia (mesma precedência de Resultados/resultHours):
- *  - folga/férias/atestado → 0;
- *  - está no RDO do dia → soma das linhas (presente: worked_hours ?? 8; ausente: 0);
- *  - escalado e alguma das obras dele teve RDO no dia sem ele → 0; escalado sem RDO → 8 h (cálculo base).
- * Divisão: dia útil sem feriado → normais até a jornada (9 h seg–qui, 8 h sex), excedente HE 60%;
- * sábado → HE 60%; domingo ou feriado nacional (holidays sem cidade) → HE 100%.
- * Pago (espelho) = Horas Normais + HE 60% + HE 100%. Diferença = pago − apontado (positivo: pagamos mais).
+ * Comparativo: horas apontadas × horas pagas no espelho de ponto, por pessoa, no período do espelho.
+ * Apontado por pessoa e dia:
+ *  - folga/férias/atestado no HUB → 0;
+ *  - está no RDO do dia → horas do RDO (presente: worked_hours ?? jornada; ausente: 0). Em dois RDOs no mesmo dia,
+ *    soma só se couber na jornada; acima disso vale o maior (a mesma pessoa lançada com o dia cheio em duas obras);
+ *  - escalado e alguma das obras dele teve RDO no dia sem ele → 0; escalado sem RDO → jornada do dia
+ *    (9 h seg–qui, 8 h sex; sábado/domingo/feriado 8 h).
+ * Espelho dia a dia (timesheet_mirror_days) separado em três partes que não entram juntas na diferença:
+ *  - Abonos: dia pago sem trabalho (abono, folga compensatória, atestado, ASO, declaração, aviso de demitido);
+ *  - Sem apontamento: ponto batido num dia sem escala, sem RDO e sem ausência no HUB (treinamentos em quadro,
+ *    motorista, trabalho fora da escala);
+ *  - Comparável: o resto, comparado com o apontado. Diferença = comparável − apontado (positivo: pagamos mais).
+ * Divisão: dia útil sem feriado → normais até a jornada, excedente HE 60%; sábado HE 60%; domingo/feriado HE 100%.
+ * No espelho: Horas Normais = normais; Horas Extras = HE 60% (HE 100% no domingo/feriado); HE Feriado = HE 100%.
+ * Espelho importado antes da tabela diária: usa só o resumo (sem separar abonos/sem apontamento além das horas abonadas).
  */
 export type HoursSplit = { normal: number; he60: number; he100: number; total: number; days: number };
 export type CompareRow = {
@@ -24,12 +31,18 @@ export type CompareRow = {
   start: string;
   end: string;
   apontado: HoursSplit;
+  /** Espelho comparável com o apontado (sem abonos e sem os dias sem apontamento). */
   pago: HoursSplit | null;
+  /** Espelho inteiro (normais + HE 60% + HE 100%). */
+  pagoTotal: number | null;
+  abonos: number;
+  semApont: number;
+  semApontDays: number;
   diff: number | null;
 };
-const DEFAULT_HOURS = 8;
 const zero = (): HoursSplit => ({ normal: 0, he60: 0, he100: 0, total: 0, days: 0 });
 const r2 = (n: number) => Math.round(n * 100) / 100;
+const dowOf = (d: string) => new Date(d + "T12:00:00").getDay();
 
 function eachDay(start: string, end: string, fn: (d: string) => void) {
   const d = new Date(start + "T12:00:00");
@@ -37,12 +50,12 @@ function eachDay(start: string, end: string, fn: (d: string) => void) {
   while (d <= last) { fn(d.toISOString().slice(0, 10)); d.setDate(d.getDate() + 1); }
 }
 
-export async function loadHoursCompare(month: string): Promise<{ rows: CompareRow[]; hasMirror: boolean; period: { start: string; end: string } }> {
+export async function loadHoursCompare(month: string): Promise<{ rows: CompareRow[]; hasMirror: boolean; hasDays: boolean; period: { start: string; end: string } }> {
   const p0 = periodOf(month); // fim exclusivo (dia 26) → período 26–25 inclusivo
   const endIncl = new Date(p0.end + "T12:00:00"); endIncl.setDate(endIncl.getDate() - 1);
   const period = { start: p0.start, end: endIncl.toISOString().slice(0, 10) };
   const { data: mirrorsRaw, error: mErr } = await supabase.from("timesheet_mirrors")
-    .select("collaborator_id, registration_number, name, kind, period_start, period_end, normal_min, he60_min, he100_min, days_worked")
+    .select("id, collaborator_id, registration_number, name, kind, period_start, period_end, normal_min, he60_min, he100_min, abonadas_min, days_worked")
     .eq("cycle_month", month);
   if (mErr) throw mErr;
   const mirrors = mirrorsRaw ?? [];
@@ -51,9 +64,17 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
     if (m.period_start && m.period_start < from) from = m.period_start;
     if (m.period_end && m.period_end > to) to = m.period_end;
   }
+  const mirrorIds = mirrors.map((m) => m.id);
+  const dayRows: any[] = [];
+  for (let i = 0; i < mirrorIds.length; i += 100) {
+    const part = mirrorIds.slice(i, i + 100);
+    dayRows.push(...(await fetchAll<any>((a, b) => supabase.from("timesheet_mirror_days").select("id, mirror_id, work_date, day_kind, normal_min, extra_min, holiday_min").in("mirror_id", part).order("id").range(a, b))));
+  }
+  const daysByMirror = new Map<string, any[]>();
+  for (const d of dayRows) daysByMirror.set(d.mirror_id, [...(daysByMirror.get(d.mirror_id) ?? []), d]);
 
   const [people, allocs, rdoRows, rdoHeads, daysOff, vacations, leaves, hol] = await Promise.all([
-    fetchAll<any>((a, b) => supabase.from("collaborators").select("id, full_name, registration_number, contract_type, status, hire_date, termination_date").order("id").range(a, b)),
+    fetchAll<any>((a, b) => supabase.from("collaborators").select("id, full_name, registration_number, contract_type").order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("daily_allocations").select("id, work_id, collaborator_id, daily_schedules!inner(schedule_date)")
       .gte("daily_schedules.schedule_date", from).lte("daily_schedules.schedule_date", to).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("rdo_workforce").select("id, work_id, collaborator_id, report_date, present, worked_hours")
@@ -65,6 +86,7 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
     supabase.from("holidays").select("date, city").gte("date", from).lte("date", to),
   ]);
   const holidays = new Set(((hol.data ?? []) as any[]).filter((h) => !h.city).map((h) => h.date as string));
+  const jornada = (date: string) => { const w = dowOf(date); return w >= 1 && w <= 5 && !holidays.has(date) ? standardHours(date) : 8; };
   const absent = resultAbsenceCheck({ daysOff, vacations, leaves });
   const rdoDays = new Set<string>([...rdoHeads, ...rdoRows].map((r) => `${r.work_id}|${r.report_date}`));
   const rdoByPerson = new Map<string, any[]>();
@@ -81,29 +103,31 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
     allocByPerson.set(k, [...(allocByPerson.get(k) ?? []), a.work_id]);
   }
 
+  /** null = nada no HUB para a pessoa no dia (sem escala, sem RDO, sem ausência). */
   const hoursOn = (id: string, date: string): number | null => {
     const k = `${id}|${date}`;
     const rows = rdoByPerson.get(k);
     const works = allocByPerson.get(k);
-    if (!rows && !works) return null;
-    if (absent(id, date)) return 0;
-    if (rows) return rows.reduce((s, r) => s + (r.present ? Math.max(0, Number(r.worked_hours ?? DEFAULT_HOURS)) : 0), 0);
-    return works!.some((w) => rdoDays.has(`${w}|${date}`)) ? 0 : DEFAULT_HOURS;
+    const off = absent(id, date);
+    if (!rows && !works && !off) return null;
+    if (off) return 0;
+    const std = jornada(date);
+    if (rows) {
+      const hs = rows.map((r) => (r.present ? Math.max(0, Number(r.worked_hours ?? std)) : 0));
+      const sum = hs.reduce((s, h) => s + h, 0);
+      return hs.length > 1 && sum > std ? Math.max(...hs) : sum;
+    }
+    return works!.some((w) => rdoDays.has(`${w}|${date}`)) ? 0 : std;
   };
-  const apontadoOf = (id: string, start: string, end: string): HoursSplit => {
-    const s = zero();
-    eachDay(start, end, (date) => {
-      const h = hoursOn(id, date);
-      if (!h) return;
-      s.days += 1;
-      const dow = new Date(date + "T12:00:00").getDay();
-      if (dow === 0 || holidays.has(date)) s.he100 += h;
-      else if (dow === 6) s.he60 += h;
-      else { const std = standardHours(date); s.normal += Math.min(h, std); s.he60 += Math.max(0, h - std); }
-    });
-    s.total = s.normal + s.he60 + s.he100;
-    return s;
+  const addSplit = (s: HoursSplit, date: string, h: number) => {
+    if (!h) return;
+    s.days += 1;
+    const w = dowOf(date);
+    if (w === 0 || holidays.has(date)) s.he100 += h;
+    else if (w === 6) s.he60 += h;
+    else { const std = standardHours(date); s.normal += Math.min(h, std); s.he60 += Math.max(0, h - std); }
   };
+  const fin = (s: HoursSplit) => { s.normal = r2(s.normal); s.he60 = r2(s.he60); s.he100 = r2(s.he100); s.total = r2(s.normal + s.he60 + s.he100); return s; };
 
   const byId = new Map<string, any>(people.map((p) => [p.id, p]));
   const byReg = new Map<string, any>(people.map((p) => [String(p.registration_number ?? "").trim(), p]));
@@ -112,12 +136,38 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
   for (const m of mirrors) {
     const p = (m.collaborator_id && byId.get(m.collaborator_id)) || byReg.get(String(m.registration_number).trim()) || null;
     const start = m.period_start ?? period.start, end = m.period_end ?? period.end;
-    const pago: HoursSplit = { normal: r2(m.normal_min / 60), he60: r2(m.he60_min / 60), he100: r2(m.he100_min / 60), total: 0, days: m.days_worked };
-    pago.total = r2(pago.normal + pago.he60 + pago.he100);
-    const apontado = p ? apontadoOf(p.id, start, end) : zero();
+    const apontado = zero();
+    const pago = zero();
+    let abonos = 0, semApont = 0, semApontDays = 0;
+    const pagoTotal = r2((m.normal_min + m.he60_min + m.he100_min) / 60);
+    const days = daysByMirror.get(m.id);
     if (p) covered.add(p.id);
+    if (days?.length) {
+      const byDate = new Map<string, any>(days.map((d) => [d.work_date, d]));
+      eachDay(start, end, (date) => {
+        const d = byDate.get(date);
+        const paid = d ? (d.normal_min + d.extra_min + d.holiday_min) / 60 : 0;
+        const a = p ? hoursOn(p.id, date) : null;
+        if (d?.day_kind === "abono") { abonos += paid; addSplit(apontado, date, a ?? 0); return; }
+        if (paid > 0 && a === null) { semApont += paid; semApontDays += 1; return; }
+        addSplit(apontado, date, a ?? 0);
+        if (!d || paid <= 0) return;
+        pago.days += 1;
+        const w = dowOf(date);
+        pago.normal += d.normal_min / 60;
+        if (w === 0 || holidays.has(date)) pago.he100 += d.extra_min / 60; else pago.he60 += d.extra_min / 60;
+        pago.he100 += d.holiday_min / 60;
+      });
+    } else {
+      // Sem tabela diária: resumo do espelho menos as horas abonadas (saem das normais).
+      if (p) eachDay(start, end, (date) => addSplit(apontado, date, hoursOn(p.id, date) ?? 0));
+      abonos = m.abonadas_min / 60;
+      pago.normal = Math.max(0, (m.normal_min - m.abonadas_min) / 60); pago.he60 = m.he60_min / 60; pago.he100 = m.he100_min / 60; pago.days = m.days_worked;
+    }
+    fin(apontado); fin(pago);
     rows.push({ key: `${m.registration_number}|${start}`, collaboratorId: p?.id ?? null, reg: m.registration_number, name: p?.full_name ?? m.name,
-      kind: (m.kind as CompareRow["kind"]) ?? p?.contract_type ?? null, start, end, apontado, pago, diff: r2(pago.total - apontado.total) });
+      kind: (m.kind as CompareRow["kind"]) ?? p?.contract_type ?? null, start, end, apontado, pago, pagoTotal,
+      abonos: r2(abonos), semApont: r2(semApont), semApontDays, diff: r2(pago.total - apontado.total) });
   }
   // Quem tem horas apontadas no ciclo mas não está em nenhum espelho importado (PJ, espelho ainda não importado, matrícula diferente).
   const ids = new Set<string>([...rdoByPerson.keys(), ...allocByPerson.keys()].map((k) => k.split("|")[0]!));
@@ -125,22 +175,27 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
     if (covered.has(id)) continue;
     const p = byId.get(id);
     if (!p) continue;
-    const apontado = apontadoOf(id, period.start, period.end);
+    const apontado = zero();
+    eachDay(period.start, period.end, (date) => addSplit(apontado, date, hoursOn(id, date) ?? 0));
+    fin(apontado);
     if (!apontado.total) continue;
     rows.push({ key: `${p.registration_number}|${id}`, collaboratorId: id, reg: p.registration_number, name: p.full_name, kind: p.contract_type ?? null,
-      start: period.start, end: period.end, apontado, pago: null, diff: null });
+      start: period.start, end: period.end, apontado, pago: null, pagoTotal: null, abonos: 0, semApont: 0, semApontDays: 0, diff: null });
   }
   rows.sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
-  return { rows, hasMirror: mirrors.length > 0, period };
+  return { rows, hasMirror: mirrors.length > 0, hasDays: dayRows.length > 0, period };
 }
 
-/** Totais para o gráfico (só linhas com espelho entram no "pago"; o apontado soma todos os que têm espelho quando há espelho). */
+/** Totais para o gráfico: com espelho, só as pessoas que têm espelho; abonos e sem apontamento à parte. */
 export function compareTotals(rows: CompareRow[], hasMirror: boolean) {
   const base = hasMirror ? rows.filter((r) => r.pago) : rows;
   const sum = (f: (r: CompareRow) => number) => r2(base.reduce((s, r) => s + f(r), 0));
   return {
     apontado: { normal: sum((r) => r.apontado.normal), he60: sum((r) => r.apontado.he60), he100: sum((r) => r.apontado.he100), total: sum((r) => r.apontado.total) },
     pago: hasMirror ? { normal: sum((r) => r.pago!.normal), he60: sum((r) => r.pago!.he60), he100: sum((r) => r.pago!.he100), total: sum((r) => r.pago!.total) } : null,
+    pagoTotal: hasMirror ? sum((r) => r.pagoTotal ?? 0) : null,
+    abonos: sum((r) => r.abonos),
+    semApont: sum((r) => r.semApont),
     people: base.length,
   };
 }
