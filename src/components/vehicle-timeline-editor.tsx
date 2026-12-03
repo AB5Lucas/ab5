@@ -11,13 +11,13 @@ import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { cnhCovers } from "@/lib/logistics";
+import { cnhIssues } from "@/lib/logistics";
 import {
   ALL_WORKS, EXTERNAL_KEY, KM_EXTERNAL, KM_SUZANO_LOCAL, MAINTENANCE_KEY, NONE, REVISION_KEY, SPECIAL_KEYS, SUZANO_LOCAL_KEY, WORK_PREFIX,
   dateRange, addDays, fmtDay, freightDriver, getFreights, setFreights, type CellForm, type Freight,
 } from "@/components/vehicle-timeline-shared";
 
-export type DriverInfo = { id: string; full_name: string; driver_license_category: string | null; driver_license_expiry: string | null };
+export type DriverInfo = { id: string; full_name: string; is_driver?: boolean | null; driver_license_category: string | null; driver_license_expiry: string | null };
 type WorkLite = { id: string; name: string; client_id: string | null; clients?: { name: string } | null };
 
 /** O que o editor precisa da página (cadastros já carregados e regras de km). */
@@ -98,9 +98,11 @@ export function VehicleCellEditor(props: {
   const date = cell?.date ?? null;
   const absences = useDayAbsences(date);
 
-  const driverOptions = useMemo(() => [{ value: NONE, label: "Sem motorista" }, ...ctx.drivers.map((d) => ({ value: d.id, label: d.full_name }))], [ctx.drivers]);
+  // Todos os ativos podem ser motorista; quem não tem CNH válida aparece com "!" (só aviso).
+  const driverHint = (d: DriverInfo) => { const w = cnhIssues(d, cell?.date, null); return w.length ? `! ${w[0]}` : d.is_driver === false ? "não é motorista" : undefined; };
+  const driverOptions = useMemo(() => [{ value: NONE, label: "Sem motorista" }, ...ctx.drivers.map((d) => ({ value: d.id, label: d.full_name, hint: driverHint(d) }))], [ctx.drivers, cell?.date]);
   const requesterOptions = useMemo(() => [{ value: NONE, label: "Sem solicitante" }, ...ctx.people.map((d) => ({ value: d.id, label: d.full_name }))], [ctx.people]);
-  const pickDriverOptions = useMemo(() => [{ value: NONE, label: "Definir" }, ...ctx.drivers.map((d) => ({ value: d.id, label: d.full_name }))], [ctx.drivers]);
+  const pickDriverOptions = useMemo(() => [{ value: NONE, label: "Definir" }, ...ctx.drivers.map((d) => ({ value: d.id, label: d.full_name, hint: driverHint(d) }))], [ctx.drivers, cell?.date]);
   const driverById = useMemo(() => new Map(ctx.drivers.map((d) => [d.id, d])), [ctx.drivers]);
   const freights = getFreights(form);
 
@@ -158,13 +160,11 @@ export function VehicleCellEditor(props: {
   /** Avisos do motorista do frete (não bloqueiam o salvar). */
   function driverWarnings(fr: Freight, i: number): string[] {
     if (!cell) return [];
-    const id = freightDriver(fr, byWork, (x) => driverById.has(x));
+    const id = freightDriver(fr, byWork, (x) => !!driverById.get(x)?.is_driver);
     if (!id) return [];
     const d = driverById.get(id);
     const out: string[] = [];
-    if (d?.driver_license_expiry && d.driver_license_expiry < cell.date) out.push(`CNH vencida em ${d.driver_license_expiry.split("-").reverse().join("/")}`);
-    if (!d?.driver_license_category && cell.vehicleCnh) out.push("CNH sem categoria cadastrada");
-    else if (d && !cnhCovers(d.driver_license_category, cell.vehicleCnh)) out.push(`CNH ${d.driver_license_category} não cobre a categoria ${cell.vehicleCnh} do veículo`);
+    if (d) out.push(...cnhIssues(d, cell.date, cell.vehicleCnh));
     const away = absences.data?.get(id);
     if (away) out.push(`Motorista ${away} neste dia`);
     // Manutenção/Revisão: o nome é só o responsável, não conta como repetição.

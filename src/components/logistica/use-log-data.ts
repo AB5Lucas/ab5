@@ -18,7 +18,7 @@ export function useLogData() {
     queryFn: async () => {
       const [v, d, a, m, r, c] = await Promise.all([
         supabase.from("vehicles").select("id, plate, brand, model, type, status, assign_by_work, cargo_capacity_kg, bed_length_m, cargo_volume_m3, cnh_category, has_crane, base_client_id").order("plate"),
-        supabase.from("collaborators").select("id, full_name, driver_license_category, driver_license_expiry, phone").eq("status", "active").not("driver_license_category", "is", null).order("full_name"),
+        supabase.from("collaborators").select("id, full_name, driver_license_category, driver_license_expiry, phone").eq("status", "active").order("full_name"),
         supabase.from("log_addresses").select("*").order("name"),
         supabase.from("log_materials").select("*").order("name"),
         supabase.from("log_city_restrictions").select("city, weekday, plate_endings, windows").order("weekday"),

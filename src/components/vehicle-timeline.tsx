@@ -13,6 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { MultiFilter } from "@/components/multi-filter";
 import { transportNeedsTravel, travelActiveIds } from "@/lib/travel-active";
 import { dayKm } from "@/lib/fleet-costs";
+import { cnhIssues } from "@/lib/logistics";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { VehicleCellEditor, useExistingDays, type EditorCtx } from "@/components/vehicle-timeline-editor";
 import { VehicleTimelineCell } from "@/components/vehicle-timeline-cell";
@@ -192,12 +193,12 @@ export function VehicleTimeline() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from("collaborators")
-        .select("id, full_name, driver_license_category, driver_license_expiry")
-        .eq("is_driver", true)
+        .select("id, full_name, is_driver, driver_license_category, driver_license_expiry")
         .eq("status", "active")
         .order("full_name");
       if (error) throw error;
-      return data;
+      // Qualquer colaborador ativo pode ser escalado como motorista (sem CNH só avisa com "!"); motoristas primeiro.
+      return (data ?? []).slice().sort((a, b) => Number(b.is_driver) - Number(a.is_driver));
     },
   });
 
@@ -299,6 +300,7 @@ export function VehicleTimeline() {
   }, [schedules.data]);
   const dayDrivers = useMemo(() => driversByDay(schedules.data ?? []), [schedules.data]);
 
+  const driverInfo = useMemo(() => new Map((drivers.data ?? []).map((d) => [d.id, d])), [drivers.data]);
   const driverName = useMemo(() => {
     const map = new Map<string, string>();
     (drivers.data ?? []).forEach((d) => map.set(d.id, d.full_name));
@@ -523,7 +525,7 @@ export function VehicleTimeline() {
     // Caminhão/pickup: o motorista que vale (prêmio, CNH, ranking) é o marcado no toggle; sem ele, o solicitante.
     const bw = cell.byWork;
     // Sem motorista marcado, o solicitante só vale como motorista se for motorista (senão fica a definir).
-    const isDriver = new Set((drivers.data ?? []).map((d) => d.id));
+    const isDriver = new Set((drivers.data ?? []).filter((d) => d.is_driver).map((d) => d.id));
     const eff = (on: boolean, d: string, r: string) => (bw ? (on && d !== NONE ? d : isDriver.has(r) ? r : NONE) : d);
     const mainDriver = eff(form.driver_toggle, form.driver_id, form.requester_id);
     const base: BuildInput = {
@@ -795,6 +797,7 @@ export function VehicleTimeline() {
     const logistics = logDemands.data?.get(`${vehicleId}|${d}`)?.join(" · ");
     if (!row) return { row, driverText: "", placeText: "", extrasTitle: undefined, extrasCount: 0, km: 0, bonusTone: "none" as const, dupDriver: undefined, logistics };
     const dup = row.is_maintenance ? [] : rowDrivers(row).filter((id) => (dayDrivers.get(d)?.get(id)?.size ?? 0) > 1);
+    const cnhBad = row.is_maintenance ? [] : rowDrivers(row).map((id) => { const p = driverInfo.get(id); const w = p ? cnhIssues(p, d).join(", ") : ""; return w ? `${p!.full_name}: ${w}` : null; }).filter(Boolean);
     return {
       row,
       driverText: row.driver_id ? shortName(driverName.get(row.driver_id) ?? personName.get(row.driver_id) ?? "—") : row.requester_id ? `${shortName(personName.get(row.requester_id) ?? "—")} · solic.` : "Sem motorista",
@@ -815,9 +818,10 @@ export function VehicleTimeline() {
       extrasCount: (row.extra_client_ids ?? []).length,
       km: dayKm({ km: row.km, trips: row.trips ?? 1, extra_km: row.extra_km ?? 0 }),
       bonusTone: driverUndefined(row) ? "undefined" as const : row.driver_bonus ? "bonus" as const : "none" as const,
-      dupDriver: dup.length
-        ? `${dup.map((id) => driverName.get(id) ?? personName.get(id) ?? "Motorista").join(", ")} também é motorista de outro veículo neste dia: ${dup.flatMap((id) => [...(dayDrivers.get(d)?.get(id) ?? [])].filter((v) => v !== vehicleId)).map(plateOf).join(", ")}`
-        : undefined,
+      dupDriver: [
+        dup.length ? `${dup.map((id) => driverName.get(id) ?? personName.get(id) ?? "Motorista").join(", ")} também é motorista de outro veículo neste dia: ${dup.flatMap((id) => [...(dayDrivers.get(d)?.get(id) ?? [])].filter((v) => v !== vehicleId)).map(plateOf).join(", ")}` : "",
+        ...cnhBad,
+      ].filter(Boolean).join(" · ") || undefined,
       logistics,
     };
   }

@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Car, Copy, GripVertical, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { cnhIssues } from "@/lib/logistics";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
@@ -48,14 +49,16 @@ export function TransportBuilderDialog({
           .eq("is_maintenance", false)
           .or(`client_id.eq.${clientId},extra_client_ids.cs.{${clientId}}`),
         supabase.from("transport_passengers").select("id, vehicle_schedule_id, collaborator_id, created_at").eq("schedule_date", date).eq("client_id", clientId),
-        supabase.from("collaborators").select("id, full_name").eq("is_driver", true).eq("status", "active").order("full_name"),
+        supabase.from("collaborators").select("id, full_name, is_driver, driver_license_category, driver_license_expiry").eq("status", "active").order("full_name"),
       ]);
       // Motorista do frete DESTE cliente: o principal (driver_id) ou, se o cliente é obra adicional do carro, o do extra.
       const cars = (vs ?? []).slice().sort((a, b) => (a.vehicles?.plate ?? "").localeCompare(b.vehicles?.plate ?? "")).map((c) => {
         const i = c.client_id === clientId ? -1 : (c.extra_client_ids ?? []).indexOf(clientId);
         return { ...c, driver_id: i < 0 ? c.driver_id : (c.extra_driver_ids?.[i] || null) };
       });
-      return { cars, passengers: tp ?? [], drivers: drivers ?? [] };
+      // Qualquer ativo pode dirigir; motoristas primeiro e "!" em quem está sem CNH válida (só aviso).
+      const all = (drivers ?? []).map((d) => ({ ...d, warn: cnhIssues(d, date)[0] ?? null })).sort((a, b) => Number(b.is_driver) - Number(a.is_driver));
+      return { cars, passengers: tp ?? [], drivers: all };
     },
   });
 
@@ -265,7 +268,7 @@ export function TransportBuilderDialog({
                 <SelectItem value={NONE}>Sem motorista</SelectItem>
                 {drivers.map((d) => {
                   const why = fleet.data?.busyDrv.get(d.id);
-                  return <SelectItem key={d.id} value={d.id} disabled={!!why}>{d.full_name}{why ? ` — ${why}` : ""}</SelectItem>;
+                  return <SelectItem key={d.id} value={d.id} disabled={!!why}>{d.full_name}{why ? ` — ${why}` : d.warn ? ` — ! ${d.warn}` : ""}</SelectItem>;
                 })}
               </SelectContent>
             </Select>
@@ -304,7 +307,7 @@ export function TransportBuilderDialog({
                       <SelectTrigger className="h-7 text-xs"><SelectValue placeholder="Motorista" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value={NONE}>Sem motorista</SelectItem>
-                        {drivers.map((d) => <SelectItem key={d.id} value={d.id}>{d.full_name}</SelectItem>)}
+                        {drivers.map((d) => <SelectItem key={d.id} value={d.id}>{d.full_name}{d.warn ? ` — ! ${d.warn}` : ""}</SelectItem>)}
                       </SelectContent>
                     </Select>
                   </header>

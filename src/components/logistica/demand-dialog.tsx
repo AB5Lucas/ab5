@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { SearchSelect } from "@/components/search-select";
 import { cn } from "@/lib/utils";
-import { CARRIER_LABEL, cnhCovers, demandAlerts, kg, KIND_LABEL, loadSummary, suggestVehicles } from "@/lib/logistics";
+import { CARRIER_LABEL, cnhIssues, demandAlerts, kg, KIND_LABEL, loadSummary, suggestVehicles } from "@/lib/logistics";
 import { LOG_KEY, transportConflict, useLogData, useTransportBusy, type DemandRow } from "./use-log-data";
 
 const NONE = "__none__";
@@ -60,7 +60,9 @@ export function DemandDialog({ open, onOpenChange, demand, preset, overlap }: {
   const own = f.carrier === "ab5";
   const vehicle = own ? b?.vehicles.find((v) => v.id === f.vehicle_id) ?? null : null;
   const isScheduled = !!f.scheduled_date && (own ? f.vehicle_id !== NONE : !!f.departure_time);
-  const drivers = (b?.drivers ?? []).filter((d) => !vehicle || cnhCovers(d.driver_license_category, vehicle.cnh_category));
+  // Qualquer colaborador ativo pode ir como motorista; sem CNH (ou que não cobre o veículo) só avisa com "!".
+  const drivers = (b?.drivers ?? []).map((d) => ({ ...d, warn: cnhIssues(d, f.scheduled_date || null, vehicle?.cnh_category)[0] ?? null }))
+    .sort((a, b2) => Number(!!a.warn) - Number(!!b2.warn));
   const driver = b?.drivers.find((d) => d.id === f.driver_id) ?? null;
   const origin = b?.addresses.find((a) => a.id === f.origin_id) ?? null;
   const dest = b?.addresses.find((a) => a.id === f.dest_id) ?? null;
@@ -208,8 +210,8 @@ export function DemandDialog({ open, onOpenChange, demand, preset, overlap }: {
                 <div className="space-y-1"><Label htmlFor="ld-trips">Viagens</Label><Input id="ld-trips" inputMode="numeric" value={f.trips} onChange={(e) => set("trips", e.target.value.replace(/\D/g, ""))} /></div>
                 <div className="col-span-3 space-y-1"><Label className="block">Motorista</Label>
                   <SearchSelect value={f.driver_id} onChange={(v) => set("driver_id", v)} searchPlaceholder="Digite o nome"
-                    options={[{ value: NONE, label: "Definir" }, ...drivers.map((d) => ({ value: d.id, label: d.full_name, hint: `CNH ${d.driver_license_category ?? "?"}` }))]} />
-                  {vehicle?.cnh_category && <p className="text-[11px] text-muted-foreground">Só motoristas com CNH que cobre a categoria {vehicle.cnh_category}.</p>}
+                    options={[{ value: NONE, label: "Definir" }, ...drivers.map((d) => ({ value: d.id, label: d.full_name, hint: d.warn ? `! ${d.warn}` : `CNH ${d.driver_license_category}` }))]} />
+                  {(() => { const w = drivers.find((d) => d.id === f.driver_id)?.warn; return w ? <p className="text-[11px] font-medium text-warning">! {w} — pode escalar, é só um aviso.</p> : null; })()}
                 </div>
                 </>}
               </div>

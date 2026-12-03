@@ -104,6 +104,26 @@ const inWindows = (t: string | null, windows: string) => {
 };
 const windowsLabel = (w: string) => w.split(",").map((x) => x.replace(/:00/g, "h").replace("-", " às ")).join(" e ");
 
+/**
+ * Problemas de CNH de quem foi escalado como motorista (só avisam com "!", nunca bloqueiam):
+ * sem CNH cadastrada, vencida na data ou que não cobre a categoria do veículo.
+ */
+export function cnhIssues(
+  p: { driver_license_category: string | null; driver_license_expiry: string | null },
+  date: string | null | undefined,
+  vehicleCat?: string | null,
+): string[] {
+  const cat = (p.driver_license_category ?? "").trim();
+  if (!cat && !p.driver_license_expiry) return ["Sem CNH cadastrada"];
+  const out: string[] = [];
+  if (p.driver_license_expiry && date && p.driver_license_expiry < date) out.push(`CNH vencida em ${p.driver_license_expiry.split("-").reverse().join("/")}`);
+  if (vehicleCat) {
+    if (!cat) out.push("CNH sem categoria cadastrada");
+    else if (!cnhCovers(cat, vehicleCat)) out.push(`CNH ${cat} não cobre a categoria ${vehicleCat} do veículo`);
+  }
+  return out;
+}
+
 const CNH_ORDER = ["B", "C", "D", "E"];
 /** A CNH do motorista cobre a categoria exigida pelo veículo? (A é moto e não conta; E cobre D, que cobre C...) */
 export function cnhCovers(driverCat: string | null | undefined, vehicleCat: string | null | undefined) {
@@ -161,8 +181,7 @@ export function demandAlerts(d: LogDemand, c: AlertCtx): LogAlert[] {
   if (c.overlapPlace) out.push({ tone: "orange", text: `Mais ${c.overlapPlace} carga/descarga no mesmo local e horário` });
   if (d.end_time && d.departure_time && minutes(d.end_time)! <= minutes(d.departure_time)!) out.push({ tone: "orange", text: "Fim antes do início" });
   if (c.driver && v && own) {
-    if (!cnhCovers(c.driver.driver_license_category, v.cnh_category)) out.push({ tone: "red", text: `CNH ${c.driver.driver_license_category ?? "não cadastrada"} não cobre a categoria ${v.cnh_category} do veículo` });
-    if (c.driver.driver_license_expiry && d.scheduled_date && c.driver.driver_license_expiry < d.scheduled_date) out.push({ tone: "red", text: "CNH do motorista vencida na data" });
+    for (const w of cnhIssues(c.driver, d.scheduled_date, v.cnh_category)) out.push({ tone: "orange", text: w });
     if (c.transportDriverBusy && d.scheduled_date) out.push({ tone: "orange", text: "Conflito: motorista também escalado na Transporte neste dia" });
   }
   for (const [label, a] of [["carga", c.origin], ["descarga", c.dest]] as const) {
