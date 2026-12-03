@@ -117,7 +117,7 @@ export function PeopleTiles({ fns, cols, unit, fill, total, avg, max, days }: {
                       hoverFn != null && hoverFn !== r && "opacity-40")}
                     style={{ animationDelay: `${ci * 20 + r * 15}ms`, ...(v ? { background: shade(v) } : {}) }} />;
                 })}
-                <span className="mt-1 shrink-0 text-center text-[10px] leading-[15px] tabular-nums text-muted-foreground">{ci % step === 0 || ci === sel ? col.label : "00a0"}</span>
+                <span className="mt-1 shrink-0 text-center text-[10px] leading-[15px] tabular-nums text-muted-foreground">{ci % step === 0 || ci === sel ? col.label : " "}</span>
               </button>
             );
           })}
