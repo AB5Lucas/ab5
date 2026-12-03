@@ -63,10 +63,34 @@ const iso = (d: string | undefined | null) => { const x = d?.match(/(\d{2})\/(\d
 const MONEY = /^\d{1,3}(?:\.\d{3})*,\d{2}$/;
 const money = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
 
+/**
+ * Fatura do Posto Apollo (Linx: "EXTRATO DE NOTAS A PRAZO EM ABERTO" + boleto Itaú). Número = "Núm. do documento"
+ * do boleto (é o nome do arquivo, ex.: 22497.pdf); emissão = "Data do documento"; vencimento do boleto; total a pagar;
+ * período do extrato. O extrato lista o nº da NF dos cupons, não a chave: coupon_keys fica vazio.
+ */
+function parseApolloInvoice(text: string, fileName?: string): FleetInvoice | null {
+  if (!/EXTRATO DE NOTAS A PRAZO|N[úu]m\.?\s*do\s*documento/i.test(text)) return null;
+  const D = "(\\d{2}\\/\\d{2}\\/\\d{4})";
+  const after = (label: string, value: string) => text.match(new RegExp(`${label}[^0-9]{0,80}?${value}`, "i"))?.[1] ?? null;
+  const number = after("N[úu]m\\.?\\s*do\\s*documento", "(\\d{1,12})(?![\\d/.,])") ?? fileName?.match(/^(\d{3,})\.pdf$/i)?.[1] ?? null;
+  if (!number) return null;
+  const totalText = text.match(/(\d{1,3}(?:\.\d{3})*,\d{2})\s*TOTAL A PAGAR/i)?.[1]
+    ?? after("TOTAL A PAGAR", "(\\d{1,3}(?:\\.\\d{3})*,\\d{2})")
+    ?? after("Valor do Documento", "(\\d{1,3}(?:\\.\\d{3})*,\\d{2})");
+  const period = text.match(new RegExp(`Per[íi]odo\\s+de\\s+${D}\\s+\\S{1,3}\\s+${D}`, "i"));
+  return {
+    number: number.replace(/^0+/, "") || "0",
+    issued_on: iso(after("Data do documento", D) ?? after("Emitido em", D)),
+    due_on: iso(after("Vencimento", D)),
+    total: totalText ? money(totalText) : null,
+    period_from: iso(period?.[1]), period_to: iso(period?.[2]), coupon_keys: [],
+  };
+}
+
 /** Dados da fatura a partir dos textos do PDF. Null se não achar o número da fatura. */
-export function parseInvoiceTexts(parts: string[]): FleetInvoice | null {
+export function parseInvoiceTexts(parts: string[], fileName?: string): FleetInvoice | null {
   const idx = parts.findIndex((p) => /^\d{6,}-\d{2}$/.test(p));
-  if (idx < 0) return null;
+  if (idx < 0) return parseApolloInvoice(parts.join(" ").replace(/\s+/g, " "), fileName);
   const after = parts.slice(idx + 1, idx + 12);
   const dates = after.filter((p) => DATE.test(p));
   const value = after.find((p) => MONEY.test(p));

@@ -56,6 +56,15 @@ describe("fatura do posto (PDF)", () => {
     });
     expect(invoiceNumber(f.number)).toBe("001105629");
   });
+  it("lê a fatura do Posto Apollo (extrato a prazo + boleto)", () => {
+    const texts = ["EXTRATO DE NOTAS A PRAZO EM ABERTO (DETALHADO)", "COMERCIAL DE COMBUSTIVEIS APOLLO ANHANGUERA LTDA", "Período de 02/11/2026 à 15/11/2026",
+      "(=) R$ 217,13", "TOTAL A PAGAR", "Emitido em 16/11/2026 às 13:27:19", "Vencimento", "25/11/2026", "Data do documento", "17/11/2026",
+      "Núm. do documento", "22497", "Espécie Doc.", "(=) Valor do Documento", "217,13"];
+    expect(parseInvoiceTexts(texts, "22497.pdf")).toEqual({
+      number: "22497", issued_on: "2026-11-17", due_on: "2026-11-25", total: 217.13, period_from: "2026-11-02", period_to: "2026-11-15", coupon_keys: [],
+    });
+    expect(invoiceFortnight("2026-11-02", "2026-11-17")).toEqual({ month: 11, year: 2026, fortnight: 1 });
+  });
   it("mês e quinzena da cobrança", () => {
     expect(invoiceFortnight("2026-09-01", "2026-09-16")).toEqual({ month: 9, year: 2026, fortnight: 1 });
     expect(invoiceFortnight("2026-09-16", "2026-10-01")).toEqual({ month: 9, year: 2026, fortnight: 2 });

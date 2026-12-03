@@ -268,8 +268,9 @@ export async function executeFleetInvoicesSync(c: Credentials) {
     }
     try {
       const buf: ArrayBuffer = await graph(`${DRIVE}/items/${f.id}/content`, c, true);
-      const inv = parseInvoiceTexts(await pdfTexts(buf));
-      if (!inv) { errors.push(`${name}: não achei o número da fatura no PDF`); return null; }
+      const texts = await pdfTexts(buf);
+      const inv = parseInvoiceTexts(texts, f.name);
+      if (!inv) { errors.push(`${name}: ${texts.length ? "não achei o número da fatura no PDF" : "PDF sem texto legível"}`); return null; }
       return { file_name: name, item_id: f.id, ...inv };
     } catch (err) {
       errors.push(`${name}: ${err instanceof Error ? err.message : String(err)}`);
