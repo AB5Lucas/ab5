@@ -80,7 +80,7 @@ const linkName = (u: string) => { try { return new URL(u).hostname.replace(/^www
 async function ensureRequesterQuotes(d: RecData): Promise<string[]> {
   const known = new Set(d.quotes.map((q) => q.file_path));
   const files = [d.req.quote_path, ...d.items.map((i) => i.quote_path)].filter((p): p is string => !!p && !known.has(p));
-  const links = d.items.map((i) => i.link_url?.trim()).filter((p): p is string => !!p).map(linkUrl).filter((p) => !known.has(p));
+  const links = d.items.flatMap((i) => (i.link_url ?? "").split(/[\n\s]+/)).map((p) => p.trim()).filter(Boolean).map(linkUrl).filter((p) => !known.has(p));
   const rows = [
     ...[...new Set(files)].map((p) => ({ request_id: d.req.id, file_path: p, file_name: isUrl(p) ? linkName(p) : baseName(p), source: "solicitante", kind: isUrl(p) ? "link" : "file" })),
     ...[...new Set(links)].map((p) => ({ request_id: d.req.id, file_path: p, file_name: linkName(p), source: "solicitante", kind: "link" })),

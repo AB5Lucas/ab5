@@ -896,35 +896,69 @@ function AttachMenu({ path, accept, icon: Icon, what, onView, onPick, onRemove }
   );
 }
 
+/** Links de referência do item: vários, guardados no mesmo campo (um por linha). */
+const splitLinks = (v: string) => v.split(/[\n\s]+/).map((x) => x.trim()).filter(Boolean);
+const linkHref = (v: string) => (/^https?:\/\//i.test(v) ? v : `https://${v}`);
+const linkLabel = (v: string) => { try { return new URL(linkHref(v)).hostname.replace(/^www\./, ""); } catch { return v; } };
+
 function ItemLink({ value, editable, onChange }: { value: string; editable: boolean; onChange: (v: string) => void }) {
   const [open, setOpen] = useState(false);
-  const [draft, setDraft] = useState(value);
-  const href = /^https?:\/\//i.test(value) ? value : value ? `https://${value}` : "";
-  if (!editable) {
-    return value ? (
-      <a href={href} target="_blank" rel="noopener noreferrer" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-accent" title={`Abrir link de referência: ${value}`}>
-        <Link2 className="h-4 w-4 text-primary" />
+  const [drafts, setDrafts] = useState<string[]>([]);
+  const links = splitLinks(value);
+  const count = links.length;
+  const icon = (
+    <span className="relative inline-flex">
+      <Link2 className={`h-4 w-4 ${count ? "text-primary" : "text-muted-foreground"}`} />
+      {count > 1 && <span className="absolute -right-2 -top-1.5 rounded-full bg-primary px-1 text-[9px] leading-tight text-primary-foreground">{count}</span>}
+    </span>
+  );
+  if (!editable && !count) return null;
+  if (!editable && count === 1) {
+    return (
+      <a href={linkHref(links[0]!)} target="_blank" rel="noopener noreferrer" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-accent" title={`Abrir link de referência: ${links[0]}`}>
+        {icon}
       </a>
-    ) : null;
+    );
   }
+  const save = () => { onChange(drafts.map((d) => d.trim()).filter(Boolean).join("\n")); setOpen(false); };
   return (
-    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setDraft(value); }}>
+    <Popover open={open} onOpenChange={(o) => { setOpen(o); if (o) setDrafts(count ? [...links] : [""]); }}>
       <PopoverTrigger asChild>
-        <button type="button" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-accent" title={value ? `Link de referência: ${value}` : "Incluir link de referência do produto"}>
-          <Link2 className={`h-4 w-4 ${value ? "text-primary" : "text-muted-foreground"}`} />
+        <button type="button" className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md hover:bg-accent"
+          title={count ? `Links de referência (${count}):\n${links.join("\n")}` : "Incluir links de referência do produto"}>
+          {icon}
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-80 space-y-2" align="start">
-        <Label htmlFor="item-link">Link de referência do produto</Label>
-        <Input id="item-link" autoFocus placeholder="https://…" value={draft} onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter") { onChange(draft.trim()); setOpen(false); } }} />
-        <div className="flex justify-between gap-2">
-          {value ? <a href={href} target="_blank" rel="noopener noreferrer" className="text-xs text-primary underline">Abrir</a> : <span />}
-          <div className="flex gap-2">
-            {value && <Button size="sm" variant="ghost" onClick={() => { onChange(""); setOpen(false); }}>Remover</Button>}
-            <Button size="sm" onClick={() => { onChange(draft.trim()); setOpen(false); }}>OK</Button>
-          </div>
-        </div>
+      <PopoverContent className="w-96 space-y-2" align="start">
+        <Label>Links de referência do produto</Label>
+        {!editable ? (
+          <ul className="space-y-1 text-sm">
+            {links.map((l, i) => (
+              <li key={i} className="truncate"><a href={linkHref(l)} target="_blank" rel="noopener noreferrer" className="text-primary underline" title={l}>{linkLabel(l)}</a></li>
+            ))}
+          </ul>
+        ) : (
+          <>
+            {drafts.map((d, i) => (
+              <div key={i} className="flex items-center gap-1">
+                <Input autoFocus={i === drafts.length - 1} placeholder="https://…" value={d}
+                  onChange={(e) => setDrafts((ds) => ds.map((x, j) => (j === i ? e.target.value : x)))}
+                  onPaste={(e) => {
+                    const parts = splitLinks(e.clipboardData.getData("text"));
+                    if (parts.length > 1) { e.preventDefault(); setDrafts((ds) => { const next = [...ds.slice(0, i), ...parts, ...ds.slice(i + 1)].filter((x) => x.trim()); return next.length ? next : [""]; }); }
+                  }}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); if (d.trim()) setDrafts((ds) => [...ds, ""]); else save(); } }} />
+                {d.trim() && <a href={linkHref(d.trim())} target="_blank" rel="noopener noreferrer" className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md hover:bg-accent" title="Abrir"><Eye className="h-4 w-4" /></a>}
+                <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" title="Remover este link"
+                  onClick={() => setDrafts((ds) => (ds.length > 1 ? ds.filter((_, j) => j !== i) : [""]))}><Trash2 className="h-4 w-4" /></Button>
+              </div>
+            ))}
+            <div className="flex justify-between gap-2">
+              <Button size="sm" variant="outline" onClick={() => setDrafts((ds) => [...ds, ""])}><Plus className="h-4 w-4" /> Adicionar link</Button>
+              <Button size="sm" onClick={save}>OK</Button>
+            </div>
+          </>
+        )}
       </PopoverContent>
     </Popover>
   );
