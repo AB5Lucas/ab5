@@ -233,7 +233,8 @@ export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean;
   if (key !== loadedFor) {
     setLoadedFor(key);
     if (open) {
-      setTotvs({ number: "", file: null, work: RATEIO_KEY, cc: "" });
+      // Edição: já traz o nº do TOTVS (sem o "TOTVS-") para trocar no cabeçalho.
+      setTotvs({ number: editing?.system === "TOTVS" ? editing.number.replace(/^TOTVS-/, "") : "", file: null, work: RATEIO_KEY, cc: "" });
       setTotvsStep(false);
       setF(editing ? {
         system: editing.system, category: editing.category ?? "", nature: editing.nature ?? "", priority: editing.priority ?? "", client_id: editing.client_id ?? "",
@@ -293,6 +294,13 @@ export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean;
       }
       const payload = { ...f, justification: f.justification.trim(), delivery_place: f.delivery_kind === "outro" ? f.delivery_place.trim() : "" };
       if (editing) {
+        // Planilha/TOTVS e nº do TOTVS: pela função (número único; voltar à planilha gera o próximo SC-NOME-nnn).
+        const totvsNumber = totvs.number.trim().toUpperCase().replace(/^TOTVS-/, "");
+        if (f.system === "TOTVS" && !totvsNumber) throw new Error("Informe o número da SC do TOTVS.");
+        if (f.system !== editing.system || (f.system === "TOTVS" && `TOTVS-${totvsNumber}` !== editing.number)) {
+          const sys = await supabase.rpc("purchase_request_set_system" as never, { _id: editing.id, _system: f.system, _totvs_number: totvsNumber } as never);
+          if (sys.error) throw sys.error;
+        }
         const { error } = await supabase.from("purchase_requests").update({
           category: payload.category, nature: payload.nature, priority: payload.priority, client_id: payload.client_id,
           due_date: payload.due_date, delivery_kind: payload.delivery_kind, delivery_place: payload.delivery_place || null, notes: payload.notes.trim() || null,
@@ -308,6 +316,7 @@ export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean;
     onSuccess: (id) => {
       qc.invalidateQueries({ queryKey: ["sc-requests"] });
       qc.invalidateQueries({ queryKey: ["sc-request", id] });
+      qc.invalidateQueries({ queryKey: ["sc-header-edits", id] });
       onOpenChange(false);
       if (isTotvs) toast.success(totvsDest.current === "compras" ? "SC do TOTVS enviada para o Comprador" : "SC do TOTVS enviada para o validador");
       else if (!editing) { toast.success("Solicitação criada. Agora inclua os itens."); navigate({ to: "/compras/solicitacoes/$id", params: { id }, search: { from: "solicitacoes" } }); }
@@ -336,6 +345,19 @@ export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean;
           </DialogDescription>
         </DialogHeader>
         {!editing && !(isTotvs && totvsStep) && sel("Planilha ou TOTVS", "system", SC_SYSTEMS)}
+        {editing && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {sel("Planilha ou TOTVS", "system", SC_SYSTEMS)}
+            {f.system === "TOTVS" ? (
+              <div className="space-y-1">
+                <Label htmlFor="sc-edit-totvs">Nº da SC no TOTVS</Label>
+                <Input id="sc-edit-totvs" value={totvs.number} onChange={(e) => setTotvs((t) => ({ ...t, number: e.target.value }))} />
+              </div>
+            ) : editing.system === "TOTVS" ? (
+              <p className="self-end text-xs text-muted-foreground">Ao salvar, a SC volta para a planilha e ganha o próximo número SC do solicitante.</p>
+            ) : null}
+          </div>
+        )}
         {isTotvs && totvsStep ? (
           <div className="space-y-3">
             <div className="space-y-1">
