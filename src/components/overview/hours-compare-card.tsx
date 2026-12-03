@@ -26,7 +26,7 @@ export function HoursCompareCard({ month }: { month: string }) {
       className="min-h-0" bodyClassName={cn("flex min-h-0 flex-col", q.isPlaceholderData && "opacity-70")}>
       {!t ? <p className="text-xs text-muted-foreground">Calculando…</p> : (
         <>
-          <div className="flex items-baseline gap-2">
+          <div className="-mt-4 flex items-baseline gap-2 leading-none">
             {diff !== null
               ? <><span className={cn("font-display text-3xl font-semibold tabular-nums", diff > 0 ? "text-amber-600 dark:text-amber-400" : "")}>{sign(diff)}{hFmt(Math.abs(diff))}</span><span className="text-xs text-muted-foreground">diferença RDO</span></>
               : <><span className="font-display text-3xl font-semibold tabular-nums">{hFmt(t.apontado.total)}</span><span className="text-xs text-muted-foreground">apontadas · sem espelho importado</span></>}
@@ -52,13 +52,10 @@ export function HoursCompareCard({ month }: { month: string }) {
           </div>
           {t.pago && (q.data?.hasDays
             ? <div className="mt-1 grid grid-cols-3 gap-x-2 border-t pt-1 text-[10px] leading-tight">
-                {FORA_LABELS.map((f) => (
+                {FORA_LABELS.filter((f) => f.key === "abonos" || f.key === "quadros" || f.key === "feriado").map((f) => (
                   <span key={f.key} title={`Fora da diferença. ${f.hint}`} className="flex min-w-0 justify-between gap-1 text-muted-foreground">
                     <span className="truncate">{f.label}</span><span className="tabular-nums">{hFmt(t.fora[f.key])}</span>
                   </span>))}
-                <span title="Na diferença: ponto batido em dia útil sem escala nem RDO no HUB" className="flex min-w-0 justify-between gap-1 font-medium text-amber-600 dark:text-amber-400">
-                  <span className="truncate">Dias soltos</span><span className="tabular-nums">{hFmt(t.soltos)}</span>
-                </span>
               </div>
             :<p className="mt-0.5 truncate text-[10px] font-medium text-amber-600 dark:text-amber-400" title="O espelho deste ciclo foi importado sem a tabela dia a dia, então o ponto batido sem escala/RDO ainda está dentro da diferença. Abra o Comparativo para reimportar.">Espelho sem os dias: abra o Comparativo para reimportar</p>)}
         </>
