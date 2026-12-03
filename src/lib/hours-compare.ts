@@ -12,11 +12,12 @@ import { periodOf } from "./closing";
  *    soma só se couber na jornada; acima disso vale o maior (a mesma pessoa lançada com o dia cheio em duas obras);
  *  - escalado e alguma das obras dele teve RDO no dia sem ele → 0; escalado sem RDO → jornada do dia
  *    (9 h seg–qui, 8 h sex; sábado/domingo/feriado 8 h).
- * Espelho dia a dia (timesheet_mirror_days) separado em três partes que não entram juntas na diferença:
- *  - Abonos: dia pago sem trabalho (abono, folga compensatória, atestado, ASO, declaração, aviso de demitido);
- *  - Sem apontamento: ponto batido num dia sem escala, sem RDO e sem ausência no HUB (treinamentos em quadro,
- *    motorista, trabalho fora da escala);
+ * Espelho dia a dia (timesheet_mirror_days):
+ *  - Abonos: dia pago sem trabalho (abono, folga compensatória, atestado, ASO, declaração, aviso de demitido) —
+ *    fica fora da diferença;
  *  - Comparável: o resto, comparado com o apontado. Diferença = comparável − apontado (positivo: pagamos mais).
+ *    Inclui o "sem apontamento" (ponto batido num dia sem escala, sem RDO e sem ausência no HUB: treinamentos em
+ *    quadro, motorista, trabalho fora da escala), que também é somado à parte só para mostrar de onde vem.
  * Divisão: dia útil sem feriado → normais até a jornada, excedente HE 60%; sábado HE 60%; domingo/feriado HE 100%.
  * No espelho: Horas Normais = normais; Horas Extras = HE 60% (HE 100% no domingo/feriado); HE Feriado = HE 100%.
  * Espelho importado antes da tabela diária: usa só o resumo (sem separar abonos/sem apontamento além das horas abonadas).
@@ -31,7 +32,7 @@ export type CompareRow = {
   start: string;
   end: string;
   apontado: HoursSplit;
-  /** Espelho comparável com o apontado (sem abonos e sem os dias sem apontamento). */
+  /** Espelho comparável com o apontado (sem abonos; inclui os dias sem apontamento). */
   pago: HoursSplit | null;
   /** Espelho inteiro (normais + HE 60% + HE 100%). */
   pagoTotal: number | null;
@@ -149,7 +150,8 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
         const paid = d ? (d.normal_min + d.extra_min + d.holiday_min) / 60 : 0;
         const a = p ? hoursOn(p.id, date) : null;
         if (d?.day_kind === "abono") { abonos += paid; addSplit(apontado, date, a ?? 0); return; }
-        if (paid > 0 && a === null) { semApont += paid; semApontDays += 1; return; }
+        // Sem apontamento: ponto batido sem escala/RDO/ausência no HUB. Entra na diferença; o total fica à vista à parte.
+        if (paid > 0 && a === null) { semApont += paid; semApontDays += 1; }
         addSplit(apontado, date, a ?? 0);
         if (!d || paid <= 0) return;
         pago.days += 1;

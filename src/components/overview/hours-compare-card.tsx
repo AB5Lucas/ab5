@@ -22,7 +22,7 @@ export function HoursCompareCard({ month }: { month: string }) {
   const diff = t?.pago ? t.pago.total - t.apontado.total : null;
   return (
     <OverviewCard title="Apontado × espelho" to="/relatorios/comparativo" linkLabel="Abrir Comparativo"
-      hint="Horas dos RDOs (escalado sem RDO conta a jornada) comparadas com as horas pagas no espelho de ponto do ciclo (normais, HE 60% e HE 100%). Abonos e ponto sem escala/RDO no HUB ficam à parte, fora da diferença. Clique para ver por colaborador."
+      hint="Horas dos RDOs (escalado sem RDO conta a jornada) comparadas com as horas pagas no espelho de ponto do ciclo (normais, HE 60% e HE 100%). Só os abonos (dias pagos sem trabalho) ficam fora da diferença. Clique para ver por colaborador."
       className="min-h-0" bodyClassName={cn("flex min-h-0 flex-col", q.isPlaceholderData && "opacity-70")}>
       {!t ? <p className="text-xs text-muted-foreground">Calculando…</p> : (
         <>
@@ -51,7 +51,7 @@ export function HoursCompareCard({ month }: { month: string }) {
             {t.pago && <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-foreground" />Espelho {hFmt(t.pago.total)}</span>}
           </div>
           {t.pago && (q.data?.hasDays
-            ? <p className="mt-0.5 truncate text-[10px] text-muted-foreground" title="Fora da diferença: dias pagos sem trabalho (abonos) e ponto batido sem escala/RDO no HUB (treinamentos, motorista)">À parte: abonos {hFmt(t.abonos)} · sem apontamento {hFmt(t.semApont)}</p>
+            ? <p className="mt-0.5 truncate text-[10px] text-muted-foreground" title="Abonos (dias pagos sem trabalho) ficam fora da diferença. Sem apontamento (ponto batido sem escala/RDO no HUB: treinamentos, motorista) já está dentro da diferença.">Fora: abonos {hFmt(t.abonos)} · na diferença: sem apontamento {hFmt(t.semApont)}</p>
             : <p className="mt-0.5 truncate text-[10px] font-medium text-amber-600 dark:text-amber-400" title="O espelho deste ciclo foi importado sem a tabela dia a dia, então o ponto batido sem escala/RDO ainda está dentro da diferença. Abra o Comparativo para reimportar.">Espelho sem os dias: abra o Comparativo para reimportar</p>)}
         </>
       )}
