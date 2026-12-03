@@ -46,7 +46,9 @@ export function HoursCompareCard({ month }: { month: string }) {
             <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-foreground/35" />Apontado {hFmt(t.apontado.total)}</span>
             {t.pago && <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-foreground" />Espelho {hFmt(t.pago.total)}</span>}
           </div>
-          {t.pago && <p className="mt-0.5 truncate text-[10px] text-muted-foreground" title="Fora da diferença: dias pagos sem trabalho (abonos) e ponto batido sem escala/RDO no HUB (treinamentos, motorista)">À parte: abonos {hFmt(t.abonos)} · sem apontamento {hFmt(t.semApont)}</p>}
+          {t.pago && (q.data?.hasDays
+            ? <p className="mt-0.5 truncate text-[10px] text-muted-foreground" title="Fora da diferença: dias pagos sem trabalho (abonos) e ponto batido sem escala/RDO no HUB (treinamentos, motorista)">À parte: abonos {hFmt(t.abonos)} · sem apontamento {hFmt(t.semApont)}</p>
+            : <p className="mt-0.5 truncate text-[10px] font-medium text-amber-600 dark:text-amber-400" title="O espelho deste ciclo foi importado sem a tabela dia a dia, então o ponto batido sem escala/RDO ainda está dentro da diferença. Abra o Comparativo para reimportar.">Espelho sem os dias: abra o Comparativo para reimportar</p>)}
         </>
       )}
     </OverviewCard>
