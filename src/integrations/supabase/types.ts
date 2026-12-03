@@ -10472,6 +10472,10 @@ export type Database = {
         Args: { _key: string; _workforce_id: string }
         Returns: string
       }
+      collaborator_apply_termination: {
+        Args: { _collaborator_id: string; _date: string }
+        Returns: undefined
+      }
       collaborator_off_on: {
         Args: { _collab: string; _date: string }
         Returns: boolean
