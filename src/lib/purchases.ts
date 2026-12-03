@@ -4,7 +4,8 @@ export type CcLine = { cc: string; name: string; amount: number; items: CcItem[]
 /** altPrefixes: outros prefixos de CC do mesmo cliente (clients.cc_alt_prefixes; ex.: 2111 GENERAL MILLS = Três Corações). */
 export type PClient = { id: string; prefix: string | null; altPrefixes?: string[] };
 /** stock: serviço fictício "Almoxarifado" do cliente (works.is_stock). */
-export type PWork = { id: string; client_id: string; suffix: string | null; stock?: boolean };
+/** noSplit: serviço que só guarda uma entrada de saldo do cliente (MARS): nunca entra no rateio. */
+export type PWork = { id: string; client_id: string; suffix: string | null; stock?: boolean; noSplit?: boolean };
 export const STOCK_REASON = "Nenhum serviço do cliente com movimentação no mês";
 export const STOCK_WORK_NAME = "Almoxarifado";
 export type Direction = { client_id?: string | null; work_id?: string | null };
@@ -188,7 +189,10 @@ export function purchaseFileMonth(name: string): { ym: string; end: string } | n
   return { ym: `${m[6]}-${m[5]}`, end: `${m[6]}-${m[5]}-${m[4]}` };
 }
 
-function split(total: number, ids: string[], hours: Map<string, number>) {
+function split(total: number, all: string[], hours: Map<string, number>) {
+  const sum0 = all.reduce((a, id) => a + (hours.get(id) ?? 0), 0);
+  // Com horas no mês, serviço sem hora não recebe lançamento (antes ficava uma linha de R$ 0,00).
+  const ids = sum0 > 0 ? all.filter((id) => (hours.get(id) ?? 0) > 0) : all;
   const w = ids.map((id) => hours.get(id) ?? 0);
   const sum = w.reduce((a, b) => a + b, 0);
   const weights = sum > 0 ? w : ids.map(() => 1);
@@ -231,7 +235,7 @@ export function allocatePurchase(cc: string, amount: number, clients: PClient[],
   if (!client) return { status: "pending", reason: "Nenhum cliente com este prefixo", parts: [] };
   const all = works.filter((w) => w.client_id === client.id);
   const stock = all.find((w) => w.stock);
-  const own = all.filter((w) => !w.stock);
+  const own = all.filter((w) => !w.stock && !w.noSplit);
   const suffix = cc.length > 4 ? cc.slice(4) : null;
   if (suffix && !dir?.client_id) {
     const match = own.filter((w) => w.suffix === suffix).map((w) => w.id);

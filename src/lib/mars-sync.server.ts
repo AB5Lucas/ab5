@@ -124,6 +124,8 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   const money = (n: unknown) => Math.round(Number(n ?? 0) * 100) / 100;
   // Saldo do cliente: plano de abatimento e destino de cada saída (lib/mars-saldo.ts); aplicado mais abaixo.
   const brlN = (n: number) => n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  // Entrada aberta por Nº Orç.: quando o pedido dela aparece na aba do mês, a entrada passa a ter o número.
+  for (const s of saldo ?? []) if (s.kind === "credit" && s.byQuote && !s.order) s.order = parsed.find((r) => r.quote === s.quote && !!r.order && !r.cancelled)?.order ?? null;
   const splan = saldo?.length ? planSaldo(saldo) : null;
   // Cada tabela da aba (uma por conta de saldo) é conferida com o saldo que ela mesma mostra; uma que não bata trava tudo.
   const saldoOk = !!splan && splan.accounts.every((x) => x.ok);
@@ -137,12 +139,13 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   }));
   // Adicional (com ou sem item definido) nunca vira serviço próprio pela leitura comum.
   const saldoSkip = new Set(sdebits.filter((x) => x.kind !== "proprio").map((x) => x.d.row.quote));
-  // Pedido de entrada de saldo só acresce o saldo: a linha dele na aba do mês (mesmo pedido e o Nº Orç. citado na
-  // entrada, ou o mesmo valor) nunca vira serviço nem linha de pedido; não recebe escala, despesa nem entra no fechamento.
-  const saldoCredits = (saldo ?? []).filter((x) => x.kind === "credit" && !!x.order);
+  // Entrada de saldo só acresce o saldo: a linha dela na aba do mês (o Nº Orç. que abriu a entrada; ou o mesmo pedido
+  // com o Nº Orç. citado na entrada ou o mesmo valor) nunca vira serviço nem linha de pedido pela leitura comum. O
+  // serviço que já guarda a entrada (item do contrato, ou criado antes) continua, inativo: sem escala e sem rateio.
+  const saldoCredits = (saldo ?? []).filter((x) => x.kind === "credit");
   const saldoDebitQuotes = new Set((saldo ?? []).filter((x) => x.kind === "debit").map((x) => x.quote));
-  const isSaldoEntry = (r: MarsRow) => !!r.order && !saldoDebitQuotes.has(r.quote)
-    && saldoCredits.some((x) => x.order === r.order && ((!!x.quote && x.quote === r.quote) || money(x.value) === money(r.value)));
+  const isSaldoEntry = (r: MarsRow) => !saldoDebitQuotes.has(r.quote) && saldoCredits.some((x) => (x.byQuote && x.quote === r.quote)
+    || (!!r.order && x.order === r.order && ((!!x.quote && x.quote === r.quote) || money(x.value) === money(r.value))));
   const items = allItems.filter((r) => !saldoSkip.has(r.quote) && !isSaldoEntry(r));
 
   // Tudo é juntado na memória e gravado em lote no fim (uma linha por vez estourava o tempo do servidor).
@@ -408,9 +411,11 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
       });
     }
     const occ = new Map<string, number>();
+    const holders = new Set<string>();
     for (const [ci, c] of splan.credits.entries()) {
       // Residual não tem pedido: a chave leva a conta, para o de uma tabela não se confundir com o de outra.
-      const name = c.row.order ?? `RESIDUAL:${c.row.account}`;
+      // Entrada aberta por Nº Orç.: a chave é o Nº Orç. (não muda quando o pedido chega).
+      const name = c.row.byQuote ? c.row.quote : c.row.order ?? `RESIDUAL:${c.row.account}`;
       const n = (occ.get(name) ?? 0) + 1;
       occ.set(name, n);
       const key = `SC:${name}:${n}`;
@@ -419,9 +424,16 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
       let base = c.row.value; // valor original da linha do pedido no serviço de origem (guardado em sheet_status)
       let reduced = c.row.value;
       let holder: MarsWork | undefined;
-      if (c.row.order) {
+      if (c.row.order || c.row.byQuote) {
         const tracked = m?.synced_value != null ? Number(m.synced_value) : null;
-        const cands = works.map((w) => ({ w, i: holderLine(w.orders ?? [], c.row.order!, c.row.value, tracked) })).filter((y) => y.i >= 0);
+        // Entrada por Nº Orç.: o serviço desse Nº Orç. (se existe) guarda a entrada, na linha própria dele.
+        const cands = c.row.byQuote
+          ? works.filter((w) => (w.quote_number ?? "").trim() === c.row.quote).map((w) => {
+            const own = (w.orders ?? []).map((o, i) => ({ o, i })).filter((y) => !isSaldoLine(y.o));
+            const eq = (v: number | null) => (v == null ? undefined : own.find((y) => money(y.o.value) === money(v)));
+            return { w, i: (eq(c.row.value) ?? eq(tracked) ?? (own.length === 1 ? own[0] : undefined))?.i ?? -1 };
+          }).filter((y) => y.i >= 0)
+          : works.map((w) => ({ w, i: holderLine(w.orders ?? [], c.row.order!, c.row.value, tracked) })).filter((y) => y.i >= 0);
         const pick = cands.find((y) => y.w.id === m?.work_id) ?? (cands.length === 1 ? cands[0] : undefined);
         if (pick) {
           const orders = (pick.w.orders ?? []).slice();
@@ -430,8 +442,11 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
           // Linha já reduzida numa leitura anterior: a conta parte do valor original gravado, não do reduzido.
           base = m && tracked != null && cur === money(tracked) ? Number(m.sheet_status ?? m.value) : cur;
           reduced = Math.max(0, money(base - put));
-          if (reduced !== cur) { orders[pick.i] = { ...line, value: reduced }; await setOrders(pick.w, orders); updated++; }
+          // O pedido que chegou depois entra na linha da entrada aberta por Nº Orç.
+          const number = c.row.byQuote && c.row.order && blankNumber(line.number) ? c.row.order : line.number;
+          if (reduced !== cur || number !== line.number) { orders[pick.i] = { ...line, ...(number != null ? { number } : {}), value: reduced }; await setOrders(pick.w, orders); updated++; }
           holder = pick.w;
+          holders.add(pick.w.id);
         }
         // Sem linha de origem é o normal: o pedido de entrada só acresce o saldo e não fica em serviço nenhum.
       }
@@ -440,6 +455,13 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
         requester: c.row.account || null, category: "Entrada de saldo", sheet_status: String(base), notes: `usado ${brlN(c.used)} · saldo ${brlN(c.left)}`,
         updated_at: now, action: "existing", work_id: holder?.id ?? null, synced_order: c.row.order, synced_value: reduced,
       });
+    }
+    // Serviço que guarda uma entrada de saldo não recebe escala (inativo) nem rateio de compras (purchases.server.ts).
+    const toClose = works.filter((w) => holders.has(w.id) && w.active !== false && !newWorks.some((n) => n["id"] === w.id));
+    if (toClose.length) {
+      const { error } = await supabaseAdmin.from("works").update({ active: false }).in("id", toClose.map((w) => w.id));
+      if (error) notes.push(`Serviço de entrada de saldo não inativado: ${error.message}`);
+      else notes.push(`Entrada de saldo, serviço fechado para escala: ${toClose.map((w) => w.name.slice(0, 40)).join("; ")}`);
     }
     // Entradas e saídas que saíram da planilha deixam o controle.
     const live = new Set(itemRows.map((r) => String(r["key"])));

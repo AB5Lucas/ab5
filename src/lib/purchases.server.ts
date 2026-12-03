@@ -52,18 +52,21 @@ async function monthHours(ym: string) {
 }
 
 async function loadRefs() {
-  const [c, w, rules, redirects] = await Promise.all([
+  const [c, w, rules, redirects, saldoIn] = await Promise.all([
     supabaseAdmin.from("clients").select("id, name, cc_prefix, cc_alt_prefixes"),
     supabaseAdmin.from("works").select("id, client_id, cc_suffix, is_stock"),
     supabaseAdmin.from("purchase_exclusion_rules").select("*"),
     supabaseAdmin.from("purchase_cc_redirects").select("*"),
+    // Serviços que guardam entrada de saldo do cliente (MARS, chaves SC:): fora do rateio.
+    supabaseAdmin.from("mars_sync_items").select("work_id").like("key", "SC:%").not("work_id", "is", null),
   ]);
+  const noSplit = new Set((saldoIn.data ?? []).map((x) => x.work_id as string));
   if (c.error) throw c.error;
   if (w.error) throw w.error;
   if (rules.error) throw rules.error;
   if (redirects.error) throw redirects.error;
   const clients: PClient[] = (c.data ?? []).map((x) => ({ id: x.id, prefix: x.cc_prefix, altPrefixes: ((x as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []) }));
-  const works: PWork[] = (w.data ?? []).flatMap((x) => x.client_id ? [{ id: x.id, client_id: x.client_id, suffix: x.cc_suffix, stock: !!(x as { is_stock?: boolean }).is_stock }] : []);
+  const works: PWork[] = (w.data ?? []).flatMap((x) => x.client_id ? [{ id: x.id, client_id: x.client_id, suffix: x.cc_suffix, stock: !!(x as { is_stock?: boolean }).is_stock, noSplit: noSplit.has(x.id) }] : []);
   const industryClients = new Set((c.data ?? []).filter((x) => isIndustryClient(x.name)).map((x) => x.id));
   const industryWorkIds = new Set(works.filter((x) => industryClients.has(x.client_id)).map((x) => x.id));
   return { clients, works, clientNames: new Map((c.data ?? []).map((x) => [x.id, x.name])), industryWorkIds, rules: rules.data as ExclusionRule[], redirects: redirects.data };

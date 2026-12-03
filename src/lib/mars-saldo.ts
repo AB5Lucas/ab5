@@ -6,7 +6,7 @@
  * de cada um: no Hub ela vira linhas de pedido "pedido de saldo → valor abatido" no serviço de destino, e a linha do
  * pedido no serviço de origem diminui o mesmo tanto, para o pedido não contar em dobro.
  */
-import { isQuote, isSaldoLine, norm, orderOf, type MarsOrder } from "./mars-sync";
+import { blankNumber, isQuote, isSaldoLine, norm, orderOf, type MarsOrder } from "./mars-sync";
 
 export const SALDO_SHEET = "SALDO CLIENTE";
 /** "Pedido" das linhas abatidas do saldo residual (entrada sem número de pedido). */
@@ -33,6 +33,8 @@ export type SaldoRow = {
   balance: number | null;
   /** Coluna "Adicional de": item do contrato que a saída complementa ("" = serviço próprio). */
   item: string;
+  /** Entrada aberta por um Nº Orç. (pedido ainda não chegou): `quote` é o próprio Nº Orç. da entrada. */
+  byQuote?: boolean;
 };
 
 /** Saída que é adicional pelo texto (sem a coluna preenchida fica "a classificar": não vira serviço). */
@@ -41,8 +43,9 @@ export const looksAdditional = (description: string) => /^(ADC DE CONTRATO|ADICI
 /**
  * Lê a aba de saldo. A aba pode ter várias tabelas iguais, uma por conta de saldo (solicitante/cliente), empilhadas
  * ou lado a lado: cada cabeçalho "Descrição | Nº Orçamento/Pedido | Data | Valor | Saldo | Adicional de" abre uma
- * tabela a partir da coluna da Descrição, e o título "SALDO - <nome>" acima dela (ou o mais próximo à esquerda) dá o
- * nome da conta. Toda leitura procura todas as tabelas; tabela nova entra sozinha.
+ * tabela a partir da coluna da Descrição, e o título acima dela (ou o mais próximo à esquerda) dá o nome da conta:
+ * "SALDO - <nome>" ou "CLIENTE:" com o nome na célula ao lado. A linha decide entrada ou saída pelo que o saldo
+ * corrido fez: Nº Orç. que aumenta o saldo (ex.: a linha de abertura só com o saldo) é entrada sem pedido. Toda leitura procura todas as tabelas; tabela nova entra sozinha.
  */
 export function parseSaldoSheet(rows: unknown[][]): SaldoRow[] {
   type Cols = { description: number; ref: number; date: number; value: number; balance: number; item: number };
@@ -56,8 +59,12 @@ export function parseSaldoSheet(rows: unknown[][]): SaldoRow[] {
     if (!cells.some(Boolean)) continue;
     // Linha de título: só células "SALDO - <nome>" (uma por tabela). Linha de dados nunca é só isso.
     const isTitle = (c: string) => /^SALDO\s*-\s*\S/.test(c);
-    const hadTitle = cells.filter(Boolean).every(isTitle);
-    if (hadTitle) cells.forEach((c, i) => { if (isTitle(c)) titles.set(i, String(raw[i] ?? "").replace(/^\s*SALDO\s*-\s*/i, "").trim()); });
+    // "CLIENTE:" com o nome na célula ao lado (ou na mesma célula).
+    const label = cells.findIndex((c) => /^CLIENTE\s*:/.test(c));
+    const labelName = label < 0 ? "" : (String(raw[label] ?? "").replace(/^[^:]*:\s*/, "").trim() || String(raw[label + 1] ?? "").trim());
+    const hadTitle = cells.filter(Boolean).every(isTitle) || !!labelName;
+    if (labelName) titles.set(label, labelName);
+    else if (hadTitle) cells.forEach((c, i) => { if (isTitle(c)) titles.set(i, String(raw[i] ?? "").replace(/^\s*SALDO\s*-\s*/i, "").trim()); });
     // Cabeçalhos da linha: uma tabela por célula "Descrição" que tenha, até a próxima, as colunas de pedido, valor e saldo.
     const starts = cells.map((c, i) => (c.startsWith("DESCRI") ? i : -1)).filter((i) => i >= 0);
     const fresh: Block[] = [];
@@ -90,17 +97,22 @@ export function parseSaldoSheet(rows: unknown[][]): SaldoRow[] {
       let value = money(toNum(get(b.col.value)));
       const order = orderOf(ref);
       const residual = /RESIDUAL/.test(norm(ref)) || /^RESIDUAL$/.test(norm(description));
-      // Linha de abertura (residual) só traz o saldo: o valor da entrada é o próprio saldo.
-      if (residual && !value && balance != null) value = money(balance - (b.prev ?? 0));
-      let kind: SaldoRow["kind"] | null = order || residual ? "credit" : isQuote(ref) ? "debit" : null;
+      // O que o saldo corrido fez na linha (a 1ª linha da tabela parte de zero).
+      const delta = balance != null ? money(balance - (b.prev ?? 0)) : null;
+      // Linha que só traz o saldo (abertura): o valor é o quanto o saldo andou.
+      if (!value && delta != null) value = Math.abs(delta);
+      // Nº Orç. que aumenta o saldo é entrada (orçamento aprovado que virou saldo, ainda sem pedido).
+      const byQuote = !order && !residual && isQuote(ref) && delta != null && delta > 0 && Math.abs(delta - value) <= 0.05;
+      let kind: SaldoRow["kind"] | null = order || residual || byQuote ? "credit" : isQuote(ref) ? "debit" : null;
       // Sem pedido nem Nº Orç.: vale o que o saldo corrido da planilha fez na linha.
       if (!kind && balance != null && b.prev != null && value > 0) kind = balance > b.prev ? "credit" : "debit";
       if (balance != null) b.prev = balance;
       if (!kind || !(value > 0)) continue;
       const cited = /(\d{2}\/\d{2,})\s*$/.exec(description)?.[1] ?? "";
       out.push({
-        account: b.account, kind, description, order: kind === "credit" ? order : null, quote: kind === "debit" ? ref : cited,
+        account: b.account, kind, description, order: kind === "credit" ? order : null, quote: kind === "debit" || byQuote ? ref : cited,
         date: sheetDate(get(b.col.date)), value, balance, item: kind === "debit" ? String(get(b.col.item) ?? "").trim() : "",
+        ...(byQuote ? { byQuote: true } : {}),
       });
     }
   }
@@ -170,7 +182,10 @@ const sameLines = (a: MarsOrder[], b: MarsOrder[]) => JSON.stringify(a.map((o) =
  */
 export function applySaldoLines(orders: MarsOrder[], quote: string, lines: MarsOrder[], adopt?: Set<string>): MarsOrder[] | null {
   const ref = saldoRef(quote);
-  const keep = orders.filter((o) => o.ref !== ref && !(adopt && !isSaldoLine(o) && adopt.has(String(o.number ?? "").trim())));
+  const total = money(lines.reduce((a, o) => a + Number(o.value ?? 0), 0));
+  // Serviço próprio ainda sem pedido: a linha sem número com o valor da saída também é a que o abatimento substitui.
+  const replaced = (o: MarsOrder) => !!adopt && (adopt.has(String(o.number ?? "").trim()) || (blankNumber(o.number) && money(Number(o.value ?? 0)) === total));
+  const keep = orders.filter((o) => o.ref !== ref && !(adopt && !isSaldoLine(o) && replaced(o)));
   const next = [...keep, ...lines];
   return sameLines(orders, next) ? null : next;
 }

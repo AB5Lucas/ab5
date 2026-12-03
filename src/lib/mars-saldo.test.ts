@@ -149,3 +149,45 @@ describe("várias tabelas de saldo na mesma aba", () => {
     expect(plan.accounts.map((a) => [a.account, a.ok])).toEqual([["A", true], ["B", false]]);
   });
 });
+
+// Aba como estava em 03/12/2026: título "CLIENTE:" com o nome ao lado e a 2ª tabela (Luis Damáglio) aberta por um Nº Orç.
+const aba0312: unknown[][] = [
+  ["CLIENTE:", "BEATRIZ FRANCO"],
+  ...aba.slice(1),
+  ["FORNECIMENTO DE MDO PARA LIMPEZA DO RESFRIADOR - L2", "26/689", 46359, 4816.51, 3660.38, ""],
+  ["LIMPEZA DO QUEIMADOR DO SECADOR L4 REV1", "26/690", 46359, 3660.38, 0, ""],
+  [], [],
+  ["CLIENTE:", "LUIS DAMÁGLIO"],
+  ["Descrição", "N° Orçamento/Pedido", "Data", "Valor", "Saldo", "Adicional de (item do contrato)"],
+  ["MANUTENÇÃO EM TUBULAÇÃO DE ÁGUA - FILLERS REV1", "26/612", 46359, "", 25998, ""],
+  ["FORNECIMENTO DE MDO PARA LIMPEZA DAS AUTOCLAVES - WET", "26/576", 46358, 13914.39, 12083.61, ""],
+  ["FECHAMENTO DE FRESTA COM CHAPA GALVANIZADA #28 - BISCROK", "26/673", 46358, 7270, 4813.61, ""],
+];
+
+describe("aba SALDO CLIENTE com duas contas (03/12)", () => {
+  const rows = parseSaldoSheet(aba0312);
+  it("separa as contas pelo título CLIENTE: e lê a entrada aberta por Nº Orç.", () => {
+    expect([...new Set(rows.map((r) => r.account))]).toEqual(["BEATRIZ FRANCO", "LUIS DAMÁGLIO"]);
+    const luis = rows.filter((r) => r.account === "LUIS DAMÁGLIO");
+    expect(luis.map((r) => [r.kind, r.quote, r.value])).toEqual([["credit", "26/612", 25998], ["debit", "26/576", 13914.39], ["debit", "26/673", 7270]]);
+    expect(luis[0]).toMatchObject({ order: null, byQuote: true });
+    expect(rows.filter((r) => r.account === "BEATRIZ FRANCO" && r.byQuote)).toEqual([]);
+  });
+  it("cada conta fecha com o saldo da própria tabela e não usa a entrada da outra", () => {
+    const plan = planSaldo(rows);
+    expect(plan.accounts).toEqual([
+      { account: "BEATRIZ FRANCO", balance: 0, sheetBalance: 0, ok: true },
+      { account: "LUIS DAMÁGLIO", balance: 4813.61, sheetBalance: 4813.61, ok: true },
+    ]);
+    const uses = Object.fromEntries(plan.debits.map((d) => [d.row.quote, d.uses.map((u) => [u.order ?? SALDO_RESIDUAL, u.value])]));
+    expect(uses["26/689"]).toEqual([["4800321874", 2878.26], ["4800322233", 1938.25]]);
+    expect(uses["26/690"]).toEqual([["4800322233", 3660.38]]);
+    expect(uses["26/576"]).toEqual([[SALDO_RESIDUAL, 13914.39]]);
+    expect(uses["26/673"]).toEqual([[SALDO_RESIDUAL, 7270]]);
+  });
+  it("serviço próprio sem pedido: a linha sem número do mesmo valor dá lugar ao abatimento", () => {
+    const d = planSaldo(rows).debits.find((x) => x.row.quote === "26/576")!;
+    const next = applySaldoLines([{ number: "", value: 13914.39, date: "2026-11-17" }], "26/576", saldoLines(d, "2026-12-03"), new Set<string>());
+    expect(next).toEqual([{ number: SALDO_RESIDUAL, value: 13914.39, date: "2026-12-02", ref: "saldo:26/576" }]);
+  });
+});
