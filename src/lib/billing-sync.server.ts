@@ -1,4 +1,5 @@
 import { parseBillingRows } from "./billing-sync";
+import { billingSourceKey, parentheticalAlias } from "./billing-equivalences";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 type Credentials = { lovableKey: string; excelKey: string };
 const DRIVE = "/drives/b!5V4Lk-rJCUCH4KwrKzBCgQtORfWyeVZNr7N5qacwdyb7xsyD9fxASIPz40EKW7xL";
@@ -48,8 +49,10 @@ export async function executeBillingSync(credentials: Credentials, kind: string)
       rows.push(...page.values);
     }
     const parsed = parseBillingRows(rows);
+    await addParentheticalEquivalences(parsed.notes.map((n) => n.client));
     const { data, error } = await supabaseAdmin.rpc("billing_sync_import_external", { p_run: runId, p_notes: JSON.parse(JSON.stringify(parsed.notes)) });
     if (error) throw error;
+    await fillOrderFromReconciledNotes(String(runId));
     await supabaseAdmin.rpc("billing_purge_cross_duplicates");
     if (parsed.invalid) {
       await supabaseAdmin.from("billing_sync_history").insert({ run_id: runId, action: "invalid_dates", snapshot: { invalid: parsed.invalid, reason: "Linhas sem data de emissão válida não foram importadas" } });
@@ -67,4 +70,69 @@ export async function billingWorkbookLink(credentials: Credentials) {
   const wb = await resolveWorkbook(credentials);
   if (!wb.webUrl) throw new Error(`Link da planilha ${wb.name} indisponível`);
   return { name: wb.name, url: wb.webUrl };
+}
+
+/**
+ * Cliente com a unidade entre parênteses ("MANSERV (ITAU)") que não bate com nenhum cadastro nem equivalência:
+ * grava a equivalência com o cliente sem os parênteses quando ele é único (aparece em Faturamento › Equivalências).
+ * Assim o casamento pelo valor exato do pedido do cliente (conciliação) funciona como para "MANSERV".
+ */
+async function addParentheticalEquivalences(names: string[]) {
+  const withParens = [...new Set(names.filter((n) => /\(.*\)/.test(n)))];
+  if (!withParens.length) return;
+  const [{ data: clients }, { data: eq }] = await Promise.all([
+    supabaseAdmin.from("clients").select("id, name"),
+    supabaseAdmin.from("billing_client_equivalences").select("source_key"),
+  ]);
+  const keys = (clients ?? []).map((c) => ({ id: c.id, key: billingSourceKey(c.name ?? "") }));
+  const known = new Set((eq ?? []).map((e) => e.source_key));
+  const rows = withParens.flatMap((name) => {
+    const hit = parentheticalAlias(name, keys, known);
+    if (!hit) return [];
+    known.add(hit.sourceKey);
+    return [{ source_key: hit.sourceKey, source_name: name.trim(), client_id: hit.clientId, updated_at: new Date().toISOString() }];
+  });
+  if (!rows.length) return;
+  const { error } = await supabaseAdmin.from("billing_client_equivalences").upsert(rows, { onConflict: "source_key" });
+  if (error) console.error("Equivalências automáticas não gravadas", error);
+}
+
+const digitsOf = (v: unknown) => String(v ?? "").replace(/\D/g, "");
+/**
+ * Nota lançada pelo valor (conciliação/tolerância) cuja linha tem Nro. Pedido ou Proposta: o serviço recebe o que
+ * ainda não tem. Pedido = na linha de pedido sem número do mesmo valor (ou, sem ela, em order_number vazio); Proposta =
+ * quote_number vazio. Nunca troca um número já preenchido.
+ */
+async function fillOrderFromReconciledNotes(runId: string) {
+  const { data: notes, error } = await supabaseAdmin.from("billing_sync_notes")
+    .select("work_id, amount, order_number, quote_number, method, status")
+    .eq("run_id", runId).eq("status", "posted").in("method", ["reconciliation", "tolerance"]).not("work_id", "is", null);
+  if (error) { console.error("Pedido/proposta das notas conciliadas", error); return; }
+  for (const n of notes ?? []) {
+    const order = String(n.order_number ?? "").trim();
+    const quote = String(n.quote_number ?? "").trim();
+    const orderOk = digitsOf(order).length >= 4;
+    const quoteOk = !!quote && !/^N\/?A$/i.test(quote);
+    if (!orderOk && !quoteOk) continue;
+    const { data: w } = await supabaseAdmin.from("works").select("id, orders, order_number, quote_number").eq("id", n.work_id!).maybeSingle();
+    if (!w) continue;
+    const patch: Record<string, unknown> = {};
+    const orders = (Array.isArray(w.orders) ? w.orders : []) as { number?: string | null; value?: number | null }[];
+    const has = orders.some((o) => digitsOf(o.number) === digitsOf(order)) || digitsOf(w.order_number) === digitsOf(order);
+    if (orderOk && !has) {
+      const cents = Math.round(Number(n.amount ?? 0) * 100);
+      const i = orders.findIndex((o) => !String(o.number ?? "").trim() && Math.round(Number(o.value ?? 0) * 100) === cents);
+      if (i >= 0) {
+        const next = orders.map((o, j) => (j === i ? { ...o, number: order } : o));
+        patch["orders"] = next;
+        patch["order_number"] = [...new Set(next.map((o) => String(o.number ?? "").trim()).filter(Boolean))].join(" / ") || null;
+      } else if (!String(w.order_number ?? "").trim() && !orders.some((o) => String(o.number ?? "").trim())) {
+        patch["order_number"] = order;
+      }
+    }
+    if (quoteOk && !String(w.quote_number ?? "").trim()) patch["quote_number"] = quote;
+    if (!Object.keys(patch).length) continue;
+    const { error: ue } = await supabaseAdmin.from("works").update(patch as never).eq("id", w.id);
+    if (ue) console.error("Pedido/proposta não gravados no serviço", ue);
+  }
 }
