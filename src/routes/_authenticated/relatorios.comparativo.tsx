@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, FileUp, RefreshCw } from "lucide-react";
+import { ChevronRight, Download, FileUp, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/page-header";
@@ -11,7 +11,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { loadHoursCompare, compareTotals, foraTotal, FORA_LABELS, type CompareRow } from "@/lib/hours-compare";
+import { MultiFilter } from "@/components/multi-filter";
+import { loadHoursCompare, compareTotals, daySituation, FORA_LABELS, type CompareDay, type CompareRow } from "@/lib/hours-compare";
 import { readMirrorPdf, type MirrorKind, type MirrorPerson } from "@/lib/timesheet-mirror";
 import { downloadMirrorFile, listMirrorFiles } from "@/lib/timesheet-mirror.functions";
 import { cn } from "@/lib/utils";
@@ -39,11 +40,23 @@ function defaultMonth() {
   return d.toISOString().slice(0, 7);
 }
 const KIND_LABEL: Record<string, string> = { efetivo: "Efetivo", intermitente: "Intermitente", pj: "PJ" };
+/** Opção do filtro de obra para os dias sem obra (ponto sem escala nem RDO). */
+const NONE = "__sem_obra__";
+const WD = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const dayLabel = (date: string) => `${br(date).slice(0, 5)} ${WD[new Date(date + "T12:00:00").getDay()]}`;
+const isDiff = (v: number | null) => v !== null && Math.abs(v) >= 0.05;
+const diffCls = (v: number | null) => cn(v !== null && v > 0.05 && "text-amber-600 dark:text-amber-400", v !== null && v < -0.05 && "text-sky-600 dark:text-sky-400");
+/** Pessoa no filtro: a = apontado, p = espelho que entra na comparação (só os dias das obras escolhidas, quando há filtro). */
+type PersonView = { r: CompareRow; days: CompareDay[]; a: number; p: number | null; diff: number | null; diffDays: number; works: string[] };
 
 function ComparativoPage() {
   const [month, setMonth] = useState(defaultMonth);
   const [q, setQ] = useState("");
   const [onlyDiff, setOnlyDiff] = useState(true);
+  const [works, setWorks] = useState<string[]>([]);
+  const [view, setView] = useState<"pessoas" | "dias">("pessoas");
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
+  const [dayLimit, setDayLimit] = useState(500);
   const [busy, setBusy] = useState<string | null>(null);
   const [uploadKind, setUploadKind] = useState<MirrorKind>("efetivo");
   const fileRef = useRef<HTMLInputElement>(null);
@@ -133,37 +146,153 @@ function ComparativoPage() {
   }, [status.data, cmp.data, month]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const rows = cmp.data?.rows ?? [];
-  const shown = useMemo(() => {
+  const names = cmp.data?.workNames ?? {};
+  const workLabel = (ids: string[]) => (ids.length ? ids.map((w) => names[w] || "Obra sem nome").join(" + ") : "Sem obra");
+  const workOptions = useMemo(() => {
+    const ids = new Set<string>();
+    for (const r of rows) for (const d of r.days) for (const w of d.works) ids.add(w);
+    return [...[...ids].map((w) => ({ value: w, label: names[w] || "Obra sem nome" })).sort((a, b) => a.label.localeCompare(b.label, "pt-BR")),
+      { value: NONE, label: "Sem obra (ponto sem escala nem RDO)" }];
+  }, [rows, names]);
+  const inWork = (d: CompareDay) => !works.length || (d.works.length ? d.works.some((w) => works.includes(w)) : works.includes(NONE));
+
+  /** Pessoas no filtro de obra e nome, com os totais refeitos pelos dias quando há obra escolhida. */
+  const scoped = useMemo<PersonView[]>(() => {
     const t = q.trim().toLowerCase();
-    return rows.filter((r) => (!onlyDiff || r.diff === null || Math.abs(r.diff) >= 0.05) && (!t || `${r.reg} ${r.name}`.toLowerCase().includes(t)))
-      .sort((a, b) => (b.diff === null ? -1 : Math.abs(b.diff)) - (a.diff === null ? -1 : Math.abs(a.diff)) || a.name.localeCompare(b.name, "pt-BR"));
-  }, [rows, q, onlyDiff]);
-  const tot = cmp.data ? compareTotals(rows, cmp.data.hasMirror) : null;
+    const out: PersonView[] = [];
+    for (const r of rows) {
+      if (t && !`${r.reg} ${r.name}`.toLowerCase().includes(t)) continue;
+      const days = r.days.filter(inWork);
+      if (works.length && !days.length) continue;
+      const a = works.length ? days.reduce((s, d) => s + d.apontado, 0) : r.apontado.total;
+      const p = !r.pago ? null : works.length ? days.reduce((s, d) => s + (d.pagoCmp ?? 0), 0) : r.pago.total;
+      const wk = [...new Set(days.flatMap((d) => d.works))];
+      out.push({ r, days, a, p, diff: p === null ? null : Math.round((p - a) * 100) / 100, diffDays: days.filter((d) => isDiff(d.diff)).length, works: wk });
+    }
+    return out;
+  }, [rows, q, works]); // eslint-disable-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => scoped.filter((v) => !onlyDiff || v.diff === null || isDiff(v.diff))
+    .sort((a, b) => (b.diff === null ? -1 : Math.abs(b.diff)) - (a.diff === null ? -1 : Math.abs(a.diff)) || a.r.name.localeCompare(b.r.name, "pt-BR")), [scoped, onlyDiff]);
+  const dayList = useMemo(() => scoped.flatMap((v) => v.days.filter((d) => !onlyDiff || isDiff(d.diff)).map((d) => ({ v, d })))
+    .sort((a, b) => a.d.date.localeCompare(b.d.date) || a.v.r.name.localeCompare(b.v.r.name, "pt-BR")), [scoped, onlyDiff]);
+  const withMirror = scoped.filter((v) => v.p !== null);
+  const sumW = (f: (v: PersonView) => number) => withMirror.reduce((s, v) => s + f(v), 0);
+  const tot = cmp.data ? {
+    a: cmp.data.hasMirror ? sumW((v) => v.a) : scoped.reduce((s, v) => s + v.a, 0),
+    p: cmp.data.hasMirror ? sumW((v) => v.p ?? 0) : null,
+    paid: works.length ? null : sumW((v) => v.r.pagoTotal ?? 0),
+    people: withMirror.length,
+  } : null;
+  const fora = cmp.data && !works.length && !q.trim() ? compareTotals(rows, cmp.data.hasMirror) : null;
   const [y, m] = month.split("-").map(Number);
+  const toggle = (k: string) => setOpen((s) => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
   async function exportXlsx() {
     const XLSX = await import("xlsx");
-    const head = ["Matrícula", "Nome", "Tipo", "Início", "Fim", "Espelho total pago", ...FORA_LABELS.map((f) => `Fora: ${f.label}`), "Dias soltos (na diferença)", "Apontado normais", "Apontado HE 60%", "Apontado HE 100%", "Apontado total", "Espelho comparável normais", "Espelho comparável HE 60%", "Espelho comparável HE 100%", "Espelho comparável total", "Diferença RDO (comparável − apontado)"];
-    const body = shown.map((r) => [r.reg, r.name, KIND_LABEL[r.kind ?? ""] ?? "", br(r.start), br(r.end), r.pagoTotal ?? "", ...FORA_LABELS.map((f) => (r.pago ? r.fora[f.key] : "")), r.pago ? r.soltos : "", r.apontado.normal, r.apontado.he60, r.apontado.he100, r.apontado.total,
-      r.pago?.normal ?? "", r.pago?.he60 ?? "", r.pago?.he100 ?? "", r.pago?.total ?? "", r.diff ?? ""]);
+    const head = ["Matrícula", "Nome", "Tipo", "Início", "Fim", "Obras", "Apontado (h)", "Espelho na comparação (h)", "Diferença (h)", "Dias com diferença", "Espelho total pago (h)", ...FORA_LABELS.map((f) => `Fora: ${f.label}`), "Dias soltos (na diferença)"];
+    const body = shown.map((v) => [v.r.reg, v.r.name, KIND_LABEL[v.r.kind ?? ""] ?? "", br(v.r.start), br(v.r.end), workLabel(v.works), v.a, v.p ?? "", v.diff ?? "", v.diffDays,
+      v.r.pagoTotal ?? "", ...FORA_LABELS.map((f) => (v.r.pago ? v.r.fora[f.key] : "")), v.r.pago ? v.r.soltos : ""]);
+    const dHead = ["Data", "Dia", "Matrícula", "Nome", "Obra", "Apontado (h)", "Espelho pago (h)", "Espelho na comparação (h)", "Diferença (h)", "Situação"];
+    const dBody = dayList.map(({ v, d }) => [br(d.date), WD[new Date(d.date + "T12:00:00").getDay()], v.r.reg, v.r.name, workLabel(d.works), d.apontado, d.pago ?? "", d.pagoCmp ?? "", d.diff ?? "", daySituation(d)]);
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), "Comparativo");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([head, ...body]), "Colaboradores");
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([dHead, ...dBody]), "Dias");
     XLSX.writeFile(wb, `Comparativo horas ${month}.xlsx`);
   }
 
-  const Split = ({ s, strong }: { s: CompareRow["apontado"] | null; strong?: boolean }) => s
-    ? <><TableCell className="text-right tabular-nums">{h(s.normal)}</TableCell><TableCell className="text-right tabular-nums">{h(s.he60)}</TableCell><TableCell className="text-right tabular-nums">{h(s.he100)}</TableCell><TableCell className={cn("text-right tabular-nums", strong && "font-semibold")}>{h(s.total)}</TableCell></>
-    : <TableCell colSpan={4} className="text-center text-xs text-muted-foreground">sem espelho</TableCell>;
+  const dayCells = (d: CompareDay) => <>
+    <TableCell className="text-right tabular-nums">{h(d.apontado)}</TableCell>
+    <TableCell className={cn("text-right tabular-nums", d.fora && "text-muted-foreground")} title={d.pago !== null && d.pago !== d.pagoCmp ? `Espelho pago no dia: ${h(d.pago)} h (fora da diferença)` : undefined}>{d.pago === null ? "—" : h(d.fora ? d.pago : d.pagoCmp ?? 0)}</TableCell>
+    <TableCell className={cn("text-right font-semibold tabular-nums", diffCls(d.diff))}>{d.diff === null ? "—" : signed(d.diff)}</TableCell>
+    <TableCell className={cn("text-xs", d.fora && "text-muted-foreground")}>{daySituation(d)}</TableCell>
+  </>;
 
   return <div className="space-y-5">
-    <PageHeader title="Comparativo" description="Horas apontadas (RDO; escalado sem RDO = jornada) × horas pagas no espelho de ponto, por colaborador, no período de cada espelho. Abonos, treinamento, feriado, fim de semana e motorista sem escala nem RDO ficam fora da diferença; dias soltos entram." />
+    <PageHeader title="Comparativo" description="Horas apontadas nos RDOs × horas pagas no espelho de ponto. Diferença = espelho − apontado: positivo (laranja) o espelho pagou mais que o RDO; negativo (azul) o RDO passou do ponto." />
     <div className="flex flex-wrap items-end gap-3">
       <div className="flex flex-col gap-1.5"><Label htmlFor="cmp-m">Ciclo</Label><Input id="cmp-m" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="w-44" /></div>
-      <p className="pb-2 text-sm text-muted-foreground">{MONTHS[m! - 1]}/{y}{cmp.data && `: ${br(cmp.data.period.start)} a ${br(cmp.data.period.end)}`}</p>
-      <div className="flex min-w-48 flex-1 flex-col gap-1.5"><Label htmlFor="cmp-q">Nome ou matrícula</Label><Input id="cmp-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar" /></div>
+      <MultiFilter title="Obra" allLabel="Todas" options={workOptions} values={works} onChange={setWorks} searchable noun="obras" />
+      <div className="flex min-w-48 flex-1 flex-col gap-1.5"><Label htmlFor="cmp-q">Colaborador</Label><Input id="cmp-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome ou matrícula" /></div>
+      <div className="flex flex-col gap-1.5"><Label>Ver por</Label>
+        <div className="flex rounded-md border p-0.5">{(["pessoas", "dias"] as const).map((k) =>
+          <button key={k} type="button" onClick={() => setView(k)} className={cn("rounded px-3 py-1.5 text-sm", view === k ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>{k === "pessoas" ? "Colaborador" : "Dia"}</button>)}</div>
+      </div>
       <label className="flex items-center gap-2 pb-2 text-sm"><Switch checked={onlyDiff} onCheckedChange={setOnlyDiff} />Só com diferença</label>
       <Button variant="outline" onClick={exportXlsx} disabled={!shown.length}><Download className="h-4 w-4" />Exportar</Button>
     </div>
+    <p className="-mt-3 text-sm text-muted-foreground">{MONTHS[m! - 1]}/{y}{cmp.data && `: ${br(cmp.data.period.start)} a ${br(cmp.data.period.end)}`}{works.length ? ` · ${works.length === 1 ? workOptions.find((o) => o.value === works[0])?.label ?? "" : `${works.length} obras`}` : ""}</p>
+
+    {cmp.error && <div role="alert" className="rounded-md border border-destructive/30 p-3 text-sm text-destructive">{(cmp.error as Error).message}</div>}
+    {cmp.isLoading && <p className="text-sm text-muted-foreground">Calculando as horas apontadas…</p>}
+
+    {tot && <div className="grid gap-3 md:grid-cols-3">
+      <div className="rounded-xl border p-4"><p className="text-xs text-muted-foreground">Apontado (RDO)</p><p className="font-display text-3xl font-semibold tabular-nums">{h(tot.a)} h</p>
+        <p className="mt-1 text-xs text-muted-foreground">Horas dos RDOs; escalado sem RDO conta a jornada{tot.people ? ` · ${tot.people} colaboradores` : ""}</p></div>
+      <div className="rounded-xl border p-4"><p className="text-xs text-muted-foreground">Espelho de ponto</p><p className="font-display text-3xl font-semibold tabular-nums">{tot.p === null ? "—" : `${h(tot.p)} h`}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{tot.p === null ? "Espelho do ciclo não importado" : tot.paid !== null ? `Horas pagas que entram na comparação (total pago ${h(tot.paid)} h)` : "Horas pagas nos dias dessas obras"}</p></div>
+      <div className="rounded-xl border bg-muted/40 p-4"><p className="text-xs text-muted-foreground">Diferença (espelho − apontado)</p>
+        <p className={cn("font-display text-3xl font-semibold tabular-nums", diffCls(tot.p === null ? null : tot.p - tot.a))}>{tot.p === null ? "—" : `${signed(tot.p - tot.a)} h`}</p>
+        <p className="mt-1 text-xs text-muted-foreground">{tot.p === null ? "" : tot.p - tot.a > 0 ? "O espelho pagou mais horas do que o apontado" : "O apontado passou das horas pagas"}</p></div>
+    </div>}
+    {fora?.pago && cmp.data?.hasDays && <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+      <span className="font-medium text-foreground">Fora da diferença:</span>
+      {FORA_LABELS.map((f) => <span key={f.key} title={f.hint}>{f.label} <b className="tabular-nums">{h(fora.fora[f.key])} h</b></span>)}
+      <span className="text-amber-700 dark:text-amber-400" title="Dia útil com ponto sem escala nem RDO no HUB: entra na diferença">Dias soltos (na diferença) <b className="tabular-nums">{h(fora.soltos)} h</b></span>
+    </div>}
+
+    {cmp.data && view === "pessoas" && <div className="overflow-x-auto rounded-md border"><Table>
+      <TableHeader><TableRow>
+        <TableHead className="w-8" /><TableHead>Matrícula</TableHead><TableHead>Nome</TableHead><TableHead>{works.length ? "Obras no filtro" : "Obras"}</TableHead>
+        <TableHead className="text-right">Apontado (h)</TableHead><TableHead className="text-right">Espelho (h)</TableHead><TableHead className="text-right">Diferença (h)</TableHead><TableHead className="text-right">Dias com dif.</TableHead>
+      </TableRow></TableHeader>
+      <TableBody>
+        {shown.map((v) => {
+          const isOpen = open.has(v.r.key);
+          const days = v.days.filter((d) => !onlyDiff || isDiff(d.diff));
+          return <Fragment key={v.r.key}>
+            <TableRow className="cursor-pointer" onClick={() => toggle(v.r.key)}>
+              <TableCell><ChevronRight className={cn("h-4 w-4 text-muted-foreground transition-transform", isOpen && "rotate-90")} /></TableCell>
+              <TableCell className="tabular-nums">{v.r.reg}</TableCell>
+              <TableCell className="min-w-56 font-medium">{v.r.name}{!v.r.collaboratorId && <span className="ml-2 text-xs text-muted-foreground">(matrícula não cadastrada)</span>}
+                <span className="ml-2 text-xs font-normal text-muted-foreground">{KIND_LABEL[v.r.kind ?? ""] ?? ""}</span></TableCell>
+              <TableCell className="max-w-72 truncate text-xs text-muted-foreground" title={workLabel(v.works)}>{workLabel(v.works)}</TableCell>
+              <TableCell className="text-right tabular-nums">{h(v.a)}</TableCell>
+              <TableCell className="text-right tabular-nums">{v.p === null ? <span className="text-xs text-muted-foreground">sem espelho</span> : h(v.p)}</TableCell>
+              <TableCell className={cn("text-right font-semibold tabular-nums", diffCls(v.diff))}>{v.diff === null ? "—" : signed(v.diff)}</TableCell>
+              <TableCell className="text-right tabular-nums">{v.diffDays || "—"}</TableCell>
+            </TableRow>
+            {isOpen && <TableRow className="bg-muted/30 hover:bg-muted/30"><TableCell /><TableCell colSpan={7} className="py-2">
+              {days.length ? <Table><TableHeader><TableRow>
+                <TableHead>Dia</TableHead><TableHead>Obra</TableHead><TableHead className="text-right">Apontado</TableHead><TableHead className="text-right">Espelho</TableHead><TableHead className="text-right">Diferença</TableHead><TableHead>Situação</TableHead>
+              </TableRow></TableHeader><TableBody>
+                {days.map((d) => <TableRow key={d.date}>
+                  <TableCell className="whitespace-nowrap tabular-nums">{dayLabel(d.date)}</TableCell>
+                  <TableCell className="max-w-64 truncate text-xs" title={workLabel(d.works)}>{workLabel(d.works)}</TableCell>{dayCells(d)}
+                </TableRow>)}
+              </TableBody></Table> : <p className="text-xs text-muted-foreground">Nenhum dia com diferença{works.length ? " nas obras filtradas" : ""}.</p>}
+            </TableCell></TableRow>}
+          </Fragment>;
+        })}
+        {!shown.length && <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">Nenhum colaborador encontrado</TableCell></TableRow>}
+      </TableBody>
+    </Table></div>}
+
+    {cmp.data && view === "dias" && <div className="overflow-x-auto rounded-md border"><Table>
+      <TableHeader><TableRow>
+        <TableHead>Dia</TableHead><TableHead>Matrícula</TableHead><TableHead>Nome</TableHead><TableHead>Obra</TableHead>
+        <TableHead className="text-right">Apontado (h)</TableHead><TableHead className="text-right">Espelho (h)</TableHead><TableHead className="text-right">Diferença (h)</TableHead><TableHead>Situação</TableHead>
+      </TableRow></TableHeader>
+      <TableBody>
+        {dayList.slice(0, dayLimit).map(({ v, d }) => <TableRow key={`${v.r.key}|${d.date}`}>
+          <TableCell className="whitespace-nowrap tabular-nums">{dayLabel(d.date)}</TableCell>
+          <TableCell className="tabular-nums">{v.r.reg}</TableCell>
+          <TableCell className="min-w-48 font-medium">{v.r.name}</TableCell>
+          <TableCell className="max-w-64 truncate text-xs" title={workLabel(d.works)}>{workLabel(d.works)}</TableCell>{dayCells(d)}
+        </TableRow>)}
+        {dayList.length > dayLimit && <TableRow><TableCell colSpan={8} className="text-center"><Button variant="ghost" size="sm" onClick={() => setDayLimit((n) => n + 500)}>Mostrar mais ({dayList.length - dayLimit} dias)</Button></TableCell></TableRow>}
+        {!dayList.length && <TableRow><TableCell colSpan={8} className="py-10 text-center text-muted-foreground">Nenhum dia encontrado</TableCell></TableRow>}
+      </TableBody>
+    </Table></div>}
 
     <div className="flex flex-wrap items-center gap-3 rounded-md border p-3 text-sm">
       <span className="font-medium">Espelhos do ciclo:</span>
@@ -178,45 +307,6 @@ function ComparativoPage() {
       </div>
       {busy && <p className="w-full text-xs text-muted-foreground">{busy}</p>}
     </div>
-
-    {cmp.error && <div role="alert" className="rounded-md border border-destructive/30 p-3 text-sm text-destructive">{(cmp.error as Error).message}</div>}
-    {cmp.isLoading && <p className="text-sm text-muted-foreground">Calculando as horas apontadas…</p>}
-    {tot && <div className="space-y-2">
-      {tot.pago && <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-        {FORA_LABELS.map((f) => <div key={f.key} title={f.hint} className="rounded-xl border border-dashed p-3"><p className="text-xs text-muted-foreground">{f.label} <span className="opacity-70">(fora)</span></p><p className="font-display text-xl font-semibold tabular-nums text-muted-foreground">{h(tot.fora[f.key])} h</p></div>)}
-        <div title="Ponto batido em dia útil sem escala nem RDO no HUB. Entra na diferença" className="rounded-xl border border-amber-500/40 p-3"><p className="text-xs text-amber-700 dark:text-amber-400">Dias soltos (na diferença)</p><p className="font-display text-xl font-semibold tabular-nums">{h(tot.soltos)} h</p></div>
-      </div>}
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-      {[["Espelho (total)", tot.pagoTotal !== null ? `${h(tot.pagoTotal)} h` : "—", "Normais + HE 60% + HE 100% pagos"],
-        ["Espelho comparável", tot.pago ? `${h(tot.pago.total)} h` : "—", `Espelho sem o que fica fora (${tot.pago ? h(foraTotal(tot.fora)) : 0} h); inclui os dias soltos`],
-        ["Apontado", `${h(tot.apontado.total)} h`, "RDO; escalado sem RDO = jornada do dia"],
-        ["Diferença RDO", tot.pago ? `${signed(tot.pago.total - tot.apontado.total)} h` : "—", "Espelho comparável − apontado"]].map(([l, v, t]) =>
-        <div key={l} title={t} className={cn("rounded-xl border p-3", l === "Diferença RDO" && "bg-muted/40")}><p className="text-xs text-muted-foreground">{l}</p><p className="font-display text-xl font-semibold tabular-nums">{v}</p></div>)}
-      </div>
-    </div>}
-
-    {cmp.data && <div className="overflow-x-auto"><Table>
-      <TableHeader>
-        <TableRow><TableHead colSpan={4} /><TableHead colSpan={3} className="text-center">Espelho, detalhe (h)</TableHead><TableHead colSpan={4} className="text-center">Apontado (h)</TableHead><TableHead colSpan={4} className="text-center">Espelho comparável (h)</TableHead><TableHead /></TableRow>
-        <TableRow>{["Matrícula", "Nome", "Tipo", "Período", "Total pago", "Fora", "Dias soltos", "Normais", "HE 60%", "HE 100%", "Total", "Normais", "HE 60%", "HE 100%", "Total", "Diferença RDO"].map((t, i) => <TableHead key={i} className={i >= 4 ? "text-right" : ""}>{t}</TableHead>)}</TableRow>
-      </TableHeader>
-      <TableBody>
-        {shown.map((r) => <TableRow key={r.key}>
-          <TableCell className="tabular-nums">{r.reg}</TableCell>
-          <TableCell className="min-w-56 font-medium">{r.name}{!r.collaboratorId && <span className="ml-2 text-xs text-muted-foreground">(matrícula não cadastrada)</span>}</TableCell>
-          <TableCell className="text-xs text-muted-foreground">{KIND_LABEL[r.kind ?? ""] ?? "—"}</TableCell>
-          <TableCell className="whitespace-nowrap text-xs tabular-nums text-muted-foreground">{br(r.start).slice(0, 5)} a {br(r.end).slice(0, 5)}</TableCell>
-          {r.pago ? <>
-            <TableCell className="text-right tabular-nums text-muted-foreground">{h(r.pagoTotal ?? 0)}</TableCell>
-            {(() => { const ft = foraTotal(r.fora); return <TableCell className="text-right tabular-nums text-muted-foreground" title={ft ? FORA_LABELS.filter((f) => r.fora[f.key]).map((f) => `${f.label}: ${h(r.fora[f.key])} h`).join("\n") : undefined}>{ft ? h(ft) : "—"}</TableCell>; })()}
-            <TableCell className={cn("text-right tabular-nums", r.soltos ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground")} title={r.soltosDays ? `${r.soltosDays} dia(s) útil(eis) com ponto sem escala nem RDO no HUB (na diferença)` : undefined}>{r.soltos ? h(r.soltos) : "—"}</TableCell>
-          </> : <TableCell colSpan={3} />}
-          <Split s={r.apontado} strong /><Split s={r.pago} strong />
-          <TableCell className={cn("text-right font-semibold tabular-nums", r.diff !== null && r.diff > 0.05 && "text-amber-600 dark:text-amber-400", r.diff !== null && r.diff < -0.05 && "text-sky-600 dark:text-sky-400")}>{r.diff === null ? "—" : signed(r.diff)}</TableCell>
-        </TableRow>)}
-        {!shown.length && <TableRow><TableCell colSpan={16} className="py-10 text-center text-muted-foreground">Nenhum colaborador encontrado</TableCell></TableRow>}
-      </TableBody>
-    </Table></div>}
-    <p className="text-xs text-muted-foreground">Ficam fora da diferença (coluna Fora; passe o mouse para ver o motivo): abonos (dias pagos sem trabalho) e o ponto batido sem escala, sem RDO e sem ausência no HUB quando a pessoa estava num quadro da Programação (treinamento etc.), é motorista, ou o dia é feriado ou fim de semana. Dias soltos (dia útil com ponto sem escala nem RDO) entram na diferença. Diferença RDO = espelho comparável − apontado: positivo (laranja) pagamos mais horas do que o apontado; negativo (azul) o apontado passou do ponto. Apontado: RDO do dia (pessoa em dois RDOs no mesmo dia: soma até a jornada, acima disso vale o maior); escalado sem RDO conta a jornada (9 h seg–qui, 8 h sex, 8 h no fim de semana); folga, férias e atestado não contam. Dia útil até a jornada é normal, o excedente HE 60%; sábado HE 60%; domingo e feriado HE 100%.</p>
+    <p className="text-xs text-muted-foreground">Apontado: RDO do dia (pessoa em dois RDOs no mesmo dia: soma até a jornada, acima disso vale o maior); escalado sem RDO conta a jornada (9 h seg–qui, 8 h sex, 8 h no fim de semana); escalado numa obra que teve RDO sem ele conta 0; folga, férias e atestado não contam. Espelho: horas normais + extras + HE feriado do dia. Ficam fora da diferença os abonos e o ponto batido sem escala, sem RDO e sem ausência no HUB quando a pessoa estava num quadro da Programação (treinamento etc.), é motorista, ou o dia é feriado ou fim de semana. Dia útil com ponto sem nada no HUB (dia solto) entra na diferença, em "Sem obra". Com obra escolhida, os totais somam só os dias daquela obra.</p>
   </div>;
 }
