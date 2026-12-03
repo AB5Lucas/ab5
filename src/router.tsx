@@ -10,6 +10,33 @@ const isJwtExpired = (e: unknown) => {
   const x = e as { message?: string; code?: string } | null;
   return !!x && (x.code === "PGRST301" || /jwt expired/i.test(String(x.message ?? e)));
 };
+/**
+ * Compras: envia na hora as notificações que uma gravação gerou (SC criada, enviada, validada, devolvida, status,
+ * pedido incluído…). Observa toda gravação no banco (POST/PATCH/DELETE em /rest/v1, inclusive RPC e o salvamento
+ * automático, que não passam por useMutation) feita numa tela de /compras e chama o envio 800 ms depois da última.
+ */
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+const scheduleFlush = () => {
+  clearTimeout(flushTimer);
+  flushTimer = setTimeout(() => { void import("@/lib/notifications-flush.functions").then((m) => m.flushNotifications()).catch(() => {}); }, 800);
+};
+let fetchWatched = false;
+const watchComprasWrites = () => {
+  if (fetchWatched || typeof window === "undefined") return;
+  fetchWatched = true;
+  const base = window.fetch.bind(window);
+  window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
+    const p = base(input, init);
+    try {
+      const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (method !== "GET" && method !== "HEAD" && url.includes("/rest/v1/") && window.location.pathname.startsWith("/compras")) {
+        p.then((r) => { if (r.ok) scheduleFlush(); }, () => {});
+      }
+    } catch { /* só observa */ }
+    return p;
+  };
+};
 let refreshing: Promise<unknown> | null = null;
 /** Renova o login uma vez (várias consultas falhando juntas esperam a mesma renovação). */
 const refreshLogin = () => {
@@ -21,18 +48,13 @@ const refreshLogin = () => {
 };
 
 export const getRouter = () => {
+  watchComprasWrites();
   // 30 s de cache: listas de apoio (clientes, obras...) não são relidas a cada tela; as gravações já invalidam o que mudam.
   // Depois de qualquer gravação (useMutation), os avisos do menu são relidos (agrupado em 1,5 s); antes só a cada 5 min.
-  let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let badgeTimer: ReturnType<typeof setTimeout> | undefined;
   const mutationCache = new MutationCache({
     onError: (e) => { if (isJwtExpired(e)) refreshLogin(); },
     onSettled: () => {
-      // Compras: envia na hora as notificações que a gravação gerou (SC enviada, validada, devolvida, pedido incluído…).
-      if (typeof window !== "undefined" && window.location.pathname.startsWith("/compras")) {
-        clearTimeout(flushTimer);
-        flushTimer = setTimeout(() => { void import("@/lib/notifications-flush.functions").then((m) => m.flushNotifications()).catch(() => {}); }, 800);
-      }
       clearTimeout(badgeTimer);
       badgeTimer = setTimeout(() => {
         for (const queryKey of MENU_BADGE_KEYS) void queryClient.invalidateQueries({ queryKey });
