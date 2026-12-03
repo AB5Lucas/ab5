@@ -10934,6 +10934,10 @@ export type Database = {
         Args: { _date?: string; _id: string; _notes: string; _status: string }
         Returns: undefined
       }
+      purchase_request_set_system: {
+        Args: { _id: string; _system: string; _totvs_number?: string }
+        Returns: string
+      }
       purchase_request_validator_open: {
         Args: { _id: string; _open: boolean }
         Returns: undefined

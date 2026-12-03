@@ -1576,6 +1576,13 @@
       "when": 1796310000002,
       "tag": "0224_purchase_header_system",
       "breakpoints": true
+    },
+    {
+      "idx": 225,
+      "version": "7",
+      "when": 1796316512918,
+      "tag": "0225_purchase_header_system_apply",
+      "breakpoints": true
     }
   ]
 }
