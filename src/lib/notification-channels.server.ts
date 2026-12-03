@@ -110,6 +110,11 @@ ${url ? `<p><a href="${esc(url)}" style="background:#111;color:#fff;padding:8px 
  * (02/12: modelo só com a variável a Meta classifica como Marketing; com o nº da SC no texto fica Utilidade).
  */
 export async function sendWhatsApp(phone: string | null, text: string, params?: [string, string]): Promise<SendResult> {
+  // Meta é o provedor oficial desde 03/12: se alguma chave dela existe mas falta outra, avisa qual (não cai na Z-API desligada).
+  const metaKeys = ["WHATSAPP_CLOUD_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_TEMPLATE"];
+  const metaMissing = metaKeys.filter((k) => !env(k));
+  if (metaMissing.length > 0 && metaMissing.length < metaKeys.length)
+    return { status: "failed", error: `Meta WhatsApp: faltam os segredos ${metaMissing.join(", ")}` };
   const provider = whatsappProvider();
   if (!provider) return { status: "skipped_no_config", error: "Provedor de WhatsApp não configurado (Z-API Omni, Z-API ou Meta Cloud API)" };
   const to = normalizeWhatsApp(phone);
