@@ -127,9 +127,9 @@ export function PeopleTiles({ fns: allFns, cols: rawCols, unit, fill, total, avg
   const rows = Math.max(1, fns.length);
   const pplFnTotal = fns.map((_, i) => cols.reduce((a, c) => a + (c.byFn[i] ?? 0), 0));
   return (
-    <div className={cn("flex flex-col gap-4 md:flex-row", fill && "h-full min-h-0")}>
+    <div className={cn("flex flex-col gap-4 md:flex-row", fill && "min-h-0 flex-1")}>
       {/* Grade: 1ª coluna = nome da função, depois um quadradinho por dia (quadrados, como em Atividades); a última linha são os dias. */}
-      <div ref={boxRef} className={cn("flex min-w-0 flex-1 flex-col justify-end", fill && "h-full min-h-0 overflow-hidden")}>
+      <div ref={boxRef} className={cn("flex min-w-0 flex-1 flex-col justify-end", fill && "min-h-0 overflow-hidden")}>
         <div className="grid items-end gap-[3px]" style={{ gridTemplateColumns: `6rem repeat(${Math.max(1, cols.length)}, minmax(0, 1fr))` }}>
           {Array.from({ length: rows }, (_, r) => [
             <span key={`fn-${r}`} title={fns[r]} onMouseEnter={() => setHoverFn(r)} onMouseLeave={() => setHoverFn(null)}

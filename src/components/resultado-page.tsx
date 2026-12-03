@@ -1171,9 +1171,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
 
           {/* ---------- 2ª e 3ª linhas ---------- */}
           {/* Orçado × realizado (comprido) → Custos orçados */}
-          <ResCard title="Custos orçados × realizado" hint={goBudget ? "Clique para editar o orçado; clique no valor realizado para o detalhe" : "Clique no valor realizado para o detalhe"} onClick={goBudget} className={cn("md:col-span-2", tall)} bodyClassName="min-h-0 overflow-auto">
+          <ResCard title="Custos orçados × realizado" hint={goBudget ? "Clique para editar o orçado; clique no valor realizado para o detalhe" : "Clique no valor realizado para o detalhe"} onClick={goBudget} className={cn("md:col-span-2", tall)} bodyClassName="flex min-h-0 flex-col overflow-auto">
             {loading ? <Skel className="h-40 w-full" /> : (
-              <div className="grid h-full gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+              <div className="grid min-h-0 flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <div className="flex min-w-0 flex-col">
                   <div className="mb-3 flex items-end justify-between gap-2">
                     <div>
@@ -1236,7 +1236,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           <ResCard title={teamTiles.unit === "day" ? "Equipe por dia" : "Equipe por mês (média por dia)"} hint="Cada linha é uma função e cada coluna um dia do mês; quanto mais escuro o quadradinho, mais pessoas daquela função trabalharam no dia. Pontilhado = dia sem escalação. Clique num dia para ver pessoas e horas; clique fora das colunas para ver horas e custo por pessoa."
             onClick={aggMode ? undefined : () => setDetail("mo")} className={cn("md:col-span-2", tall)} bodyClassName="flex min-h-0 flex-col">
             {loading ? <Skel className="h-full w-full" /> : workDays.length ? (
-              <div className="h-full min-h-0"><PeopleTiles fill fns={teamTiles.fns} cols={teamTiles.cols} unit={teamTiles.unit} total={team} avg={avgPeople} max={maxPeople} days={workDays.length} /></div>
+              <div className="flex min-h-0 flex-1 flex-col"><PeopleTiles fill fns={teamTiles.fns} cols={teamTiles.cols} unit={teamTiles.unit} total={team} avg={avgPeople} max={maxPeople} days={workDays.length} /></div>
             ) : <p className="text-[11px] text-muted-foreground">Sem mão de obra no período.</p>}
           </ResCard>
 

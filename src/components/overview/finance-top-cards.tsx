@@ -97,7 +97,7 @@ export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em ped
 export function HoursBody({ n, e, top, topLabel, fill }: { n: number; e: number; top: { name: string; n: number; e: number }[]; topLabel: string; fill?: boolean }) {
   const shown = fill ? top : top.slice(0, 3);
   return (
-    <div className={fill ? "flex h-full min-h-0 flex-col gap-3" : "space-y-2.5"}>
+    <div className={fill ? "flex min-h-0 flex-1 flex-col gap-3" : "space-y-2.5"}>
       <div>
         <div className="flex items-end justify-between">
           <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={n + e ? `${Math.round((e / (n + e)) * 100)}%` : "—"} /></p><p className="text-[11px] text-muted-foreground">das horas são extras</p></div>
