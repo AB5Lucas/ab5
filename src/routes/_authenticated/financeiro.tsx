@@ -201,23 +201,23 @@ function Overview() {
 
             {/* Resumo das obras: colunas com largura fixa, números alinhados à direita, cliente com subtotal (sempre aberto). */}
             <div className="ov-card flex min-h-0 flex-col rounded-2xl border bg-card md:col-span-2 lg:col-span-4">
-              <div className="flex items-center justify-between px-5 pt-3 text-xs">
+              <div className="flex items-center justify-between px-5 pt-3 text-sm">
                 <p className="font-medium text-muted-foreground">Resumo das obras · {shown.length} clientes · {d.lines.length} serviços</p>
                 <p className="text-muted-foreground">Clique no cliente para o resultado geral, no serviço para o detalhe</p>
               </div>
               <div className="min-h-0 flex-1 overflow-auto px-3 pb-2">
-                <table className="w-full table-fixed text-sm">
+                <table className="w-full table-fixed text-base">
                   <colgroup>
-                    <col className="w-[22rem]" /><col /><col /><col /><col className="w-[12rem]" /><col /><col /><col /><col />
+                    <col className="w-[24rem]" /><col /><col /><col /><col className="w-[12rem]" /><col /><col /><col /><col />
                   </colgroup>
-                  <thead className="sticky top-0 z-10 bg-card text-[11px] uppercase tracking-wide text-muted-foreground">
+                  <thead className="sticky top-0 z-10 bg-card text-[13px] uppercase tracking-wide text-muted-foreground">
                     <tr className="border-b">
                       <th className="px-3 py-2 text-left font-medium">Cliente / serviço</th>
                       <th className="px-3 text-right font-medium">Faturado</th>
                       <th className="px-3 text-left font-medium" title="Quanto dos pedidos (até o fim do período) já foi faturado">Porcentagem faturada</th>
                       <th className="px-3 text-right font-medium">Despesas</th>
                       <th className="px-3 text-left font-medium normal-case tracking-normal">
-                        <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[9px]">{COST_PARTS.map((x) => <span key={x.key} className="flex items-center gap-1"><span className={cn("h-2 w-2 rounded-[2px]", x.cls)} />{x.label}</span>)}</div>
+                        <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px]">{COST_PARTS.map((x) => <span key={x.key} className="flex items-center gap-1"><span className={cn("h-2.5 w-2.5 rounded-[2px]", x.cls)} />{x.label}</span>)}</div>
                       </th>
                       <th className="px-3 text-right font-medium">Margem</th>
                       <th className="px-3 text-center font-medium">Margem %</th>
@@ -238,10 +238,10 @@ function Overview() {
                             <td className="px-3 py-2">
                               <span className="flex items-center gap-1.5">
                                 <button type="button" aria-label={isOpen ? "Recolher" : "Abrir"} onClick={(e) => { e.stopPropagation(); tog(); }} className="rounded p-0.5 text-muted-foreground/60 hover:text-foreground">
-                                  <ChevronDown className={cn("h-3 w-3 transition-transform", !isOpen && "-rotate-90")} />
+                                  <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", !isOpen && "-rotate-90")} />
                                 </button>
                                 <span className="truncate font-display font-semibold uppercase tracking-wide">{g.name}</span>
-                                <span className="text-[11px] text-muted-foreground">{g.lines.length} {g.lines.length === 1 ? "serviço" : "serviços"}</span>
+                                <span className="text-[13px] text-muted-foreground">{g.lines.length} {g.lines.length === 1 ? "serviço" : "serviços"}</span>
                               </span>
                             </td>
                             <td className="px-3 text-right font-semibold tabular-nums">{brl(gb)}</td>
@@ -253,7 +253,7 @@ function Overview() {
                             <td /><td />
                           </tr>
                           {isOpen && g.lines.map((l) => (
-                            <tr key={l.work.id} className="cursor-pointer border-t border-border/40 text-[13px] hover:bg-muted/30" onClick={() => setDetail({ line: l, client: false })}>
+                            <tr key={l.work.id} className="cursor-pointer border-t border-border/40 text-[15px] hover:bg-muted/30" onClick={() => setDetail({ line: l, client: false })}>
                               <td className="truncate py-1.5 pl-9 pr-3 text-muted-foreground hover:text-foreground" title={l.work.name}>{l.work.name}</td>
                               <td className="px-3 text-right tabular-nums">{brl(l.billed)}</td>
                               <td className="px-3"><OrderBar o={orderOf(l, end)} /></td>
@@ -261,8 +261,8 @@ function Overview() {
                               <td className="px-3"><CostBar lines={[l]} total={cost(l)} /></td>
                               <td className={cn("px-3 text-right tabular-nums", l.margin < 0 && "text-destructive")}>{brl(l.margin)}</td>
                               <td className="px-3 text-center"><Chip pct={l.monthPct} margin={l.margin} /></td>
-                              <td className="px-3"><div className="flex items-center gap-2"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full bg-foreground/70" style={{ width: `${Math.min(100, Math.max(0, l.progress))}%` }} /></div><span className="w-9 text-right text-[11px] tabular-nums text-muted-foreground">{Math.round(l.progress)}%</span></div></td>
-                              <td className="px-3 text-right text-[12px] tabular-nums" title={`Margem acumulada: ${brl(l.total.margin)}`}><MarginPercent value={l.total.pct} margin={l.total.margin} /></td>
+                              <td className="px-3"><div className="flex items-center gap-2"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full bg-foreground/70" style={{ width: `${Math.min(100, Math.max(0, l.progress))}%` }} /></div><span className="w-11 text-right text-[13px] tabular-nums text-muted-foreground">{Math.round(l.progress)}%</span></div></td>
+                              <td className="px-3 text-right text-[14px] tabular-nums" title={`Margem acumulada: ${brl(l.total.margin)}`}><MarginPercent value={l.total.pct} margin={l.total.margin} /></td>
                             </tr>
                           ))}
                         </Fragment>
@@ -289,7 +289,7 @@ function Overview() {
 function Chip({ pct, margin }: { pct: number | null; margin: number }) {
   if (pct == null || margin < 0) return <MarginPercent value={pct} margin={margin} />;
   const ok = pct >= MARGIN_GOAL;
-  return <span className={cn("inline-block rounded-full px-2 py-0.5 text-[11px] font-medium tabular-nums", ok ? "bg-foreground text-background" : "border border-border")}>{pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span>;
+  return <span className={cn("inline-block rounded-full px-2 py-0.5 text-[13px] font-medium tabular-nums", ok ? "bg-foreground text-background" : "border border-border")}>{pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span>;
 }
 
 /** Barra empilhada das despesas da linha (valor total ao lado; cada parte no mouse). */
@@ -298,19 +298,19 @@ function CostBar({ lines, total }: { lines: FinanceLine[]; total: number }) {
   return (
     <div className="flex items-center gap-2" title={p.map(([n, v]) => `${n}: ${brl(v)}`).join("\n")}>
       <div className="ov-widen flex h-1.5 flex-1 gap-px overflow-hidden rounded-full bg-muted">{p.map(([n, v, c]) => <div key={n} className={cn("h-full", c)} style={{ width: `${total ? (v / total) * 100 : 0}%` }} />)}</div>
-      <span className="w-9" />
+      <span className="w-11" />
     </div>
   );
 }
 
 /** Andamento do pedido: barra do quanto já foi faturado (sem pedido = —). */
 function OrderBar({ o }: { o: { ordered: number; billed: number } }) {
-  if (!o.ordered) return <span className="text-[11px] text-muted-foreground">sem pedido</span>;
+  if (!o.ordered) return <span className="text-[13px] text-muted-foreground">sem pedido</span>;
   const f = o.billed / o.ordered;
   return (
     <div className="flex items-center gap-2" title={`${brl(o.billed)} faturados de ${brl(o.ordered)} em pedidos`}>
       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full bg-foreground/70" style={{ width: `${Math.min(100, f * 100)}%` }} /></div>
-      <span className="w-9 text-right text-[11px] tabular-nums text-muted-foreground">{Math.round(f * 100)}%</span>
+      <span className="w-11 text-right text-[13px] tabular-nums text-muted-foreground">{Math.round(f * 100)}%</span>
     </div>
   );
 }
