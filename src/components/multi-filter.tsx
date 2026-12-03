@@ -36,6 +36,9 @@ export function MultiFilter({
   compact = false,
   noun,
   applyOnClose = false,
+  wrapperClassName,
+  contentClassName,
+  wrapLabels = false,
 }: {
   title: string;
   options: MultiFilterOption[];
@@ -57,6 +60,12 @@ export function MultiFilter({
   noun?: string;
   /** Marcações ficam num rascunho e só são aplicadas (onChange) quando o quadro fecha (clique fora, Esc). */
   applyOnClose?: boolean;
+  /** Classe do bloco (título + botão), ex.: "flex-1" para ocupar o espaço da barra. */
+  wrapperClassName?: string;
+  /** Classe do quadro aberto (ex.: largura maior para nomes longos). */
+  contentClassName?: string;
+  /** Nomes longos quebram linha no quadro em vez de cortar com "…". */
+  wrapLabels?: boolean;
 }) {
   const id = useId();
   const [q, setQ] = useState("");
@@ -87,7 +96,7 @@ export function MultiFilter({
   const toggle = (v: string, on: boolean) => emit(on ? [...cur.filter((x) => x !== v), v] : cur.filter((x) => x !== v));
 
   const content = (
-        <PopoverContent className="max-h-80 w-72 overflow-y-auto" align="start">
+        <PopoverContent className={cn("max-h-80 w-72 overflow-y-auto", contentClassName)} align="start">
           {hint && <p className="mb-2 text-xs text-muted-foreground">{hint}</p>}
           {(searchable || total > 8) && (
             <Input className="mb-2 h-8" placeholder="Buscar" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -105,9 +114,9 @@ export function MultiFilter({
           )}
           <div className="space-y-2">
             {shown.map((o) => (
-              <label key={o.value} className="flex items-center gap-2 text-sm">
+              <label key={o.value} className={cn("flex gap-2 text-sm", wrapLabels ? "items-start" : "items-center")}>
                 <Checkbox checked={set.has(o.value)} disabled={o.disabled} onCheckedChange={(c) => toggle(o.value, c === true)} />
-                <span className="truncate">{o.label}</span>
+                <span className={wrapLabels ? "break-words" : "truncate"}>{o.label}</span>
               </label>
             ))}
             {!shown.length && <p className="text-xs text-muted-foreground">Nada encontrado.</p>}
@@ -127,7 +136,7 @@ export function MultiFilter({
     </Popover>
   );
   return (
-    <div className="space-y-1">
+    <div className={cn("space-y-1", wrapperClassName)}>
       <Label htmlFor={id} className={cn("block", labelClassName)}>{title}</Label>
       <Popover onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>

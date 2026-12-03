@@ -600,7 +600,7 @@ function ServicesPage() {
           <Button variant="outline" size="icon" onClick={() => setDate(addDays(date, 1))} aria-label="Próximo dia"><ChevronRight className="h-4 w-4" /></Button>
           <Button variant="ghost" size="sm" onClick={() => setDate(todayISO())}>Hoje</Button>
         </div>
-        <div className="min-w-56 flex-1">
+        <div className="w-56">
           <Label className="text-xs">Cliente</Label>
           <Select value={clientId} onValueChange={chooseClient}>
             <SelectTrigger><SelectValue placeholder={clients.data?.length === 0 ? "Nenhum cliente com efetivo escalado neste dia" : "Selecione o cliente"} /></SelectTrigger>
@@ -618,6 +618,10 @@ function ServicesPage() {
           searchable
           disabled={!clientId}
           labelClassName="text-xs"
+          wrapperClassName="min-w-72 flex-1"
+          className="w-full"
+          contentClassName="w-[min(42rem,90vw)] max-h-[28rem]"
+          wrapLabels
           options={shown.map((w) => ({ value: w.id, label: `${w.name}${withMO.has(w.id) ? " (com efetivo)" : ""}`, disabled: withMO.has(w.id) }))}
           values={visible.map((w) => w.id)}
           onChange={selectVisible}
