@@ -983,19 +983,32 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const workNames = new Map(((works.data ?? []) as any[]).map((x) => [x.id as string, `${x.clients?.name ?? x.client ?? ""} · ${x.name}`]));
   // Dias do quadro de equipe: todos os dias dos meses do período (até 62 = uma coluna por dia; mais que isso = uma por mês).
   const todayIso = new Date().toISOString().slice(0, 10);
+  // Equipe por dia: cada linha é uma função (6 maiores + Outras) e a cor do quadradinho é quantas pessoas dela trabalharam no dia.
   const teamTiles = (() => {
     const known = [...teamDays, ...(rdoQ.data?.rdos ?? []).map((r) => r.report_date.slice(0, 10))].sort();
     const from = (obraFrom ?? spanFrom ?? known[0] ?? todayIso).slice(0, 7) + "-01";
     const to = monthEnd((obraTo ?? spanTo ?? known[known.length - 1] ?? todayIso).slice(0, 7));
     const days: string[] = [];
     for (let t = Date.parse(`${from}T12:00:00Z`); days.length < 4000; t += 86_400_000) { const d = new Date(t).toISOString().slice(0, 10); if (d > to) break; days.push(d); }
-    const day = (d: string) => { const h = hourDays.get(d); return { n: h?.people.size ?? 0, normal: h?.normal ?? 0, extra: (h?.he60 ?? 0) + (h?.he100 ?? 0), future: d > todayIso }; };
-    if (days.length <= 62) return { unit: "day" as const, cols: days.map((d) => ({ key: d, label: String(Number(d.slice(8, 10))), title: fmtDate(d).slice(0, 5), ...day(d) })) };
+    const pos = new Map<string, string>(((vPeople ?? []) as any[]).map((p) => [p.id, positionLabel(p.positions?.name) ?? "Sem função"]));
+    const fnOf = (id: string) => pos.get(id) ?? "Sem função";
+    // Funções em ordem de pessoas no período; da 7ª em diante entram em "Outras".
+    const tot = new Map<string, Set<string>>();
+    for (const h of hourDays.values()) h.people.forEach((id) => { const k = fnOf(id); (tot.get(k) ?? tot.set(k, new Set()).get(k)!).add(id); });
+    const all = [...tot.entries()].sort((a, b) => b[1].size - a[1].size).map(([k]) => k);
+    const fns = all.length > 7 ? [...all.slice(0, 6), `Outras (${all.length - 6})`] : all;
+    const idx = (k: string) => { const i = all.indexOf(k); return i < 6 || all.length <= 7 ? i : 6; };
+    const day = (d: string) => {
+      const h = hourDays.get(d), byFn = fns.map(() => 0);
+      h?.people.forEach((id) => { const i = idx(fnOf(id)); byFn[i] = (byFn[i] ?? 0) + 1; });
+      return { n: h?.people.size ?? 0, byFn, normal: h?.normal ?? 0, extra: (h?.he60 ?? 0) + (h?.he100 ?? 0), future: d > todayIso };
+    };
+    if (days.length <= 62) return { unit: "day" as const, fns, cols: days.map((d) => ({ key: d, label: String(Number(d.slice(8, 10))), title: fmtDate(d).slice(0, 5), ...day(d) })) };
     const months = [...new Set(days.map((d) => d.slice(0, 7)))];
-    return { unit: "month" as const, cols: months.map((ym) => {
-      let n = 0, normal = 0, extra = 0, k = 0;
-      for (const d of days) { if (!d.startsWith(ym)) continue; const x = day(d); normal += x.normal; extra += x.extra; if (x.n) { n += x.n; k++; } }
-      return { key: ym, label: `${ym.slice(5)}/${ym.slice(2, 4)}`, title: monthLabel(ym), n: k ? Math.round(n / k) : 0, normal, extra, future: `${ym}-01` > todayIso };
+    return { unit: "month" as const, fns, cols: months.map((ym) => {
+      let n = 0, normal = 0, extra = 0, k = 0; const byFn = fns.map(() => 0);
+      for (const d of days) { if (!d.startsWith(ym)) continue; const x = day(d); normal += x.normal; extra += x.extra; if (x.n) { n += x.n; k++; x.byFn.forEach((v, i) => { byFn[i] = (byFn[i] ?? 0) + v; }); } }
+      return { key: ym, label: `${ym.slice(5)}/${ym.slice(2, 4)}`, title: monthLabel(ym), n: k ? Math.round(n / k) : 0, byFn: byFn.map((v) => (k ? Math.round((v / k) * 10) / 10 : 0)), normal, extra, future: `${ym}-01` > todayIso };
     }) };
   })();
   // Pizza dos RDOs: finalizados, em rascunho e dias com equipe sem nenhum RDO (até hoje).
@@ -1220,10 +1233,10 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           </ResCard>
 
           {/* Equipe por dia (comprido na horizontal, no formato dos RDOs) → horas por pessoa */}
-          <ResCard title={teamTiles.unit === "day" ? "Equipe por dia" : "Equipe por mês (média por dia)"} hint="Pessoas escaladas em cada dia dos meses do período (escuro = dia com hora extra). Clique num dia para ver pessoas e horas; clique fora das colunas para ver horas e custo por pessoa."
+          <ResCard title={teamTiles.unit === "day" ? "Equipe por dia" : "Equipe por mês (média por dia)"} hint="Cada linha é uma função e cada coluna um dia do mês; quanto mais escuro o quadradinho, mais pessoas daquela função trabalharam no dia. Pontilhado = dia sem escalação. Clique num dia para ver pessoas e horas; clique fora das colunas para ver horas e custo por pessoa."
             onClick={aggMode ? undefined : () => setDetail("mo")} className={cn("md:col-span-2", tall)} bodyClassName="flex min-h-0 flex-col">
             {loading ? <Skel className="h-full w-full" /> : workDays.length ? (
-              <div className="h-full min-h-0"><PeopleTiles fill cols={teamTiles.cols} unit={teamTiles.unit} total={team} avg={avgPeople} max={maxPeople} days={workDays.length} /></div>
+              <div className="h-full min-h-0"><PeopleTiles fill fns={teamTiles.fns} cols={teamTiles.cols} unit={teamTiles.unit} total={team} avg={avgPeople} max={maxPeople} days={workDays.length} /></div>
             ) : <p className="text-[11px] text-muted-foreground">Sem mão de obra no período.</p>}
           </ResCard>
 

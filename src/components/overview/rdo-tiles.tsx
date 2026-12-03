@@ -71,39 +71,53 @@ export function RdoTiles({ cols, unit, fill, per: perProp, noun = ["cliente", "c
   );
 }
 
-export type PeopleCol = { key: string; label: string; title: string; n: number; normal: number; extra: number; future?: boolean };
+export type PeopleCol = { key: string; label: string; title: string; n: number; byFn: number[]; normal: number; extra: number; future?: boolean };
 
 /**
- * Equipe em quadradinhos (Resultados), no mesmo formato dos RDOs: cada coluna = dia (ou mês, média por dia);
- * cada quadradinho preenchido = pessoas escaladas. Clicar numa coluna mostra pessoas e horas do dia ao lado.
+ * Equipe em quadradinhos (Resultados): cada coluna = dia do mês (ou mês, média por dia) e cada linha = uma função;
+ * a cor do quadradinho é quantas pessoas daquela função trabalharam no dia (mais escuro = mais gente).
+ * Dia sem escalação (ou ainda por vir) fica pontilhado. Clicar numa coluna mostra o dia ao lado.
  */
-export function PeopleTiles({ cols, unit, fill, total, avg, max, days }: {
-  cols: PeopleCol[]; unit: "day" | "month"; fill?: boolean; total: number; avg: number; max: number; days: number;
+export function PeopleTiles({ fns, cols, unit, fill, total, avg, max, days }: {
+  fns: string[]; cols: PeopleCol[]; unit: "day" | "month"; fill?: boolean; total: number; avg: number; max: number; days: number;
 }) {
   const [sel, setSel] = useState<number | null>(null);
-  const top = Math.max(1, ...cols.map((c) => c.n));
-  const per = Math.max(1, Math.ceil(top / 6)); // no máximo 6 quadradinhos de altura
-  const rows = Math.ceil(top / per);
+  const [hoverFn, setHoverFn] = useState<number | null>(null);
+  const top = Math.max(1, ...cols.flatMap((c) => c.byFn));
   const c0 = sel != null ? cols[sel] : undefined;
   const step = cols.length > 16 ? 2 : 1;
-  const h = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} h`;
   const nf = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  const shade = (v: number) => `color-mix(in oklab, var(--foreground) ${Math.round(18 + (v / top) * 82)}%, var(--card))`;
+  const rows = Math.max(1, fns.length);
+  const pplFnTotal = fns.map((_, i) => cols.reduce((a, c) => a + (c.byFn[i] ?? 0), 0));
   return (
     <div className={cn("flex flex-col gap-4 md:flex-row", fill && "h-full min-h-0")}>
-      <div className={cn("min-w-0 flex-1", fill && "h-full min-h-0")}>
-        <div className={cn("flex items-end gap-[3px]", fill && "h-full overflow-hidden")}>
+      <div className={cn("flex min-w-0 flex-1 gap-2", fill && "h-full min-h-0")}>
+        {/* Nomes das funções (uma por linha) */}
+        <div className={cn("flex w-24 shrink-0 flex-col justify-end gap-[3px] pb-[21px] pt-[2px]", fill && "h-full")}>
+          {Array.from({ length: rows }, (_, r) => (
+            <span key={r} title={fns[r]} onMouseEnter={() => setHoverFn(r)} onMouseLeave={() => setHoverFn(null)}
+              className={cn("flex min-h-0 flex-1 items-center truncate text-[10px] leading-none text-muted-foreground transition-colors", fill ? "max-h-6" : "h-5", hoverFn === r && "font-medium text-foreground")}>
+              <span className="truncate">{fns[r] ?? "—"}</span>
+            </span>
+          ))}
+        </div>
+        <div className={cn("flex min-w-0 flex-1 gap-[3px]", fill ? "h-full items-stretch overflow-hidden" : "items-end")}>
           {cols.map((col, ci) => {
-            const f = Math.ceil(col.n / per);
+            const empty = !col.n;
             return (
               <button key={col.key} type="button" onClick={(e) => { e.stopPropagation(); setSel(sel === ci ? null : ci); }}
-                title={`${col.title}: ${col.n} ${col.n === 1 ? "pessoa" : "pessoas"}${unit === "month" ? " (média por dia)" : ""}`}
+                title={empty ? `${col.title}: ${col.future ? "ainda sem escalação" : "sem escalação"}` : `${col.title}: ${col.n} ${col.n === 1 ? "pessoa" : "pessoas"}${unit === "month" ? " (média por dia)" : ""}\n${fns.map((fn, i) => (col.byFn[i] ? `${fn}: ${nf(col.byFn[i]!)}` : "")).filter(Boolean).join("\n")}`}
                 className={cn("flex flex-1 flex-col items-stretch gap-[3px] rounded-md p-[2px] transition-colors", fill && "justify-end", ci === sel && "bg-muted ring-1 ring-border")}>
                 {Array.from({ length: rows }, (_, r) => {
-                  const fromBottom = rows - 1 - r;
-                  const cls = fromBottom < f ? (col.extra > 0 ? "bg-foreground" : "bg-foreground/70") : col.future ? "border border-dashed border-border bg-transparent" : "border border-dashed border-border bg-muted/40";
-                  return <span key={r} className={cn("ov-grow w-full rounded-[4px]", fill ? "aspect-square max-h-6" : "h-5", cls)} style={{ animationDelay: `${ci * 25 + fromBottom * 15}ms` }} />;
+                  const v = col.byFn[r] ?? 0;
+                  return <span key={r} onMouseEnter={() => setHoverFn(r)} onMouseLeave={() => setHoverFn(null)}
+                    className={cn("ov-grow w-full rounded-[4px] transition-opacity", fill ? "min-h-0 max-h-6 flex-1" : "h-5",
+                      v ? "" : empty ? "border border-dashed border-border bg-transparent" : "bg-muted/50",
+                      hoverFn != null && hoverFn !== r && "opacity-40")}
+                    style={{ animationDelay: `${ci * 20 + r * 15}ms`, ...(v ? { background: shade(v) } : {}) }} />;
                 })}
-                <span className="mt-1 shrink-0 text-center text-[10px] tabular-nums text-muted-foreground">{ci % step === 0 || ci === sel ? col.label : " "}</span>
+                <span className="mt-1 shrink-0 text-center text-[10px] leading-[15px] tabular-nums text-muted-foreground">{ci % step === 0 || ci === sel ? col.label : "00a0"}</span>
               </button>
             );
           })}
@@ -112,10 +126,10 @@ export function PeopleTiles({ cols, unit, fill, total, avg, max, days }: {
       <SummaryPanel>
         {c0 ? (
           <>
-            <SummaryHead label={c0.title} value={c0.n} sub={unit === "month" ? "pessoas por dia (média)" : c0.n === 1 ? "pessoa escalada" : "pessoas escaladas"} />
-            <div className="space-y-0.5">
-              <SummaryRow dot="bg-foreground/70" label="Horas normais" value={h(c0.normal)} />
-              <SummaryRow dot="bg-foreground" label="Horas extras" value={h(c0.extra)} />
+            <SummaryHead label={c0.title} value={c0.n} sub={!c0.n ? (c0.future ? "ainda sem escalação" : "sem escalação") : unit === "month" ? "pessoas por dia (média)" : c0.n === 1 ? "pessoa escalada" : "pessoas escaladas"} />
+            <div className="min-h-0 space-y-0.5 overflow-y-auto">
+              {fns.map((fn, i) => (c0.byFn[i] ? <SummaryRow key={fn} label={fn} value={nf(c0.byFn[i]!)} /> : null))}
+              {!!c0.n && <SummaryRow label="Horas extras" value={`${nf(c0.extra)} h`} />}
             </div>
           </>
         ) : (
@@ -125,10 +139,18 @@ export function PeopleTiles({ cols, unit, fill, total, avg, max, days }: {
               <SummaryRow label="Por dia (média)" value={nf(avg)} />
               <SummaryRow label="No dia mais cheio" value={max} />
               <SummaryRow label="Dias com equipe" value={days} />
+              {hoverFn != null && fns[hoverFn] && <SummaryRow label={`${fns[hoverFn]} (pessoas·dia)`} value={nf(pplFnTotal[hoverFn] ?? 0)} />}
             </div>
           </>
         )}
-        <p className="mt-auto text-[10px] leading-relaxed text-muted-foreground">{c0 ? "Clique de novo para voltar ao resumo" : `Clique num ${unit === "day" ? "dia" : "mês"} para ver só ele`}<br />1 quadradinho = {per} {per === 1 ? "pessoa" : "pessoas"} · escuro = dia com hora extra</p>
+        <div className="mt-auto space-y-1 text-[10px] leading-relaxed text-muted-foreground">
+          <div className="flex items-center gap-1.5">
+            <span>1</span>
+            <span className="h-2 flex-1 rounded-full" style={{ background: `linear-gradient(to right, ${shade(Math.min(1, top))}, ${shade(top)})` }} />
+            <span>{nf(top)} {top === 1 ? "pessoa" : "pessoas"}</span>
+          </div>
+          <p>Linha = função · cor = pessoas no dia · pontilhado = sem escalação</p>
+        </div>
       </SummaryPanel>
     </div>
   );
