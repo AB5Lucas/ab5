@@ -8744,6 +8744,75 @@ export type Database = {
           },
         ]
       }
+      timesheet_mirrors: {
+        Row: {
+          abonadas_min: number
+          collaborator_id: string | null
+          cycle_month: string
+          days_worked: number
+          dsr_min: number
+          he100_min: number
+          he60_min: number
+          id: string
+          imported_at: string
+          imported_by: string | null
+          kind: string
+          name: string
+          normal_min: number
+          period_end: string | null
+          period_start: string | null
+          registration_number: string
+          source_file: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          abonadas_min?: number
+          collaborator_id?: string | null
+          cycle_month: string
+          days_worked?: number
+          dsr_min?: number
+          he100_min?: number
+          he60_min?: number
+          id?: string
+          imported_at?: string
+          imported_by?: string | null
+          kind: string
+          name: string
+          normal_min?: number
+          period_end?: string | null
+          period_start?: string | null
+          registration_number: string
+          source_file?: string | null
+        }
+        Update: {
+          abonadas_min?: number
+          collaborator_id?: string | null
+          cycle_month?: string
+          days_worked?: number
+          dsr_min?: number
+          he100_min?: number
+          he60_min?: number
+          id?: string
+          imported_at?: string
+          imported_by?: string | null
+          kind?: string
+          name?: string
+          normal_min?: number
+          period_end?: string | null
+          period_start?: string | null
+          registration_number?: string
+          source_file?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "timesheet_mirrors_collaborator_id_fkey"
+            columns: ["collaborator_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       training_cert_data: {
         Row: {
           cert_phrase: string | null

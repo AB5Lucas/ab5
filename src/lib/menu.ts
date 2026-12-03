@@ -26,6 +26,7 @@ import {
   UserPlus,
   UserX,
   Utensils,
+  Scale,
   Wrench,
   type LucideIcon,
   CalendarDays,
@@ -93,6 +94,7 @@ const RAW_GROUPS: MenuGroup[] = [
     items: [
       { title: "Premiações", url: "/fechamento", icon: Award },
       { title: "Vale Alimentação", url: "/relatorios/vale-alimentacao", icon: Utensils },
+      { title: "Comparativo", url: "/relatorios/comparativo", icon: Scale },
       { title: "Alocações", url: "/relatorios", icon: ChartPie },
     ],
   },

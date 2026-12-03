@@ -11,6 +11,7 @@ import { Big, HoverBars, LineArea, OverviewCard, RankBars } from "@/components/o
 import { CountUp } from "@/components/count-up";
 import { AllocTreemap, BenefitStrip, RadialRank, SegmentRing } from "@/components/overview/remuneracao-charts";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
+import { HoursCompareCard } from "@/components/overview/hours-compare-card";
 import { loadClosing, periodOf } from "@/lib/closing";
 import { cn } from "@/lib/utils";
 
@@ -158,13 +159,7 @@ function Overview() {
             </div>
           </OverviewCard>
 
-          <OverviewCard title="Refeições do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Dias trabalhados que contam refeição no Fechamento" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
-            <div className="flex items-baseline gap-2"><Big value={d.meals} /><span className="text-xs text-muted-foreground">{d.people} pessoas</span></div>
-            <div className="mt-auto">
-              <p className="text-[11px] text-muted-foreground">Média por pessoa</p>
-              <p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={(d.people ? d.meals / d.people : 0).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} /></p>
-            </div>
-          </OverviewCard>
+          <HoursCompareCard month={month} />
 
           <OverviewCard title="Vale Alimentação" to="/relatorios/vale-alimentacao" linkLabel="Abrir Vale Alimentação" hint="Efetivos ativos com direito ao VA × valor base; descontos por faltas e atrasos saem das folhas de ponto na página" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-baseline gap-2"><Big value={d.va.people} /><span className="text-xs text-muted-foreground">efetivos com direito</span></div>
