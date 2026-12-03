@@ -1,13 +1,13 @@
 import { FitScreen } from "@/components/overview/fit-screen";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useCurrentUser } from "@/hooks/use-auth";
 import { laborSplit } from "@/lib/hub-labor";
 import { FIN_TAX } from "@/lib/finance-data";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
+import { MoneyGuard } from "@/components/money-guard";
 import { MENU_GROUPS } from "@/lib/menu";
 import { useWorkScope } from "@/hooks/use-work-scope";
 import { Big, Donut, HoverBars, LineArea, MultiLine, OverviewCard, type LineSeries } from "@/components/overview/charts";
@@ -96,23 +96,17 @@ function periodOf(p: Period, today: Date) {
 
 /** Visão geral do módulo Atividades: cada cartão resume uma página e leva até ela. */
 function AtividadesOverview() {
-  const { role, loading: roleLoading } = useCurrentUser();
-  const { canAccess: canOpen, loading: accessLoading } = useAccess();
+  const { canAccess, loading } = useAccess();
   const nav = useNavigate();
-  const allowed = role === "admin" || role === "coordenador";
-  // Sem a visão geral: vai para a 1ª página do módulo Atividades que a pessoa acessa (ex.: só o Relatório Diário).
-  useEffect(() => {
-    if (roleLoading || accessLoading || allowed) return;
-    const first = MENU_GROUPS.find((g) => g.overview === "/atividades")?.items.find((i) => canOpen(i.url));
-    nav({ to: (first ? first.to ?? first.url : "/dashboard") as never, replace: true });
-  }, [roleLoading, accessLoading, allowed]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (roleLoading || accessLoading) return <DashboardSkeleton />;
+  // Todos do módulo Atividades veem o dashboard inteiro; valores em R$ só para coordenador (MoneyGuard).
+  const allowed = (MENU_GROUPS.find((g) => g.overview === "/atividades")?.items ?? []).some((i) => canAccess(i.url));
+  useEffect(() => { if (!loading && !allowed) nav({ to: "/dashboard", replace: true }); }, [loading, allowed]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (loading) return <DashboardSkeleton />;
   if (!allowed) return null;
-  return <HubOverview />;
+  return <><MoneyGuard /><HubOverview /></>;
 }
 
 function HubOverview() {
-  const { canAccess } = useAccess();
   const scope = useWorkScope();
   const [period, setPeriod] = useState<Period>("mes");
   const today = new Date();
@@ -336,7 +330,8 @@ function HubOverview() {
     .map((c: any) => ({ id: c.id, name: c.name, city: c.city, lat: Number(c.lat), lon: Number(c.lon), billed: dAll?.byClientId.get(c.id) ?? 0, active: dAll?.activeIds.has(c.id) ?? false })),
   [mapQ.data, scope.ready, dAll]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const can = (u: string) => canAccess(u);
+  // Todos os quadros para quem abre o dashboard (03/12); valores borrados pelo MoneyGuard.
+  const can = (_u: string) => true;
   const delta = (a: number, b: number) => (b > 0 ? ((a - b) / b) * 100 : null);
   const pLabel = PERIODS.find((x) => x.key === period)!.label.toLowerCase();
 

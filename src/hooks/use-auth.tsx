@@ -58,7 +58,7 @@ export function useCurrentUser() {
             : roleList.includes("cliente")
               ? "cliente"
               : "viewer";
-      return { profile: p, role };
+      return { profile: p, role, roles: roleList };
     },
   });
 
@@ -74,5 +74,7 @@ export function useCurrentUser() {
     canWrite: role !== "cliente",
     isCliente: role === "cliente",
     isForeman: role === "encarregado",
+    /** Valores em R$ nos dashboards: só coordenador (e admin); os demais veem os gráficos com os valores borrados. */
+    canSeeValues: (profile.data?.roles ?? []).some((r) => r === "admin" || r === "coordenador"),
   };
 }

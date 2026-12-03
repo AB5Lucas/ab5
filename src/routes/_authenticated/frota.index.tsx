@@ -5,6 +5,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
+import { MoneyGuard } from "@/components/money-guard";
 import { MENU_GROUPS } from "@/lib/menu";
 import { Big, Donut, HoverBars, LineArea, OverviewCard } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
@@ -57,7 +58,8 @@ function FleetOverview() {
   useEffect(() => { if (!loading && !allowed) nav({ to: "/dashboard", replace: true }); }, [loading, allowed]); // eslint-disable-line react-hooks/exhaustive-deps
   if (loading) return <DashboardSkeleton />;
   if (!allowed) return null;
-  return <Overview canCost={canAccess("/frota/custos")} />;
+  // Custos aparecem para todos; valores só para coordenador (MoneyGuard).
+  return <><MoneyGuard /><Overview canCost /></>;
 }
 
 type Vehicle = { id: string; plate: string; model: string | null; status: string | null; ownership: string | null; monthly_rent: number | null };

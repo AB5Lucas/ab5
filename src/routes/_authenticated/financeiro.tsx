@@ -4,6 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAccess } from "@/hooks/use-access";
+import { MENU_GROUPS } from "@/lib/menu";
+import { MoneyGuard } from "@/components/money-guard";
 import { useWorkScope } from "@/hooks/use-work-scope";
 import { FitScreen } from "@/components/overview/fit-screen";
 import { Donut, OverviewCard, StackBar } from "@/components/overview/charts";
@@ -60,15 +62,16 @@ const COST_PARTS = [
   { key: "materials", label: "Materiais", cls: "cost-hatch" },
 ] as const;
 
-/** Dashboard do Financeiro (26/11): para apresentar à diretoria. Acesso = quem abre o Fechamento. */
+/** Dashboard do Financeiro (26/11): para apresentar à diretoria. Acesso = quem abre alguma página do Financeiro; valores só para coordenador. */
 function FinanceiroOverview() {
   const { canAccess, loading } = useAccess();
   const nav = useNavigate();
-  const allowed = canAccess("/fechamentos/financeiro");
+  // Todos do módulo Financeiro veem o dashboard; valores só para coordenador (MoneyGuard).
+  const allowed = (MENU_GROUPS.find((g) => g.overview === "/financeiro")?.items ?? []).some((i) => canAccess(i.url));
   useEffect(() => { if (!loading && !allowed) nav({ to: "/dashboard", replace: true }); }, [loading, allowed]); // eslint-disable-line react-hooks/exhaustive-deps
   if (loading) return <DashboardSkeleton />;
   if (!allowed) return null;
-  return <Overview />;
+  return <><MoneyGuard /><Overview /></>;
 }
 
 function Overview() {

@@ -7,6 +7,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
+import { MoneyGuard } from "@/components/money-guard";
 import { Big, HoverBars, LineArea, OverviewCard, RankBars } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
 import { AllocTreemap, BenefitStrip, RadialRank, SegmentRing } from "@/components/overview/remuneracao-charts";
@@ -46,7 +47,7 @@ function RemuneracaoOverview() {
   useEffect(() => { if (!loading && !allowed) nav({ to: "/dashboard", replace: true }); }, [loading, allowed]); // eslint-disable-line react-hooks/exhaustive-deps
   if (loading) return <DashboardSkeleton />;
   if (!allowed) return null;
-  return <Overview />;
+  return <><MoneyGuard /><Overview /></>;
 }
 
 function Overview() {

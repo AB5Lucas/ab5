@@ -39,7 +39,7 @@ export function DashboardWarmup() {
       { path: "/funcionarios", ok: anyOf("/funcionarios") },
       { path: "/documentos", ok: anyOf("/documentos") },
       { path: "/remuneracao", ok: anyOf("/remuneracao") },
-      { path: "/atividades", ok: role === "admin" || role === "coordenador" },
+      { path: "/atividades", ok: anyOf("/atividades") },
       { path: "/frota", ok: anyOf("/frota") },
     ].filter((x) => x.ok).map((x) => x.path);
     if (!list.length) return;
