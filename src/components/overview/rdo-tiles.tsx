@@ -3,7 +3,7 @@
  * escalada no mês e cada quadradinho preenchido é um cliente com RDO (escuro = finalizado, médio = rascunho).
  * Clicar numa coluna mostra o resumo ao lado.
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { SummaryPanel, SummaryHead, SummaryRow } from "./patio-calendar";
 
@@ -14,6 +14,24 @@ export type TileCol = { key: string; label: string; title: string; max: number; 
 /** per = itens por quadradinho (padrão 2 clientes); noun = [singular, plural] do item (padrão cliente/clientes). */
 export function RdoTiles({ cols, unit, fill, per: perProp, noun = ["cliente", "clientes"] }: { cols: TileCol[]; unit: "day" | "month"; fill?: boolean; per?: number; noun?: [string, string] }) {
   const [sel, setSel] = useState<number | null>(null);
+  // Quantas linhas (funções) cabem na altura do quadro: enquanto houver funções, a grade sobe até perto do título;
+  // só o que não couber entra em "Outras".
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = boxRef.current; if (!el) return;
+    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const nCols = Math.max(1, rawCols.length);
+  const cell = box.w ? Math.max(6, Math.min(24, (box.w - 96 - 3 * nCols) / nCols)) : 18;
+  const fit = fill && box.h ? Math.max(2, Math.floor((box.h - 19 + 3) / (cell + 3))) : 7;
+  const keep = allFns.length <= fit ? allFns.length : fit - 1;
+  const fns = keep < allFns.length ? [...allFns.slice(0, keep), `Outras (${allFns.length - keep})`] : allFns;
+  const cols = keep < allFns.length
+    ? rawCols.map((c) => ({ ...c, byFn: [...c.byFn.slice(0, keep), c.byFn.slice(keep).reduce((a, v) => a + v, 0)] }))
+    : rawCols;
   const top = Math.max(1, ...cols.map((c) => c.max));
   const per: number = perProp ?? 2;
   const rows = Math.ceil(top / per);
@@ -78,12 +96,30 @@ export type PeopleCol = { key: string; label: string; title: string; n: number; 
  * a cor do quadradinho é quantas pessoas daquela função trabalharam no dia (mais escuro = mais gente).
  * Dia sem escalação (ou ainda por vir) fica pontilhado. Clicar numa coluna mostra o dia ao lado.
  */
-export function PeopleTiles({ fns, cols, unit, fill, total, avg, max, days }: {
+export function PeopleTiles({ fns: allFns, cols: rawCols, unit, fill, total, avg, max, days }: {
   fns: string[]; cols: PeopleCol[]; unit: "day" | "month"; fill?: boolean; total: number; avg: number; max: number; days: number;
 }) {
   const [sel, setSel] = useState<number | null>(null);
   const [hoverFn, setHoverFn] = useState<number | null>(null);
-  const top = Math.max(1, ...cols.flatMap((c) => c.byFn));
+  // Quantas linhas (funções) cabem na altura do quadro: enquanto houver funções, a grade sobe até perto do título;
+  // só o que não couber entra em "Outras".
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  useEffect(() => {
+    const el = boxRef.current; if (!el) return;
+    const ro = new ResizeObserver(() => setBox({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const nCols = Math.max(1, rawCols.length);
+  const cell = box.w ? Math.max(6, Math.min(24, (box.w - 96 - 3 * nCols) / nCols)) : 18;
+  const fit = fill && box.h ? Math.max(2, Math.floor((box.h - 19 + 3) / (cell + 3))) : 7;
+  const keep = allFns.length <= fit ? allFns.length : fit - 1;
+  const fns = keep < allFns.length ? [...allFns.slice(0, keep), `Outras (${allFns.length - keep})`] : allFns;
+  const cols = keep < allFns.length
+    ? rawCols.map((c) => ({ ...c, byFn: [...c.byFn.slice(0, keep), c.byFn.slice(keep).reduce((a, v) => a + v, 0)] }))
+    : rawCols;
+  const top =Math.max(1, ...cols.flatMap((c) => c.byFn));
   const c0 = sel != null ? cols[sel] : undefined;
   const step = cols.length > 16 ? 2 : 1;
   const nf = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
@@ -93,7 +129,7 @@ export function PeopleTiles({ fns, cols, unit, fill, total, avg, max, days }: {
   return (
     <div className={cn("flex flex-col gap-4 md:flex-row", fill && "h-full min-h-0")}>
       {/* Grade: 1ª coluna = nome da função, depois um quadradinho por dia (quadrados, como em Atividades); a última linha são os dias. */}
-      <div className={cn("flex min-w-0 flex-1 flex-col justify-end", fill && "h-full min-h-0 overflow-hidden")}>
+      <div ref={boxRef} className={cn("flex min-w-0 flex-1 flex-col justify-end", fill && "h-full min-h-0 overflow-hidden")}>
         <div className="grid items-end gap-[3px]" style={{ gridTemplateColumns: `6rem repeat(${Math.max(1, cols.length)}, minmax(0, 1fr))` }}>
           {Array.from({ length: rows }, (_, r) => [
             <span key={`fn-${r}`} title={fns[r]} onMouseEnter={() => setHoverFn(r)} onMouseLeave={() => setHoverFn(null)}

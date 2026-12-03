@@ -983,7 +983,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const workNames = new Map(((works.data ?? []) as any[]).map((x) => [x.id as string, `${x.clients?.name ?? x.client ?? ""} · ${x.name}`]));
   // Dias do quadro de equipe: todos os dias dos meses do período (até 62 = uma coluna por dia; mais que isso = uma por mês).
   const todayIso = new Date().toISOString().slice(0, 10);
-  // Equipe por dia: cada linha é uma função (6 maiores + Outras) e a cor do quadradinho é quantas pessoas dela trabalharam no dia.
+  // Equipe por dia: cada linha é uma função (todas, da que teve mais gente para a que teve menos; o quadro junta em "Outras" só o que não couber) e a cor do quadradinho é quantas pessoas dela trabalharam no dia.
   const teamTiles = (() => {
     const known = [...teamDays, ...(rdoQ.data?.rdos ?? []).map((r) => r.report_date.slice(0, 10))].sort();
     const from = (obraFrom ?? spanFrom ?? known[0] ?? todayIso).slice(0, 7) + "-01";
@@ -992,12 +992,12 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     for (let t = Date.parse(`${from}T12:00:00Z`); days.length < 4000; t += 86_400_000) { const d = new Date(t).toISOString().slice(0, 10); if (d > to) break; days.push(d); }
     const pos = new Map<string, string>(((vPeople ?? []) as any[]).map((p) => [p.id, positionLabel(p.positions?.name) ?? "Sem função"]));
     const fnOf = (id: string) => pos.get(id) ?? "Sem função";
-    // Funções em ordem de pessoas no período; da 7ª em diante entram em "Outras".
+    // Funções em ordem de pessoas no período.
     const tot = new Map<string, Set<string>>();
     for (const h of hourDays.values()) h.people.forEach((id) => { const k = fnOf(id); (tot.get(k) ?? tot.set(k, new Set()).get(k)!).add(id); });
     const all = [...tot.entries()].sort((a, b) => b[1].size - a[1].size).map(([k]) => k);
-    const fns = all.length > 7 ? [...all.slice(0, 6), `Outras (${all.length - 6})`] : all;
-    const idx = (k: string) => { const i = all.indexOf(k); return i < 6 || all.length <= 7 ? i : 6; };
+    const fns = all;
+    const idx = (k: string) => all.indexOf(k);
     const day = (d: string) => {
       const h = hourDays.get(d), byFn = fns.map(() => 0);
       h?.people.forEach((id) => { const i = idx(fnOf(id)); byFn[i] = (byFn[i] ?? 0) + 1; });
