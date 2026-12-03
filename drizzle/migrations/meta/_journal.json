@@ -1562,6 +1562,13 @@
       "when": 1796310000000,
       "tag": "0222_timesheet_mirror_days",
       "breakpoints": true
+    },
+    {
+      "idx": 223,
+      "version": "7",
+      "when": 1796310000001,
+      "tag": "0223_cid_codes_read_restrict",
+      "breakpoints": true
     }
   ]
 }
