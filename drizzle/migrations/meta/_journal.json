@@ -1541,6 +1541,13 @@
       "when": 1796240683430,
       "tag": "0219_candidate_sync_attempts_total",
       "breakpoints": true
+    },
+    {
+      "idx": 220,
+      "version": "7",
+      "when": 1796293760000,
+      "tag": "0220_collaborator_termination",
+      "breakpoints": true
     }
   ]
 }

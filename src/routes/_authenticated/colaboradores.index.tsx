@@ -151,6 +151,7 @@ type FormState = {
   department_id: string;
   
   status: "active" | "inactive";
+  termination_date: string;
   is_driver: boolean;
   vt_enabled: boolean;
   vt_always_full: boolean;
@@ -179,6 +180,7 @@ const emptyForm: FormState = {
   department_id: NONE,
   
   status: "active",
+  termination_date: "",
   is_driver: false,
   vt_enabled: true,
   vt_always_full: false,
@@ -208,6 +210,7 @@ function toForm(c: Collaborator): FormState {
     department_id: c.department_id ?? NONE,
     
     status: c.status,
+    termination_date: c.termination_date ?? "",
     is_driver: c.is_driver,
     vt_enabled: (c as { vt_enabled?: boolean | null }).vt_enabled !== false,
     vt_always_full: !!(c as { vt_always_full?: boolean | null }).vt_always_full,
@@ -323,6 +326,11 @@ function CollaboratorsPage() {
       if (!parsed.success) throw new Error(parsed.error.issues[0]!.message);
       if (form.notice && (!form.notice_start || !form.notice_end)) throw new Error("Informe o início e o fim do aviso prévio.");
       if (form.notice && form.notice_end < form.notice_start) throw new Error("O fim do aviso prévio não pode ser antes do início.");
+      // Inativar pede a data de demissão: a partir dela o banco tira a pessoa de todas as escalações (migração 0220).
+      const becomingInactive = form.status === "inactive" && (!editing || editing.status !== "inactive");
+      if (becomingInactive && !form.termination_date) throw new Error("Informe a data de demissão para inativar o colaborador.");
+      if (form.status === "inactive" && form.termination_date && form.hire_date && form.termination_date < form.hire_date)
+        throw new Error("A data de demissão não pode ser antes da admissão.");
       const payload = {
         registration_number: form.registration_number.trim(),
         full_name: form.full_name.trim(),
@@ -340,6 +348,7 @@ function CollaboratorsPage() {
         department_id: ref(form.department_id),
         
         status: form.status,
+        termination_date: form.status === "inactive" ? nn(form.termination_date) : null,
         is_driver: form.is_driver,
         vt_enabled: form.vt_enabled,
         vt_always_full: form.vt_always_full,
@@ -577,6 +586,9 @@ function CollaboratorsPage() {
                     <Badge variant={c.status === "active" ? "default" : "secondary"}>
                       {c.status === "active" ? "Ativo" : "Inativo"}
                     </Badge>
+                    {c.status === "inactive" && c.termination_date && (
+                      <div className="mt-1 text-xs text-muted-foreground">Demissão {c.termination_date.split("-").reverse().join("/")}</div>
+                    )}
                   </TableCell>
                   <TableCell className="text-right">
                     <Button variant="ghost" size="sm" onClick={() => openEdit(c)} title={canWrite ? "Editar" : "Consultar"}>
@@ -672,6 +684,14 @@ function CollaboratorsPage() {
                 </SelectContent>
               </Select>
             </div>
+            {form.status === "inactive" && (
+              <div className="space-y-2">
+                <Label htmlFor="termination">Data de demissão *</Label>
+                <Input id="termination" type="date" value={form.termination_date} min={form.hire_date || undefined}
+                  onChange={(e) => set("termination_date", e.target.value)} />
+                <p className="text-xs text-muted-foreground">A partir desta data a pessoa sai de todas as escalações (Programação, quadros, transporte e equipe base). Os dias anteriores não mudam.</p>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-x-6 gap-y-3 sm:col-span-2">
               <div className="flex items-center gap-3">

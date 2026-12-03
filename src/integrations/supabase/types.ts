@@ -4543,6 +4543,7 @@ export type Database = {
           social_name: string | null
           status: Database["public"]["Enums"]["collaborator_status"]
           supervisor_id: string | null
+          termination_date: string | null
           travel_bonus_enabled: boolean
           updated_at: string
           vt_always_full: boolean
@@ -4578,6 +4579,7 @@ export type Database = {
           social_name?: string | null
           status?: Database["public"]["Enums"]["collaborator_status"]
           supervisor_id?: string | null
+          termination_date?: string | null
           travel_bonus_enabled?: boolean
           updated_at?: string
           vt_always_full?: boolean
@@ -4612,6 +4614,7 @@ export type Database = {
           social_name?: string | null
           status?: Database["public"]["Enums"]["collaborator_status"]
           supervisor_id?: string | null
+          termination_date?: string | null
           travel_bonus_enabled?: boolean
           updated_at?: string
           vt_always_full?: boolean
