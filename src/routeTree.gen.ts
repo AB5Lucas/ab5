@@ -73,8 +73,8 @@ import { Route as AuthenticatedProgramacaoHistoricoRouteImport } from './routes/
 import { Route as AuthenticatedProgramacaoHojeRouteImport } from './routes/_authenticated/programacao.hoje'
 import { Route as AuthenticatedProgramacaoServicosRouteImport } from './routes/_authenticated/programacao.servicos'
 import { Route as AuthenticatedRelatoriosIndexRouteImport } from './routes/_authenticated/relatorios.index'
-import { Route as AuthenticatedRelatoriosSincronizacaoRouteImport } from './routes/_authenticated/relatorios.sincronizacao'
 import { Route as AuthenticatedRelatoriosComparativoRouteImport } from './routes/_authenticated/relatorios.comparativo'
+import { Route as AuthenticatedRelatoriosSincronizacaoRouteImport } from './routes/_authenticated/relatorios.sincronizacao'
 import { Route as AuthenticatedRelatoriosValeAlimentacaoRouteImport } from './routes/_authenticated/relatorios.vale-alimentacao'
 import { Route as AuthenticatedVeiculosIndexRouteImport } from './routes/_authenticated/veiculos.index'
 import { Route as AuthenticatedVeiculosMotoristasRouteImport } from './routes/_authenticated/veiculos.motoristas'
@@ -454,16 +454,16 @@ const AuthenticatedRelatoriosIndexRoute =
     path: '/relatorios/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const AuthenticatedRelatoriosSincronizacaoRoute =
-  AuthenticatedRelatoriosSincronizacaoRouteImport.update({
-    id: '/relatorios/sincronizacao',
-    path: '/relatorios/sincronizacao',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedRelatoriosComparativoRoute =
   AuthenticatedRelatoriosComparativoRouteImport.update({
     id: '/relatorios/comparativo',
     path: '/relatorios/comparativo',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedRelatoriosSincronizacaoRoute =
+  AuthenticatedRelatoriosSincronizacaoRouteImport.update({
+    id: '/relatorios/sincronizacao',
+    path: '/relatorios/sincronizacao',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedRelatoriosValeAlimentacaoRoute =
@@ -585,8 +585,8 @@ export interface FileRoutesByFullPath {
   '/programacao/historico': typeof AuthenticatedProgramacaoHistoricoRoute
   '/programacao/hoje': typeof AuthenticatedProgramacaoHojeRoute
   '/programacao/servicos': typeof AuthenticatedProgramacaoServicosRoute
-  '/relatorios/sincronizacao': typeof AuthenticatedRelatoriosSincronizacaoRoute
   '/relatorios/comparativo': typeof AuthenticatedRelatoriosComparativoRoute
+  '/relatorios/sincronizacao': typeof AuthenticatedRelatoriosSincronizacaoRoute
   '/relatorios/vale-alimentacao': typeof AuthenticatedRelatoriosValeAlimentacaoRoute
   '/veiculos/motoristas': typeof AuthenticatedVeiculosMotoristasRoute
   '/veiculos/relatorios': typeof AuthenticatedVeiculosRelatoriosRoute
@@ -662,8 +662,8 @@ export interface FileRoutesByTo {
   '/programacao/historico': typeof AuthenticatedProgramacaoHistoricoRoute
   '/programacao/hoje': typeof AuthenticatedProgramacaoHojeRoute
   '/programacao/servicos': typeof AuthenticatedProgramacaoServicosRoute
-  '/relatorios/sincronizacao': typeof AuthenticatedRelatoriosSincronizacaoRoute
   '/relatorios/comparativo': typeof AuthenticatedRelatoriosComparativoRoute
+  '/relatorios/sincronizacao': typeof AuthenticatedRelatoriosSincronizacaoRoute
   '/relatorios/vale-alimentacao': typeof AuthenticatedRelatoriosValeAlimentacaoRoute
   '/veiculos/motoristas': typeof AuthenticatedVeiculosMotoristasRoute
   '/veiculos/relatorios': typeof AuthenticatedVeiculosRelatoriosRoute
@@ -741,8 +741,8 @@ export interface FileRoutesById {
   '/_authenticated/programacao/historico': typeof AuthenticatedProgramacaoHistoricoRoute
   '/_authenticated/programacao/hoje': typeof AuthenticatedProgramacaoHojeRoute
   '/_authenticated/programacao/servicos': typeof AuthenticatedProgramacaoServicosRoute
-  '/_authenticated/relatorios/sincronizacao': typeof AuthenticatedRelatoriosSincronizacaoRoute
   '/_authenticated/relatorios/comparativo': typeof AuthenticatedRelatoriosComparativoRoute
+  '/_authenticated/relatorios/sincronizacao': typeof AuthenticatedRelatoriosSincronizacaoRoute
   '/_authenticated/relatorios/vale-alimentacao': typeof AuthenticatedRelatoriosValeAlimentacaoRoute
   '/_authenticated/veiculos/motoristas': typeof AuthenticatedVeiculosMotoristasRoute
   '/_authenticated/veiculos/relatorios': typeof AuthenticatedVeiculosRelatoriosRoute
@@ -820,8 +820,8 @@ export interface FileRouteTypes {
     | '/programacao/historico'
     | '/programacao/hoje'
     | '/programacao/servicos'
-    | '/relatorios/sincronizacao'
     | '/relatorios/comparativo'
+    | '/relatorios/sincronizacao'
     | '/relatorios/vale-alimentacao'
     | '/veiculos/motoristas'
     | '/veiculos/relatorios'
@@ -897,8 +897,8 @@ export interface FileRouteTypes {
     | '/programacao/historico'
     | '/programacao/hoje'
     | '/programacao/servicos'
-    | '/relatorios/sincronizacao'
     | '/relatorios/comparativo'
+    | '/relatorios/sincronizacao'
     | '/relatorios/vale-alimentacao'
     | '/veiculos/motoristas'
     | '/veiculos/relatorios'
@@ -975,8 +975,8 @@ export interface FileRouteTypes {
     | '/_authenticated/programacao/historico'
     | '/_authenticated/programacao/hoje'
     | '/_authenticated/programacao/servicos'
-    | '/_authenticated/relatorios/sincronizacao'
     | '/_authenticated/relatorios/comparativo'
+    | '/_authenticated/relatorios/sincronizacao'
     | '/_authenticated/relatorios/vale-alimentacao'
     | '/_authenticated/veiculos/motoristas'
     | '/_authenticated/veiculos/relatorios'
@@ -1455,18 +1455,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRelatoriosIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/relatorios/sincronizacao': {
-      id: '/_authenticated/relatorios/sincronizacao'
-      path: '/relatorios/sincronizacao'
-      fullPath: '/relatorios/sincronizacao'
-      preLoaderRoute: typeof AuthenticatedRelatoriosSincronizacaoRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/relatorios/comparativo': {
       id: '/_authenticated/relatorios/comparativo'
       path: '/relatorios/comparativo'
       fullPath: '/relatorios/comparativo'
       preLoaderRoute: typeof AuthenticatedRelatoriosComparativoRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/relatorios/sincronizacao': {
+      id: '/_authenticated/relatorios/sincronizacao'
+      path: '/relatorios/sincronizacao'
+      fullPath: '/relatorios/sincronizacao'
+      preLoaderRoute: typeof AuthenticatedRelatoriosSincronizacaoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/relatorios/vale-alimentacao': {
@@ -1597,8 +1597,8 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedProgramacaoHistoricoRoute: typeof AuthenticatedProgramacaoHistoricoRoute
   AuthenticatedProgramacaoHojeRoute: typeof AuthenticatedProgramacaoHojeRoute
   AuthenticatedProgramacaoServicosRoute: typeof AuthenticatedProgramacaoServicosRoute
-  AuthenticatedRelatoriosSincronizacaoRoute: typeof AuthenticatedRelatoriosSincronizacaoRoute
   AuthenticatedRelatoriosComparativoRoute: typeof AuthenticatedRelatoriosComparativoRoute
+  AuthenticatedRelatoriosSincronizacaoRoute: typeof AuthenticatedRelatoriosSincronizacaoRoute
   AuthenticatedRelatoriosValeAlimentacaoRoute: typeof AuthenticatedRelatoriosValeAlimentacaoRoute
   AuthenticatedVeiculosMotoristasRoute: typeof AuthenticatedVeiculosMotoristasRoute
   AuthenticatedVeiculosRelatoriosRoute: typeof AuthenticatedVeiculosRelatoriosRoute
@@ -1684,9 +1684,10 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedProgramacaoHistoricoRoute,
   AuthenticatedProgramacaoHojeRoute: AuthenticatedProgramacaoHojeRoute,
   AuthenticatedProgramacaoServicosRoute: AuthenticatedProgramacaoServicosRoute,
+  AuthenticatedRelatoriosComparativoRoute:
+    AuthenticatedRelatoriosComparativoRoute,
   AuthenticatedRelatoriosSincronizacaoRoute:
     AuthenticatedRelatoriosSincronizacaoRoute,
-  AuthenticatedRelatoriosComparativoRoute: AuthenticatedRelatoriosComparativoRoute,
   AuthenticatedRelatoriosValeAlimentacaoRoute:
     AuthenticatedRelatoriosValeAlimentacaoRoute,
   AuthenticatedVeiculosMotoristasRoute: AuthenticatedVeiculosMotoristasRoute,
