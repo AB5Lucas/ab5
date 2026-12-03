@@ -3375,6 +3375,46 @@ export type Database = {
         }
         Relationships: []
       }
+      backup_notif_deliveries_20261203: {
+        Row: {
+          attempts: number | null
+          channel: string | null
+          created_at: string | null
+          error: string | null
+          id: string | null
+          locked_until: string | null
+          notification_id: string | null
+          sent_at: string | null
+          status: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          attempts?: number | null
+          channel?: string | null
+          created_at?: string | null
+          error?: string | null
+          id?: string | null
+          locked_until?: string | null
+          notification_id?: string | null
+          sent_at?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          attempts?: number | null
+          channel?: string | null
+          created_at?: string | null
+          error?: string | null
+          id?: string | null
+          locked_until?: string | null
+          notification_id?: string | null
+          sent_at?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       backup_work_entries_20261126: {
         Row: {
           amount: number | null
