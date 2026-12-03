@@ -92,35 +92,34 @@ export function PeopleTiles({ fns, cols, unit, fill, total, avg, max, days }: {
   const pplFnTotal = fns.map((_, i) => cols.reduce((a, c) => a + (c.byFn[i] ?? 0), 0));
   return (
     <div className={cn("flex flex-col gap-4 md:flex-row", fill && "h-full min-h-0")}>
-      <div className={cn("flex min-w-0 flex-1 gap-2", fill && "h-full min-h-0")}>
-        {/* Nomes das funções (uma por linha) */}
-        <div className={cn("flex w-24 shrink-0 flex-col justify-end gap-[3px] pb-[21px] pt-[2px]", fill && "h-full")}>
-          {Array.from({ length: rows }, (_, r) => (
-            <span key={r} title={fns[r]} onMouseEnter={() => setHoverFn(r)} onMouseLeave={() => setHoverFn(null)}
-              className={cn("flex min-h-0 flex-1 items-center truncate text-[10px] leading-none text-muted-foreground transition-colors", fill ? "max-h-6" : "h-5", hoverFn === r && "font-medium text-foreground")}>
-              <span className="truncate">{fns[r] ?? "—"}</span>
-            </span>
+      {/* Grade: 1ª coluna = nome da função, depois um quadradinho por dia (quadrados, como em Atividades); a última linha são os dias. */}
+      <div className={cn("flex min-w-0 flex-1 flex-col justify-end", fill && "h-full min-h-0 overflow-hidden")}>
+        <div className="grid items-end gap-[3px]" style={{ gridTemplateColumns: `6rem repeat(${Math.max(1, cols.length)}, minmax(0, 1fr))` }}>
+          {Array.from({ length: rows }, (_, r) => [
+            <span key={`fn-${r}`} title={fns[r]} onMouseEnter={() => setHoverFn(r)} onMouseLeave={() => setHoverFn(null)}
+              className={cn("self-center truncate pr-1 text-[10px] leading-none text-muted-foreground transition-colors", hoverFn === r && "font-medium text-foreground")}>{fns[r] ?? "—"}</span>,
+            ...cols.map((col, ci) => {
+              const v = col.byFn[r] ?? 0;
+              const empty = !col.n;
+              return (
+                <button key={`${col.key}-${r}`} type="button" onClick={(e) => { e.stopPropagation(); setSel(sel === ci ? null : ci); }}
+                  onMouseEnter={() => setHoverFn(r)} onMouseLeave={() => setHoverFn(null)}
+                  title={empty ? `${col.title}: ${col.future ? "ainda sem escalação" : "sem escalação"}` : `${col.title} · ${fns[r]}: ${nf(v)} ${v === 1 ? "pessoa" : "pessoas"}${unit === "month" ? " (média por dia)" : ""}`}
+                  className={cn("ov-grow aspect-square max-h-6 w-full rounded-[4px] transition-opacity",
+                    v ? "" : empty ? "border border-dashed border-border bg-muted/40" : "bg-muted/70",
+                    ci === sel && "ring-1 ring-foreground/50",
+                    hoverFn != null && hoverFn !== r && "opacity-40")}
+                  style={{ animationDelay: `${ci * 20 + r * 15}ms`, ...(v ? { background: shade(v) } : {}) }} />
+              );
+            }),
+          ])}
+          <span />
+          {cols.map((col, ci) => (
+            <button key={`lbl-${col.key}`} type="button" onClick={(e) => { e.stopPropagation(); setSel(sel === ci ? null : ci); }}
+              className={cn("mt-1 text-center text-[10px] leading-[15px] tabular-nums text-muted-foreground", ci === sel && "font-semibold text-foreground")}>
+              {ci % step === 0 || ci === sel ? col.label : " "}
+            </button>
           ))}
-        </div>
-        <div className={cn("flex min-w-0 flex-1 gap-[3px]", fill ? "h-full items-stretch overflow-hidden" : "items-end")}>
-          {cols.map((col, ci) => {
-            const empty = !col.n;
-            return (
-              <button key={col.key} type="button" onClick={(e) => { e.stopPropagation(); setSel(sel === ci ? null : ci); }}
-                title={empty ? `${col.title}: ${col.future ? "ainda sem escalação" : "sem escalação"}` : `${col.title}: ${col.n} ${col.n === 1 ? "pessoa" : "pessoas"}${unit === "month" ? " (média por dia)" : ""}\n${fns.map((fn, i) => (col.byFn[i] ? `${fn}: ${nf(col.byFn[i]!)}` : "")).filter(Boolean).join("\n")}`}
-                className={cn("flex flex-1 flex-col items-stretch gap-[3px] rounded-md p-[2px] transition-colors", fill && "justify-end", ci === sel && "bg-muted ring-1 ring-border")}>
-                {Array.from({ length: rows }, (_, r) => {
-                  const v = col.byFn[r] ?? 0;
-                  return <span key={r} onMouseEnter={() => setHoverFn(r)} onMouseLeave={() => setHoverFn(null)}
-                    className={cn("ov-grow w-full rounded-[4px] transition-opacity", fill ? "min-h-0 max-h-6 flex-1" : "h-5",
-                      v ? "" : empty ? "border border-dashed border-border bg-transparent" : "bg-muted/50",
-                      hoverFn != null && hoverFn !== r && "opacity-40")}
-                    style={{ animationDelay: `${ci * 20 + r * 15}ms`, ...(v ? { background: shade(v) } : {}) }} />;
-                })}
-                <span className="mt-1 shrink-0 text-center text-[10px] leading-[15px] tabular-nums text-muted-foreground">{ci % step === 0 || ci === sel ? col.label : " "}</span>
-              </button>
-            );
-          })}
         </div>
       </div>
       <SummaryPanel>
