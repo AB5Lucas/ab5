@@ -1,5 +1,5 @@
 import { parseBillingRows } from "./billing-sync";
-import { billingSourceKey, parentheticalAlias } from "./billing-equivalences";
+import { billingSourceKey, documentAlias, parentheticalAlias } from "./billing-equivalences";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 type Credentials = { lovableKey: string; excelKey: string };
 const DRIVE = "/drives/b!5V4Lk-rJCUCH4KwrKzBCgQtORfWyeVZNr7N5qacwdyb7xsyD9fxASIPz40EKW7xL";
@@ -49,7 +49,7 @@ export async function executeBillingSync(credentials: Credentials, kind: string)
       rows.push(...page.values);
     }
     const parsed = parseBillingRows(rows);
-    await addParentheticalEquivalences(parsed.notes.map((n) => n.client));
+    await addAutomaticEquivalences(parsed.notes);
     const { data, error } = await supabaseAdmin.rpc("billing_sync_import_external", { p_run: runId, p_notes: JSON.parse(JSON.stringify(parsed.notes)) });
     if (error) throw error;
     await fillOrderFromReconciledNotes(String(runId));
@@ -73,24 +73,27 @@ export async function billingWorkbookLink(credentials: Credentials) {
 }
 
 /**
- * Cliente com a unidade entre parênteses ("MANSERV (ITAU)") que não bate com nenhum cadastro nem equivalência:
- * grava a equivalência com o cliente sem os parênteses quando ele é único (aparece em Faturamento › Equivalências).
- * Assim o casamento pelo valor exato do pedido do cliente (conciliação) funciona como para "MANSERV".
+ * Cliente da planilha que não bate com nenhum cadastro nem equivalência: grava a equivalência sozinho (aparece em
+ * Faturamento › Equivalências) quando (1) o pedido/orçamento da nota é de serviços de um único cliente com nome parecido
+ * ("MAHLE METAL LEVE" → MAHLE) ou (2) o nome sem a unidade entre parênteses é de um único cliente ("MANSERV (ITAU)").
+ * Assim a nota é lançada pelo pedido, orçamento ou valor exato como as do nome cadastrado.
  */
-async function addParentheticalEquivalences(names: string[]) {
-  const withParens = [...new Set(names.filter((n) => /\(.*\)/.test(n)))];
-  if (!withParens.length) return;
-  const [{ data: clients }, { data: eq }] = await Promise.all([
+async function addAutomaticEquivalences(notes: { client: string; order?: string | null; quote?: string | null }[]) {
+  if (!notes.length) return;
+  const [{ data: clients }, { data: eq }, { data: works }] = await Promise.all([
     supabaseAdmin.from("clients").select("id, name"),
     supabaseAdmin.from("billing_client_equivalences").select("source_key"),
+    supabaseAdmin.from("works").select("client_id, order_number, quote_number, orders"),
   ]);
-  const keys = (clients ?? []).map((c) => ({ id: c.id, key: billingSourceKey(c.name ?? "") }));
+  const list = (clients ?? []).map((c) => ({ id: c.id, name: c.name ?? "" }));
+  const keys = list.map((c) => ({ id: c.id, key: billingSourceKey(c.name) }));
   const known = new Set((eq ?? []).map((e) => e.source_key));
-  const rows = withParens.flatMap((name) => {
-    const hit = parentheticalAlias(name, keys, known);
+  const rows = notes.flatMap((n) => {
+    // 1º pelo pedido/orçamento (MAHLE METAL LEVE → MAHLE); depois pelo nome sem a unidade entre parênteses.
+    const hit = documentAlias(n, list, (works ?? []) as never, known) ?? (/\(.*\)/.test(n.client) ? parentheticalAlias(n.client, keys, known) : null);
     if (!hit) return [];
     known.add(hit.sourceKey);
-    return [{ source_key: hit.sourceKey, source_name: name.trim(), client_id: hit.clientId, updated_at: new Date().toISOString() }];
+    return [{ source_key: hit.sourceKey, source_name: n.client.trim(), client_id: hit.clientId, updated_at: new Date().toISOString() }];
   });
   if (!rows.length) return;
   const { error } = await supabaseAdmin.from("billing_client_equivalences").upsert(rows, { onConflict: "source_key" });

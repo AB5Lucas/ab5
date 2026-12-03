@@ -795,6 +795,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const totBudget = scaledItems.reduce((sum, item) => sum + item.budget, 0);
   const barItems = barItemsOf(scaledItems);
   const open = (k: NonNullable<typeof dlg>) => canEdit && setDlg(k);
+  const [pickOrders, setPickOrders] = useState(false);
   const isBilling = dlg === "faturamentos";
   const [entryFilters, setEntryFilters] = useState({ from: "", to: "", category: "", description: "" });
   const filteredEntries = filterPurchaseEntries((data.data?.entries ?? []).filter((e: any) => (e.category === "faturamento") === isBilling), entryFilters);
@@ -1036,7 +1037,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
 
   // Ações (as mesmas caixas/botões do modelo anterior)
   const canEntries = !!work && canWrite && !aggMode;
-  const goOrders = canEdit && !aggMode ? () => open("cliente") : undefined;
+  // Cliente com "Todos os serviços": o clique pede o serviço (os pedidos são de um serviço) e já abre os pedidos dele.
+  const clientServices = isAll ? visibleWorks.filter((x) => groupKey(x) === clientKey) : [];
+  const goOrders = canEdit && !aggMode ? () => open("cliente") : canWrite && isAll && clientServices.length ? () => setPickOrders(true) : undefined;
   // Na soma de todos os serviços, faturamento e custos levam às telas do Financeiro (sem diálogos de um serviço).
   const goBilling = aggMode ? () => void navigate({ to: "/financeiro" }) : canEntries && !isAll ? () => openEntries("faturamentos") : undefined;
   const goProgress = canEdit && !aggMode ? () => open("andamento") : undefined;
@@ -1429,6 +1432,21 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
         </DialogContent>
       </Dialog>
 
+      <Dialog open={pickOrders} onOpenChange={setPickOrders}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>Pedidos de qual serviço?</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">Os pedidos são lançados por serviço. Escolha o serviço para ver e editar os pedidos dele.</p>
+          <div className="max-h-80 space-y-1 overflow-y-auto">
+            {clientServices.map((s: any) => (
+              <Button key={s.id} type="button" variant="ghost" className="h-auto w-full justify-start whitespace-normal py-2 text-left"
+                onClick={() => { setPickOrders(false); selectWork(s.id); setDlg("cliente"); }}>
+                <span className="font-medium">{s.name}</span>
+                {s.order_number ? <span className="ml-2 text-xs text-muted-foreground">Pedido {s.order_number}</span> : null}
+              </Button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
       <Dialog open={dlg === "cliente"} onOpenChange={(o) => !o && setDlg(null)}>
         <DialogContent>
           <DialogHeader>
