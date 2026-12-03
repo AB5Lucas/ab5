@@ -27,16 +27,21 @@ import { periodOf } from "./closing";
  */
 export type HoursSplit = { normal: number; he60: number; he100: number; total: number; days: number };
 /** Horas do espelho que ficam fora da diferença, por motivo. */
-export type ForaSplit = { abonos: number; quadros: number; motorista: number; feriado: number; fimSemana: number };
+export type ForaSplit = { abonos: number; quadros: number; motorista: number; feriado: number; fimSemana: number; integracao: number; tolerancia: number };
 export const FORA_LABELS: { key: keyof ForaSplit; label: string; hint: string }[] = [
-  { key: "abonos", label: "Abonos", hint: "Dias pagos sem trabalho: abono, folga compensatória, atestado, ASO, declaração, aviso de demitido" },
+  { key: "abonos", label: "Abonos", hint: "Dias pagos sem ponto batido: abono, folga compensatória, atestado, declaração, aviso de demitido (o apontado do dia também sai, salvo presença no RDO)" },
   { key: "quadros", label: "Treinamento", hint: "Ponto batido com a pessoa num quadro da Programação (treinamento etc.), sem escala nem RDO" },
   { key: "feriado", label: "Feriado", hint: "Ponto batido em feriado sem escala nem RDO" },
   { key: "fimSemana", label: "Fim de semana", hint: "Ponto batido no sábado ou domingo sem escala nem RDO" },
   { key: "motorista", label: "Motorista", hint: "Motorista: não é escalado nem entra em RDO" },
+  { key: "integracao", label: "Integração", hint: "Dia útil com ponto antes da primeira escala/RDO da pessoa no ciclo (admissão, integração)" },
+  { key: "tolerancia", label: "Tolerância", hint: "Diferença de até 10 min na entrada, na saída e no almoço (até 30 min no dia): o espelho vale o mesmo que o apontado" },
 ];
-const zeroFora = (): ForaSplit => ({ abonos: 0, quadros: 0, motorista: 0, feriado: 0, fimSemana: 0 });
-export const foraTotal = (f: ForaSplit) => f.abonos + f.quadros + f.motorista + f.feriado + f.fimSemana;
+/** Tolerância por dia: 10 min na entrada + 10 na saída + 10 no almoço. */
+const TOLERANCE_H = 0.5;
+const zeroFora = (): ForaSplit => ({ abonos: 0, quadros: 0, motorista: 0, feriado: 0, fimSemana: 0, integracao: 0, tolerancia: 0 });
+export const foraTotal = (f: ForaSplit) => FORA_LABELS.reduce((s, l) => s + f[l.key], 0);
+const mapFora = (f: (k: keyof ForaSplit) => number) => Object.fromEntries(FORA_LABELS.map((l) => [l.key, f(l.key)])) as ForaSplit;
 export type CompareRow = {
   key: string;
   collaboratorId: string | null;
@@ -74,6 +79,8 @@ export type CompareDay = {
   solto: boolean;
   just: string | null;
   diff: number | null;
+  /** Espelho − apontado que ficou dentro da tolerância (fora da diferença). */
+  tol: number;
 };
 const zero = (): HoursSplit => ({ normal: 0, he60: 0, he100: 0, total: 0, days: 0 });
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -103,7 +110,7 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
   const dayRows: any[] = [];
   for (let i = 0; i < mirrorIds.length; i += 100) {
     const part = mirrorIds.slice(i, i + 100);
-    dayRows.push(...(await fetchAll<any>((a, b) => supabase.from("timesheet_mirror_days").select("id, mirror_id, work_date, day_kind, justification, normal_min, extra_min, holiday_min").in("mirror_id", part).order("id").range(a, b))));
+    dayRows.push(...(await fetchAll<any>((a, b) => supabase.from("timesheet_mirror_days").select("id, mirror_id, work_date, day_kind, justification, mark, normal_min, extra_min, holiday_min").in("mirror_id", part).order("id").range(a, b))));
   }
   const daysByMirror = new Map<string, any[]>();
   for (const d of dayRows) daysByMirror.set(d.mirror_id, [...(daysByMirror.get(d.mirror_id) ?? []), d]);
@@ -141,6 +148,13 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
     allocByPerson.set(k, [...(allocByPerson.get(k) ?? []), a.work_id]);
   }
 
+  /** Primeiro dia com escala ou RDO de cada pessoa no ciclo (dias úteis soltos antes dele = integração). */
+  const firstHub = new Map<string, string>();
+  for (const k of [...rdoByPerson.keys(), ...allocByPerson.keys()]) {
+    const [id, date] = k.split("|") as [string, string];
+    const cur = firstHub.get(id);
+    if (!cur || date < cur) firstHub.set(id, date);
+  }
   /** null = nada no HUB para a pessoa no dia (sem escala, sem RDO, sem ausência). */
   const hoursOn = (id: string, date: string): number | null => {
     const k = `${id}|${date}`;
@@ -171,7 +185,7 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
   const hubDay = (id: string, date: string): CompareDay | null => {
     const a = hoursOn(id, date) ?? 0;
     if (!a) return null;
-    return { date, works: worksOn(id, date), hub: hubOf(id, date), apontado: r2(a), pago: null, pagoCmp: null, fora: null, solto: false, just: null, diff: null };
+    return { date, works: worksOn(id, date), hub: hubOf(id, date), apontado: r2(a), pago: null, pagoCmp: null, fora: null, solto: false, just: null, diff: null, tol: 0 };
   };
   const addSplit = (s: HoursSplit, date: string, h: number) => {
     if (!h) return;
@@ -205,21 +219,36 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
         const d = byDate.get(date);
         const paid = d ? (d.normal_min + d.extra_min + d.holiday_min) / 60 : 0;
         const a = p ? hoursOn(p.id, date) : null;
-        const push = (cmp: number, why: keyof ForaSplit | null, solto = false) => {
-          if (!paid && !a) return;
-          dayList.push({ date, works: p ? worksOn(p.id, date) : [], hub: p ? hubOf(p.id, date) : null, apontado: r2(a ?? 0), pago: r2(paid), pagoCmp: r2(cmp),
-            fora: why, solto, just: d?.justification || null, diff: r2(cmp - (a ?? 0)) });
+        const hub = p ? hubOf(p.id, date) : null;
+        const push = (cmp: number, why: keyof ForaSplit | null, solto = false, aEff = a ?? 0, tol = 0) => {
+          if (!paid && !aEff) return;
+          dayList.push({ date, works: p ? worksOn(p.id, date) : [], hub, apontado: r2(aEff), pago: r2(paid), pagoCmp: r2(cmp),
+            fora: why, solto, just: d?.justification || null, diff: r2(cmp - aEff), tol: r2(tol) });
         };
-        if (d?.day_kind === "abono") { fora.abonos += paid; addSplit(apontado, date, a ?? 0); push(0, "abonos"); return; }
-        // Sem apontamento: ponto batido sem escala/RDO/ausência no HUB. Treinamento, motorista, feriado e fim de semana
-        // ficam fora; dia útil solto entra na diferença.
+        const punched = /\d\d:\d\d/.test(String(d?.mark ?? ""));
+        // Abono sem ponto batido: dia inteiro fora; a escala do HUB não conta (ficou desatualizada). Presente no RDO com
+        // horas continua no apontado (conflito real). Abono com ponto batido = trabalhou, abono só de parte do dia: compara.
+        if (d?.day_kind === "abono" && !punched) {
+          const aEff = hub === "rdo" ? a ?? 0 : 0;
+          fora.abonos += paid; addSplit(apontado, date, aEff); push(0, "abonos", false, aEff); return;
+        }
+        // Sem apontamento: ponto batido sem escala/RDO/ausência no HUB. Integração (antes da 1ª escala do ciclo),
+        // treinamento, motorista, feriado e fim de semana ficam fora; dia útil solto entra na diferença.
         let solto = false;
         if (paid > 0 && a === null) {
           const w = dowOf(date);
+          const first = p ? firstHub.get(p.id) : undefined;
           const why: keyof ForaSplit | null = p && inBox.has(`${p.id}|${date}`) ? "quadros" : isDriver ? "motorista"
-            : holidays.has(date) ? "feriado" : w === 0 || w === 6 ? "fimSemana" : null;
+            : holidays.has(date) ? "feriado" : w === 0 || w === 6 ? "fimSemana" : first && date < first ? "integracao" : null;
           if (why) { fora[why] += paid; push(0, why); return; }
           soltos += paid; soltosDays += 1; solto = true;
+        }
+        // Tolerância: até 10 min na entrada, na saída e no almoço (30 min no dia) o espelho vale o mesmo que o apontado.
+        if (a && paid > 0 && Math.abs(paid - a) <= TOLERANCE_H + 1e-9) {
+          fora.tolerancia += paid - a;
+          push(a, null, false, a, paid - a);
+          addSplit(apontado, date, a); addSplit(pago, date, a);
+          return;
         }
         push(d && paid > 0 ? paid : 0, null, solto);
         addSplit(apontado, date, a ?? 0);
@@ -239,7 +268,7 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
     fin(apontado); fin(pago);
     rows.push({ key: `${m.registration_number}|${start}`, collaboratorId: p?.id ?? null, reg: m.registration_number, name: p?.full_name ?? m.name,
       kind: (m.kind as CompareRow["kind"]) ?? p?.contract_type ?? null, start, end, apontado, pago, pagoTotal,
-      fora: { abonos: r2(fora.abonos), quadros: r2(fora.quadros), motorista: r2(fora.motorista), feriado: r2(fora.feriado), fimSemana: r2(fora.fimSemana) },
+      fora: mapFora((k) => r2(fora[k])),
       soltos: r2(soltos), soltosDays, diff: r2(pago.total - apontado.total), days: dayList });
   }
   // Quem tem horas apontadas no ciclo mas não está em nenhum espelho importado (PJ, espelho ainda não importado, matrícula diferente).
@@ -268,7 +297,7 @@ export function compareTotals(rows: CompareRow[], hasMirror: boolean) {
     apontado: { normal: sum((r) => r.apontado.normal), he60: sum((r) => r.apontado.he60), he100: sum((r) => r.apontado.he100), total: sum((r) => r.apontado.total) },
     pago: hasMirror ? { normal: sum((r) => r.pago!.normal), he60: sum((r) => r.pago!.he60), he100: sum((r) => r.pago!.he100), total: sum((r) => r.pago!.total) } : null,
     pagoTotal: hasMirror ? sum((r) => r.pagoTotal ?? 0) : null,
-    fora: { abonos: sum((r) => r.fora.abonos), quadros: sum((r) => r.fora.quadros), motorista: sum((r) => r.fora.motorista), feriado: sum((r) => r.fora.feriado), fimSemana: sum((r) => r.fora.fimSemana) } as ForaSplit,
+    fora: mapFora((k) => sum((r) => r.fora[k])),
     soltos: sum((r) => r.soltos),
     people: base.length,
   };
@@ -276,8 +305,10 @@ export function compareTotals(rows: CompareRow[], hasMirror: boolean) {
 
 /** Por que o dia tem (ou não) diferença, em palavras. */
 export function daySituation(d: CompareDay): string {
-  if (d.fora === "abonos") return `Abono${d.just ? `: ${d.just}` : ""} (fora)`;
+  if (d.fora === "abonos") return d.apontado ? `Presente no RDO, mas o ponto tem ${d.just || "abono"}` : `Abono${d.just ? `: ${d.just}` : ""} (fora)`;
+  if (d.fora === "integracao") return "Antes da 1ª escala no ciclo: integração (fora)";
   if (d.fora) return `${FORA_LABELS.find((f) => f.key === d.fora)?.label ?? d.fora}, sem escala nem RDO (fora)`;
+  if (d.tol) return `Dentro da tolerância (${d.tol > 0 ? "+" : "−"}${Math.round(Math.abs(d.tol) * 60)} min)`;
   if (d.pago === null) return d.hub === "escala" ? "Escalado sem RDO (conta a jornada)" : "Sem espelho";
   if (d.solto) return "Ponto sem escala nem RDO (dia solto)";
   if (!d.pago) return d.just ? `Sem horas no espelho: ${d.just}` : "Sem horas no espelho";
