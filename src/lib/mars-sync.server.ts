@@ -137,7 +137,13 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   }));
   // Adicional (com ou sem item definido) nunca vira serviço próprio pela leitura comum.
   const saldoSkip = new Set(sdebits.filter((x) => x.kind !== "proprio").map((x) => x.d.row.quote));
-  const items = allItems.filter((r) => !saldoSkip.has(r.quote));
+  // Pedido de entrada de saldo só acresce o saldo: a linha dele na aba do mês (mesmo pedido e o Nº Orç. citado na
+  // entrada, ou o mesmo valor) nunca vira serviço nem linha de pedido; não recebe escala, despesa nem entra no fechamento.
+  const saldoCredits = (saldo ?? []).filter((x) => x.kind === "credit" && !!x.order);
+  const saldoDebitQuotes = new Set((saldo ?? []).filter((x) => x.kind === "debit").map((x) => x.quote));
+  const isSaldoEntry = (r: MarsRow) => !!r.order && !saldoDebitQuotes.has(r.quote)
+    && saldoCredits.some((x) => x.order === r.order && ((!!x.quote && x.quote === r.quote) || money(x.value) === money(r.value)));
+  const items = allItems.filter((r) => !saldoSkip.has(r.quote) && !isSaldoEntry(r));
 
   // Tudo é juntado na memória e gravado em lote no fim (uma linha por vez estourava o tempo do servidor).
   const changedOrders = new Map<string, MarsWork>();
@@ -426,9 +432,8 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
           reduced = Math.max(0, money(base - put));
           if (reduced !== cur) { orders[pick.i] = { ...line, value: reduced }; await setOrders(pick.w, orders); updated++; }
           holder = pick.w;
-        } else if (put > 0) {
-          notes.push(`Pedido de saldo ${c.row.order}: linha de origem não encontrada; ${brlN(put)} abatidos não foram descontados dela`);
         }
+        // Sem linha de origem é o normal: o pedido de entrada só acresce o saldo e não fica em serviço nenhum.
       }
       await upsertItem({
         key, ref_month: ym, source: "saldo", quote: c.row.quote || null, order_number: c.row.order, description: c.row.description, value: c.row.value,
