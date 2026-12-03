@@ -93,9 +93,11 @@ export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em ped
 }
 
 /** Horas normais × extras: % de extras, totais, barra e os 3 maiores (clientes, funções…). */
-export function HoursBody({ n, e, top, topLabel }: { n: number; e: number; top: { name: string; n: number; e: number }[]; topLabel: string }) {
+/** fill: ocupa a altura do quadro (blocos maiores e até 6 semanas/meses em duas linhas). */
+export function HoursBody({ n, e, top, topLabel, fill }: { n: number; e: number; top: { name: string; n: number; e: number }[]; topLabel: string; fill?: boolean }) {
+  const shown = fill ? top : top.slice(0, 3);
   return (
-    <div className="space-y-2.5">
+    <div className={fill ? "flex h-full min-h-0 flex-col gap-3" : "space-y-2.5"}>
       <div>
         <div className="flex items-end justify-between">
           <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={n + e ? `${Math.round((e / (n + e)) * 100)}%` : "—"} /></p><p className="text-[11px] text-muted-foreground">das horas são extras</p></div>
@@ -104,16 +106,16 @@ export function HoursBody({ n, e, top, topLabel }: { n: number; e: number; top: 
             <div><p className="font-semibold tabular-nums text-foreground">{hrs(e)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground" />extras</p></div>
           </div>
         </div>
-        <HourBar n={n} e={e} className="mt-2 h-2.5" />
+        <HourBar n={n} e={e} className={cn("mt-2", fill ? "h-3.5" : "h-2.5")} />
       </div>
-      <div>
+      <div className={cn(fill && "flex min-h-0 flex-1 flex-col")}>
         <p className="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">{topLabel}</p>
-        <div className="grid grid-cols-3 gap-2">
-          {top.map((c, i) => (
-            <div key={c.name} className="min-w-0 rounded-lg bg-muted/50 px-2 py-1.5" title={`${c.name}: ${hrs(c.e)} extras de ${hrs(c.n + c.e)}`}>
+        <div className={cn("grid grid-cols-3 gap-2", fill && "min-h-0 flex-1 auto-rows-fr")}>
+          {shown.map((c, i) => (
+            <div key={c.name} className={cn("min-w-0 rounded-lg bg-muted/50 px-2 py-1.5", fill && "flex flex-col justify-center px-3 py-2")} title={`${c.name}: ${hrs(c.e)} extras de ${hrs(c.n + c.e)}`}>
               <p className="truncate text-[10px] font-medium">{c.name}</p>
-              <p className="font-display text-sm font-semibold tabular-nums">{hrs(c.e)} <span className="text-[9px] font-normal text-muted-foreground">{Math.round((c.e / Math.max(1, c.n + c.e)) * 100)}%</span></p>
-              <HourBar n={c.n} e={c.e} className="mt-1 h-1" delay={i * 90} />
+              <p className={cn("font-display font-semibold tabular-nums", fill ? "text-lg" : "text-sm")}>{hrs(c.e)} <span className="text-[9px] font-normal text-muted-foreground">{Math.round((c.e / Math.max(1, c.n + c.e)) * 100)}%</span></p>
+              <HourBar n={c.n} e={c.e} className={cn("mt-1", fill ? "h-1.5" : "h-1")} delay={i * 90} />
             </div>
           ))}
           {!top.length && <p className="col-span-3 text-[11px] text-muted-foreground">Sem horas extras no período.</p>}

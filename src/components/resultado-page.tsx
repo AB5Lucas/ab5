@@ -957,7 +957,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
       x.n += h.normal; x.e += h.he60 + h.he100;
       g.set(k, x);
     }
-    return { rows: [...g.values()].filter((x) => x.e > 0).sort((a, b) => b.e - a.e).slice(0, 3), label: byMonth ? "Meses com mais hora extra" : "Semanas com mais hora extra" };
+    return { rows: [...g.values()].filter((x) => x.e > 0).sort((a, b) => b.e - a.e).slice(0, 6), label: byMonth ? "Meses com mais hora extra" : "Semanas com mais hora extra" };
   })();
   // Roda de meses: escolhe o período (meses inteiros do ano do centro).
   const p2 = (m: number) => String(m).padStart(2, "0");
@@ -1181,9 +1181,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                       <p className={cn("text-[11px] tabular-nums", vTotBudget && vTotReal > vTotBudget ? "text-destructive" : "text-muted-foreground")}>{vTotBudget ? `${Math.round((vTotReal / vTotBudget) * 100)}% de ${brlK(vTotBudget)} orçado` : "sem orçado"}</p>
                     </div>
                   </div>
-                  {vBarItems.length > 0 ? <ItemBars items={vBarItems} /> : <p className="text-[11px] text-muted-foreground">Sem custos no período.</p>}
+                  {vBarItems.length > 0 ? <div className="min-h-0 flex-1"><ItemBars fill items={vBarItems} /></div> : <p className="text-[11px] text-muted-foreground">Sem custos no período.</p>}
                 </div>
-                <table className="w-full self-start text-[12px]">
+                <table className="h-full w-full text-[12px]">
                   <thead>
                     <tr className="border-b text-[10px] text-muted-foreground">
                       <th className="py-1 text-left font-normal">Tipo</th>
@@ -1222,8 +1222,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           </ResCard>
 
           {/* Horas normais × extras (ao lado dos Custos orçados × realizado) */}
-          <ResCard title="Horas normais × extras" hint="Horas de MO lançadas (RDO; escalado sem RDO = 8 h). Normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado. Clique para ver por pessoa." onClick={aggMode ? undefined : () => setDetail("mo")} className={tall}>
-            {loading ? <Skel className="h-24 w-full" /> : <HoursBody n={hoursSum.n} e={hoursSum.e60 + hoursSum.e100} top={heTop.rows} topLabel={heTop.label} />}
+          <ResCard title="Horas normais × extras" hint="Horas de MO lançadas (RDO; escalado sem RDO = 8 h). Normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado. Clique para ver por pessoa." onClick={aggMode ? undefined : () => setDetail("mo")} className={tall} bodyClassName="flex min-h-0 flex-col">
+            {loading ? <Skel className="h-24 w-full" /> : <HoursBody fill n={hoursSum.n} e={hoursSum.e60 + hoursSum.e100} top={heTop.rows} topLabel={heTop.label} />}
           </ResCard>
 
           {/* Despesas lançadas (comprido na vertical) → Lançamentos */}
@@ -1836,14 +1836,14 @@ function Skel({ className, dark }: { className?: string; dark?: boolean }) {
 }
 
 /** Realizado × orçado por item: trilho claro = orçado, barra cheia = realizado, % usado à direita. */
-function ItemBars({ items }: { items: { key: string; label: string; budget: number; real: number; used: number }[] }) {
+function ItemBars({ items, fill }: { items: { key: string; label: string; budget: number; real: number; used: number }[]; fill?: boolean }) {
   const max = Math.max(1, ...items.flatMap((i) => [i.budget, i.real]));
   return (
-    <div className="space-y-2">
+    <div className={fill ? "flex h-full flex-col justify-around gap-2" : "space-y-2"}>
       {items.map((i, n) => (
         <div key={i.key} className="grid grid-cols-[6.5rem_minmax(0,1fr)_3rem] items-center gap-2 text-[11px]" title={`${i.label}: realizado ${brl(i.real)} de ${brl(i.budget)} orçado`}>
           <span className="truncate text-muted-foreground">{relabel(i.key, i.label)}</span>
-          <div className="relative h-3">
+          <div className={cn("relative", fill ? "h-4" : "h-3")}>
             <div className="absolute inset-y-0 left-0 rounded-full bg-muted" style={{ width: `${(i.budget / max) * 100}%` }} />
             <div className="ov-widen absolute inset-y-[3px] left-0 rounded-full bg-foreground"
               style={{ width: `${(i.real / max) * 100}%`, animationDelay: `${n * 70}ms` }} />
