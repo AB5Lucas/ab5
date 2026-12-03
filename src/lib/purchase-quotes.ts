@@ -120,12 +120,14 @@ export function prevOption(options: Option[], index: number): Option | null {
 }
 
 /**
- * Parcelas do pagamento em dias ("30/60/90", "28 35 42 DDL", "0" = à vista). null = não é uma lista de dias
- * (ex.: "cartão em 10x"). O prazo médio (payment_days) é a média das parcelas.
+ * Parcelas do pagamento em dias: "3x" = 3 parcelas de 30 em 30 dias (30/60/90); "30, 45, 60, 75" ou "30/60/90 DDL" =
+ * uma parcela em cada dia; "0" ou "à vista" = à vista. null = não deu para entender. O prazo médio (payment_days) é a média.
  */
 export function parseInstallments(text: string | null | undefined): number[] | null {
   const t = (text ?? "").trim().toUpperCase().replace(/\s*(DDL|DIAS?|D)\s*$/, "");
   if (/^[ÀA] VISTA$/.test(t)) return [0];
+  const times = t.match(/(?:^|\D)(\d{1,2})\s*X(?![A-Z])/);
+  if (times) { const n = Number(times[1]); return n >= 1 && n <= 48 ? Array.from({ length: n }, (_, i) => 30 * (i + 1)) : null; }
   if (!/^\d{1,3}(\s*[/;,\s+-]\s*\d{1,3})*$/.test(t)) return null;
   return t.split(/[^\d]+/).filter(Boolean).map(Number);
 }

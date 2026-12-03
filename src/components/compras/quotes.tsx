@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { readPurchaseQuote } from "@/lib/purchase-quotes.functions";
-import { priceInScUnit, quoteUnitPrice, type QuoteItemLite, type QuoteLite } from "@/lib/purchase-quotes";
+import { installmentsAvg, installmentsTerms, parseInstallments, priceInScUnit, quoteUnitPrice, type QuoteItemLite, type QuoteLite } from "@/lib/purchase-quotes";
 import { brl } from "@/lib/purchase-requests";
 import { showFileInApp } from "@/lib/file-viewer";
 import type { ScRow } from "@/components/compras/sc-shared";
@@ -264,6 +264,12 @@ export function QuotesAttachDialog({ row, onClose, onDone }: { row: ScRow | null
 type Edit = { request_item_id: string | null; conv_factor: string; conv_type: string; discarded: boolean; price: string };
 /** Dados da cotação que a leitura não achou e o comprador digita (fornecedor, prazos em dias). */
 type QEdit = { supplier: string; payment: string; delivery: string; minOrder: string };
+/** Parcelas da cotação para o campo Pagto. ("30, 60, 90"); vazio se a leitura não achou a condição. */
+const payText = (q: QuoteLite) => {
+  const p = parseInstallments(q.payment_terms);
+  if (p) return p.join(", ");
+  return q.payment_days != null && (q.payment_days > 0 || q.payment_terms?.trim()) ? String(q.payment_days) : "";
+};
 const numIn = (v: string) => { const t = v.trim(); if (!t) return null; const x = Number(t.replace(/\./g, "").replace(",", ".")); return Number.isFinite(x) ? x : NaN; };
 const DISCARD = "__descartar__"; // valor interno do item descartado (o botão é a lixeira)
 const NONE = "__nenhum__";
@@ -284,7 +290,7 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
   // Faltou na leitura: preço do item, fornecedor, prazo de pagamento ou de entrega → campo para digitar (obrigatório para seguir).
   const noPrice = (l: QuoteItemLite) => quoteUnitPrice(l) == null;
   const [qEdits, setQEdits] = useState<Record<string, QEdit>>(() =>
-    Object.fromEntries(readQuotes.map((q) => [q.id, { supplier: "", payment: "", delivery: "", minOrder: "" }])));
+    Object.fromEntries(readQuotes.map((q) => [q.id, { supplier: "", payment: payText(q), delivery: "", minOrder: "" }])));
   const qMiss = (q: QuoteLite) => ({ supplier: !q.supplier?.trim(), payment: q.payment_days == null || (q.payment_days === 0 && !q.payment_terms?.trim()), delivery: q.delivery_days == null, minOrder: q.min_order == null });
   const setQ = (id: string, p: Partial<QEdit>) => setQEdits((e) => ({ ...e, [id]: { ...e[id]!, ...p } }));
   const [step, setStep] = useState(0);
@@ -326,7 +332,7 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
       const who = q.supplier || e.supplier || q.file_name || "cotação";
       if (noPrice(l) && !(okNum(ed(l.id).price, 0) && numIn(ed(l.id).price)! > 0)) out.push(`valor de "${l.description.slice(0, 30)}"`);
       if (m.supplier && !e.supplier.trim()) out.push(`fornecedor de ${q.file_name ?? "cotação"}`);
-      if (m.payment && !okNum(e.payment, 0)) out.push(`prazo de pagamento de ${who}`);
+      if ((m.payment || e.payment.trim()) && !parseInstallments(e.payment)) out.push(`prazo de pagamento de ${who} (ex.: 3x ou 30, 45, 60)`);
       if (m.delivery && !okNum(e.delivery, 0)) out.push(`prazo de entrega de ${who}`);
       if (m.minOrder && !okNum(e.minOrder, 0)) out.push(`faturamento mínimo de ${who} (0 = sem mínimo)`);
     }
@@ -338,7 +344,9 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
       const m = qMiss(q), e = qEdits[id]!;
       const patch: Record<string, unknown> = {};
       if (m.supplier && e.supplier.trim()) patch["supplier"] = e.supplier.trim();
-      if (m.payment && okNum(e.payment, 0)) { patch["payment_days"] = Math.round(numIn(e.payment)!); if (!qById.get(id)!.payment_terms?.trim()) patch["payment_terms"] = `${Math.round(numIn(e.payment)!)} dias (digitado)`; }
+      // Parcelas: "3x" = 30/60/90; "30, 45, 60, 75" = 4 parcelas; grava a condição e o prazo médio.
+      const parts = parseInstallments(e.payment);
+      if (parts && e.payment.trim() !== payText(q)) { patch["payment_terms"] = installmentsTerms(parts); patch["payment_days"] = installmentsAvg(parts); }
       if (m.delivery && okNum(e.delivery, 0)) patch["delivery_days"] = Math.round(numIn(e.delivery)!);
       if (m.minOrder && okNum(e.minOrder, 0)) patch["min_order"] = Math.round(numIn(e.minOrder)! * 100) / 100;
       if (Object.keys(patch).length) { const { error } = await supabase.from("purchase_quotes").update(patch as never).eq("id", id); if (error) throw error; }
@@ -461,9 +469,18 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
                           onChange={(ev) => set(l.id, { price: ev.target.value })} aria-label="Valor unitário" title="A leitura não achou o valor: digite o valor unitário" />
                       ) : brl(up)}
                     </TableCell>
-                    <TableCell>{(() => { const q = qById.get(l.quote_id)!; return qMiss(q).payment ? (
-                      <Input className={`h-7 w-16 text-xs ${okNum(qEdits[q.id]!.payment, 0) ? "" : "border-destructive"}`} inputMode="numeric" placeholder="dias" value={qEdits[q.id]!.payment} onChange={(ev) => setQ(q.id, { payment: ev.target.value })} aria-label="Prazo de pagamento (dias)" title="Prazo de pagamento em dias (0 = à vista)" />
-                    ) : `${q.payment_days} d`; })()}</TableCell>
+                    <TableCell>{(() => {
+                      // Sempre editável: "3x" (30/60/90) ou os dias de cada parcela ("30, 45, 60, 75"); 0 = à vista.
+                      const q = qById.get(l.quote_id)!; const v = qEdits[q.id]!.payment; const p = parseInstallments(v);
+                      const bad = (qMiss(q).payment || v.trim()) && !p;
+                      return (
+                        <div className="flex items-center gap-1 whitespace-nowrap">
+                          <Input className={`h-7 w-28 text-xs ${bad ? "border-destructive" : ""}`} placeholder="3x ou 30, 60, 90" value={v} onChange={(ev) => setQ(q.id, { payment: ev.target.value })}
+                            aria-label="Parcelas do pagamento" title={`Parcelas: "3x" (30/60/90) ou os dias de cada parcela ("30, 45, 60, 75"); 0 = à vista${q.payment_terms ? `. Na cotação: ${q.payment_terms}` : ""}`} />
+                          {p && <span className="text-[10px] text-muted-foreground">{p.length > 1 ? `${p.length}x · ${installmentsAvg(p)} d` : p[0] === 0 ? "à vista" : `${p[0]} d`}</span>}
+                        </div>
+                      );
+                    })()}</TableCell>
                     <TableCell>{(() => { const q = qById.get(l.quote_id)!; return qMiss(q).delivery ? (
                       <Input className={`h-7 w-16 text-xs ${okNum(qEdits[q.id]!.delivery, 0) ? "" : "border-destructive"}`} inputMode="numeric" placeholder="dias" value={qEdits[q.id]!.delivery} onChange={(ev) => setQ(q.id, { delivery: ev.target.value })} aria-label="Prazo de entrega (dias)" title="Prazo de entrega em dias" />
                     ) : `${q.delivery_days} d`; })()}</TableCell>

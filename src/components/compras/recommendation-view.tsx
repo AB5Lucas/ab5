@@ -806,7 +806,7 @@ function PaymentTermsInput({ quoteId, terms, days, onSaved }: { quoteId: string;
     if (t === fmt()) return;
     if (t === "") { setTxt(fmt()); return; }
     const parts = parseInstallments(t);
-    if (!parts || parts.some((d) => d > 720)) { toast.error("Pagamento: digite os dias de cada parcela, ex.: 30/60/90 (0 = à vista)"); setTxt(fmt()); return; }
+    if (!parts || parts.some((d) => d > 720)) { toast.error("Pagamento: digite 3x ou os dias de cada parcela, ex.: 30, 45, 60, 75 (0 = à vista)"); setTxt(fmt()); return; }
     const { error } = await supabase.from("purchase_quotes")
       .update({ payment_terms: installmentsTerms(parts), payment_days: installmentsAvg(parts) } as never).eq("id", quoteId);
     if (error) { toast.error(error.message); return; }
@@ -815,9 +815,9 @@ function PaymentTermsInput({ quoteId, terms, days, onSaved }: { quoteId: string;
   const parts = parseInstallments(txt);
   return (
     <div className="flex items-center gap-1">
-      <Input className="h-7 w-28 text-xs tabular-nums" placeholder={terms && !parseInstallments(terms) ? terms : "30/60/90"} value={txt}
+      <Input className="h-7 w-28 text-xs tabular-nums" placeholder={terms && !parseInstallments(terms) ? terms : "3x ou 30, 60, 90"} value={txt}
         onChange={(e) => setTxt(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
-        aria-label="Parcelas do pagamento (dias)" title={`Dias de cada parcela separados por barra (ex.: 30/60/90; 0 = à vista)${terms ? `. Na cotação: ${terms}` : ""}${days != null ? ` · média ${days} d` : ""}`} />
+        aria-label="Parcelas do pagamento (dias)" title={`Parcelas: "3x" (30/60/90) ou os dias de cada parcela ("30, 45, 60, 75"); 0 = à vista${terms ? `. Na cotação: ${terms}` : ""}${days != null ? ` · média ${days} d` : ""}`} />
       {parts && parts.length > 1 && <span className="text-[10px] text-muted-foreground">{parts.length}x</span>}
     </div>
   );
