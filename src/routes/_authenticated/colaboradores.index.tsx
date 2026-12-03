@@ -628,7 +628,7 @@ function CollaboratorsPage() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="cpf">CPF</Label>
-              <Input id="cpf" value={form.cpf} onChange={(e) => set("cpf", e.target.value)} />
+              <Input id="cpf" autoComplete="off" value={form.cpf} onChange={(e) => set("cpf", e.target.value)} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="city">Cidade</Label>
@@ -741,7 +741,7 @@ function CollaboratorsPage() {
 
             <div className="space-y-2">
               <Label htmlFor="rg">RG</Label>
-              <Input id="rg" value={form.rg} onChange={(e) => set("rg", e.target.value)} placeholder="12.345.678-9" />
+              <Input id="rg" autoComplete="off" value={form.rg} onChange={(e) => set("rg", e.target.value)} />
             </div>
 
             <div className="space-y-2">
