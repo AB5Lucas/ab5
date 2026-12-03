@@ -71,6 +71,69 @@ export function RdoTiles({ cols, unit, fill, per: perProp, noun = ["cliente", "c
   );
 }
 
+export type PeopleCol = { key: string; label: string; title: string; n: number; normal: number; extra: number; future?: boolean };
+
+/**
+ * Equipe em quadradinhos (Resultados), no mesmo formato dos RDOs: cada coluna = dia (ou mês, média por dia);
+ * cada quadradinho preenchido = pessoas escaladas. Clicar numa coluna mostra pessoas e horas do dia ao lado.
+ */
+export function PeopleTiles({ cols, unit, fill, total, avg, max, days }: {
+  cols: PeopleCol[]; unit: "day" | "month"; fill?: boolean; total: number; avg: number; max: number; days: number;
+}) {
+  const [sel, setSel] = useState<number | null>(null);
+  const top = Math.max(1, ...cols.map((c) => c.n));
+  const per = Math.max(1, Math.ceil(top / 6)); // no máximo 6 quadradinhos de altura
+  const rows = Math.ceil(top / per);
+  const c0 = sel != null ? cols[sel] : undefined;
+  const step = cols.length > 16 ? 2 : 1;
+  const h = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} h`;
+  const nf = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+  return (
+    <div className={cn("flex flex-col gap-4 md:flex-row", fill && "h-full min-h-0")}>
+      <div className={cn("min-w-0 flex-1", fill && "h-full min-h-0")}>
+        <div className={cn("flex items-end gap-[3px]", fill && "h-full overflow-hidden")}>
+          {cols.map((col, ci) => {
+            const f = Math.ceil(col.n / per);
+            return (
+              <button key={col.key} type="button" onClick={(e) => { e.stopPropagation(); setSel(sel === ci ? null : ci); }}
+                title={`${col.title}: ${col.n} ${col.n === 1 ? "pessoa" : "pessoas"}${unit === "month" ? " (média por dia)" : ""}`}
+                className={cn("flex flex-1 flex-col items-stretch gap-[3px] rounded-md p-[2px] transition-colors", fill && "justify-end", ci === sel && "bg-muted ring-1 ring-border")}>
+                {Array.from({ length: rows }, (_, r) => {
+                  const fromBottom = rows - 1 - r;
+                  const cls = fromBottom < f ? (col.extra > 0 ? "bg-foreground" : "bg-foreground/70") : col.future ? "border border-dashed border-border bg-transparent" : "border border-dashed border-border bg-muted/40";
+                  return <span key={r} className={cn("ov-grow w-full rounded-[4px]", fill ? "aspect-square max-h-6" : "h-5", cls)} style={{ animationDelay: `${ci * 25 + fromBottom * 15}ms` }} />;
+                })}
+                <span className="mt-1 shrink-0 text-center text-[10px] tabular-nums text-muted-foreground">{ci % step === 0 || ci === sel ? col.label : " "}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <SummaryPanel>
+        {c0 ? (
+          <>
+            <SummaryHead label={c0.title} value={c0.n} sub={unit === "month" ? "pessoas por dia (média)" : c0.n === 1 ? "pessoa escalada" : "pessoas escaladas"} />
+            <div className="space-y-0.5">
+              <SummaryRow dot="bg-foreground/70" label="Horas normais" value={h(c0.normal)} />
+              <SummaryRow dot="bg-foreground" label="Horas extras" value={h(c0.extra)} />
+            </div>
+          </>
+        ) : (
+          <>
+            <SummaryHead label={unit === "day" ? "Resumo do período" : "Resumo da obra"} value={total} sub="pessoas diferentes" />
+            <div className="space-y-0.5">
+              <SummaryRow label="Por dia (média)" value={nf(avg)} />
+              <SummaryRow label="No dia mais cheio" value={max} />
+              <SummaryRow label="Dias com equipe" value={days} />
+            </div>
+          </>
+        )}
+        <p className="mt-auto text-[10px] leading-relaxed text-muted-foreground">{c0 ? "Clique de novo para voltar ao resumo" : `Clique num ${unit === "day" ? "dia" : "mês"} para ver só ele`}<br />1 quadradinho = {per} {per === 1 ? "pessoa" : "pessoas"} · escuro = dia com hora extra</p>
+      </SummaryPanel>
+    </div>
+  );
+}
+
 function Legend({ cls, label }: { cls: string; label: string }) {
   return <span className="flex items-center gap-1.5"><span className={cn("h-2.5 w-2.5 rounded-[3px]", cls)} />{label}</span>;
 }
