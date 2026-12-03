@@ -289,6 +289,14 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
   return { rows, hasMirror: mirrors.length > 0, hasDays: dayRows.length > 0, period, workNames };
 }
 
+/** Parte positiva (s = 1) ou negativa (s = -1) da diferença da pessoa, somando dia a dia; sem dias, usa o total. */
+function signedPart(r: CompareRow, s: 1 | -1): number {
+  if (!r.pago) return 0;
+  const days = r.days.filter((d) => d.diff !== null);
+  if (!days.length) return r.diff !== null && Math.sign(r.diff) === s ? r.diff : 0;
+  return days.reduce((t, d) => t + (Math.sign(d.diff!) === s ? d.diff! : 0), 0);
+}
+
 /** Totais para o gráfico: com espelho, só as pessoas que têm espelho; o que fica fora (por motivo) e os dias soltos à parte. */
 export function compareTotals(rows: CompareRow[], hasMirror: boolean) {
   const base = hasMirror ? rows.filter((r) => r.pago) : rows;
@@ -299,6 +307,9 @@ export function compareTotals(rows: CompareRow[], hasMirror: boolean) {
     pagoTotal: hasMirror ? sum((r) => r.pagoTotal ?? 0) : null,
     fora: mapFora((k) => sum((r) => r.fora[k])),
     soltos: sum((r) => r.soltos),
+    /** Soma dos dias com espelho a mais (pos) e com apontado a mais (neg); pos + neg = diferença real. */
+    pos: sum((r) => signedPart(r, 1)),
+    neg: sum((r) => signedPart(r, -1)),
     people: base.length,
   };
 }
