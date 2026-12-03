@@ -10,7 +10,7 @@ import { periodOf } from "./closing";
  *  - folga/férias/atestado no HUB → 0;
  *  - está no RDO do dia → horas do RDO (presente: worked_hours ?? jornada; ausente: 0). Em dois RDOs no mesmo dia,
  *    soma só se couber na jornada; acima disso vale o maior (a mesma pessoa lançada com o dia cheio em duas obras);
- *  - escalado e alguma das obras dele teve RDO no dia sem ele → 0; escalado sem RDO → jornada do dia
+ *  - escalado e fora de RDO (a obra não fez RDO, ou fez sem ele) → jornada do dia (só zera com ausência marcada)
  *    (9 h seg–qui, 8 h sex; sábado/domingo/feriado 8 h).
  * Espelho dia a dia (timesheet_mirror_days). Ficam FORA da diferença, cada um no seu total:
  *  - Abonos: dia pago sem trabalho (abono, folga compensatória, atestado, ASO, declaração, aviso de demitido);
@@ -108,13 +108,12 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
   const daysByMirror = new Map<string, any[]>();
   for (const d of dayRows) daysByMirror.set(d.mirror_id, [...(daysByMirror.get(d.mirror_id) ?? []), d]);
 
-  const [people, allocs, rdoRows, rdoHeads, daysOff, vacations, leaves, hol, boxes, works] = await Promise.all([
+  const [people, allocs, rdoRows, daysOff, vacations, leaves, hol, boxes, works] = await Promise.all([
     fetchAll<any>((a, b) => supabase.from("collaborators").select("id, full_name, registration_number, contract_type, positions(name)").order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("daily_allocations").select("id, work_id, collaborator_id, daily_schedules!inner(schedule_date)")
       .gte("daily_schedules.schedule_date", from).lte("daily_schedules.schedule_date", to).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("rdo_workforce").select("id, work_id, collaborator_id, report_date, present, worked_hours")
       .gte("report_date", from).lte("report_date", to).order("id").range(a, b)),
-    fetchAll<any>((a, b) => supabase.from("rdos").select("id, work_id, report_date").gte("report_date", from).lte("report_date", to).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("days_off").select("collaborator_id, date, end_date").lte("date", to).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("vacations").select("collaborator_id, start_date, end_date").lte("start_date", to).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("medical_leaves").select("collaborator_id, start_date, end_date").lte("start_date", to).order("id").range(a, b)),
@@ -128,7 +127,6 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
   const holidays = new Set(((hol.data ?? []) as any[]).filter((h) => !h.city).map((h) => h.date as string));
   const jornada = (date: string) => { const w = dowOf(date); return w >= 1 && w <= 5 && !holidays.has(date) ? standardHours(date) : 8; };
   const absent = resultAbsenceCheck({ daysOff, vacations, leaves });
-  const rdoDays = new Set<string>([...rdoHeads, ...rdoRows].map((r) => `${r.work_id}|${r.report_date}`));
   const rdoByPerson = new Map<string, any[]>();
   for (const r of rdoRows) {
     if (!r.collaborator_id) continue;
@@ -157,7 +155,8 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
       const sum = hs.reduce((s, h) => s + h, 0);
       return hs.length > 1 && sum > std ? Math.max(...hs) : sum;
     }
-    return works!.some((w) => rdoDays.has(`${w}|${date}`)) ? 0 : std;
+    // Escalado e fora de RDO (a obra não fez RDO, ou fez sem ele): conta a jornada. Só zera com ausência marcada.
+    return std;
   };
   const hubOf = (id: string, date: string): HubSource => {
     const k = `${id}|${date}`;
@@ -283,8 +282,7 @@ export function daySituation(d: CompareDay): string {
   if (d.solto) return "Ponto sem escala nem RDO (dia solto)";
   if (!d.pago) return d.just ? `Sem horas no espelho: ${d.just}` : "Sem horas no espelho";
   if (d.hub === "ausencia") return "Ausência no HUB, ponto pago";
-  if (d.hub === "escala" && !d.apontado) return "Escalado, fora do RDO da obra";
-  if (d.hub === "escala") return "Escalado sem RDO (conta a jornada)";
+  if (d.hub === "escala") return Math.abs(d.diff ?? 0) < 0.05 ? "Escalado sem RDO (conta a jornada)" : `Escalado sem RDO (jornada); espelho ${(d.diff ?? 0) > 0 ? "maior" : "menor"}`;
   if (d.hub === "rdo" && !d.apontado) return "Ausente no RDO, ponto pago";
   const dd = d.diff ?? 0;
   return Math.abs(dd) < 0.05 ? "Igual" : dd > 0 ? "Espelho maior que o RDO" : "RDO maior que o espelho";
