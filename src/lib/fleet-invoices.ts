@@ -29,6 +29,17 @@ function literal(s: string): string {
 export async function pdfTexts(buf: ArrayBuffer | Uint8Array): Promise<string[]> {
   const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf);
   const raw = latin1(bytes);
+  // Fonte Identity-H (ex.: fatura do Posto Apollo juntada no iLovePDF): o texto vem em códigos <hex> traduzidos
+  // pela tabela ToUnicode de cada fonte, e cada página tem as suas fontes (/F1 de uma página ≠ /F1 da outra).
+  if (/\/Identity-H/.test(raw)) {
+    const texts = await pageTexts(bytes, raw).catch(() => []);
+    if (texts.length) return texts;
+  }
+  return streamTexts(bytes, raw);
+}
+
+/** Leitura simples: texto em claro de todos os streams, sem olhar fontes. */
+async function streamTexts(bytes: Uint8Array, raw: string): Promise<string[]> {
   const out: string[] = [];
   const re = /(?<!end)stream\r?\n/g;
   let m: RegExpExecArray | null;
@@ -53,6 +64,114 @@ export async function pdfTexts(buf: ArrayBuffer | Uint8Array): Promise<string[]>
     while ((o = ops.exec(content))) {
       if (o[1] != null) out.push(literal(o[1]));
       else out.push([...o[2]!.matchAll(/\(((?:\\.|[^\\)])*)\)/g)].map((x) => literal(x[1]!)).join(""));
+    }
+  }
+  return out.map((t) => t.trim()).filter(Boolean);
+}
+
+/** "<< ... >>" balanceado a partir de i (i aponta para o primeiro "<"). */
+function balancedDict(s: string, i: number): string {
+  let depth = 0;
+  for (let k = i; k < s.length - 1; k++) {
+    if (s[k] === "<" && s[k + 1] === "<") { depth++; k++; }
+    else if (s[k] === ">" && s[k + 1] === ">") { depth--; k++; if (!depth) return s.slice(i, k + 1); }
+  }
+  return s.slice(i);
+}
+
+/** Tabela ToUnicode (bfchar/bfrange) → código → texto. */
+function parseCMap(cmap: string): Map<number, string> {
+  const map = new Map<number, string>();
+  const utf16 = (h: string) => { let s = ""; for (let i = 0; i + 4 <= h.length; i += 4) s += String.fromCharCode(parseInt(h.slice(i, i + 4), 16)); return s; };
+  for (const block of cmap.matchAll(/beginbfchar([\s\S]*?)endbfchar/g)) {
+    for (const m of block[1]!.matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g)) map.set(parseInt(m[1]!, 16), utf16(m[2]!));
+  }
+  for (const block of cmap.matchAll(/beginbfrange([\s\S]*?)endbfrange/g)) {
+    for (const m of block[1]!.matchAll(/<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*(<[0-9A-Fa-f]+>|\[[^\]]*\])/g)) {
+      const lo = parseInt(m[1]!, 16), hi = parseInt(m[2]!, 16);
+      if (hi - lo > 0xffff) continue;
+      if (m[3]!.startsWith("[")) {
+        [...m[3]!.matchAll(/<([0-9A-Fa-f]+)>/g)].forEach((d, k) => map.set(lo + k, utf16(d[1]!)));
+      } else {
+        const start = m[3]!.slice(1, -1);
+        const last = parseInt(start.slice(-4), 16);
+        for (let c = lo; c <= hi; c++) map.set(c, utf16(start.slice(0, -4)) + String.fromCharCode(last + c - lo));
+      }
+    }
+  }
+  return map;
+}
+
+/**
+ * Texto por página, seguindo as fontes de cada uma: string (literal ou <hex>) com fonte Type0 = códigos de 2 bytes;
+ * a tabela ToUnicode da fonte traduz o código (sem tabela, vale o próprio byte, como na leitura simples).
+ */
+async function pageTexts(bytes: Uint8Array, raw: string): Promise<string[]> {
+  const objs = new Map<string, { at: number; body: string }>();
+  for (const m of raw.matchAll(/(?<![\d])(\d+)\s+\d+\s+obj\b/g)) {
+    const end = raw.indexOf("endobj", m.index!);
+    if (end > 0) objs.set(m[1]!, { at: m.index! + m[0].length, body: raw.slice(m.index! + m[0].length, end) });
+  }
+  const ref = (s: string | undefined) => s?.match(/^\s*(\d+)\s+\d+\s+R/)?.[1];
+  const dictOf = (num: string | undefined) => { const o = num ? objs.get(num) : undefined; const i = o?.body.indexOf("<<") ?? -1; return o && i >= 0 ? balancedDict(o.body, i) : ""; };
+  /** Valor de /Key num dicionário: dicionário inline ou o do objeto referenciado. */
+  const sub = (dict: string, key: string) => {
+    const i = dict.search(new RegExp(`/${key}(?![A-Za-z])`));
+    if (i < 0) return "";
+    const rest = dict.slice(i + key.length + 1);
+    const j = rest.search(/\S/);
+    return rest.slice(j, j + 2) === "<<" ? balancedDict(rest, j) : dictOf(ref(rest));
+  };
+  const stream = async (num: string): Promise<string> => {
+    const o = objs.get(num);
+    if (!o) return "";
+    const m = /stream\r?\n/.exec(o.body);
+    if (!m) return "";
+    const dict = o.body.slice(0, m.index);
+    const start = o.at + m.index + m[0].length;
+    const len = Number(dict.match(/\/Length\s+(\d+)(?!\s+\d+\s+R)/)?.[1] ?? NaN);
+    const lenRef = dict.match(/\/Length\s+(\d+)\s+\d+\s+R/)?.[1];
+    const refLen = lenRef ? Number(objs.get(lenRef)?.body.trim()) : NaN;
+    const n = Number.isFinite(len) ? len : Number.isFinite(refLen) ? refLen : raw.indexOf("endstream", start) - start;
+    const data = bytes.subarray(start, start + n);
+    return /FlateDecode/.test(dict) ? latin1(await inflate(data)) : latin1(data);
+  };
+
+  type Font = { wide: boolean; cmap: Map<number, string> | null };
+  const fontCache = new Map<string, Font>();
+  const font = async (num: string): Promise<Font> => {
+    if (fontCache.has(num)) return fontCache.get(num)!;
+    const d = dictOf(num);
+    const tu = d.match(/\/ToUnicode\s+(\d+)\s+\d+\s+R/)?.[1];
+    const f: Font = { wide: /\/Subtype\s*\/Type0/.test(d), cmap: tu ? parseCMap(await stream(tu)) : null };
+    fontCache.set(num, f);
+    return f;
+  };
+  const decode = (s: string, f: Font | undefined) => {
+    const codes: number[] = [];
+    if (f?.wide) for (let i = 0; i + 1 < s.length; i += 2) codes.push((s.charCodeAt(i) << 8) | s.charCodeAt(i + 1));
+    else for (let i = 0; i < s.length; i++) codes.push(s.charCodeAt(i));
+    return codes.map((c) => f?.cmap?.get(c) ?? (f?.wide ? "" : String.fromCharCode(c))).join("");
+  };
+  const str = (tok: string) => tok.startsWith("(") ? literal(tok.slice(1, -1))
+    : (tok.slice(1, -1).replace(/\s+/g, "") + (tok.replace(/[<>\s]/g, "").length % 2 ? "0" : "")).replace(/../g, (h) => String.fromCharCode(parseInt(h, 16)));
+
+  const out: string[] = [];
+  for (const [num, o] of objs) {
+    if (!/\/Type\s*\/Page(?![a-zA-Z])/.test(o.body)) continue;
+    const page = dictOf(num);
+    const fontsDict = sub(sub(page, "Resources"), "Font");
+    const fonts = new Map<string, string>();
+    for (const m of fontsDict.matchAll(/\/([^\s/<>[\]()]+)\s+(\d+)\s+\d+\s+R/g)) fonts.set(m[1]!, m[2]!);
+    const contents = page.match(/\/Contents\s*(\[[^\]]*\]|\d+\s+\d+\s+R)/)?.[1] ?? "";
+    let content = "";
+    for (const r of contents.matchAll(/(\d+)\s+\d+\s+R/g)) content += `${await stream(r[1]!)}\n`;
+    let current: Font | undefined;
+    const ops = /\/([^\s/<>[\]()]+)\s+-?[\d.]+\s+Tf|\[((?:\\.|[^\]\\])*)\]\s*TJ|(\((?:\\.|[^\\)])*\)|<[0-9A-Fa-f\s]*>)\s*(?:Tj|'|")/gs;
+    for (const m of content.matchAll(ops)) {
+      if (m[1]) { const fnum = fonts.get(m[1]); current = fnum ? await font(fnum) : undefined; continue; }
+      const toks = m[2] != null ? [...m[2].matchAll(/\((?:\\.|[^\\)])*\)|<[0-9A-Fa-f\s]*>/g)].map((t) => t[0]) : [m[3]!];
+      out.push(toks.map((t) => decode(str(t), current)).join(""));
     }
   }
   return out.map((t) => t.trim()).filter(Boolean);

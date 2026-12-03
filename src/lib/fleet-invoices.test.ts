@@ -56,6 +56,35 @@ describe("fatura do posto (PDF)", () => {
     });
     expect(invoiceNumber(f.number)).toBe("001105629");
   });
+  it("lê texto em fonte Identity-H pela tabela ToUnicode de cada página (PDF do iLovePDF)", async () => {
+    const pdf = `%PDF-1.4
+1 0 obj
+<< /Type /Page /Resources << /Font << /F1 2 0 R >> >> /Contents 4 0 R >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /ToUnicode 3 0 R >>
+endobj
+3 0 obj
+<< /Length 120 >>
+stream
+1 beginbfchar
+<0028> <0045>
+endbfchar
+1 beginbfrange
+<0024> <0026> <0041>
+endbfrange
+endstream
+endobj
+4 0 obj
+<< /Length 40 >>
+stream
+BT /F1 9 Tf <0028002400250026> Tj ET
+endstream
+endobj
+`;
+    const b = Uint8Array.from(pdf, (c) => c.charCodeAt(0) & 0xff);
+    expect(await pdfTexts(b)).toEqual(["EABC"]);
+  });
   it("lê a fatura do Posto Apollo (extrato a prazo + boleto)", () => {
     const texts = ["EXTRATO DE NOTAS A PRAZO EM ABERTO (DETALHADO)", "COMERCIAL DE COMBUSTIVEIS APOLLO ANHANGUERA LTDA", "Período de 02/11/2026 à 15/11/2026",
       "(=) R$ 217,13", "TOTAL A PAGAR", "Emitido em 16/11/2026 às 13:27:19", "Vencimento", "25/11/2026", "Data do documento", "17/11/2026",
