@@ -33,8 +33,12 @@ export function HoursCompareCard({ month }: { month: string }) {
           </div>
           <div className="mt-auto flex h-16 items-end gap-3">
             {groups.map((g) => (
-              <div key={g.label} className="flex min-w-0 flex-1 flex-col items-center gap-1">
-                <div className="flex h-11 w-full items-end justify-center gap-1">
+              <div key={g.label} className="flex min-w-0 flex-1 flex-col items-center gap-0.5">
+                {g.p !== null && (() => { const dd = g.p - g.a; return (
+                  <span title={`${g.label}: espelho − apontado`} className={cn("text-[10px] font-semibold leading-none tabular-nums", dd > 0.5 ? "text-amber-600 dark:text-amber-400" : dd < -0.5 ? "text-sky-600 dark:text-sky-400" : "text-muted-foreground")}>
+                    {Math.abs(dd) < 0.5 ? "0 h" : `${sign(dd)}${hFmt(Math.abs(dd))}`}
+                  </span>); })()}
+                <div className="flex h-9 w-full items-end justify-center gap-1">
                   <div title={`${g.label} apontado: ${hFmt(g.a)}`} className="ov-grow w-1/3 rounded-t bg-foreground/35" style={{ height: `${(g.a / max) * 100}%` }} />
                   {g.p !== null && <div title={`${g.label} espelho: ${hFmt(g.p)}`} className="ov-grow w-1/3 rounded-t bg-foreground" style={{ height: `${(g.p / max) * 100}%`, animationDelay: "90ms" }} />}
                 </div>
