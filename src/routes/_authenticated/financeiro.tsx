@@ -227,7 +227,7 @@ function Overview() {
                   </thead>
                   <tbody>
                     {!shown.length && <tr><td colSpan={9} className="px-3 py-4 text-muted-foreground">Nenhuma movimentação no período.</td></tr>}
-                    {[...shown].sort((a, b) => b.lines.reduce((x, l) => x + l.billed, 0) - a.lines.reduce((x, l) => x + l.billed, 0)).map((g) => {
+                    {[...shown].sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" })).map((g) => {
                       const gb = g.lines.reduce((a, l) => a + l.billed, 0), gm = g.lines.reduce((a, l) => a + l.margin, 0), gc = g.lines.reduce((a, l) => a + cost(l), 0);
                       const gComp = g.lines.reduce((a, l) => a + (l.monthPct != null && l.margin ? l.margin / (l.monthPct / 100) : 0), 0);
                       const isOpen = !closed.has(g.key);
