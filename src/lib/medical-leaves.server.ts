@@ -97,6 +97,18 @@ async function processRuns(k: Keys, months: string[], runs: { id: string; folder
         if (files.length) check(await db.from("medical_leave_sync_files").upsert(files.map(f => ({ drive_item_id:f.id,name:f.name,folder:run.folder })), { onConflict:"drive_item_id",ignoreDuplicates:true }));
         const alreadyDone = files.filter(f => done.has(f.id)).map(f => f.id);
         if (alreadyDone.length) check(await db.from("medical_leave_sync_files").update({status:"done"}).in("drive_item_id",alreadyDone));
+        // Renomeação que falhou antes (sem permissão de gravação): tenta de novo; se já foi renomeado à mão, limpa o aviso.
+        let renameDenied = false;
+        for (const t of tracked.filter(t => t.status === "done" && t.suggested_name)) {
+          const f = files.find(x => x.id === t.drive_item_id), target = t.suggested_name!;
+          if (!f || renameDenied || Date.now() > deadline) continue;
+          if (f.name !== target && items.some(i => i.id !== f.id && i.name.toLowerCase() === target.toLowerCase())) continue;
+          const warn = f.name === target ? null : await rename(f.id, target, k);
+          if (warn) { renameDenied = warn.includes("permissão de gravação"); continue; }
+          if (f.name !== target) { r.renamed++; f.name = target; }
+          check(await db.from("medical_leave_sync_files").update({ name: target, last_error: null, suggested_name: null, updated_at: new Date().toISOString() }).eq("drive_item_id", f.id));
+          check(await db.from("medical_leaves").update({ file_path: `${run.folder}/${target}` }).eq("drive_item_id", f.id));
+        }
         const queue = files.filter(f => !done.has(f.id) && previous.get(f.id)?.status !== "done");
         r.pending = queue.length; await save();
         const taken = new Set(items.map(i => i.name.toLowerCase())); let cursor = 0;
