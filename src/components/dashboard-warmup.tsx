@@ -41,6 +41,7 @@ export function DashboardWarmup() {
       { path: "/remuneracao", ok: anyOf("/remuneracao") },
       { path: "/atividades", ok: anyOf("/atividades") },
       { path: "/frota", ok: anyOf("/frota") },
+      { path: "/andaimes", ok: anyOf("/andaimes") },
     ].filter((x) => x.ok).map((x) => x.path);
     if (!list.length) return;
     let cancelled = false;

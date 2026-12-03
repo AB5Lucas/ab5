@@ -151,6 +151,7 @@ const RAW_GROUPS: MenuGroup[] = [
   {
     label: "Andaimes",
     icon: Boxes,
+    overview: "/andaimes",
     items: [
       { title: "Inventário", url: "/andaimes/inventario", icon: ClipboardList },
       { title: "Estoque", url: "/andaimes/estoque", icon: Boxes },

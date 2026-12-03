@@ -33,6 +33,7 @@ import { Route as AuthenticatedAdminConfiguracoesRouteImport } from './routes/_a
 import { Route as AuthenticatedAdminUsuariosRouteImport } from './routes/_authenticated/admin.usuarios'
 import { Route as AuthenticatedAlmoxarifadoCadastrosRouteImport } from './routes/_authenticated/almoxarifado.cadastros'
 import { Route as AuthenticatedAlmoxarifadoRequisicoesRouteImport } from './routes/_authenticated/almoxarifado.requisicoes'
+import { Route as AuthenticatedAndaimesIndexRouteImport } from './routes/_authenticated/andaimes.index'
 import { Route as AuthenticatedAndaimesAcompanhamentoRouteImport } from './routes/_authenticated/andaimes.acompanhamento'
 import { Route as AuthenticatedAndaimesEstoqueRouteImport } from './routes/_authenticated/andaimes.estoque'
 import { Route as AuthenticatedAndaimesInventarioRouteImport } from './routes/_authenticated/andaimes.inventario'
@@ -215,6 +216,12 @@ const AuthenticatedAlmoxarifadoRequisicoesRoute =
   AuthenticatedAlmoxarifadoRequisicoesRouteImport.update({
     id: '/almoxarifado/requisicoes',
     path: '/almoxarifado/requisicoes',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAndaimesIndexRoute =
+  AuthenticatedAndaimesIndexRouteImport.update({
+    id: '/andaimes/',
+    path: '/andaimes/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedAndaimesAcompanhamentoRoute =
@@ -591,6 +598,7 @@ export interface FileRoutesByFullPath {
   '/veiculos/motoristas': typeof AuthenticatedVeiculosMotoristasRoute
   '/veiculos/relatorios': typeof AuthenticatedVeiculosRelatoriosRoute
   '/veiculos/transporte': typeof AuthenticatedVeiculosTransporteRoute
+  '/andaimes/': typeof AuthenticatedAndaimesIndexRoute
   '/ausencias/': typeof AuthenticatedAusenciasIndexRoute
   '/colaboradores/': typeof AuthenticatedColaboradoresIndexRoute
   '/documentos/': typeof AuthenticatedDocumentosIndexRoute
@@ -668,6 +676,7 @@ export interface FileRoutesByTo {
   '/veiculos/motoristas': typeof AuthenticatedVeiculosMotoristasRoute
   '/veiculos/relatorios': typeof AuthenticatedVeiculosRelatoriosRoute
   '/veiculos/transporte': typeof AuthenticatedVeiculosTransporteRoute
+  '/andaimes': typeof AuthenticatedAndaimesIndexRoute
   '/ausencias': typeof AuthenticatedAusenciasIndexRoute
   '/colaboradores': typeof AuthenticatedColaboradoresIndexRoute
   '/documentos': typeof AuthenticatedDocumentosIndexRoute
@@ -747,6 +756,7 @@ export interface FileRoutesById {
   '/_authenticated/veiculos/motoristas': typeof AuthenticatedVeiculosMotoristasRoute
   '/_authenticated/veiculos/relatorios': typeof AuthenticatedVeiculosRelatoriosRoute
   '/_authenticated/veiculos/transporte': typeof AuthenticatedVeiculosTransporteRoute
+  '/_authenticated/andaimes/': typeof AuthenticatedAndaimesIndexRoute
   '/_authenticated/ausencias/': typeof AuthenticatedAusenciasIndexRoute
   '/_authenticated/colaboradores/': typeof AuthenticatedColaboradoresIndexRoute
   '/_authenticated/documentos/': typeof AuthenticatedDocumentosIndexRoute
@@ -826,6 +836,7 @@ export interface FileRouteTypes {
     | '/veiculos/motoristas'
     | '/veiculos/relatorios'
     | '/veiculos/transporte'
+    | '/andaimes/'
     | '/ausencias/'
     | '/colaboradores/'
     | '/documentos/'
@@ -903,6 +914,7 @@ export interface FileRouteTypes {
     | '/veiculos/motoristas'
     | '/veiculos/relatorios'
     | '/veiculos/transporte'
+    | '/andaimes'
     | '/ausencias'
     | '/colaboradores'
     | '/documentos'
@@ -981,6 +993,7 @@ export interface FileRouteTypes {
     | '/_authenticated/veiculos/motoristas'
     | '/_authenticated/veiculos/relatorios'
     | '/_authenticated/veiculos/transporte'
+    | '/_authenticated/andaimes/'
     | '/_authenticated/ausencias/'
     | '/_authenticated/colaboradores/'
     | '/_authenticated/documentos/'
@@ -1173,6 +1186,13 @@ declare module '@tanstack/react-router' {
       path: '/almoxarifado/requisicoes'
       fullPath: '/almoxarifado/requisicoes'
       preLoaderRoute: typeof AuthenticatedAlmoxarifadoRequisicoesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/andaimes/': {
+      id: '/_authenticated/andaimes/'
+      path: '/andaimes'
+      fullPath: '/andaimes/'
+      preLoaderRoute: typeof AuthenticatedAndaimesIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/andaimes/acompanhamento': {
@@ -1603,6 +1623,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedVeiculosMotoristasRoute: typeof AuthenticatedVeiculosMotoristasRoute
   AuthenticatedVeiculosRelatoriosRoute: typeof AuthenticatedVeiculosRelatoriosRoute
   AuthenticatedVeiculosTransporteRoute: typeof AuthenticatedVeiculosTransporteRoute
+  AuthenticatedAndaimesIndexRoute: typeof AuthenticatedAndaimesIndexRoute
   AuthenticatedAusenciasIndexRoute: typeof AuthenticatedAusenciasIndexRoute
   AuthenticatedColaboradoresIndexRoute: typeof AuthenticatedColaboradoresIndexRoute
   AuthenticatedDocumentosIndexRoute: typeof AuthenticatedDocumentosIndexRoute
@@ -1693,6 +1714,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedVeiculosMotoristasRoute: AuthenticatedVeiculosMotoristasRoute,
   AuthenticatedVeiculosRelatoriosRoute: AuthenticatedVeiculosRelatoriosRoute,
   AuthenticatedVeiculosTransporteRoute: AuthenticatedVeiculosTransporteRoute,
+  AuthenticatedAndaimesIndexRoute: AuthenticatedAndaimesIndexRoute,
   AuthenticatedAusenciasIndexRoute: AuthenticatedAusenciasIndexRoute,
   AuthenticatedColaboradoresIndexRoute: AuthenticatedColaboradoresIndexRoute,
   AuthenticatedDocumentosIndexRoute: AuthenticatedDocumentosIndexRoute,
