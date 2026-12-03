@@ -119,6 +119,19 @@ export function prevOption(options: Option[], index: number): Option | null {
   return options[(index - 1 + options.length) % options.length]!;
 }
 
+/**
+ * Parcelas do pagamento em dias ("30/60/90", "28 35 42 DDL", "0" = à vista). null = não é uma lista de dias
+ * (ex.: "cartão em 10x"). O prazo médio (payment_days) é a média das parcelas.
+ */
+export function parseInstallments(text: string | null | undefined): number[] | null {
+  const t = (text ?? "").trim().toUpperCase().replace(/\s*(DDL|DIAS?|D)\s*$/, "");
+  if (/^[ÀA] VISTA$/.test(t)) return [0];
+  if (!/^\d{1,3}(\s*[/;,\s+-]\s*\d{1,3})*$/.test(t)) return null;
+  return t.split(/[^\d]+/).filter(Boolean).map(Number);
+}
+export const installmentsTerms = (days: number[]) => (days.length === 1 && days[0] === 0 ? "À vista" : `${days.join("/")} DDL`);
+export const installmentsAvg = (days: number[]) => Math.round(days.reduce((s, d) => s + d, 0) / days.length);
+
 /** Próxima melhor escolha (dá a volta para a primeira). */
 export function nextOption(options: Option[], index: number): Option | null {
   if (options.length < 2) return null;
@@ -259,4 +272,6 @@ Leia a cotação e devolva SOMENTE um JSON, sem texto em volta, no formato:
  "faturamento_minimo": valor do faturamento/pedido mínimo em reais (0 se escrito que não há mínimo; null se não estiver escrito),
  "itens": [{"descricao": "descrição do item na cotação", "quantidade": número, "unidade": "unidade como na cotação", "valor_unitario": número, "valor_total": número,
             "item_sc": número do item da solicitação que este item atende, ou null se não atende nenhum}]}
-Regras: valores como número (ex.: 1434.98); use null no que não estiver escrito ou estiver ilegível; não invente itens nem valores.`;
+Regras: valores como número (ex.: 1434.98); use null no que não estiver escrito ou estiver ilegível; não invente itens nem valores.
+PREÇO A PRAZO: a empresa compra sempre a prazo/parcelado. Se houver dois preços (à vista, Pix, boleto à vista ou com desconto × a prazo, parcelado, cartão ou "em outros meios"),
+use SEMPRE o preço a prazo/parcelado (o maior, sem o desconto à vista) em valor_unitario, valor_total e total, e a condição parcelada em condicao_pagamento (ex.: "30/60/90 DDL", "cartão em 10x").`;

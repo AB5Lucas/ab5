@@ -66,7 +66,7 @@ export const readPurchaseQuote = createServerFn({ method: "POST" })
           // Dados estruturados (preço do anúncio) costumam vir em JSON-LD/meta.
           const meta = [...html.matchAll(/<meta[^>]+(?:property|name)="(?:og:title|og:description|product:price:amount|product:price:currency|twitter:data1)"[^>]*>/gi)].map((m) => m[0]).join("\n").slice(0, 4000);
           const ld = [...html.matchAll(/<script[^>]+application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => m[1]).join("\n").slice(0, 12000);
-          text = await askAi(key, [{ type: "text", text: `${prompt}\n\nEsta cotação é uma página de produto/loja na internet (${q.file_path}). Fornecedor = a loja; prazo de pagamento = 0 se não houver; um item com o preço anunciado.\n\nMetadados:\n${meta}\n\nJSON-LD:\n${ld}\n\nTexto da página:\n${body}` }]);
+          text = await askAi(key, [{ type: "text", text: `${prompt}\n\nEsta cotação é uma página de produto/loja na internet (${q.file_path}). Fornecedor = a loja; prazo de pagamento = 0 se não houver; um item com o preço anunciado A PRAZO: os metadados/JSON-LD costumam trazer o preço à vista/Pix com desconto; se o texto da página mostrar outro preço "em outros meios", parcelado ou no cartão (ex.: "R$ 209,93 no Pix ou R$ 218,68 em outros meios"), use o maior, o a prazo.\n\nMetadados:\n${meta}\n\nJSON-LD:\n${ld}\n\nTexto da página:\n${body}` }]);
         }
       } catch (e) { return fail((e as Error).message); }
       return await save(text);

@@ -22,7 +22,7 @@ import { Pill, todayISO, useClientsList, useScUsers } from "@/components/compras
 import { QuoteMatchingDialog, QuotesAttachDialog, importRequesterQuotes, openQuoteFile, useRecData, type RecData } from "@/components/compras/quotes";
 import {
   CRITERIA, RULE_LABEL, approvalRule, budgetSignal, itemsOverBudget, nextOption, prevOption, recommendation, scBudget, type Criterion, type FaRule, type RecRow,
-  faOutcome, type FaOutcome, minOrderState, purchaseTotalsByQuote } from "@/lib/purchase-quotes";
+  faOutcome, type FaOutcome, minOrderState, purchaseTotalsByQuote, parseInstallments, installmentsTerms, installmentsAvg } from "@/lib/purchase-quotes";
 import { brl, itemStatusClass, statusClass, statusDot } from "@/lib/purchase-requests";
 import { summarizeRecommendation } from "@/lib/purchase-quotes.functions";
 import { cn } from "@/lib/utils";
@@ -751,8 +751,12 @@ function QuotesTable({ data, purchase, editable, onChanged }: { data: RecData; p
                   title={st === "ok" ? "Compra atinge o faturamento mínimo" : `Compra abaixo do faturamento mínimo (${brl(q.min_order)})`} /> : null;
               })()}{q.supplier ?? "—"}{q.source === "solicitante" && <span className="ml-1 text-muted-foreground">(solicitante)</span>}</TableCell>
               <TableCell>{q.quote_number ?? "—"}</TableCell>
-              <TableCell>{q.payment_terms ?? "—"}</TableCell>
-              <TableCell>{q.payment_days != null ? `${q.payment_days} d` : "—"}</TableCell>
+              <TableCell>{editable ? <PaymentTermsInput quoteId={q.id} terms={q.payment_terms} days={q.payment_days} onSaved={onChanged} /> : q.payment_terms ?? "—"}</TableCell>
+              <TableCell className="whitespace-nowrap">{(() => {
+                const parts = parseInstallments(q.payment_terms);
+                const avg = q.payment_days != null ? `${q.payment_days} d` : "—";
+                return parts && parts.length > 1 ? `${parts.length}x · média ${avg}` : avg;
+              })()}</TableCell>
               <TableCell>{q.delivery_days != null ? `${q.delivery_days} d` : "—"}</TableCell>
               <TableCell className="tabular-nums">{editable ? <FreightInput quoteId={q.id} value={q.freight} onSaved={onChanged} />
                 : q.freight == null ? "—" : Number(q.freight) === 0 ? "Grátis" : brl(q.freight)}</TableCell>
@@ -789,6 +793,36 @@ function FreeTruck({ className }: { className?: string }) {
 }
 
 /** Frete da cotação digitado pelo comprador (grava ao sair do campo; vazio = não informado; 0 = grátis). */
+/**
+ * Condição de pagamento em parcelas: o comprador digita os dias de cada parcela ("30/60/90"; "0" = à vista).
+ * Grava "30/60/90 DDL" e o prazo médio (60 d), que conta no critério Condição de pagamento.
+ */
+function PaymentTermsInput({ quoteId, terms, days, onSaved }: { quoteId: string; terms: string | null; days: number | null; onSaved: () => void }) {
+  const fmt = () => parseInstallments(terms)?.join("/") ?? "";
+  const [txt, setTxt] = useState(fmt);
+  useEffect(() => { setTxt(fmt()); }, [terms]); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = async () => {
+    const t = txt.trim();
+    if (t === fmt()) return;
+    if (t === "") { setTxt(fmt()); return; }
+    const parts = parseInstallments(t);
+    if (!parts || parts.some((d) => d > 720)) { toast.error("Pagamento: digite os dias de cada parcela, ex.: 30/60/90 (0 = à vista)"); setTxt(fmt()); return; }
+    const { error } = await supabase.from("purchase_quotes")
+      .update({ payment_terms: installmentsTerms(parts), payment_days: installmentsAvg(parts) } as never).eq("id", quoteId);
+    if (error) { toast.error(error.message); return; }
+    onSaved();
+  };
+  const parts = parseInstallments(txt);
+  return (
+    <div className="flex items-center gap-1">
+      <Input className="h-7 w-28 text-xs tabular-nums" placeholder={terms && !parseInstallments(terms) ? terms : "30/60/90"} value={txt}
+        onChange={(e) => setTxt(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+        aria-label="Parcelas do pagamento (dias)" title={`Dias de cada parcela separados por barra (ex.: 30/60/90; 0 = à vista)${terms ? `. Na cotação: ${terms}` : ""}${days != null ? ` · média ${days} d` : ""}`} />
+      {parts && parts.length > 1 && <span className="text-[10px] text-muted-foreground">{parts.length}x</span>}
+    </div>
+  );
+}
+
 function FreightInput({ quoteId, value, onSaved }: { quoteId: string; value: number | null; onSaved: () => void }) {
   const fmt = (v: number | null) => (v == null ? "" : String(v).replace(".", ","));
   const [txt, setTxt] = useState(fmt(value));

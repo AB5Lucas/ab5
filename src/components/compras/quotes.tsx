@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { readPurchaseQuote } from "@/lib/purchase-quotes.functions";
 import { priceInScUnit, quoteUnitPrice, type QuoteItemLite, type QuoteLite } from "@/lib/purchase-quotes";
 import { brl } from "@/lib/purchase-requests";
+import { showFileInApp } from "@/lib/file-viewer";
 import type { ScRow } from "@/components/compras/sc-shared";
 
 export type RecItem = {
@@ -58,9 +59,12 @@ export function useRecData(id: string | null) {
 /** Abre o arquivo da cotação (link assinado do bucket). */
 export async function openQuoteFile(path: string) {
   if (/^https?:\/\//.test(path)) { window.open(path, "_blank", "noopener"); return; }
-  const { data, error } = await supabase.storage.from("purchase-photos").createSignedUrl(path, 600);
-  if (error || !data) { toast.error(error?.message ?? "Arquivo indisponível"); return; }
-  window.open(data.signedUrl, "_blank", "noopener");
+  // Baixa pelo app e mostra aqui mesmo: o Edge bloqueia o endereço do armazenamento aberto em nova aba.
+  const t = toast.loading("Abrindo a cotação…");
+  const { data, error } = await supabase.storage.from("purchase-photos").download(path);
+  if (error || !data) { toast.error(error?.message ?? "Arquivo indisponível", { id: t }); return; }
+  toast.dismiss(t);
+  await showFileInApp(data, baseName(path));
 }
 
 const baseName = (p: string) => p.split("/").pop()!.replace(/^[0-9a-f-]{36}-/, "");
