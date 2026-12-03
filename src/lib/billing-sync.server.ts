@@ -21,13 +21,13 @@ async function readExcel(path: string, credentials: Credentials): Promise<any> {
 /** Finds "VENDAS SERVIÇOS <ano>.xlsx"; in the first 7 days of a new year falls back to the previous year's file. */
 async function resolveWorkbook(credentials: Credentials) {
   const now = new Date(); const year = now.getUTCFullYear();
-  const list = await readExcel(`${DRIVE}/items/${FOLDER}/children?$select=id,name&$top=200`, credentials);
-  const find = (y: number) => (list.value as { id: string; name: string }[]).find(i => new RegExp(`^VENDAS SERVI[ÇC]OS\\s*${y}\\s*\\.xlsx$`, "i").test(i.name.trim()));
+  const list = await readExcel(`${DRIVE}/items/${FOLDER}/children?$select=id,name,webUrl&$top=200`, credentials);
+  const find = (y: number) => (list.value as { id: string; name: string; webUrl?: string }[]).find(i => new RegExp(`^VENDAS SERVI[ÇC]OS\\s*${y}\\s*\\.xlsx$`, "i").test(i.name.trim()));
   const cur = find(year);
-  if (cur) return { id: cur.id, name: cur.name.trim(), waiting: false };
+  if (cur) return { id: cur.id, name: cur.name.trim(), webUrl: cur.webUrl ?? null, waiting: false };
   const dayOfYear = (now.getTime() - Date.UTC(year, 0, 1)) / 86400000;
   const prev = find(year - 1);
-  if (prev && dayOfYear < 7) return { id: prev.id, name: prev.name.trim(), waiting: true };
+  if (prev && dayOfYear < 7) return { id: prev.id, name: prev.name.trim(), webUrl: prev.webUrl ?? null, waiting: true };
   throw new Error(`Planilha VENDAS SERVIÇOS ${year} não encontrada na pasta FATURAMENTO - SERVIÇOS`);
 }
 export async function executeBillingSync(credentials: Credentials, kind: string) {
@@ -61,4 +61,10 @@ export async function executeBillingSync(credentials: Credentials, kind: string)
     await supabaseAdmin.from("billing_sync_runs").update({ status: "error", finished_at: new Date().toISOString(), errors: 1, error_message: message }).eq("id", runId);
     throw error;
   }
+}
+/** Link da planilha VENDAS SERVIÇOS do ano (a mesma que a sincronização lê), para abrir no Excel Online. */
+export async function billingWorkbookLink(credentials: Credentials) {
+  const wb = await resolveWorkbook(credentials);
+  if (!wb.webUrl) throw new Error(`Link da planilha ${wb.name} indisponível`);
+  return { name: wb.name, url: wb.webUrl };
 }

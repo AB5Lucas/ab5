@@ -60,3 +60,13 @@ export const setTcProductNow = createServerFn({ method: "POST" }).middleware([re
   if (!lovableKey || !excelKey) return { status: "saved" };
   return executeTcSync({ lovableKey, excelKey }, "manual");
 });
+/** Faturamento: link da planilha VENDAS SERVIÇOS <ano>.xlsx (a mesma que a sincronização lê), para o botão "Abrir planilha". */
+export const billingWorkbookLinkNow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
+  const { data: ok } = await context.supabase.rpc("can_access_page", { _path: "/relatorios/sincronizacao" });
+  if (!ok) throw new Error("Você não tem acesso ao Faturamento");
+  const lovableKey = process.env["LOVABLE_API_KEY"];
+  const excelKey = process.env["MICROSOFT_EXCEL_API_KEY"];
+  if (!lovableKey || !excelKey) throw new Error("Conexão do Excel indisponível");
+  const { billingWorkbookLink } = await import("./billing-sync.server");
+  return billingWorkbookLink({ lovableKey, excelKey });
+});

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Download, ChevronLeft, ChevronRight, Eye, RefreshCw, Save, CheckCircle2, AlertTriangle, CircleOff, CircleHelp, Replace, FilePlus2 } from "lucide-react";
+import { Download, ChevronLeft, ChevronRight, Eye, RefreshCw, Save, CheckCircle2, AlertTriangle, CircleOff, CircleHelp, Replace, FilePlus2, ExternalLink } from "lucide-react";
 import { BillingReplaceDialog } from "@/components/billing-replace-dialog";
 import { BillingPostDialog } from "@/components/billing-post-dialog";
 import { DateRangePicker } from "@/components/date-range-picker";
@@ -24,7 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { BadgeDot, useBillingBadges } from "@/hooks/use-nav-badges";
 import { BILLING_METHODS, BILLING_STATES, BILLING_START, moneyCents } from "@/lib/billing-sync";
-import { syncBillingNow } from "@/lib/billing-sync.functions";
+import { billingWorkbookLinkNow, syncBillingNow } from "@/lib/billing-sync.functions";
 import { fetchAll } from "@/lib/fetch-all";
 import type { Database } from "@/integrations/supabase/types";
 type Note = Database["public"]["Tables"]["billing_sync_notes"]["Row"];
@@ -51,7 +51,9 @@ function Filter({label,value,onChange,options}:{label:string;value:string;onChan
   return <div className="w-48"><Label>{label}</Label><Select value={value} onValueChange={onChange}><SelectTrigger aria-label={label}><SelectValue/></SelectTrigger><SelectContent>{Object.entries(options).map(([k,v])=><SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent></Select></div>;
 }
 function ServicesBilling() {
-  const qc=useQueryClient();const {isAdmin}=useCurrentUser();const sync=useServerFn(syncBillingNow);
+  const qc=useQueryClient();const {isAdmin}=useCurrentUser();const sync=useServerFn(syncBillingNow);const workbookLink=useServerFn(billingWorkbookLinkNow);const [opening,setOpening]=useState(false);
+  // Abre a planilha VENDAS SERVIÇOS do ano numa aba nova (a aba nasce no clique para o navegador não bloquear).
+  async function openSheet(){const win=window.open("about:blank","_blank");setOpening(true);try{const r=await workbookLink();if(win)win.location.href=r.url;else window.open(r.url,"_blank","noopener");}catch(e){win?.close();toast.error(e instanceof Error?e.message:"Não foi possível abrir a planilha");}finally{setOpening(false);}}
   const [start,setStart]=useState(BILLING_START);const [end,setEnd]=useState("");const [search,setSearch]=useState("");const [client,setClient]=useState("all");const [state,setState]=useState("all");const [method,setMethod]=useState("all");
   const [sort,setSort]=useState("date-desc");const [page,setPage]=useState(0);const [detail,setDetail]=useState<Note|null>(null);const [replacing,setReplacing]=useState<Note|null>(null);const [posting,setPosting]=useState<Note|null>(null);const [tolerance,setTolerance]=useState("");
   const refresh=async()=>{await Promise.all([qc.invalidateQueries({queryKey:["billing-sync"]}),qc.invalidateQueries({queryKey:["work-result"]}),qc.invalidateQueries({queryKey:["fin-active"]}),qc.invalidateQueries({queryKey:["orders-all-v3"]})]);};
@@ -79,7 +81,7 @@ function ServicesBilling() {
     const csv=[headers,...cells].map(row=>row.map(v=>`"${String(v??"").replace(/"/g,'""')}"`).join(";")).join("\r\n");const url=URL.createObjectURL(new Blob(["\ufeff",csv],{type:"text/csv;charset=utf-8"}));const a=document.createElement("a");a.href=url;a.download="sincronizacao-faturamentos.csv";a.click();URL.revokeObjectURL(url);
   }
   return <div className="space-y-5">
-    <div className="flex justify-end">{<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={exportNotes} disabled={!filtered.length}><Download className="h-4 w-4"/>Exportar</Button><Button onClick={()=>execute.mutate()} disabled={execute.isPending||last?.status==="running"}><RefreshCw className={`h-4 w-4 ${execute.isPending?"animate-spin":""}`}/>{execute.isPending?"Sincronizando…":"Sincronizar"}</Button></div>}</div>
+    <div className="flex justify-end">{<div className="flex flex-wrap gap-2"><Button variant="outline" onClick={exportNotes} disabled={!filtered.length}><Download className="h-4 w-4"/>Exportar</Button><Button variant="outline" onClick={openSheet} disabled={opening} title="Abrir a planilha VENDAS SERVIÇOS do ano no Excel"><ExternalLink className="h-4 w-4"/>{opening?"Abrindo…":"Abrir planilha"}</Button><Button onClick={()=>execute.mutate()} disabled={execute.isPending||last?.status==="running"}><RefreshCw className={`h-4 w-4 ${execute.isPending?"animate-spin":""}`}/>{execute.isPending?"Sincronizando…":"Sincronizar"}</Button></div>}</div>
     <div className="flex flex-wrap justify-between gap-4 border-b border-border pb-4 text-sm"><div><p className="font-medium">{last?.file_path||"VENDAS SERVIÇOS (ano atual).xlsx"}</p><p className="text-muted-foreground">Início da operação: 01/10/2026 · Consulta diária às 06h</p></div><div><p>Última execução: <strong>{date(last?.started_at??null)}</strong></p><p className="text-muted-foreground">{last?`${runStatus[last.status]??last.status} · ${last.analyzed} analisadas · ${last.inserted} novas · ${last.updated} atualizadas · ${last.cancelled} canceladas`:"Nenhuma execução registrada"}</p></div></div>
     {last?.error_message&&<div role="alert" className="rounded-md border border-destructive/30 p-3 text-sm text-destructive">{last.error_message}</div>}
     {(notes.error||runs.error)&&<div role="alert" className="text-sm text-destructive">Não foi possível carregar o acompanhamento. <Button variant="link" onClick={()=>refresh()}>Tentar novamente</Button></div>}
