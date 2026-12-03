@@ -154,8 +154,10 @@ function RdoPage() {
               <Input type="date" className="h-12" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
             </div>
           </div>
-          {work ? <RdoEditor key={`${work.id}-${date}`} work={work} date={date} /> : (
-            <p className="panel p-6 text-center text-sm text-muted-foreground">Selecione a obra para começar.</p>
+          {work ? <RdoEditor key={`${work.id}-${date}`} work={work} date={date} /> : mode === "client" && general.error ? (
+            <p className="panel p-6 text-center text-sm text-destructive">Não foi possível abrir o RDO Geral: {(general.error as Error).message}</p>
+          ) : (
+            <p className="panel p-6 text-center text-sm text-muted-foreground">{mode === "client" ? (clientId ? "Abrindo o RDO Geral…" : "Selecione o cliente para começar.") : "Selecione a obra para começar."}</p>
           )}
         </TabsContent>
         <TabsContent value="history">
