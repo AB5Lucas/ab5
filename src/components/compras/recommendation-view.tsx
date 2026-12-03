@@ -274,7 +274,8 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
         const prev = prevOption(x.options, x.index);
         return (
           <div className="flex items-center gap-1">
-            {editable && prev && x.options.length > 2 && (
+            {/* Anterior sempre junto da Próxima (com 2 opções as duas levam à outra cotação). */}
+            {editable && prev && (
               <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" title={`Escolha anterior: ${prev.quote.supplier ?? "—"} · ${brl(prev.total)}`} disabled={choose.isPending}
                 onClick={() => {
                   const qi = x.options.indexOf(prev) === 0 ? null : prev.quoteItem.id;
