@@ -3415,6 +3415,304 @@ export type Database = {
         }
         Relationships: []
       }
+      backup_saldo_entrada_20261203_entries: {
+        Row: {
+          amount: number | null
+          category: string | null
+          competence_month: string | null
+          created_at: string | null
+          description: string | null
+          entry_date: string | null
+          id: string | null
+          industry_invoice_id: string | null
+          industry_order_id: string | null
+          industry_part: string | null
+          industry_part_ref: string | null
+          purchase_cc_id: string | null
+          purchase_item_key: string | null
+          recurrence_id: string | null
+          recurrence_month: string | null
+          split_group: string | null
+          split_note: string | null
+          split_total: number | null
+          sync_cancelled: boolean | null
+          sync_note_id: string | null
+          sync_split_note_id: string | null
+          updated_at: string | null
+          work_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          category?: string | null
+          competence_month?: string | null
+          created_at?: string | null
+          description?: string | null
+          entry_date?: string | null
+          id?: string | null
+          industry_invoice_id?: string | null
+          industry_order_id?: string | null
+          industry_part?: string | null
+          industry_part_ref?: string | null
+          purchase_cc_id?: string | null
+          purchase_item_key?: string | null
+          recurrence_id?: string | null
+          recurrence_month?: string | null
+          split_group?: string | null
+          split_note?: string | null
+          split_total?: number | null
+          sync_cancelled?: boolean | null
+          sync_note_id?: string | null
+          sync_split_note_id?: string | null
+          updated_at?: string | null
+          work_id?: string | null
+        }
+        Update: {
+          amount?: number | null
+          category?: string | null
+          competence_month?: string | null
+          created_at?: string | null
+          description?: string | null
+          entry_date?: string | null
+          id?: string | null
+          industry_invoice_id?: string | null
+          industry_order_id?: string | null
+          industry_part?: string | null
+          industry_part_ref?: string | null
+          purchase_cc_id?: string | null
+          purchase_item_key?: string | null
+          recurrence_id?: string | null
+          recurrence_month?: string | null
+          split_group?: string | null
+          split_note?: string | null
+          split_total?: number | null
+          sync_cancelled?: boolean | null
+          sync_note_id?: string | null
+          sync_split_note_id?: string | null
+          updated_at?: string | null
+          work_id?: string | null
+        }
+        Relationships: []
+      }
+      backup_saldo_entrada_20261203_foremen: {
+        Row: {
+          created_at: string | null
+          id: string | null
+          user_id: string | null
+          work_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string | null
+          id?: string | null
+          user_id?: string | null
+          work_id?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          id?: string | null
+          user_id?: string | null
+          work_id?: string | null
+        }
+        Relationships: []
+      }
+      backup_saldo_entrada_20261203_items: {
+        Row: {
+          action: string | null
+          category: string | null
+          created_at: string | null
+          description: string | null
+          key: string | null
+          notes: string | null
+          order_number: string | null
+          quote: string | null
+          ref_month: string | null
+          requester: string | null
+          sheet_status: string | null
+          source: string | null
+          synced_order: string | null
+          synced_value: number | null
+          updated_at: string | null
+          value: number | null
+          work_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action?: string | null
+          category?: string | null
+          created_at?: string | null
+          description?: string | null
+          key?: string | null
+          notes?: string | null
+          order_number?: string | null
+          quote?: string | null
+          ref_month?: string | null
+          requester?: string | null
+          sheet_status?: string | null
+          source?: string | null
+          synced_order?: string | null
+          synced_value?: number | null
+          updated_at?: string | null
+          value?: number | null
+          work_id?: string | null
+        }
+        Update: {
+          action?: string | null
+          category?: string | null
+          created_at?: string | null
+          description?: string | null
+          key?: string | null
+          notes?: string | null
+          order_number?: string | null
+          quote?: string | null
+          ref_month?: string | null
+          requester?: string | null
+          sheet_status?: string | null
+          source?: string | null
+          synced_order?: string | null
+          synced_value?: number | null
+          updated_at?: string | null
+          value?: number | null
+          work_id?: string | null
+        }
+        Relationships: []
+      }
+      backup_saldo_entrada_20261203_works: {
+        Row: {
+          active: boolean | null
+          address: string | null
+          budget_cost: number | null
+          budget_items: Json | null
+          cc_suffix: string | null
+          city: string | null
+          client: string | null
+          client_id: string | null
+          code: string | null
+          contract_enabled: boolean | null
+          contract_months: number | null
+          created_at: string | null
+          distance_km: number | null
+          entry_time: string | null
+          estimated_travel_time: number | null
+          exit_time: string | null
+          exit_time_weekend: string | null
+          expected_end_date: string | null
+          hh_enabled: boolean | null
+          hh_rates: Json | null
+          id: string | null
+          is_stock: boolean | null
+          latitude: number | null
+          longitude: number | null
+          monthly_enabled: boolean | null
+          name: string | null
+          neighborhood: string | null
+          night_shift: boolean | null
+          notes: string | null
+          number: string | null
+          order_number: string | null
+          order_value: number | null
+          orders: Json | null
+          quote_number: string | null
+          rdo_general: boolean | null
+          rental_enabled: boolean | null
+          start_date: string | null
+          state: string | null
+          status: Database["public"]["Enums"]["work_status"] | null
+          supervisor_id: string | null
+          updated_at: string | null
+          zip_code: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean | null
+          address?: string | null
+          budget_cost?: number | null
+          budget_items?: Json | null
+          cc_suffix?: string | null
+          city?: string | null
+          client?: string | null
+          client_id?: string | null
+          code?: string | null
+          contract_enabled?: boolean | null
+          contract_months?: number | null
+          created_at?: string | null
+          distance_km?: number | null
+          entry_time?: string | null
+          estimated_travel_time?: number | null
+          exit_time?: string | null
+          exit_time_weekend?: string | null
+          expected_end_date?: string | null
+          hh_enabled?: boolean | null
+          hh_rates?: Json | null
+          id?: string | null
+          is_stock?: boolean | null
+          latitude?: number | null
+          longitude?: number | null
+          monthly_enabled?: boolean | null
+          name?: string | null
+          neighborhood?: string | null
+          night_shift?: boolean | null
+          notes?: string | null
+          number?: string | null
+          order_number?: string | null
+          order_value?: number | null
+          orders?: Json | null
+          quote_number?: string | null
+          rdo_general?: boolean | null
+          rental_enabled?: boolean | null
+          start_date?: string | null
+          state?: string | null
+          status?: Database["public"]["Enums"]["work_status"] | null
+          supervisor_id?: string | null
+          updated_at?: string | null
+          zip_code?: string | null
+        }
+        Update: {
+          active?: boolean | null
+          address?: string | null
+          budget_cost?: number | null
+          budget_items?: Json | null
+          cc_suffix?: string | null
+          city?: string | null
+          client?: string | null
+          client_id?: string | null
+          code?: string | null
+          contract_enabled?: boolean | null
+          contract_months?: number | null
+          created_at?: string | null
+          distance_km?: number | null
+          entry_time?: string | null
+          estimated_travel_time?: number | null
+          exit_time?: string | null
+          exit_time_weekend?: string | null
+          expected_end_date?: string | null
+          hh_enabled?: boolean | null
+          hh_rates?: Json | null
+          id?: string | null
+          is_stock?: boolean | null
+          latitude?: number | null
+          longitude?: number | null
+          monthly_enabled?: boolean | null
+          name?: string | null
+          neighborhood?: string | null
+          night_shift?: boolean | null
+          notes?: string | null
+          number?: string | null
+          order_number?: string | null
+          order_value?: number | null
+          orders?: Json | null
+          quote_number?: string | null
+          rdo_general?: boolean | null
+          rental_enabled?: boolean | null
+          start_date?: string | null
+          state?: string | null
+          status?: Database["public"]["Enums"]["work_status"] | null
+          supervisor_id?: string | null
+          updated_at?: string | null
+          zip_code?: string | null
+        }
+        Relationships: []
+      }
       backup_work_entries_20261126: {
         Row: {
           amount: number | null
@@ -7709,6 +8007,7 @@ export type Database = {
           purchase_effective_approver: string | null
           purchase_fa_can_decide: boolean | null
           purchase_fa_is_gestor: boolean | null
+          purchase_fa_oper_items: boolean | null
           purchase_fa_rule: string | null
           purchase_fa_side: string | null
           purchase_notif_desc: string | null
@@ -7720,6 +8019,7 @@ export type Database = {
           | "purchase_effective_approver"
           | "purchase_fa_can_decide"
           | "purchase_fa_is_gestor"
+          | "purchase_fa_oper_items"
           | "purchase_fa_rule"
           | "purchase_fa_side"
           | "purchase_notif_desc"
@@ -10794,6 +11094,16 @@ export type Database = {
         Args: { _item: string; _reason: string; _status: string }
         Returns: undefined
       }
+      purchase_fa_item_in_budget: {
+        Args: {
+          _item: string
+          _r: Omit<
+            Database["public"]["Tables"]["purchase_requests"]["Row"],
+            Database["public"]["Tables"]["purchase_requests"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
       purchase_fa_items_all: {
         Args: { _id: string; _reason: string; _status: string }
         Returns: undefined
@@ -10807,6 +11117,15 @@ export type Database = {
         Returns: string[]
       }
       purchase_fa_my_perms: { Args: Record<PropertyKey, never>; Returns: Json }
+      purchase_fa_oper_items: {
+        Args: {
+          _r: Omit<
+            Database["public"]["Tables"]["purchase_requests"]["Row"],
+            Database["public"]["Tables"]["purchase_requests"]["ComputedFields"]
+          >
+        }
+        Returns: boolean
+      }
       purchase_fa_recall: { Args: { _id: string }; Returns: undefined }
       purchase_fa_restore_items: { Args: { _id: string }; Returns: undefined }
       purchase_fa_rule: {
