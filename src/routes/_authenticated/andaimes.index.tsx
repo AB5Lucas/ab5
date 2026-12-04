@@ -23,7 +23,6 @@ export const Route = createFileRoute("/_authenticated/andaimes/")({
 });
 
 const STATIC = 5 * 60_000;
-const pad = (n: number) => String(n).padStart(2, "0");
 const todayIso = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const fmt = (n: number) => Math.round(n).toLocaleString("pt-BR");
@@ -61,8 +60,6 @@ function AndaimesOverview() {
 function Overview() {
   const today = todayIso();
   const ym = today.slice(0, 7);
-  const monthStart = `${ym}-01`;
-  const lastDay = new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)), 0)).getUTCDate();
   const { role } = useCurrentUser();
   const scope = useAndamScope();
   // Coordenador e encarregado: só os clientes atribuídos (mesma regra das abas); pátio é de todos.
@@ -86,13 +83,9 @@ function Overview() {
       return { list, last, items };
     },
   });
-  const movQ = useQuery({
-    queryKey: ["andam-ov", "moves", ym], staleTime: 60_000,
-    queryFn: () => fetchAll<any>((a, b) => supabase.from("andam_movements").select("created_at, from_location, to_location, quantity, from_client_id, to_client_id").gte("created_at", `${monthStart}T03:00:00Z`).order("id").range(a, b)),
-  });
   const assetQ = useQuery({ queryKey: ["andam-ov", "assets"], staleTime: STATIC, queryFn: () => fetchAll<any>((a, b) => supabase.from("andam_asset_values").select("item_id, acquisition_value, useful_life_months, acquired_at").order("item_id").range(a, b)) });
 
-  const ready = itemsQ.data && stockQ.data && structQ.data && reqQ.data && romQ.data && invQ.data && movQ.data && assetQ.data;
+  const ready = itemsQ.data && stockQ.data && structQ.data && reqQ.data && romQ.data && invQ.data && assetQ.data;
 
   const d = useMemo(() => {
     if (!ready) return null;
@@ -129,15 +122,6 @@ function Overview() {
     const extra = counted.reduce((a: number, x: any) => a + Math.max(0, Number(x.counted_qty) - Number(x.system_qty)), 0);
     const open = inv.list.filter((x: any) => x.status === "em_andamento" && okClient(x.client_id));
 
-    const days = Array.from({ length: lastDay }, (_, i) => ({ out: 0, back: 0, day: i + 1 }));
-    for (const m of movQ.data!) {
-      if (!okClient(m.from_client_id) && !okClient(m.to_client_id)) continue;
-      const day = Number(new Date(Date.parse(m.created_at) - 3 * 3600_000).toISOString().slice(8, 10));
-      const row = days[day - 1]; if (!row) continue;
-      if (m.from_location === "central" && m.to_location && m.to_location !== "central") row.out += Number(m.quantity) || 0;
-      else if (m.to_location === "central" && m.from_location && m.from_location !== "central") row.back += Number(m.quantity) || 0;
-    }
-
     const central = new Map<string, number>();
     for (const s of stock) if (s.location === "central") central.set(s.item_id, (central.get(s.item_id) ?? 0) + (Number(s.quantity) || 0));
     const below = itemsQ.data!.filter((i) => i.active && Number(i.min_stock) > 0 && (central.get(i.id) ?? 0) < Number(i.min_stock))
@@ -167,9 +151,9 @@ function Overview() {
       byLoc, totalPieces, inWork, active: active.length, released: st("liberado"), building: st("montagem"), dismantling: st("desmontagem") + st("aguardando_desmontagem"),
       expiring, expired, clientsWith, cal, reqs: reqs.length, funnel, urgent, buy,
       inv: { last: inv.last, acc: counted.length ? (match / counted.length) * 100 : null, missing, extra, open },
-      days, below, clients, pendRet, transit: romQ.data!.filter((r) => okClient(r.client_id)).length, gross, dep,
+      below, clients, pendRet, transit: romQ.data!.filter((r) => okClient(r.client_id)).length, gross, dep,
     };
-  }, [ready, okClient, today, lastDay]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, okClient, today]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const monthLabel = MONTHS[Number(ym.slice(5, 7)) - 1];
   return (
@@ -243,14 +227,6 @@ function Overview() {
               </div>
             </OverviewCard>
 
-            <OverviewCard title={`Saídas × retornos por dia — ${monthLabel}`} to="/andaimes/estoque" linkLabel="Abrir Estoque" hint="Peças que saíram do pátio (barras) e que voltaram ao pátio (linha tracejada) em cada dia do mês (movimentações do Estoque)" className="lg:min-h-0" bodyClassName="flex min-h-0 flex-col">
-              <div className="mb-1 flex gap-3 text-[10px] text-muted-foreground">
-                <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] bg-foreground" />Saídas {fmt(d.days.reduce((a, x) => a + x.out, 0))}</span>
-                <span className="flex items-center gap-1"><span className="w-3 border-t border-dashed border-muted-foreground" />Retornos {fmt(d.days.reduce((a, x) => a + x.back, 0))}</span>
-              </div>
-              <MovesChart days={d.days} today={Number(today.slice(8, 10))} />
-            </OverviewCard>
-
             <OverviewCard title="Abaixo do mínimo no pátio" to="/andaimes/estoque" linkLabel="Abrir Estoque" hint="Itens com saldo no pátio menor que o estoque mínimo cadastrado (aba Estoque)" className="lg:min-h-0" bodyClassName="flex min-h-0 flex-col gap-2">
               <p className="text-[11px] text-muted-foreground"><b className="text-foreground">{d.below.length} {d.below.length === 1 ? "item" : "itens"}</b> · saldo / mínimo</p>
               {d.below.length ? (
@@ -265,13 +241,13 @@ function Overview() {
               ) : <p className="py-6 text-center text-xs text-muted-foreground">Todos os itens estão acima do mínimo.</p>}
             </OverviewCard>
 
-            <OverviewCard title="Vistorias — próximos 30 dias" to="/andaimes/acompanhamento" linkLabel="Abrir Acompanhamento" hint="Estruturas montadas com vistoria vencendo em cada dia; o 1º quadrado soma as já vencidas (aba Acompanhamento)" className="lg:min-h-0" bodyClassName="flex min-h-0 flex-col gap-2">
+            <OverviewCard title="Vistorias — próximos 30 dias" to="/andaimes/acompanhamento" linkLabel="Abrir Acompanhamento" hint="Estruturas montadas com vistoria vencendo em cada dia; o 1º quadrado soma as já vencidas (aba Acompanhamento)" className="lg:col-span-2 lg:min-h-0" bodyClassName="flex min-h-0 flex-col gap-2">
               <div className="flex flex-wrap gap-3 text-[10px] text-muted-foreground">
                 <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] border-[1.5px] border-foreground" />Vencida</span>
                 <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] bg-foreground/35" />1 vence</span>
                 <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] bg-foreground" />2 ou mais</span>
               </div>
-              <div className="grid min-h-0 flex-1 grid-cols-10 content-center gap-1">
+              <div className="grid min-h-0 flex-1 grid-cols-10 content-center gap-1.5 lg:[grid-template-columns:repeat(15,minmax(0,1fr))]">
                 {d.cal.map((c) => (
                   <span key={c.day} title={`${c.day.slice(8, 10)}/${c.day.slice(5, 7)}${c.n ? ` · ${c.n} estrutura${c.n > 1 ? "s" : ""}${c.late ? " vencida" + (c.n > 1 ? "s" : "") : ""}` : ""}`}
                     className={cn("flex aspect-square items-center justify-center rounded-[4px] text-[10px] tabular-nums",
@@ -334,25 +310,6 @@ function InvRing({ pct }: { pct: number | null }) {
         strokeDasharray={`${p} 100`} transform="rotate(-90 60 60)" style={{ ["--len" as string]: 100, ["--d" as string]: "1.2s" }} />}
       <text x="60" y="60" textAnchor="middle" className="fill-foreground font-display" fontSize="22" fontWeight={600}>{pct == null ? "—" : `${p.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`}</text>
       <text x="60" y="77" textAnchor="middle" className="fill-muted-foreground" fontSize="10">conferem</text>
-    </svg>
-  );
-}
-
-function MovesChart({ days, today }: { days: { out: number; back: number; day: number }[]; today: number }) {
-  const W = 300, H = 100;
-  const max = Math.max(1, ...days.flatMap((x) => [x.out, x.back]));
-  const bw = W / days.length;
-  const pts = days.filter((x) => x.day <= today).map((x) => `${(x.day - 1) * bw + bw / 2},${H - (x.back / max) * H}`).join(" ");
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="min-h-0 w-full flex-1">
-      {[0.25, 0.5, 0.75].map((f) => <line key={f} x1={0} x2={W} y1={H - f * H} y2={H - f * H} className="stroke-border" strokeWidth={0.6} vectorEffect="non-scaling-stroke" />)}
-      {days.map((x) => (
-        <rect key={x.day} x={(x.day - 1) * bw + bw * 0.18} width={bw * 0.64} y={x.out ? H - (x.out / max) * H : H - 1} height={x.out ? (x.out / max) * H : 1} rx={1}
-          className={x.day > today ? "fill-muted" : "fill-foreground"}>
-          <title>{`${pad(x.day)}: ${fmt(x.out)} saíram · ${fmt(x.back)} voltaram`}</title>
-        </rect>
-      ))}
-      {pts && <polyline points={pts} fill="none" className="stroke-muted-foreground" strokeWidth={1.4} strokeDasharray="3 2" vectorEffect="non-scaling-stroke" />}
     </svg>
   );
 }
