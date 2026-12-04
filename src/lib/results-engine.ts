@@ -401,6 +401,41 @@ function clientContext(raw: any): ClientCtx | null {
   return ctx;
 }
 
+/** Mês anterior (AAAA-MM). */
+export function prevMonth(ym: string): string {
+  const [y, m] = ym.split("-").map(Number) as [number, number];
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, "0")}`;
+}
+
+/**
+ * Receita pelo faturado dos serviços não mensais (sem Contrato/HH) que ainda não têm andamento lançado.
+ * at(ym) = soma, nesses serviços, do faturado até ym: antes do período (raw, inteiro) + dentro do período
+ * (d.entries, já filtrado por período/meses e proporcional aos dias). Com base=true conta só o anterior ao período.
+ * O serviço sai da soma a partir do primeiro mês com andamento, quando a receita passa a ser pedido × andamento.
+ */
+function billedFallback(work: any, raw: any, d: any, works: any[], pStart: string, share: (ym: string) => number) {
+  const ok = new Set(works.filter((w: any) => w && !w.monthly_enabled && !w.contract_enabled && !w.hh_enabled).map((w: any) => w.id as string));
+  if (!ok.size) return { at: () => 0 };
+  const single = works.length === 1 ? (work?.id as string | undefined) : undefined;
+  const wid = (x: any) => (x.work_id ?? single) as string | undefined;
+  const firstProg = new Map<string, string>();
+  for (const p of d.progress ?? []) {
+    const id = wid(p), ym = String(p.month).slice(0, 7);
+    if (id && (!firstProg.has(id) || ym < firstProg.get(id)!)) firstProg.set(id, ym);
+  }
+  const bills: { id: string; ym: string; v: number }[] = [];
+  const bill = (e: any) => e.category === "faturamento" && ok.has(wid(e) ?? "");
+  if (pStart) for (const e of raw.entries ?? []) if (bill(e) && String(e.entry_date).slice(0, 7) < pStart) bills.push({ id: wid(e)!, ym: String(e.entry_date).slice(0, 7), v: Number(e.amount) || 0 });
+  for (const e of d.entries ?? []) if (bill(e) && (!pStart || String(e.entry_date).slice(0, 7) >= pStart)) bills.push({ id: wid(e)!, ym: String(e.entry_date).slice(0, 7), v: (Number(e.amount) || 0) * share(String(e.entry_date).slice(0, 7)) });
+  return {
+    at: (ym: string, base = false) => bills.reduce((a, b) => {
+      if (b.ym > ym || (base && pStart && b.ym >= pStart)) return a;
+      const f = firstProg.get(b.id);
+      return f && f <= ym ? a : a + b.v;
+    }, 0),
+  };
+}
+
 export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: string, opts: BaseOpts) {
   if (!work || !raw) return null;
   const { isAll, workIds } = opts;
@@ -919,6 +954,10 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     // Com mês inicial: receita só do avanço dentro do período (desconta o andamento anterior)
     const pStart = fromMonth || "";
     const basePct = pStart ? [...progMap.entries()].filter(([ym]) => ym < pStart).sort(([a], [b]) => a.localeCompare(b)).pop()?.[1] ?? 0 : 0;
+    // Serviço não mensal faturado sem andamento lançado: a receita é o faturado até o andamento aparecer
+    // (acumulado; quando o andamento entra, a receita volta a ser pedido × andamento, sem duplicar).
+    const fb = billedFallback(work, raw, d, isAll ? (opts.allWorks ?? []).filter((x: any) => workIds.includes(x.id)) : [work], pStart, share);
+    const fbBase = pStart ? fb.at(prevMonth(pStart), true) : 0;
     let accCost = 0;
     let lastPct = basePct;
     let accBilling = 0;
@@ -930,9 +969,10 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       const prev = lastPct;
       if (progMap.has(ym)) lastPct = progMap.get(ym)!;
       accAdvance += (lastPct - prev) * share(ym);
+      const fbNow = monthlyWork ? 0 : fb.at(ym, false);
       const revenue = monthlyWork
         ? ordersUntil(ym)
-        : byDays ? (order * Math.max(0, accAdvance)) / 100 : (order * Math.max(0, lastPct - basePct)) / 100;
+        : Math.max(0, (byDays ? (order * Math.max(0, accAdvance)) / 100 : (order * Math.max(0, lastPct - basePct)) / 100) + fbNow - fbBase);
       const margin = revenue - revenue * TAX_RATE - accCost;
       const marginPct = marginPercent(margin, revenue);
       return {
@@ -952,6 +992,8 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         consumed: budget ? (accCost / budget) * 100 : 0,
         budgetMarginPct,
         billing: accBilling,
+        /** Parte da receita que veio do faturado (serviço sem andamento lançado até este mês). */
+        billedRevenue: Math.max(0, fbNow - fbBase),
       };
     });
     const last = rows[rows.length - 1];

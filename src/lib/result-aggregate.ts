@@ -71,6 +71,8 @@ export type AggResult = {
   order: number;
   billed: number;
   revenue: number;
+  /** Parte da receita vinda do faturado (serviços não mensais sem andamento lançado). */
+  billedRevenue: number;
   cost: number;
   margin: number;
   marginPct: number | null;
@@ -102,7 +104,7 @@ export function aggregateViews(entries: { w: any; view: ServiceView }[], people:
   const hours = new Map<string, HourDay>();
   const labor = new Map<string, AggResult["laborRows"][number]>();
   const out = {
-    order: 0, billed: 0, revenue: 0, cost: 0, budgetMargin: 0, progW: 0, services: 0,
+    order: 0, billed: 0, revenue: 0, billedRevenue: 0, cost: 0, budgetMargin: 0, progW: 0, services: 0,
     tot: { labor: 0, transport: 0, others: 0 }, vtTotal: 0, driverTotal: 0, travelTotal: 0, billingCount: 0,
     missingRdo: [] as AggResult["missingRdo"], transportRows: [] as AggResult["transportRows"], vtRows: [] as AggResult["vtRows"],
     first: undefined as string | undefined, lastDay: undefined as string | undefined,
@@ -121,6 +123,7 @@ export function aggregateViews(entries: { w: any; view: ServiceView }[], people:
     out.order += order;
     out.billed += billed;
     out.revenue += rev;
+    out.billedRevenue += Number(c.last?.billedRevenue ?? 0);
     out.cost += cost;
     out.budgetMargin += order * (Number(c.budgetMarginPct ?? 0) / 100);
     const prog = view.monthlyInfo || w.monthly_enabled ? 100 : Number(c.last?.progress ?? 0);
@@ -182,6 +185,7 @@ export function aggregateViews(entries: { w: any; view: ServiceView }[], people:
     order: out.order,
     billed: out.billed,
     revenue: out.revenue,
+    billedRevenue: out.billedRevenue,
     cost: out.cost,
     margin,
     marginPct: marginPercent(margin, out.revenue),

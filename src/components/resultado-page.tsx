@@ -817,6 +817,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const vCalc: any = aggMode ? A : calc;
   const vLast: any = A ? { revenue: A.revenue, cost: A.cost, billing: A.billed, progress: A.progress, marginPct: A.marginPct } : aggMode ? undefined : last;
   const vBilled = A ? A.billed : billed;
+  const vBilledRevenue = Number(A ? A.billedRevenue : vLast?.billedRevenue ?? 0) || 0;
   const vShownOrder = A ? A.order : shownOrder;
   const vFixedReal = A ? { margin: A.margin, pct: A.marginPct } : fixedReal;
   const vFixedBudget = A ? { margin: A.budgetMargin, pct: A.budgetMarginPct } : fixedBudget;
@@ -908,7 +909,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const marginMonths = monthRows.map((r, i) => {
     const rev = Number(r.revenue ?? 0) - Number(monthRows[i - 1]?.revenue ?? 0);
     const m = rev * (1 - TAX_RATE) - Number(r.monthCost ?? 0);
-    return { label: r.label, pct: rev > 0 ? marginPercent(m, rev) : null, tip: `Margem de ${r.label}`, extra: `Receita ${brlK(rev)} · custos ${brlK(Number(r.monthCost ?? 0))}` };
+    const fromBill = Number(r.billedRevenue ?? 0) - Number(monthRows[i - 1]?.billedRevenue ?? 0);
+    return { label: r.label, pct: rev > 0 ? marginPercent(m, rev) : null, tip: `Margem de ${r.label}`, extra: `Receita ${brlK(rev)} · custos ${brlK(Number(r.monthCost ?? 0))}${fromBill > 0.5 ? ` · receita pelo faturado (sem andamento lançado): ${brlK(fromBill)}` : ""}` };
   });
   const progressMonths = monthRows.map((r) => Number(r.progress ?? 0));
 
@@ -1164,7 +1166,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           </ResCard>
 
           <ResCard title="Margem de contribuição" hint={`Margem ÷ receita do período (receita × (1 − imposto) − custos); margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
-            {loading ? <Skel className="h-28 w-full" /> : <MarginBody dark={false} pct={top.pct} margin={top.margin} note={top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`} />}
+            {loading ? <Skel className="h-28 w-full" /> : <MarginBody dark={false} pct={top.pct} margin={top.margin} note={`${top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`}${vBilledRevenue > 0.5 ? ` · ${brlK(vBilledRevenue)} da receita pelo faturado (sem andamento lançado)` : ""}`} />}
           </ResCard>
 
           <ResCard title="Status gerais" hint={`Pedidos × o que já foi faturado e o andamento do serviço${editProgress ? " (clique no quadro para alterar o andamento)" : ""}. A roda escolhe os meses do período (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro.`} onClick={editProgress ?? goOrders ?? goBilling} className={fitCls} bodyClassName="flex min-h-0 items-center">
