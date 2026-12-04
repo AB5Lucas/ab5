@@ -7,7 +7,10 @@ import {
   norm, orderOf, parseMarsSheet, planContractMonth, prevMonth, rowsToSync, sameName, type ContractItem, type MarsOrder, type MarsRow, type MarsWork,
   isSaldoLine,
 } from "./mars-sync";
-import { SALDO_RESIDUAL, SALDO_SHEET, applySaldoLines, holderLine, looksAdditional, parseSaldoSheet, planSaldo, saldoLines, type SaldoDebit, type SaldoRow } from "./mars-saldo";
+import {
+  SALDO_LISTS_RANGE, SALDO_LISTS_SHEET, SALDO_RESIDUAL, SALDO_SHEET, applySaldoLines, holderLine, looksAdditional, parseSaldoSheet, planSaldo, saldoLines,
+  saldoLists, saldoListsMatrix, type SaldoDebit, type SaldoRow,
+} from "./mars-saldo";
 
 type Credentials = { lovableKey: string; excelKey: string };
 const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
@@ -24,6 +27,31 @@ const EMPTY_BUDGET = { mo: 0, materiais: 0, ferramentas: 0, andaimes: 0, transpo
 function dbError(step: string, e: { message?: string; details?: string | null; hint?: string | null; code?: string } | unknown) {
   const x = (e ?? {}) as { message?: string; details?: string | null; hint?: string | null; code?: string };
   return new Error(`${step}: ${[x.message, x.details, x.hint, x.code ? `(${x.code})` : ""].filter(Boolean).join(" · ") || JSON.stringify(e)}`);
+}
+
+/**
+ * Regrava a aba auxiliar das listas da coluna "Adicional de" (lib/mars-saldo.ts) só quando o conteúdo mudou; cria a
+ * aba se a planilha (ex.: a do ano novo) ainda não tem. Devolve o que avisar no histórico da leitura ("" = nada).
+ */
+async function writeSaldoLists(c: Credentials, file: string, values: (string | number)[][]): Promise<string> {
+  const wb = `https://connector-gateway.lovable.dev/microsoft_excel${DRIVE}/root:/${enc(file)}:/workbook`;
+  const range = `${wb}/worksheets/${encodeURIComponent(SALDO_LISTS_SHEET)}/range(address='${SALDO_LISTS_RANGE}')`;
+  const call = (url: string, method: string, body?: unknown) => fetch(url, {
+    method, headers: { Authorization: `Bearer ${c.lovableKey}`, "X-Connection-Api-Key": c.excelKey, "Content-Type": "application/json" },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20000),
+  });
+  const cell = (v: unknown) => (v == null ? "" : String(v).trim());
+  let res = await call(`${range}?$select=values`, "GET");
+  if (res.status === 404) {
+    res = await call(`${wb}/worksheets/add`, "POST", { name: SALDO_LISTS_SHEET });
+    if (!res.ok) return `Aba ${SALDO_LISTS_SHEET} não criada (${res.status})`;
+  } else if (!res.ok) return `Listas do "Adicional de" não lidas (${res.status})`;
+  else {
+    const cur = ((await res.json()) as { values?: unknown[][] }).values ?? [];
+    if (values.every((row, i) => row.every((v, j) => cell(v) === cell(cur[i]?.[j])))) return "";
+  }
+  res = await call(range, "PATCH", { values });
+  return res.ok ? `Listas do "Adicional de" atualizadas na planilha` : `Listas do "Adicional de" não gravadas (${res.status}): ${(await res.text()).slice(0, 120)}`;
 }
 
 /** opts.overwriteSuffix: troca o sufixo do CC dos serviços pelo da planilha mesmo se já preenchido (correção pontual). */
@@ -67,6 +95,13 @@ export async function executeMarsSync(c: Credentials, kind: string, month?: stri
     const saldoSheet = wb.Sheets[SALDO_SHEET];
     const saldo = saldoSheet ? parseSaldoSheet(XLSX.utils.sheet_to_json<unknown[]>(saldoSheet, { header: 1, raw: true, defval: "" })) : null;
     const res = await applyMars(parsed, sheetYm, !!opts.overwriteSuffix, saldo);
+    // Lista suspensa da coluna "Adicional de": os serviços de cada cliente com tabela de saldo, pela aba do mês.
+    if (saldo?.length) {
+      try {
+        const msg = await writeSaldoLists(c, file, saldoListsMatrix(saldoLists(parsed, saldo)));
+        if (msg) res.message = [res.message, msg].filter(Boolean).join(" · ");
+      } catch (err) { res.message = [res.message, `Listas do "Adicional de" não gravadas: ${err instanceof Error ? err.message : String(err)}`].filter(Boolean).join(" · "); }
+    }
     if (sheetYm !== ym) {
       const extra = await carry();
       if (extra) res.message = [res.message, extra].filter(Boolean).join(" · ");
@@ -131,8 +166,11 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   const saldoOk = !!splan && splan.accounts.every((x) => x.ok);
   const saldoItemWork = (name: string) => {
     const k = sameName(name);
+    // Item escolhido na lista = descrição de uma linha da aba do mês: vale também o serviço do Nº Orç. dessa linha.
+    const q = parsed.find((r) => isQuote(r.quote) && !r.cancelled && sameName(r.description) === k)?.quote;
     return (known.has(k) ? works.find((w) => w.id === known.get(k)) : undefined)
-      ?? works.find((w) => contractIds.has(w.id) && sameName(w.name) === k) ?? works.find((w) => sameName(w.name) === k);
+      ?? works.find((w) => contractIds.has(w.id) && sameName(w.name) === k) ?? works.find((w) => sameName(w.name) === k)
+      ?? (q ? works.find((w) => (w.quote_number ?? "").trim() === q) : undefined);
   };
   const sdebits: { d: SaldoDebit; kind: "adicional" | "proprio" | "classificar"; target: MarsWork | undefined }[] = (saldoOk && splan ? splan.debits : []).map((d) => ({
     d, kind: d.row.item ? "adicional" : looksAdditional(d.row.description) ? "classificar" : "proprio", target: d.row.item ? saldoItemWork(d.row.item) : undefined,

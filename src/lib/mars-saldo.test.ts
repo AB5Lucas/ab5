@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SALDO_RESIDUAL, applySaldoLines, holderLine, looksAdditional, parseSaldoSheet, planSaldo, saldoLines, sheetDate } from "./mars-saldo";
-import { carryContract, contractMonthLines, type MarsOrder } from "./mars-sync";
+import { SALDO_RESIDUAL, applySaldoLines, holderLine, looksAdditional, parseSaldoSheet, planSaldo, saldoLines, saldoLists, saldoListsMatrix, sheetDate } from "./mars-saldo";
+import { carryContract, contractMonthLines, type MarsOrder, type MarsRow } from "./mars-sync";
 
 // Aba SALDO CLIENTE como estava em 02/12/2026 (saldo final R$ 8.476,89).
 const aba: unknown[][] = [
@@ -189,5 +189,44 @@ describe("aba SALDO CLIENTE com duas contas (03/12)", () => {
     const d = planSaldo(rows).debits.find((x) => x.row.quote === "26/576")!;
     const next = applySaldoLines([{ number: "", value: 13914.39, date: "2026-11-17" }], "26/576", saldoLines(d, "2026-12-03"), new Set<string>());
     expect(next).toEqual([{ number: SALDO_RESIDUAL, value: 13914.39, date: "2026-12-02", ref: "saldo:26/576" }]);
+  });
+});
+
+describe("tabela nova entra sozinha e a lista do \"Adicional de\" é por cliente (04/12)", () => {
+  // 3ª tabela (Natália Peres): abre com o pedido e só o saldo; termina com uma linha só de saldo.
+  const rows = parseSaldoSheet([
+    ...aba0312, [],
+    ["CLIENTE:", "NATÁLIA PERES"],
+    ["Descrição", "N° Orçamento/Pedido", "Data", "Valor", "Saldo", "Adicional de (item do contrato)"],
+    [" 26/668MARS - RETROATIVO CONTRATO 2025", 4500777806, 46357, "", 5006.85, ""],
+    ["MDO EMERG. PALLET TOMBADO 281126", "26/665", 46356, 1454.94, 3551.91, ""],
+    ["MDO EMERG. PALLET TOMBADO", "26/666", 46356, 1454.94, 2096.97, ""],
+    ["", "", "", "", 2096.97, ""],
+  ]);
+  it("lê a conta nova sem mexer nas outras", () => {
+    expect(planSaldo(rows).accounts.map((a) => [a.account, a.balance, a.ok])).toEqual([["BEATRIZ FRANCO", 0, true], ["LUIS DAMÁGLIO", 4813.61, true], ["NATÁLIA PERES", 2096.97, true]]);
+    expect(rows.filter((r) => r.account === "NATÁLIA PERES").map((r) => [r.kind, r.order ?? r.quote, r.value])).toEqual([["credit", "4500777806", 5006.85], ["debit", "26/665", 1454.94], ["debit", "26/666", 1454.94]]);
+  });
+  it("lista de cada conta = serviços do cliente na aba do mês (sem acento/caixa), fora as próprias linhas do saldo", () => {
+    const row = (quote: string, requester: string, description: string, x: Partial<MarsRow> = {}): MarsRow => ({
+      table: "ordens", key: quote + description, quote, order: null, requester, category: "", description, value: 1, status: "", notes: "", cancelled: false, contract: false, contractItem: false, suffix: "", ...x,
+    });
+    const lists = saldoLists([
+      row("Medição", "Beatriz Franco", "CONTRATO SANITATION - DEZEMBRO (Medição Completa)", { contract: true }),
+      row("Medição", "Beatriz Franco", "Adc - Roletes C&T", { contract: true, contractItem: true, order: "4800322233" }),
+      row("26/689", "Beatriz Franco", "FORNECIMENTO DE MDO PARA LIMPEZA DO RESFRIADOR - L2"),
+      row("26/533", "Luís Damáglio", "ANDAIME DE ACESSO - ETE"),
+      row("26/612", "Luis Damáglio", "MANUTENÇÃO EM TUBULAÇÃO DE ÁGUA - FILLERS REV1"),
+      row("26/611", "Natália Peres", "REPARO DOCA 2 LOG MOM"),
+      row("SALDO", "Natália Peres", "26668MARS - RETROATIVO CONTRATO 2025", { order: "4500777806" }),
+      row("26/700", "Natália Peres", "CANCELADO", { cancelled: true }),
+    ], rows);
+    expect(lists).toEqual([
+      { account: "BEATRIZ FRANCO", items: ["Adc - Roletes C&T"] },
+      { account: "LUIS DAMÁGLIO", items: ["ANDAIME DE ACESSO - ETE"] },
+      { account: "NATÁLIA PERES", items: ["REPARO DOCA 2 LOG MOM"] },
+    ]);
+    const m = saldoListsMatrix(lists);
+    expect([m.length, m[0]!.length, m[0]!.slice(0, 4), m[1]!.slice(0, 4), m[2]![2], m[3]![0]]).toEqual([300, 26, ["BEATRIZ FRANCO", "LUIS DAMÁGLIO", "NATÁLIA PERES", ""], [1, 1, 1, ""], "REPARO DOCA 2 LOG MOM", ""]);
   });
 });

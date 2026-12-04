@@ -6,7 +6,7 @@
  * de cada um: no Hub ela vira linhas de pedido "pedido de saldo → valor abatido" no serviço de destino, e a linha do
  * pedido no serviço de origem diminui o mesmo tanto, para o pedido não contar em dobro.
  */
-import { blankNumber, isQuote, isSaldoLine, norm, orderOf, type MarsOrder } from "./mars-sync";
+import { blankNumber, isQuote, isSaldoLine, norm, orderOf, sameName, type MarsOrder, type MarsRow } from "./mars-sync";
 
 export const SALDO_SHEET = "SALDO CLIENTE";
 /** "Pedido" das linhas abatidas do saldo residual (entrada sem número de pedido). */
@@ -204,4 +204,50 @@ export function holderLine(orders: MarsOrder[], order: string, value: number, tr
     if (near.length === 1) i = near[0]!.i;
   }
   return i;
+}
+
+/**
+ * Lista suspensa da coluna "Adicional de": aba auxiliar (oculta) que o Hub regrava a cada leitura, uma coluna por
+ * conta de saldo: linha 1 = nome da conta como está no título da tabela, linha 2 = quantos itens, linha 3 em diante =
+ * os serviços daquele cliente (coluna CLIENTE da aba do mês). A validação da coluna F (nome SaldoLista da planilha)
+ * acha o "CLIENTE:" acima da linha e mostra a coluna dele; conta sem coluna cai nos itens do contrato (ItensContrato).
+ */
+export const SALDO_LISTS_SHEET = "LISTAS SALDO";
+export const SALDO_LISTS_ROWS = 300;
+export const SALDO_LISTS_COLS = 26;
+export const SALDO_LISTS_RANGE = "A1:Z300";
+
+/** Serviços de cada conta de saldo: linhas da aba do mês com o mesmo cliente (sem acento/caixa), ordens primeiro. */
+export function saldoLists(parsed: MarsRow[], saldo: SaldoRow[]): { account: string; items: string[] }[] {
+  const accounts = [...new Set(saldo.map((r) => r.account.trim()).filter(Boolean))];
+  // A própria saída/entrada do saldo não é opção de "adicional de".
+  const own = new Set(saldo.filter((r) => isQuote(r.quote) && (r.kind === "debit" || r.byQuote)).map((r) => r.quote));
+  // Nem a linha do pedido de entrada na aba do mês (sem Nº Orç.; item do contrato continua valendo).
+  const credits = new Set(saldo.filter((r) => r.kind === "credit" && !!r.order).map((r) => r.order!));
+  const rows = [...parsed.filter((r) => r.table === "ordens"), ...parsed.filter((r) => r.table !== "ordens")]
+    .filter((r) => !r.cancelled && !(r.contract && !r.contractItem) && !own.has(r.quote) && !!r.description.trim()
+      && !(!!r.order && credits.has(r.order) && !isQuote(r.quote) && !r.contractItem));
+  return accounts.map((account) => {
+    const seen = new Set<string>();
+    const items: string[] = [];
+    for (const r of rows) {
+      if (norm(r.requester) !== norm(account)) continue;
+      const k = sameName(r.description);
+      if (!k || seen.has(k)) continue;
+      seen.add(k);
+      items.push(r.description.replace(/\s+/g, " ").trim());
+    }
+    return { account, items: items.slice(0, SALDO_LISTS_ROWS - 2) };
+  }).slice(0, SALDO_LISTS_COLS);
+}
+
+/** Conteúdo da aba auxiliar no tamanho fixo de SALDO_LISTS_RANGE (vazio = "", para apagar o que sobrou de antes). */
+export function saldoListsMatrix(lists: { account: string; items: string[] }[]): (string | number)[][] {
+  const m: (string | number)[][] = Array.from({ length: SALDO_LISTS_ROWS }, () => Array.from({ length: SALDO_LISTS_COLS }, () => ""));
+  lists.forEach((l, c) => {
+    m[0]![c] = l.account;
+    m[1]![c] = l.items.length;
+    l.items.forEach((it, i) => { m[i + 2]![c] = it; });
+  });
+  return m;
 }
