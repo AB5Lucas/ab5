@@ -24,9 +24,14 @@ export function FitScreen({ children }: { children: ReactNode }) {
       const availH = window.innerHeight - CHROME_H;
       // Altura manda (sem rolar); a largura sempre preenche a tela toda.
       // Largura mínima virtual de 1280 px: em telas estreitas tudo encolhe em vez de espremer as colunas.
-      const scale = Math.max(0.5, Math.min(1.6, availH / h, availW / MIN_W));
+      const raw = Math.max(0.5, Math.min(1.6, availH / h, availW / MIN_W));
+      // Telas menores (ex.: 1366 × 768) encolhem menos que a proporção pura, para a letra não ficar miúda:
+      // a escala sobe (raiz 0,55) e o desenho ganha uma altura virtual menor, que os quadros dividem entre si.
+      // Na tela de referência (escala ~1) quase nada muda.
+      const scale = raw < 1 ? Math.min(1, raw ** 0.55) : raw;
+      const vh = raw < 1 ? Math.min(h, availH / scale) : h;
       const w = availW / scale;
-      setFit({ scale, w, h, ml: 0 });
+      setFit({ scale, w, h: vh, ml: 0 });
     };
     update();
     const ro = new ResizeObserver(update);
