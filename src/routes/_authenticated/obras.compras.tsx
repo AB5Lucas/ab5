@@ -313,7 +313,7 @@ function ComprasPage() {
                   <TableCell className="text-xs">{it.cat === "andaimes" ? "Insumos" : CAT_LABEL[it.cat]}</TableCell>
                   <TableCell className="text-right">{it.qty.toLocaleString("pt-BR")}</TableCell>
                   <TableCell className="text-right whitespace-nowrap">{brl(it.amount)}</TableCell>
-                  <TableCell><Badge variant={it.state.status === "pending" ? "destructive" : "secondary"}>{it.state.status === "excluded" ? "Excluído" : it.state.status === "pending" ? "Pendente" : "Lançado"}</Badge>{it.state.reason && <p className="mt-1 text-xs text-muted-foreground">{it.state.reason}</p>}{it.state.asset && <p className="text-xs">Ativo</p>}</TableCell>
+                  <TableCell><Badge variant={it.state.status === "pending" ? "destructive" : "secondary"}>{it.state.status === "excluded" ? "Excluído" : it.state.status === "pending" ? "Pendente" : "Lançado"}</Badge>{it.state.reason && <p className="mt-1 text-xs text-muted-foreground">{it.state.reason}</p>}{it.state.asset && <p className="text-xs">Ativo</p>}{it.state.parts_total && (it.state.scheduled ?? 0) > 0 ? <p className="mt-1 text-xs text-muted-foreground">{it.state.parts_launched} de {it.state.parts_total} parcelas lançadas{it.state.next_month ? `; próxima em ${it.state.next_month.slice(5)}/${it.state.next_month.slice(0, 4)}` : ""} · {brl(it.state.scheduled ?? 0)} agendado</p> : null}</TableCell>
                   <TableCell className="text-xs">
                     {it.state.status === "launched" && parts.length ? parts.map((p, i) => <div key={i}>{workName.get(p.work_id) ?? "—"}</div>) : <span className="text-muted-foreground">—</span>}
                   </TableCell>

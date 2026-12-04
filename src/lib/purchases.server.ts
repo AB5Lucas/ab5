@@ -3,7 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
 import { STOCK_REASON, STOCK_WORK_NAME, allocatePurchase, clientFromCcName, isIndustryClient, parsePurchaseReportChecked, purchaseFileMonth, purchaseItemEntries, type CcItem, type PClient, type PWork } from "./purchases";
-import { assetCategory, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, installmentPlan, purchaseItemKeys, purchaseDecisionRequired, matchPurchaseDecisions, adjustDecisionAmount, type AssetDecision, type ExclusionRule, type PurchaseItemState } from "./purchase-policy";
+import { assetCategory, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, installmentPlan, splitInstallmentsDue, currentMonthSP, purchaseItemKeys, purchaseDecisionRequired, matchPurchaseDecisions, adjustDecisionAmount, type AssetDecision, type ExclusionRule, type PurchaseItemState } from "./purchase-policy";
 import { purchaseMonthHours } from "./purchase-hours";
 import { resolvePurchaseAssetAllocation } from "./purchase-asset-allocation";
 
@@ -194,24 +194,32 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
       const itemCc = effectivePurchaseCc(line.cc_code, r.redirects, !!(itemDirection.client_id || itemDirection.work_id));
       const planned: typeof entries = [];
       let pendingReason: string | null = null;
-      for (const [partIndex, part] of plan.entries()) {
+      // Parcela só é lançada quando o mês dela chega; as futuras ficam agendadas (numeração do plano completo).
+      const split = decision?.mode === "installments" ? splitInstallmentsDue(plan, currentMonthSP()) : { due: plan.map((p, i) => ({ ...p, n: i + 1 })), scheduled: 0, next: null };
+      for (const part of split.due) {
+        const partIndex = part.n - 1;
         const resolved = controlled ? await assetAllocation(part.month, part.amount, itemDirection, itemCc) : { allocation: alloc, hours };
         if (!resolved.allocation.parts.length) { pendingReason = resolved.allocation.reason; break; }
         const portion: CcItem = { ...item, amount: part.amount, date: controlled ? null : item.date ?? null };
         const rows = purchaseItemEntries([portion], part.amount, resolved.allocation, resolved.hours, r.industryWorkIds, monthRange(part.month).from);
         planned.push(...rows.map((row) => ({ ...row, category: decision ? (decision.category === "transporte" ? "terceiros" : decision.category === "mo" ? "mao_obra" : decision.category) as typeof row.category : row.category, description: plan.length > 1 ? `${row.description} · Parcela ${partIndex + 1}/${plan.length}` : row.description, purchase_item_key: key, competence_month: part.month })));
       }
-      if (pendingReason || !planned.length) Object.assign(state, { status: "pending", reason: pendingReason ?? "Sem destino", pending: item.amount });
-      else { entries.push(...planned); state.launched = item.amount; }
+      if (pendingReason || (!planned.length && split.due.length)) Object.assign(state, { status: "pending", reason: pendingReason ?? "Sem destino", pending: item.amount });
+      else {
+        entries.push(...planned);
+        state.launched = Math.round((item.amount - split.scheduled) * 100) / 100;
+        if (decision?.mode === "installments") Object.assign(state, { scheduled: split.scheduled, parts_launched: split.due.length, parts_total: plan.length, next_month: split.next });
+      }
     }
     states.push(state);
   }
   const sum = (field: "excluded" | "pending" | "launched") => states.reduce((a, s) => a + Math.round(s[field] * 100), 0) / 100;
   const pending = sum("pending");
+  const scheduled = states.reduce((a, s) => a + Math.round((s.scheduled ?? 0) * 100), 0) / 100;
   const status = pending !== 0 ? "pending" : "launched";
   // Summary and entries are replaced together; a rejected total preserves previous costs.
   const db: SupabaseClient = supabaseAdmin;
-  const result = await db.rpc("purchase_apply_policy", { _line: line.id, _entries: entries, _summary: { excluded: sum("excluded"), pending, launched: sum("launched"), effective_cc: cc, states, status, reason: pending ? "Itens pendentes de decisão ou destino" : null } });
+  const result = await db.rpc("purchase_apply_policy", { _line: line.id, _entries: entries, _summary: { excluded: sum("excluded"), pending, launched: sum("launched"), scheduled, effective_cc: cc, states, status, reason: pending ? "Itens pendentes de decisão ou destino" : null } });
   if (result.error) throw result.error;
   return status;
 }
@@ -328,6 +336,11 @@ export async function executePurchaseSync(c: Credentials, opts: { force?: boolea
       await log(ym, f, false, msg);
       out.push({ ym, file: f.name, launched: 0, pending: 0, error: msg });
     }
+  }
+  // Parcelas: o mês novo lança a parcela dele mesmo com o arquivo sem mudança (o skip por eTag pularia).
+  const { data: inst } = await supabaseAdmin.from("purchase_asset_decisions").select("purchase_cc_id").eq("mode", "installments");
+  for (const id of new Set((inst ?? []).map((x) => x.purchase_cc_id).filter((x): x is string => !!x))) {
+    try { await applyLine(id, refs, hoursCache); } catch (e) { console.error(`Compras parcelas ${id}: ${(e as Error).message}`); }
   }
   await cleanupStockWorks(); // Almoxarifado que ficou sem custo (realocado para serviço do cliente) deixa de existir
   return out;

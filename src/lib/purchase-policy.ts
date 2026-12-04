@@ -4,7 +4,7 @@ export const normalizePurchaseText = (text: string) => text.normalize("NFD").rep
 export type ExclusionRule = { id?: string; match_type: "code" | "prefix"; value: string; reason: string; active: boolean };
 export type CcRedirect = { id?: string; source_cc: string; target_cc: string; active: boolean };
 export type AssetDecision = { item_key: string; is_asset: boolean; mode: "pending" | "integral" | "installments"; months: number; monthly_amount: number | null; category: string; decided_amount: number; target_client_id?: string | null; target_work_id?: string | null };
-export type PurchaseItemState = { key: string; index: number; status: "excluded" | "pending" | "launched"; reason: string | null; asset: boolean; category: string | null; excluded: number; pending: number; launched: number };
+export type PurchaseItemState = { key: string; index: number; status: "excluded" | "pending" | "launched"; reason: string | null; asset: boolean; category: string | null; excluded: number; pending: number; launched: number; scheduled?: number; parts_launched?: number; parts_total?: number; next_month?: string | null };
 
 export const DEFAULT_EXCLUSION_RULES: ExclusionRule[] = [
   { match_type: "prefix", value: "VC", reason: "Incluso no km rodado", active: true },
@@ -107,6 +107,18 @@ export function effectivePurchaseCc(cc: string, redirects: CcRedirect[], manual:
   if (manual) return cc;
   // One hop only: destination behaves exactly like that source CC, without cycles.
   return redirects.find((r) => r.active && r.source_cc === cc)?.target_cc ?? cc;
+}
+
+/** Mês corrente (AAAA-MM) no fuso de Brasília. */
+export function currentMonthSP(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit" }).format(now).slice(0, 7);
+}
+
+/** Separa o plano de parcelas: só as do mês corrente ou anteriores são lançadas; as futuras ficam agendadas. */
+export function splitInstallmentsDue<T extends { month: string; amount: number }>(plan: T[], current: string) {
+  const due = plan.map((p, i) => ({ ...p, n: i + 1 })).filter((p) => p.month <= current);
+  const future = plan.filter((p) => p.month > current);
+  return { due, scheduled: future.reduce((a, p) => a + Math.round(p.amount * 100), 0) / 100, next: future[0]?.month ?? null };
 }
 
 export function installmentPlan(total: number, startMonth: string, months = 12, monthlyAmount?: number | null): { month: string; amount: number }[] {

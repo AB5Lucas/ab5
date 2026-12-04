@@ -7548,6 +7548,7 @@ export type Database = {
           pending_amount: number
           reason: string | null
           ref_month: string
+          scheduled_amount: number
           status: string
           synced_at: string
           target_client_id: string | null
@@ -7569,6 +7570,7 @@ export type Database = {
           pending_amount?: number
           reason?: string | null
           ref_month: string
+          scheduled_amount?: number
           status?: string
           synced_at?: string
           target_client_id?: string | null
@@ -7589,6 +7591,7 @@ export type Database = {
           pending_amount?: number
           reason?: string | null
           ref_month?: string
+          scheduled_amount?: number
           status?: string
           synced_at?: string
           target_client_id?: string | null

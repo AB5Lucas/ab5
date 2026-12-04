@@ -1618,6 +1618,13 @@
       "when": 1796410000001,
       "tag": "0230_purchase_status_partial_in_approval_apply",
       "breakpoints": true
+    },
+    {
+      "idx": 231,
+      "version": "7",
+      "when": 1796410000002,
+      "tag": "0231_purchase_scheduled_installments",
+      "breakpoints": true
     }
   ]
 }

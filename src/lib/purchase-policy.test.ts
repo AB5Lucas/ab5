@@ -63,3 +63,15 @@ describe("decisões entre sincronizações do mesmo mês", () => {
     expect(m[0]).toBeUndefined(); expect(m[1]).toBe(old);
   });
 });
+
+import { splitInstallmentsDue as _split, installmentPlan as _plan, currentMonthSP as _cur } from "./purchase-policy";
+describe("parcelas agendadas", () => {
+  it("lança só até o mês atual e agenda o resto", () => {
+    const plan = _plan(1200, "2026-10", 12);
+    const r = _split(plan, "2026-12");
+    expect(r.due.map((p) => p.n)).toEqual([1, 2, 3]);
+    expect(r.scheduled).toBe(900);
+    expect(r.next).toBe("2027-01");
+  });
+  it("mês em Brasília", () => { expect(_cur(new Date("2027-01-01T02:00:00Z"))).toBe("2026-12"); });
+});
