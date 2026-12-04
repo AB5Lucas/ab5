@@ -215,12 +215,26 @@ export function parseInvoiceTexts(parts: string[], fileName?: string): FleetInvo
   const value = after.find((p) => MONEY.test(p));
   const full = parts.join(" ");
   const period = full.match(/PER[IÍ]ODO FATURADO\s*:?\s*DE\s+(\d{2}\/\d{2}\/\d{4})\s+\S{1,3}\s+(\d{2}\/\d{2}\/\d{4})/i);
-  const keys = [...new Set([...full.matchAll(/(?<!\d)(\d{4}(?:\s+\d{4}){10})(?!\d)/g)].map((k) => k[1]!.replace(/\s+/g, "")))];
+  const keys = [...new Set([...full.matchAll(/(?<![\d/])(\d{4}(?:\s+\d{4}){10})(?!\d)/g)].map((k) => k[1]!.replace(/\s+/g, "")))];
   return {
     number: parts[idx]!.split("-")[0]!.replace(/^0+/, "") || "0",
     issued_on: iso(dates[0]), due_on: iso(dates[1]), total: value ? money(value) : null,
     period_from: iso(period?.[1]), period_to: iso(period?.[2]), coupon_keys: keys,
   };
+}
+
+/** CNPJ dos postos com fatura lida. */
+export const STATION_GUACU = "09429269000162";
+export const STATION_APOLLO = "16581582000187";
+/**
+ * Posto da fatura (a tabela não guarda o emitente). Com cupons: o CNPJ da chave (posições 7 a 20). Sem cupons
+ * (algumas da Blaster vêm sem a lista; a do Apollo nunca tem): nº da Blaster (Guaçu Brasil) tem 7+ dígitos
+ * (ex.: 1103612); o do Apollo é o nº do boleto (ex.: 22497).
+ */
+export function invoiceStation(inv: { number: string | null; coupon_keys: unknown }): string {
+  const key = Array.isArray(inv.coupon_keys) ? inv.coupon_keys.find((k): k is string => typeof k === "string" && /^\d{44}$/.test(k)) : undefined;
+  if (key) return key.slice(6, 20);
+  return (inv.number ?? "").replace(/^0+/, "").length >= 7 ? STATION_GUACU : STATION_APOLLO;
 }
 
 /**

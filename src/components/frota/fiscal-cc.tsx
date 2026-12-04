@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { invoiceFortnight, invoiceNumber } from "@/lib/fleet-invoices";
+import { STATION_APOLLO, STATION_GUACU, invoiceFortnight, invoiceNumber, invoiceStation } from "@/lib/fleet-invoices";
 import { ccTotals, fortnightRange } from "@/lib/fleet-fiscal";
 import { useFuelRows } from "./use-fuel-rows";
 
@@ -16,8 +16,8 @@ const brl = (v: number | null | undefined) => (v == null ? "—" : Number(v).toL
 const pct = (v: number) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
 /** Postos: o CNPJ do emitente está no código de acesso da NF (posições 7 a 20). Padrão = Guaçu Brasil. */
 const STATIONS = [
-  { cnpj: "09429269000162", label: "Posto Guaçu Brasil - 09.429.269/0001-62", invoices: true },
-  { cnpj: "16581582000187", label: "Posto Apollo - 16.581.582/0001-87", invoices: false },
+  { cnpj: STATION_GUACU, label: "Posto Guaçu Brasil - 09.429.269/0001-62", invoices: true },
+  { cnpj: STATION_APOLLO, label: "Posto Apollo - 16.581.582/0001-87", invoices: false },
 ] as const;
 const noteCnpj = (accessKey: string | null | undefined) => (accessKey ?? "").replace(/\D/g, "").slice(6, 20);
 /** Quinzenas dos últimos 12 meses (para posto sem fatura lida). */
@@ -38,12 +38,14 @@ const MONTHS = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "jul
  */
 export function FleetFiscalCc() {
   const invoices = useQuery({ queryKey: ["fleet-invoices"], queryFn: async () => (await supabase.from("fleet_invoices").select("*").order("issued_on")).data ?? [] });
-  const list = useMemo(() => (invoices.data ?? []).map((i) => ({ ...i, numberShown: i.number ? invoiceNumber(i.number) : i.file_name, ...invoiceFortnight(i.period_from, i.issued_on) }))
-    .filter((i) => i.month && i.year && i.fortnight).reverse(), [invoices.data]);
   const [cnpj, setCnpj] = useState<string>(STATIONS[0].cnpj);
   const station = STATIONS.find((x) => x.cnpj === cnpj) ?? STATIONS[0];
+  // Só as faturas do posto escolhido (a pasta 03 FATURAS tem as do Guaçu Brasil e as do Apollo).
+  const list = useMemo(() => (invoices.data ?? []).filter((i) => invoiceStation(i) === cnpj)
+    .map((i) => ({ ...i, numberShown: i.number ? invoiceNumber(i.number) : i.file_name, ...invoiceFortnight(i.period_from, i.issued_on) }))
+    .filter((i) => i.month && i.year && i.fortnight).reverse(), [invoices.data, cnpj]);
   const [id, setId] = useState<string>("");
-  useEffect(() => { if (!id && list.length) setId(list[0]!.id); }, [list, id]);
+  useEffect(() => { if (list.length && !list.some((i) => i.id === id)) setId(list[0]!.id); }, [list, id]);
   // As faturas lidas são do Guaçu Brasil; para outro posto escolhe-se a quinzena.
   const fortnights = useMemo(recentFortnights, []);
   const [fKey, setFKey] = useState<string>(fortnights[0]!.key);

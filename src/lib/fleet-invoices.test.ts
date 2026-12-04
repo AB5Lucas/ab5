@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { invoiceFortnight, invoiceNumber, parseInvoiceTexts, pdfTexts } from "./fleet-invoices";
+import { STATION_APOLLO, STATION_GUACU, invoiceFortnight, invoiceNumber, invoiceStation, parseInvoiceTexts, pdfTexts } from "./fleet-invoices";
 
 // Trecho como o PDF da fatura do posto (PowerPdf, texto em claro).
 const PDF = `%PDF-1.2
@@ -38,7 +38,7 @@ BT
 (2000 0452 4211 0228 8161) Tj
 ET
 BT
-(\(09.429.269/0001-62\)) Tj
+(\\(09.429.269/0001-62\\)) Tj
 ET
 endstream
 endobj
@@ -93,6 +93,12 @@ endobj
       number: "22497", issued_on: "2026-11-17", due_on: "2026-11-25", total: 217.13, period_from: "2026-11-02", period_to: "2026-11-15", coupon_keys: [],
     });
     expect(invoiceFortnight("2026-11-02", "2026-11-17")).toEqual({ month: 11, year: 2026, fortnight: 1 });
+  });
+  it("posto da fatura: CNPJ da chave do cupom; sem cupons, pelo formato do número", () => {
+    expect(invoiceStation({ number: "1105629", coupon_keys: ["35260909429269000162550020000452421102288161"] })).toBe(STATION_GUACU);
+    expect(invoiceStation({ number: "1103612", coupon_keys: [] })).toBe(STATION_GUACU);
+    expect(invoiceStation({ number: "22497", coupon_keys: [] })).toBe(STATION_APOLLO);
+    expect(invoiceStation({ number: "000022577", coupon_keys: [] })).toBe(STATION_APOLLO);
   });
   it("mês e quinzena da cobrança", () => {
     expect(invoiceFortnight("2026-09-01", "2026-09-16")).toEqual({ month: 9, year: 2026, fortnight: 1 });
