@@ -106,8 +106,8 @@ export const INTEGRATION_LABEL: Record<IntegrationStatus, string> = {
   not_required: "Integração não exigida",
 };
 
-/** Clientes em que ASO vencido/ausente não bloqueia a escalação: o Pátio é a espera de quem ainda não foi liberado. */
-const ASO_FREE_CLIENTS = new Set(["PATIO"]);
+/** Clientes em que ASO vencido/ausente não bloqueia a escalação: Pátio, Indústria, Comercial e Administrativo. */
+const ASO_FREE_CLIENTS = new Set(["PATIO", "INDUSTRIA", "COMERCIAL", "ADM", "ADMINISTRATIVO"]);
 const plainName = (s: string | null | undefined) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().trim();
 
 type CtxWork = {
@@ -376,8 +376,8 @@ export function checkRequirements(
     if (!ok) issues.push({ label, blocking: req.blocking });
   }
 
-  // ASO vencido/ausente bloqueia em todo cliente. Nos que exigem integração o evaluate da Programação já bloqueia
-  // (asoBad); aqui entram os demais (ADM, Indústria, Comercial...), menos o Pátio (espera de liberação).
+  // ASO vencido/ausente bloqueia em todo cliente, menos Pátio, Indústria, Comercial e ADM.
+  // Nos que exigem integração o evaluate da Programação já bloqueia (asoBad); aqui entram os demais.
   if (asoBlocksWork(ctx, workId) && !workRequiresIntegration(ctx, workId)) {
     const aso = checkAso(ctx, collaboratorId, date, workId);
     if (aso.status === "expired") issues.push({ label: `ASO vencido em ${formatDateBR(aso.expiresAt)}`, blocking: true });
@@ -386,7 +386,7 @@ export function checkRequirements(
   return issues;
 }
 
-/** ASO vencido/ausente bloqueia a escalação neste serviço? Todo serviço com cliente, menos o Pátio. */
+/** ASO vencido/ausente bloqueia a escalação neste serviço? Todo serviço com cliente, menos Pátio, Indústria, Comercial e ADM. */
 export function asoBlocksWork(ctx: ScheduleContext, workId: string): boolean {
   const work = ctxWork(ctx, workId);
   if (!work?.client_id) return false;
