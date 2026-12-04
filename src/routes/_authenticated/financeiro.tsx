@@ -168,7 +168,14 @@ function Overview() {
   );
   const wheel = (
     <MonthWheel className="h-full max-h-full w-auto max-w-full" year={Number(year)} onYear={(y) => setYear(String(y))} minYear={Number(years[0])} maxYear={Number(years[years.length - 1])}
-      months={months} onMonths={(m) => m.length && setMonths(m)} />
+      months={months} onMonths={(m) => m.length && setMonths(m)}
+      // No centro, embaixo do ano: "Ano todo" seleciona os 12 meses do ano escolhido (como em Resultados).
+      below={(
+        <button type="button" onClick={() => setMonths(Array.from({ length: 12 }, (_, i) => i + 1))} title="Selecionar todos os meses do ano"
+          className={cn("text-[11px] font-medium underline-offset-2 hover:text-foreground hover:underline", months.length === 12 ? "text-foreground" : "text-muted-foreground")}>
+          Ano todo
+        </button>
+      )} />
   );
 
   return (
