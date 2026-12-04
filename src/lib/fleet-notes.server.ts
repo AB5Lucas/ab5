@@ -1,4 +1,5 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { askClaude } from "./claude-ai.server";
 import { DRIVE, graph } from "./industry-sync.server";
 import { normalizePlate } from "./fleet-costs";
 import { baseFolderPath, parseFuelPdf, parseFuelXml, pdfNoteFields, pickMonthFolder, type FuelNoteRow } from "./fleet-notes";
@@ -132,7 +133,7 @@ export async function executeFleetNotesSync(ym: string, c: Credentials) {
       catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         errors.push(`Leitura da nota ${d.name}: ${msg}`);
-        if (/402|429|crédito|credit/i.test(msg)) return; // sem crédito ou limite: tenta de novo na próxima leitura
+        if (/402|429|crédito|credit|limite de uso|ANTHROPIC_API_KEY|IA \(5\d\d/i.test(msg)) return; // sem crédito, limite, chave ou falha da IA: tenta de novo na próxima leitura
         readings.set(d.name, { read_nf: null, read_key: null, read_plate: null, read_total: null, read_error: msg.slice(0, 300) });
       }
     });
@@ -148,12 +149,9 @@ export async function executeFleetNotesSync(ym: string, c: Credentials) {
   return { xmlDir, notesDir, xml: files.length, saved: n as number, docs: docs.length, photosRead: readings.size, errors: errors.slice(0, 20) };
 }
 
-// ---------- Leitura das notas: fotos pela IA da Lovable; PDF pelo texto (IA só se o PDF for imagem) ----------
+// ---------- Leitura das notas: fotos pela IA (Claude); PDF pelo texto (IA só se o PDF for imagem) ----------
 const READABLE = /\.(jpe?g|png|webp|pdf)$/i;
 const READ_LIMIT = 40;
-const AI_URL = "https://ai.gateway.lovable.dev/v1/chat/completions";
-const AI_MODEL = "google/gemini-2.5-flash";
-const toBase64 = (bytes: Uint8Array) => { let s = ""; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(s); };
 type PhotoReading = { read_nf: string | null; read_key: string | null; read_plate: string | null; read_total: number | null; read_error: string | null };
 
 const PROMPT = `Esta foto (ou PDF) deve ser um cupom de abastecimento (DANFE simplificado / NFC-e) de um posto de combustível.
@@ -175,24 +173,7 @@ async function readNote(itemId: string, name: string, c: Credentials): Promise<P
     if (fields) return parsePhotoReading(JSON.stringify(fields));
   }
   const mime = isPdf ? "application/pdf" : /\.png$/i.test(name) ? "image/png" : /\.webp$/i.test(name) ? "image/webp" : "image/jpeg";
-  const b64 = toBase64(new Uint8Array(buf));
-  const res = await fetch(AI_URL, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${c.lovableKey}`, "Content-Type": "application/json" },
-    signal: AbortSignal.timeout(45000),
-    body: JSON.stringify({
-      model: AI_MODEL,
-      messages: [{ role: "user", content: [{ type: "text", text: PROMPT }, { type: "image_url", image_url: { url: `data:${mime};base64,${b64}` } }] }],
-    }),
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    if (res.status === 402) throw new Error("402: sem crédito de IA na Lovable");
-    if (res.status === 429) throw new Error("429: limite de uso da IA, tente mais tarde");
-    throw new Error(`IA (${res.status}): ${body.slice(0, 200)}`);
-  }
-  const data: any = await res.json();
-  return parsePhotoReading(String(data?.choices?.[0]?.message?.content ?? ""));
+  return parsePhotoReading(await askClaude(PROMPT, { file: { bytes: new Uint8Array(buf), mime }, maxTokens: 4000, timeoutMs: 60000 }));
 }
 
 /** Resposta da IA → campos da leitura (aceita o JSON dentro de ```json ... ```). */

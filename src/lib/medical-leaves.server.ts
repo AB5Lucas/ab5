@@ -1,5 +1,5 @@
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
-import { GatewayError, streamChatCompletion } from "@lovable.dev/ai-gateway";
+import { askClaude, ClaudeApiError, ClaudeRefusalError } from "./claude-ai.server";
 import { z } from "zod";
 import { fetchAll } from "./fetch-all";
 import { addDays, atestadoFileName, atestadoFolder, cidDescription, fileRegistration, matchCollaborator, normCid, formatCid, syncMonths, uniqueName, validateMedicalDate } from "./medical-leaves";
@@ -8,27 +8,17 @@ const DRIVE = "/drives/b!5V4Lk-rJCUCH4KwrKzBCgQtORfWyeVZNr7N5qacwdyb7xsyD9fxASIP
 const GW = "https://connector-gateway.lovable.dev";
 const READABLE = /\.(jpe?g|png|pdf)$/i;
 const enc = (s: string) => s.split("/").map(encodeURIComponent).join("/");
-const toB64 = (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 type Keys = { lovableKey: string; excelKey: string; onedriveKey?: string | undefined };
 type SyncError = { file: string; error: string; suggested_name?: string };
 export type MedicalSyncResult = { folder: string; processed: number; created: number; renamed: number; pending: number; errors: SyncError[] };
 const aiSchema = z.object({ nome: z.string().nullish(), data_inicio: z.string().nullish(), dias: z.number().nullish(), is_hours: z.boolean().nullish(), cid: z.string().nullish(), descricao: z.string().nullish() });
 const itemSchema = z.object({ id: z.string(), name: z.string(), file: z.unknown().optional(), webUrl: z.string().optional() });
 type Item = z.infer<typeof itemSchema>;
-class RefusalError extends Error {}
+const RefusalError = ClaudeRefusalError;
 async function aiRead(bytes: Uint8Array, name: string, ym: string) {
   const mime = /\.pdf$/i.test(name) ? "application/pdf" : /\.png$/i.test(name) ? "image/png" : "image/jpeg";
   const prompt = `Leia este atestado médico/declaração. Pasta de ${ym.slice(5)}/${ym.slice(0,4)}; arquivo: ${JSON.stringify(name)}. A data inicial normalmente está neste mês ou no anterior. Não invente anos: considere a competência da pasta e o DD.MM do arquivo conferido pelo RH. Devolva SOMENTE JSON: {"nome":"paciente", "data_inicio":"AAAA-MM-DD", "dias":1, "is_hours":false, "cid":"códigos CID como escritos, ou SEM CID", "descricao":"diagnóstico/descrição exata em português, ou vazio"}. Para vários CIDs separe descrições por " / " na mesma ordem. Declaração de horas/comparecimento = dias 1, is_hours true. Campo ilegível = null.`;
-  const stream = await streamChatCompletion({ model: "google/gemini-3.8-flash", response_format: { type: "json_object" }, messages: [{ role: "user", content: [{ type: "text", text: prompt }, { type: "image_url", image_url: { url: `data:${mime};base64,${toB64(bytes)}` } }] }] });
-  let text = "";
-  for await (const event of stream) {
-    if (!("choices" in event)) continue;
-    for (const choice of event.choices) {
-      if (choice.delta.refusal || choice.finish_reason === "content_filter") throw new RefusalError("A IA recusou a leitura deste documento");
-      if (choice.finish_reason === "error") throw new RefusalError("A leitura da IA foi interrompida; conferir antes de repetir");
-      text += choice.delta.content ?? "";
-    }
-  }
+  const text = await askClaude(prompt, { file: { bytes, mime }, maxTokens: 4000 });
   const json = text.match(/\{[\s\S]*\}/)?.[0];
   if (!json) throw new RefusalError("IA sem resposta legível; conferir antes de repetir");
   return aiSchema.parse(JSON.parse(json));
@@ -145,14 +135,14 @@ async function processRuns(k: Keys, months: string[], runs: { id: string; folder
               succeeded = true; r.pending--;
             } catch (e) {
               const message = e instanceof Error ? e.message : String(e); warning = message; r.errors.push({file:f.name,error:message});
-              if (e instanceof GatewayError || e instanceof RefusalError) {
-                const unsafe = e instanceof RefusalError || (e instanceof GatewayError && (e.outcome === "unknown" || ["network_error","timeout","operation_failed","invalid_response","unknown"].includes(e.code)));
+              if (e instanceof ClaudeApiError || e instanceof RefusalError) {
+                const unsafe = e instanceof RefusalError || (e instanceof ClaudeApiError && e.kind === "other");
                 if (unsafe) check(await db.from("medical_leave_sync_files").update({needs_review:true}).eq("drive_item_id",f.id));
                 else check(await db.from("medical_leave_sync_files").update({needs_review:false}).eq("drive_item_id",f.id));
-                if (e instanceof RefusalError || (e instanceof GatewayError && ([402,403].includes(e.httpStatus ?? 0) || e.code === "rate_limited" && ++rateLimits>=2))) {
-                  stopped = true; check(await db.from("medical_leave_sync_state").update({paused_reason:e instanceof GatewayError && e.code === "rate_limited" ? `RATE: ${message}` : message}).eq("lease_token",token));
+                if (e instanceof RefusalError || (e instanceof ClaudeApiError && (e.kind === "credit" || e.kind === "auth" || (e.kind === "rate" && ++rateLimits>=2)))) {
+                  stopped = true; check(await db.from("medical_leave_sync_state").update({paused_reason:e instanceof ClaudeApiError && e.kind === "rate" ? `RATE: ${message}` : message}).eq("lease_token",token));
                 }
-                if (e instanceof GatewayError) console.error("Medical IA failure", {code:e.code,ids:e.ids,outcome:e.outcome});
+                if (e instanceof ClaudeApiError) console.error("Medical IA failure", {kind:e.kind,status:e.status});
               }
             } finally {
               r.processed++;

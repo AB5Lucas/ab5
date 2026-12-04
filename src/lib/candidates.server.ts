@@ -1,7 +1,7 @@
 // Banco de currículos: lê a raiz da pasta de currículos do RH, a IA extrai os dados e o arquivo é renomeado para "DD.MM.AAAA Nome.ext".
 import type { Database } from "@/integrations/supabase/types";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
-import { GatewayError, streamChatCompletion } from "@lovable.dev/ai-gateway";
+import { askClaude, ClaudeApiError, ClaudeRefusalError } from "./claude-ai.server";
 import JSZip from "jszip";
 import { z } from "zod";
 import { fetchAll } from "./fetch-all";
@@ -11,7 +11,6 @@ import { CV_EXT, CV_FOLDER, CV_IGNORE, candidateFileName, canonicalFamily, famil
 const DRIVE = "/drives/b!5V4Lk-rJCUCH4KwrKzBCgQtORfWyeVZNr7N5qacwdyb7xsyD9fxASIPz40EKW7xL";
 const GW = "https://connector-gateway.lovable.dev";
 const enc = (s: string) => s.split("/").map(encodeURIComponent).join("/");
-const toB64 = (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(s); };
 type Keys = { lovableKey: string; excelKey: string; onedriveKey?: string | undefined };
 type SyncError = { file: string; error: string; suggested_name?: string };
 export type CandidateSyncResult = { processed: number; created: number; linked: number; renamed: number; pending: number; errors: SyncError[] };
@@ -26,7 +25,7 @@ const aiSchema = z.object({
 type Ai = z.infer<typeof aiSchema>;
 const itemSchema = z.object({ id: z.string(), name: z.string(), file: z.unknown().optional(), webUrl: z.string().optional(), createdDateTime: z.string().optional(), fileSystemInfo: z.object({ createdDateTime: z.string().optional(), lastModifiedDateTime: z.string().optional() }).optional() });
 type Item = z.infer<typeof itemSchema>;
-class RefusalError extends Error {}
+const RefusalError = ClaudeRefusalError;
 const check = (r: { error: { message: string } | null }) => { if (r.error) throw new Error(r.error.message); };
 
 async function docxText(bytes: Uint8Array) {
@@ -36,18 +35,11 @@ async function docxText(bytes: Uint8Array) {
 }
 async function aiRead(bytes: Uint8Array, name: string, families: string[]): Promise<Ai> {
   const prompt = `Leia este currículo (arquivo ${JSON.stringify(name)}). Famílias de função da empresa: ${families.join(" | ")}. Devolva SOMENTE JSON: {"nome":"nome completo","cidade":"","sexo":"M|F ou null se não estiver claro","idade":null,"data_nascimento":"AAAA-MM-DD ou null","telefone_principal":"","telefone_secundario":"","email":"","escolaridade":"","cursos":["cursos, NRs, certificações"],"cnh":"categoria ou null","experiencias":[{"empresa":"","cargo":"","periodo":""}],"resumo":"2 a 3 linhas","funcao_primaria":"família da lista","funcao_secundaria":"família da lista ou null","familias":[{"family":"família da lista","score":0-100,"reason":"justificativa curta"}]}. Use nas funções SOMENTE nomes exatos da lista; liste até 5 famílias compatíveis. Campo ausente = null.`;
-  const content: ({ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } })[] = [{ type: "text", text: prompt }];
-  if (/\.docx$/i.test(name)) content.push({ type: "text", text: `Texto do currículo:\n${await docxText(bytes)}` });
-  else { const mime = /\.pdf$/i.test(name) ? "application/pdf" : /\.png$/i.test(name) ? "image/png" : "image/jpeg"; content.push({ type: "image_url", image_url: { url: `data:${mime};base64,${toB64(bytes)}` } }); }
-  const stream = await streamChatCompletion({ model: "google/gemini-3.8-flash", response_format: { type: "json_object" }, messages: [{ role: "user", content }] });
-  let text = "";
-  for await (const event of stream) {
-    if (!("choices" in event)) continue;
-    for (const ch of event.choices) {
-      if (ch.delta.refusal || ch.finish_reason === "content_filter") throw new RefusalError("A IA recusou a leitura deste currículo");
-      if (ch.finish_reason === "error") throw new RefusalError("A leitura da IA foi interrompida; conferir antes de repetir");
-      text += ch.delta.content ?? "";
-    }
+  let text: string;
+  if (/\.docx$/i.test(name)) text = await askClaude(`${prompt}\n\nTexto do currículo:\n${await docxText(bytes)}`, { maxTokens: 8000 });
+  else {
+    const mime = /\.pdf$/i.test(name) ? "application/pdf" : /\.png$/i.test(name) ? "image/png" : "image/jpeg";
+    text = await askClaude(prompt, { file: { bytes, mime }, maxTokens: 8000 });
   }
   const json = text.match(/\{[\s\S]*\}/)?.[0];
   if (!json) throw new RefusalError("IA sem resposta legível; conferir antes de repetir");
@@ -190,10 +182,10 @@ async function processRun(k: Keys, runId: string, token: string): Promise<Candid
           ok = true; r.pending--;
         } catch (e) {
           const message = e instanceof Error ? e.message : String(e); warning = message; r.errors.push({ file: f.name, error: message });
-          if (e instanceof RefusalError || (e instanceof GatewayError && ([402, 403].includes(e.httpStatus ?? 0) || (e.code === "rate_limited" && ++rateLimits >= 2)))) {
-            stopped = true; check(await db.from("candidate_sync_state").update({ paused_reason: e instanceof GatewayError && e.code === "rate_limited" ? `RATE: ${message}` : message }).eq("lease_token", token));
+          if (e instanceof RefusalError || (e instanceof ClaudeApiError && (e.kind === "credit" || e.kind === "auth" || (e.kind === "rate" && ++rateLimits >= 2)))) {
+            stopped = true; check(await db.from("candidate_sync_state").update({ paused_reason: e instanceof ClaudeApiError && e.kind === "rate" ? `RATE: ${message}` : message }).eq("lease_token", token));
           }
-          if (e instanceof GatewayError) console.error("Candidate IA failure", { code: e.code, ids: e.ids, outcome: e.outcome });
+          if (e instanceof ClaudeApiError) console.error("Candidate IA failure", { kind: e.kind, status: e.status });
         } finally {
           r.processed++;
           check(await db.from("candidate_sync_files").update({ status: ok ? "done" : "error", last_error: warning, suggested_name: suggested, candidate_id: candId, updated_at: new Date().toISOString() }).eq("drive_item_id", f.id));
