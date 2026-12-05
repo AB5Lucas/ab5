@@ -1667,6 +1667,13 @@
       "when": 1796472718783,
       "tag": "0237_entrega_epi",
       "breakpoints": true
+    },
+    {
+      "idx": 238,
+      "version": "7",
+      "when": 1796474684814,
+      "tag": "0238_almoxarifado_estoque",
+      "breakpoints": true
     }
   ]
 }
