@@ -1646,6 +1646,13 @@
       "when": 1796468382962,
       "tag": "0234_ketlin_termination_nov02",
       "breakpoints": true
+    },
+    {
+      "idx": 235,
+      "version": "7",
+      "when": 1796469091627,
+      "tag": "0235_registro_ajustes_dez04",
+      "breakpoints": true
     }
   ]
 }
