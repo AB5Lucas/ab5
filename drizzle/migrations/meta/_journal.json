@@ -1632,6 +1632,13 @@
       "when": 1796465499203,
       "tag": "0232_security_hardening_dec05",
       "breakpoints": true
+    },
+    {
+      "idx": 233,
+      "version": "7",
+      "when": 1796465715843,
+      "tag": "0233_client_images_read_authenticated",
+      "breakpoints": true
     }
   ]
 }
