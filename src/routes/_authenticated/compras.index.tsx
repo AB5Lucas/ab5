@@ -9,8 +9,7 @@ import { MoneyGuard } from "@/components/money-guard";
 import { MENU_GROUPS } from "@/lib/menu";
 import { FitScreen } from "@/components/overview/fit-screen";
 import { Big, HoverBars, LineArea, OverviewCard } from "@/components/overview/charts";
-import { SegmentRing } from "@/components/overview/remuneracao-charts";
-import { DeadlineGauge, DONUT_FILLS, GAUGE_FILLS, LinkTreemap, PartsDonut, PurchaseBelt } from "@/components/overview/purchase-charts";
+import { DeadlineGauge, DONUT_FILLS, GAUGE_FILLS, LinkTreemap, ParetoColumns, PartsDonut, PurchaseBelt } from "@/components/overview/purchase-charts";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { recommendation, type Criterion, type QuoteItemLite, type QuoteLite, type ScItemLite } from "@/lib/purchase-quotes";
 import {
@@ -206,20 +205,29 @@ function Overview({ reportOk }: { reportOk: boolean }) {
                   format={(x) => `${days(x.a)} dia(s) em média`} />
               </OverviewCard>
 
-              <OverviewCard title="Verba × comprado" to="/compras/aprovacao-compra" linkLabel="Abrir Aprovador" className="min-h-0" bodyClassName="flex min-h-0 items-center gap-4"
+              <OverviewCard title="Verba × comprado" to="/compras/aprovacao-compra" linkLabel="Abrir Aprovador" className="min-h-0" bodyClassName="grid min-h-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-4"
                 hint="Itens comprados no período pela Situação da verba da Recomendação (valor escolhido × verba do item); itens sem cotação ou sem verba ficam fora da conta">
-                <PartsDonut center={d.budget.pct == null ? "—" : `${Math.round(d.budget.pct)}%`} sub="na verba" parts={[
+                <PartsDonut className="h-[clamp(96px,17vh,150px)] w-[clamp(96px,17vh,150px)]" center={d.budget.pct == null ? "—" : `${Math.round(d.budget.pct)}%`} sub="na verba" parts={[
                   { label: "Dentro da verba", value: d.budget.abaixo, fill: DONUT_FILLS.solid },
                   { label: "No limite da verba", value: d.budget.igual, fill: DONUT_FILLS.mid },
                   { label: "Acima da verba", value: d.budget.acima, fill: DONUT_FILLS.hatch },
                 ]} />
-                <div className="grid min-w-0 flex-1 gap-1 text-[11.5px]">
-                  <div className="flex justify-between gap-2"><span className="text-muted-foreground">Verba</span><span className="tabular-nums">{brlK(d.budget.budget)}</span></div>
-                  <div className="flex justify-between gap-2"><span className="text-muted-foreground">Comprado</span><b className="tabular-nums">{brlK(d.budget.spent)}</b></div>
-                  <div className="flex justify-between gap-2"><span className="text-muted-foreground">{d.budget.spent > d.budget.budget ? "Acima" : "Economia"}</span><span className="tabular-nums">{brlK(Math.abs(d.budget.budget - d.budget.spent))}</span></div>
-                  <div className="mt-0.5 flex flex-wrap gap-x-2 text-[10.5px] text-muted-foreground">
-                    <span>Dentro {d.budget.abaixo}</span><span>Limite {d.budget.igual}</span><span className={cn(d.budget.acima > 0 && "font-medium text-destructive")}>Acima {d.budget.acima}</span>
-                    {d.budget.sem > 0 && <span>· {d.budget.sem} sem verba/cotação</span>}
+                <div className="flex min-w-0 flex-col gap-2">
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1">
+                    <div><p className="text-[10.5px] text-muted-foreground">Verba</p><p className="truncate font-display text-lg font-semibold leading-tight tabular-nums">{brlK(d.budget.budget)}</p></div>
+                    <div><p className="text-[10.5px] text-muted-foreground">Comprado</p><p className="truncate font-display text-lg font-semibold leading-tight tabular-nums">{brlK(d.budget.spent)}</p></div>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2 rounded-lg bg-muted/60 px-2 py-1 text-[11px]">
+                    <span className="text-muted-foreground">{d.budget.spent > d.budget.budget ? "Acima da verba" : "Economia"}</span>
+                    <b className={cn("tabular-nums", d.budget.spent > d.budget.budget && "text-destructive")}>{brlK(Math.abs(d.budget.budget - d.budget.spent))}</b>
+                  </div>
+                  <div className="grid gap-0.5 text-[11px]">
+                    {[["Dentro da verba", d.budget.abaixo, "bg-foreground"], ["No limite", d.budget.igual, "bg-foreground/40"], ["Acima da verba", d.budget.acima, "cost-hatch"]].map(([l, v, c]) => (
+                      <div key={l as string} className={cn("flex items-center gap-1.5", l === "Acima da verba" && Number(v) > 0 && "font-medium text-destructive")}>
+                        <i className={cn("h-2 w-2 shrink-0 rounded-[2px]", c as string)} /><span className="flex-1 truncate">{l}</span><span className="tabular-nums">{v} {Number(v) === 1 ? "item" : "itens"}</span>
+                      </div>
+                    ))}
+                    {d.budget.sem > 0 && <p className="text-[10.5px] text-muted-foreground">{d.budget.sem} sem verba ou cotação (fora da conta)</p>}
                   </div>
                 </div>
               </OverviewCard>
@@ -252,14 +260,14 @@ function Overview({ reportOk }: { reportOk: boolean }) {
               </OverviewCard>
 
               <OverviewCard title={`Compras lançadas por cliente${months.length === 1 ? ` — ${monthLong(months[0]!)}` : period === "ano" ? ` — ${today.slice(0, 4)}` : ""}`} to={reportOk ? "/obras/compras" : "/compras/comprador"} linkLabel="Abrir Relatório"
-                className="min-h-[18rem] lg:min-h-0" bodyClassName="flex min-h-0 flex-col gap-2"
-                hint="Custos do relatório de compras (TOTVS) lançados nos serviços, somados pelo cliente do serviço, no mês do período (sem relatório no mês, o último mês com relatório). Passe o mouse no anel.">
+                className="min-h-[18rem] lg:min-h-0" bodyClassName="flex min-h-0 flex-col"
+                hint="Custos do relatório de compras (TOTVS) lançados nos serviços, somados pelo cliente do serviço, no mês do período (sem relatório no mês, o último mês com relatório). Colunas da maior para a menor; a linha tracejada é o acumulado em %.">
                 {!reportOk ? <p className="py-6 text-center text-xs text-muted-foreground">Sem acesso ao Relatório de compras.</p>
                   : !byClient ? <p className="py-6 text-center text-xs text-muted-foreground">Carregando…</p>
-                  : byClient.rows.length ? <>
-                    <p className="text-[11px] text-muted-foreground"><b className="tabular-nums text-foreground">{brlK(byClient.total)}</b> lançados em {byClient.rows.length} cliente{byClient.rows.length > 1 ? "s" : ""}{byClient.pending > 0 && <> · <span className="text-destructive">{brlK(byClient.pending)} pendentes de decisão</span></>}</p>
-                    <div className="min-h-0 flex-1"><SegmentRing rows={byClient.rows} format={brlK} totalLabel="lançados" /></div>
-                  </> : <p className="py-6 text-center text-xs text-muted-foreground">Nenhum lançamento do relatório no período.</p>}
+                  : byClient.rows.length ? (
+                    <ParetoColumns rows={byClient.rows} format={brlK}
+                      footer={<><b className="tabular-nums text-foreground">{brlK(byClient.total)}</b> lançados em {byClient.rows.length} cliente{byClient.rows.length > 1 ? "s" : ""}{byClient.pending > 0 && <> · <span className="text-destructive">{brlK(byClient.pending)} pendentes de decisão</span></>} · linha = acumulado</>} />
+                  ) : <p className="py-6 text-center text-xs text-muted-foreground">Nenhum lançamento do relatório no período.</p>}
               </OverviewCard>
             </div>
           </div>

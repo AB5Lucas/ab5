@@ -172,11 +172,11 @@ export function DeadlineGauge({ parts, total }: { parts: { label: string; value:
 }
 
 /** Rosca em partes (ex.: dentro, no limite e acima da verba) com o texto no meio. */
-export function PartsDonut({ parts, center, sub }: { parts: { label: string; value: number; fill: string }[]; center: string; sub: string }) {
+export function PartsDonut({ parts, center, sub, className }: { parts: { label: string; value: number; fill: string }[]; center: string; sub: string; className?: string }) {
   const total = parts.reduce((a, p) => a + p.value, 0);
   let off = 0;
   return (
-    <svg viewBox="0 0 120 120" className="h-[clamp(84px,12vh,118px)] w-[clamp(84px,12vh,118px)] shrink-0" role="img" aria-label={parts.map((p) => `${p.label} ${p.value}`).join(", ")}>
+    <svg viewBox="0 0 120 120" className={cn("h-[clamp(84px,12vh,118px)] w-[clamp(84px,12vh,118px)] shrink-0", className)} role="img" aria-label={parts.map((p) => `${p.label} ${p.value}`).join(", ")}>
       <defs><pattern id="pd-hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4" height="4" fill="var(--card)" /><rect width="1.6" height="4" fill="var(--foreground)" /></pattern></defs>
       <circle cx="60" cy="60" r="46" fill="none" stroke="var(--muted)" strokeWidth="14" />
       {total > 0 && parts.map((p, i) => {
@@ -223,6 +223,58 @@ export function LinkTreemap({ rows, to, unit, footer }: { rows: { label: string;
       </div>
       <p className="truncate text-[11px] text-muted-foreground">
         {hv ? <><b className="text-foreground">{hv.label}</b> · {hv.value} {u(hv.value)} · {total ? Math.round((hv.value / total) * 100) : 0}%</> : footer}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Pareto (Compras lançadas por cliente): colunas da maior para a menor ocupando o quadro inteiro, com a linha do
+ * acumulado em %. Passar o mouse numa coluna mostra valor, % e acumulado no rodapé.
+ */
+export function ParetoColumns({ rows, format, max: maxCols = 9, footer }: { rows: { label: string; value: number }[]; format: (v: number) => string; max?: number; footer: ReactNode }) {
+  const [ref, { w: W, h: H }] = useSize<HTMLDivElement>();
+  const [hover, setHover] = useState<number | null>(null);
+  const top = rows.slice(0, maxCols - 1), rest = rows.slice(maxCols - 1);
+  const items = rest.length > 1 ? [...top, { label: `Outros (${rest.length})`, value: rest.reduce((a, r) => a + r.value, 0) }] : rows.slice(0, maxCols);
+  const total = items.reduce((a, r) => a + r.value, 0) || 1;
+  const vmax = Math.max(1, ...items.map((r) => r.value));
+  let acc = 0;
+  const cum = items.map((r) => (acc += r.value) / total);
+  const n = items.length, cw = W / Math.max(1, n), padTop = 18;
+  const yOf = (f: number) => padTop + (1 - f) * (H - padTop);
+  const pts = cum.map((c, i) => [i * cw + cw / 2, yOf(c)] as const);
+  const hv = hover != null ? items[hover] : null;
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-1.5">
+      <div className="relative min-h-[8rem] flex-1" onMouseLeave={() => setHover(null)}>
+        <div ref={ref} className="absolute inset-0 grid" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+          {items.map((r, i) => {
+            const pct = (r.value / vmax) * 100;
+            return (
+              <div key={r.label} onMouseEnter={() => setHover(i)} className={cn("relative flex flex-col justify-end px-[12%] transition-opacity duration-300", hover != null && hover !== i && "opacity-40")}
+                title={`${r.label}: ${format(r.value)} · ${Math.round((r.value / total) * 100)}% · acumulado ${Math.round(cum[i]! * 100)}%`}>
+                <span className="mb-0.5 truncate text-center text-[10.5px] font-medium tabular-nums">{format(r.value)}</span>
+                <span className="ov-grow block w-full rounded-t-md" style={{ height: `calc(${pct}% - ${(pct / 100) * (padTop + 2)}px)`, minHeight: 3, animationDelay: `${i * 70}ms`,
+                  background: i === n - 1 && rest.length > 1 ? "repeating-linear-gradient(135deg, var(--foreground) 0 2px, transparent 2px 5px)" : `color-mix(in oklab, var(--foreground) ${Math.max(14, 100 - i * 10)}%, var(--card))` }} />
+              </div>
+            );
+          })}
+        </div>
+        {W > 0 && n > 1 && (
+          <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden>
+            {[0.5, 0.8].map((f) => <line key={f} x1={0} x2={W} y1={yOf(f)} y2={yOf(f)} stroke="var(--border)" strokeDasharray="3 3" />)}
+            {[0.5, 0.8].map((f) => <text key={`t${f}`} x={W - 2} y={yOf(f) - 3} textAnchor="end" fontSize={9.5} fill="var(--muted-foreground)">{f * 100}%</text>)}
+            <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="var(--muted-foreground)" strokeWidth={1.6} strokeDasharray="4 3" className="andam-fade" style={{ ["--at" as string]: "0.6s" }} />
+            {pts.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={hover === i ? 4 : 2.8} fill="var(--card)" stroke="var(--muted-foreground)" strokeWidth={1.5} className="andam-fade" style={{ ["--at" as string]: `${0.6 + i * 0.05}s` }} />)}
+          </svg>
+        )}
+      </div>
+      <div className="grid shrink-0" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
+        {items.map((r, i) => <span key={r.label} className={cn("truncate px-0.5 text-center text-[10.5px]", hover === i ? "font-medium text-foreground" : "text-muted-foreground")}>{r.label}</span>)}
+      </div>
+      <p className="truncate text-[11px] text-muted-foreground">
+        {hv ? <><b className="text-foreground">{hv.label}</b> · {format(hv.value)} · {Math.round((hv.value / total) * 100)}% · acumulado {Math.round(cum[hover!]! * 100)}%</> : footer}
       </p>
     </div>
   );
