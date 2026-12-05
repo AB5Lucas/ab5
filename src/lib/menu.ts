@@ -125,6 +125,7 @@ const RAW_GROUPS: MenuGroup[] = [
     // Solicitações de compra (SC): solicitante → Validação (gestor do cliente) → Comprador (subaba Validadores). Relatório = a antiga aba Compras (mesma chave de acesso).
     label: "Compras",
     icon: ShoppingCart,
+    overview: "/compras",
     items: [
       { title: "Solicitações", url: "/compras/solicitacoes", icon: FilePlus },
       { title: "Validação", url: "/compras/aprovacao", icon: BadgeCheck },

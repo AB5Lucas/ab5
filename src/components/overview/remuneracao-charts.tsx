@@ -40,10 +40,9 @@ export function BenefitStrip({ days, people, format, total, vt, prize, paid }: {
 }
 
 type TreeRow = { label: string; value: number; people: number };
-type TreeRect = TreeRow & { x: number; y: number; w: number; h: number; i: number };
-/** Treemap "squarified": blocos o mais quadrados possível, área = valor (coordenadas em px do quadro). */
-function squarify(items: TreeRow[], x: number, y: number, w: number, h: number): TreeRect[] {
-  const out: TreeRect[] = [];
+/** Treemap "squarified": blocos o mais quadrados possível, área = valor (coordenadas em px do quadro). Também usado em Compras. */
+export function squarify<T extends { value: number }>(items: T[], x: number, y: number, w: number, h: number): (T & { x: number; y: number; w: number; h: number; i: number })[] {
+  const out: (T & { x: number; y: number; w: number; h: number; i: number })[] = [];
   const total = items.reduce((a, r) => a + r.value, 0);
   if (!total || w <= 0 || h <= 0) return out;
   const scale = (w * h) / total;
@@ -129,7 +128,7 @@ const arcPath = (r: number, a0: number, a1: number) => {
 };
 
 /** Anel dividido (top 5 + outras) com lista ao lado; passar o mouse destaca a fatia. */
-export function SegmentRing({ rows, format }: { rows: { label: string; value: number }[]; format: (v: number) => string }) {
+export function SegmentRing({ rows, format, totalLabel = "no ciclo" }: { rows: { label: string; value: number }[]; format: (v: number) => string; totalLabel?: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const top = rows.slice(0, 5);
   const rest = rows.slice(5).reduce((a, r) => a + r.value, 0);
@@ -151,7 +150,7 @@ export function SegmentRing({ rows, format }: { rows: { label: string; value: nu
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
           <span className="font-display text-sm font-semibold tabular-nums">{format(h ? h.value : total)}</span>
-          <span className="max-w-[5.5rem] truncate text-[9px] text-muted-foreground">{h ? `${Math.round((h.value / total) * 100)}%` : "no ciclo"}</span>
+          <span className="max-w-[5.5rem] truncate text-[9px] text-muted-foreground">{h ? `${Math.round((h.value / total) * 100)}%` : totalLabel}</span>
         </div>
       </div>
       <ul className="min-w-0 space-y-1 text-[11px]">

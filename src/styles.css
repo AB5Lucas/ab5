@@ -459,3 +459,11 @@ html[data-hide-money] [data-money] { filter: blur(5px); user-select: none; }
 .andam-fade { opacity: 0; animation: andam-fade .35s ease-out forwards; animation-delay: var(--at, 0s); }
 @keyframes andam-fade { to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .andam-draw, .andam-pop, .andam-fade { animation: none; stroke-dashoffset: 0; opacity: 1; } }
+/* Dashboard de Compras: esteira (roletes girando, etapas entrando) e ponteiro do Controle de prazo. */
+.esteira-spin { transform-box: fill-box; transform-origin: center; animation: esteira-spin 1s linear infinite; }
+@keyframes esteira-spin { to { transform: rotate(360deg); } }
+.esteira-stage { opacity: 0; animation: esteira-stage .45s ease-out forwards; }
+@keyframes esteira-stage { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.esteira-needle { animation: esteira-needle 1.4s cubic-bezier(.2,.8,.2,1) both .3s; }
+@keyframes esteira-needle { from { transform: rotate(0deg); } }
+@media (prefers-reduced-motion: reduce) { .esteira-spin, .esteira-stage, .esteira-needle { animation: none; opacity: 1; } }

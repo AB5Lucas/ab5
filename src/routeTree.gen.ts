@@ -56,6 +56,7 @@ import { Route as AuthenticatedColaboradoresIndexRouteImport } from './routes/_a
 import { Route as AuthenticatedColaboradoresAsosRouteImport } from './routes/_authenticated/colaboradores.asos'
 import { Route as AuthenticatedColaboradoresEstruturaRouteImport } from './routes/_authenticated/colaboradores.estrutura'
 import { Route as AuthenticatedColaboradoresTurnosRouteImport } from './routes/_authenticated/colaboradores.turnos'
+import { Route as AuthenticatedComprasIndexRouteImport } from './routes/_authenticated/compras.index'
 import { Route as AuthenticatedComprasAprovacaoRouteImport } from './routes/_authenticated/compras.aprovacao'
 import { Route as AuthenticatedComprasAprovacaoCompraRouteImport } from './routes/_authenticated/compras.aprovacao-compra'
 import { Route as AuthenticatedComprasCompradorRouteImport } from './routes/_authenticated/compras.comprador'
@@ -363,6 +364,12 @@ const AuthenticatedColaboradoresTurnosRoute =
     path: '/colaboradores/turnos',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedComprasIndexRoute =
+  AuthenticatedComprasIndexRouteImport.update({
+    id: '/compras/',
+    path: '/compras/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedComprasAprovacaoRoute =
   AuthenticatedComprasAprovacaoRouteImport.update({
     id: '/compras/aprovacao',
@@ -655,6 +662,7 @@ export interface FileRoutesByFullPath {
   '/andaimes/': typeof AuthenticatedAndaimesIndexRoute
   '/ausencias/': typeof AuthenticatedAusenciasIndexRoute
   '/colaboradores/': typeof AuthenticatedColaboradoresIndexRoute
+  '/compras/': typeof AuthenticatedComprasIndexRoute
   '/documentos/': typeof AuthenticatedDocumentosIndexRoute
   '/frota/': typeof AuthenticatedFrotaIndexRoute
   '/obras/': typeof AuthenticatedObrasIndexRoute
@@ -740,6 +748,7 @@ export interface FileRoutesByTo {
   '/andaimes': typeof AuthenticatedAndaimesIndexRoute
   '/ausencias': typeof AuthenticatedAusenciasIndexRoute
   '/colaboradores': typeof AuthenticatedColaboradoresIndexRoute
+  '/compras': typeof AuthenticatedComprasIndexRoute
   '/documentos': typeof AuthenticatedDocumentosIndexRoute
   '/frota': typeof AuthenticatedFrotaIndexRoute
   '/obras': typeof AuthenticatedObrasIndexRoute
@@ -827,6 +836,7 @@ export interface FileRoutesById {
   '/_authenticated/andaimes/': typeof AuthenticatedAndaimesIndexRoute
   '/_authenticated/ausencias/': typeof AuthenticatedAusenciasIndexRoute
   '/_authenticated/colaboradores/': typeof AuthenticatedColaboradoresIndexRoute
+  '/_authenticated/compras/': typeof AuthenticatedComprasIndexRoute
   '/_authenticated/documentos/': typeof AuthenticatedDocumentosIndexRoute
   '/_authenticated/frota/': typeof AuthenticatedFrotaIndexRoute
   '/_authenticated/obras/': typeof AuthenticatedObrasIndexRoute
@@ -914,6 +924,7 @@ export interface FileRouteTypes {
     | '/andaimes/'
     | '/ausencias/'
     | '/colaboradores/'
+    | '/compras/'
     | '/documentos/'
     | '/frota/'
     | '/obras/'
@@ -999,6 +1010,7 @@ export interface FileRouteTypes {
     | '/andaimes'
     | '/ausencias'
     | '/colaboradores'
+    | '/compras'
     | '/documentos'
     | '/frota'
     | '/obras'
@@ -1085,6 +1097,7 @@ export interface FileRouteTypes {
     | '/_authenticated/andaimes/'
     | '/_authenticated/ausencias/'
     | '/_authenticated/colaboradores/'
+    | '/_authenticated/compras/'
     | '/_authenticated/documentos/'
     | '/_authenticated/frota/'
     | '/_authenticated/obras/'
@@ -1440,6 +1453,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedColaboradoresTurnosRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/compras/': {
+      id: '/_authenticated/compras/'
+      path: '/compras'
+      fullPath: '/compras/'
+      preLoaderRoute: typeof AuthenticatedComprasIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/compras/aprovacao': {
       id: '/_authenticated/compras/aprovacao'
       path: '/compras/aprovacao'
@@ -1771,6 +1791,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAndaimesIndexRoute: typeof AuthenticatedAndaimesIndexRoute
   AuthenticatedAusenciasIndexRoute: typeof AuthenticatedAusenciasIndexRoute
   AuthenticatedColaboradoresIndexRoute: typeof AuthenticatedColaboradoresIndexRoute
+  AuthenticatedComprasIndexRoute: typeof AuthenticatedComprasIndexRoute
   AuthenticatedDocumentosIndexRoute: typeof AuthenticatedDocumentosIndexRoute
   AuthenticatedFrotaIndexRoute: typeof AuthenticatedFrotaIndexRoute
   AuthenticatedObrasIndexRoute: typeof AuthenticatedObrasIndexRoute
@@ -1869,6 +1890,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAndaimesIndexRoute: AuthenticatedAndaimesIndexRoute,
   AuthenticatedAusenciasIndexRoute: AuthenticatedAusenciasIndexRoute,
   AuthenticatedColaboradoresIndexRoute: AuthenticatedColaboradoresIndexRoute,
+  AuthenticatedComprasIndexRoute: AuthenticatedComprasIndexRoute,
   AuthenticatedDocumentosIndexRoute: AuthenticatedDocumentosIndexRoute,
   AuthenticatedFrotaIndexRoute: AuthenticatedFrotaIndexRoute,
   AuthenticatedObrasIndexRoute: AuthenticatedObrasIndexRoute,
