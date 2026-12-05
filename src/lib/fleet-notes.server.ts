@@ -55,7 +55,7 @@ export async function executeFleetNotesSync(ym: string, c: Credentials) {
   const notesBase = await setting("notes_folder");
   if (!xmlBase) throw new Error("Informe a pasta dos XML do posto (botão Pastas).");
   const xmlDir = await monthFolder(baseFolderPath(xmlBase), ym, c);
-  if (!xmlDir) throw new Error(`Não achei a pasta de ${ym} dentro de ${baseFolderPath(xmlBase)}.`);
+  if (!xmlDir) throw new Error(`Não achei a pasta de ${ym} na pasta configurada dos XML.`);
   const xmlItems = (await children(xmlDir, c)).filter((i) => i.file);
   const files = xmlItems.filter((i) => /\.xml$/i.test(i.name));
   // Cupom NFC-e em PDF salvo na pasta dos XML (outro posto, ex.: Apollo, nov/2026) faz o papel do XML.

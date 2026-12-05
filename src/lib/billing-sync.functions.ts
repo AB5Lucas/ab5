@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 export const syncBillingNow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
-  const { data: allowed, error } = await context.supabase.rpc("can_access_page", { _path: "/relatorios/sincronizacao" });
+  const { data: allowed, error } = await context.supabase.rpc("can_access_page_strict", { _path: "/relatorios/sincronizacao" });
   if (error || !allowed) throw new Error("Você não tem acesso à sincronização");
   const lovableKey = process.env["LOVABLE_API_KEY"];
   const excelKey = process.env["MICROSOFT_EXCEL_API_KEY"];
@@ -13,8 +13,8 @@ export const syncIndustryNow = createServerFn({ method: "POST" }).middleware([re
   .inputValidator((d: { month?: string | undefined } | undefined) => ({ month: d?.month && /^\d{4}-\d{2}$/.test(d.month) ? d.month : undefined }))
   .handler(async ({ context, data }) => {
   const [{ data: a }, { data: b }] = await Promise.all([
-    context.supabase.rpc("can_access_page", { _path: "/relatorios/sincronizacao" }),
-    context.supabase.rpc("can_access_page", { _path: "/fechamentos/suzano" })]);
+    context.supabase.rpc("can_access_page_strict", { _path: "/relatorios/sincronizacao" }),
+    context.supabase.rpc("can_access_page_strict", { _path: "/fechamentos/suzano" })]);
   if (!a && !b) throw new Error("Você não tem acesso à sincronização");
   const lovableKey = process.env["LOVABLE_API_KEY"];
   const excelKey = process.env["MICROSOFT_EXCEL_API_KEY"];
@@ -25,7 +25,7 @@ export const syncIndustryNow = createServerFn({ method: "POST" }).middleware([re
 export const syncMarsNow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator((d: { month?: string | undefined } | undefined) => ({ month: d?.month && /^\d{4}-\d{2}$/.test(d.month) ? d.month : undefined }))
   .handler(async ({ context, data }) => {
-  const { data: ok } = await context.supabase.rpc("can_access_page", { _path: "/fechamentos/suzano" });
+  const { data: ok } = await context.supabase.rpc("can_access_page_strict", { _path: "/fechamentos/suzano" });
   if (!ok) throw new Error("Você não tem acesso a Pedidos");
   const lovableKey = process.env["LOVABLE_API_KEY"];
   const excelKey = process.env["MICROSOFT_EXCEL_API_KEY"];
@@ -35,7 +35,7 @@ export const syncMarsNow = createServerFn({ method: "POST" }).middleware([requir
 });
 /** Pedidos › Três Corações: lê agora a planilha GM - FATURAMENTO - <ano>.xlsx (lib/tc-sync.server.ts). */
 export const syncTcNow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
-  const { data: ok } = await context.supabase.rpc("can_access_page", { _path: "/fechamentos/suzano" });
+  const { data: ok } = await context.supabase.rpc("can_access_page_strict", { _path: "/fechamentos/suzano" });
   if (!ok) throw new Error("Você não tem acesso a Pedidos");
   const lovableKey = process.env["LOVABLE_API_KEY"];
   const excelKey = process.env["MICROSOFT_EXCEL_API_KEY"];
@@ -50,7 +50,7 @@ export const setTcProductNow = createServerFn({ method: "POST" }).middleware([re
     workId: typeof d?.workId === "string" && /^[0-9a-f-]{36}$/i.test(d.workId) ? d.workId : null,
   }))
   .handler(async ({ context, data }) => {
-  const { data: ok } = await context.supabase.rpc("can_access_page", { _path: "/fechamentos/suzano" });
+  const { data: ok } = await context.supabase.rpc("can_access_page_strict", { _path: "/fechamentos/suzano" });
   if (!ok) throw new Error("Você não tem acesso a Pedidos");
   if (!data.product) throw new Error("Produto não informado");
   const { setTcProductWork, executeTcSync } = await import("./tc-sync.server");
@@ -62,7 +62,7 @@ export const setTcProductNow = createServerFn({ method: "POST" }).middleware([re
 });
 /** Faturamento: link da planilha VENDAS SERVIÇOS <ano>.xlsx (a mesma que a sincronização lê), para o botão "Abrir planilha". */
 export const billingWorkbookLinkNow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
-  const { data: ok } = await context.supabase.rpc("can_access_page", { _path: "/relatorios/sincronizacao" });
+  const { data: ok } = await context.supabase.rpc("can_access_page_strict", { _path: "/relatorios/sincronizacao" });
   if (!ok) throw new Error("Você não tem acesso ao Faturamento");
   const lovableKey = process.env["LOVABLE_API_KEY"];
   const excelKey = process.env["MICROSOFT_EXCEL_API_KEY"];

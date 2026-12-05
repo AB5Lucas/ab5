@@ -46,7 +46,7 @@ export function useObraRdos(workIds: string[], from?: string, to?: string) {
       }
       media.sort((a, b) => (byId.get(b.rdo_id)?.report_date ?? "").localeCompare(byId.get(a.rdo_id)?.report_date ?? "") || b.created_at.localeCompare(a.created_at));
       const top = media.slice(0, 12);
-      const urls = top.length ? (await supabase.storage.from("rdo-media").createSignedUrls(top.map((m) => m.storage_path), 3600)).data ?? [] : [];
+      const urls = top.length ? (await supabase.storage.from("rdo-media").createSignedUrls(top.map((m) => m.storage_path), 300)).data ?? [] : [];
       const photos: Photo[] = top.map((m, i) => ({ id: m.id, url: urls[i]?.signedUrl ?? "", date: byId.get(m.rdo_id)?.report_date ?? m.created_at.slice(0, 10), description: m.description, number: byId.get(m.rdo_id)?.number ?? null }))
         .filter((p) => p.url);
       return { rdos, photos };

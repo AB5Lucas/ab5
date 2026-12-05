@@ -951,7 +951,7 @@ function MediaStep({ rdoId, editable }: { rdoId: string; editable: boolean }) {
       const { data } = await supabase.from("rdo_media").select("*").eq("rdo_id", rdoId).order("created_at");
       const list = data ?? [];
       const urls = list.length
-        ? (await supabase.storage.from("rdo-media").createSignedUrls(list.map((m) => m.storage_path), 3600)).data ?? []
+        ? (await supabase.storage.from("rdo-media").createSignedUrls(list.map((m) => m.storage_path), 300)).data ?? []
         : [];
       return list.map((m, i) => ({ ...m, url: urls[i]?.signedUrl ?? "" }));
     },

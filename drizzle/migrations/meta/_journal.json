@@ -1625,6 +1625,13 @@
       "when": 1796410000002,
       "tag": "0231_purchase_scheduled_installments",
       "breakpoints": true
+    },
+    {
+      "idx": 232,
+      "version": "7",
+      "when": 1796465499203,
+      "tag": "0232_security_hardening_dec05",
+      "breakpoints": true
     }
   ]
 }

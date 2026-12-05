@@ -46,6 +46,11 @@ export const fleetNoteLink = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: allowed, error } = await context.supabase.rpc("can_access_page", { _path: "/frota/notas" });
     if (error || !allowed) throw new Error("Você não tem acesso a Frota › Abastecimento");
+    const [a, b] = await Promise.all([
+      context.supabase.from("fleet_note_docs").select("item_id").eq("item_id", data.itemId).limit(1),
+      context.supabase.from("fleet_invoices").select("item_id").eq("item_id", data.itemId).limit(1),
+    ]);
+    if (!(a.data?.length || b.data?.length)) throw new Error("Arquivo não encontrado");
     const { noteFileUrl } = await import("./fleet-notes.server");
     return noteFileUrl(data.itemId, credentials());
   });

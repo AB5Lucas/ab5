@@ -10,7 +10,8 @@ const toBase64 = (bytes: Uint8Array) => { let s = ""; for (let i = 0; i < bytes.
 
 async function download(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
   try {
-    const r = await fetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
+    const { safeFetch } = await import("./safe-url.server");
+    const r = await safeFetch(url, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
     const mime = (r.headers.get("content-type") ?? "").split(";")[0]!.trim();
     if (!r.ok || !mime.startsWith("image/")) return null;
     const bytes = new Uint8Array(await r.arrayBuffer());

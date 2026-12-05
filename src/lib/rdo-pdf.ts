@@ -298,7 +298,7 @@ export async function generateRdoPdfBlob(rdoId: string) {
   const colW = (W - 2 * M - 6) / 2;
   let col = 0;
   for (const p of photos) {
-    const { data } = await supabase.storage.from("rdo-media").createSignedUrl(p.storage_path, 600);
+    const { data } = await supabase.storage.from("rdo-media").createSignedUrl(p.storage_path, 60);
     const d = data?.signedUrl ? await toDataUrl(data.signedUrl) : null;
     if (!d) continue;
     const s = await imgSize(d);

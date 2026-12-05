@@ -34,7 +34,8 @@ export const readPurchaseQuote = createServerFn({ method: "POST" })
     // Cotação por link (página do produto/loja): lê o texto da página e manda para a IA.
     if (q.kind === "link" || /^https?:\/\//i.test(q.file_path)) {
       try {
-        const page = await fetch(q.file_path, { headers: { "User-Agent": "Mozilla/5.0 (AB5Hub cotacao)", Accept: "text/html,application/pdf,*/*" }, signal: AbortSignal.timeout(20000), redirect: "follow" });
+        const { safeFetch } = await import("./safe-url.server");
+        const page = await safeFetch(q.file_path, { headers: { "User-Agent": "Mozilla/5.0 (AB5Hub cotacao)", Accept: "text/html,application/pdf,*/*" }, signal: AbortSignal.timeout(20000)});
         if (!page.ok) return fail(`Link não abriu (${page.status})`);
         const type = page.headers.get("content-type") ?? "";
         if (/pdf/i.test(type)) {

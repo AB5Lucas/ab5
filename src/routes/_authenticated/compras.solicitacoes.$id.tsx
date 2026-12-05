@@ -511,7 +511,7 @@ function Page() {
     queryKey: ["sc-print-url", r?.photo_path],
     enabled: !!r?.photo_path && !/^https?:\/\//.test(r?.photo_path ?? ""),
     staleTime: 5 * 60_000,
-    queryFn: async () => (await supabase.storage.from("purchase-photos").createSignedUrl(r!.photo_path!, 600)).data?.signedUrl ?? null,
+    queryFn: async () => (await supabase.storage.from("purchase-photos").createSignedUrl(r!.photo_path!, 120)).data?.signedUrl ?? null,
   });
   const savePrint = useMutation({
     mutationFn: async (file: File) => {
@@ -529,7 +529,7 @@ function Page() {
   const openPhoto = async (path: string) => {
     const pdf = /\.pdf($|\?)/i.test(path);
     if (/^https?:\/\//.test(path)) { setPhotoView({ url: path, pdf }); return; } // arquivo do SharePoint
-    const { data, error } = await supabase.storage.from("purchase-photos").createSignedUrl(path, 600);
+    const { data, error } = await supabase.storage.from("purchase-photos").createSignedUrl(path, 60);
     if (error || !data) { toast.error(error?.message ?? "Foto indisponível"); return; }
     setPhotoView({ url: data.signedUrl, pdf });
   };

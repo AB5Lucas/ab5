@@ -37,6 +37,7 @@ export const saveApontamento = createServerFn({ method: "POST" }).middleware([re
     const path = `${p.apontamentoFolder}/${p.apontamentoName}`;
     if (!lk || !ok2) return { ok: false as const, path, error: "Conexão com o servidor de arquivos indisponível" };
     const bin = Uint8Array.from(atob(data.b64), (c) => c.charCodeAt(0));
+    if (bin.length < 4 || bin[0] !== 0x50 || bin[1] !== 0x4b || bin[2] !== 0x03 || bin[3] !== 0x04) return { ok: false as const, path, error: "O arquivo não é uma planilha Excel (.xlsx)" };
     const res = await fetch(`https://connector-gateway.lovable.dev/microsoft_onedrive${DRIVE}/root:/${enc(path)}:/content`, {
       method: "PUT", body: bin, signal: AbortSignal.timeout(30000),
       headers: { Authorization: `Bearer ${lk}`, "X-Connection-Api-Key": ok2, "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },

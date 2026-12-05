@@ -21,7 +21,7 @@ function DocField({ kind, label, ro, number, path, onNumber, onPath }: {
   };
   const openFile = async () => {
     if (!path) return;
-    const { data, error } = await supabase.storage.from("andam-docs").createSignedUrl(path, 600);
+    const { data, error } = await supabase.storage.from("andam-docs").createSignedUrl(path, 60);
     if (error || !data) { toast.error(error?.message ?? "Erro"); return; }
     window.open(data.signedUrl, "_blank");
   };
@@ -172,7 +172,7 @@ function PhotoField({ ro, photos, status, onChange }: { ro: boolean; photos: Pho
     queryKey: ["andam-photo-urls", photos.map((p) => p.path).join("|")],
     enabled: photos.length > 0,
     queryFn: async () => {
-      const { data } = await supabase.storage.from("andam-docs").createSignedUrls(photos.map((p) => p.path), 3600);
+      const { data } = await supabase.storage.from("andam-docs").createSignedUrls(photos.map((p) => p.path), 300);
       return Object.fromEntries((data ?? []).map((d) => [d.path, d.signedUrl]));
     },
   });

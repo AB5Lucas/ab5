@@ -55,6 +55,9 @@ export const downloadMirrorFile = createServerFn({ method: "POST" }).middleware(
   .handler(async ({ context, data }) => {
     const { data: ok } = await context.supabase.rpc("can_access_page", { _path: PAGE });
     if (!ok) throw new Error("Você não tem acesso ao Comparativo");
+    const meta = await fetch(`${GW}${DRIVE}/items/${data.id}?$select=name,parentReference,file`, { headers: keys(), signal: AbortSignal.timeout(15000) });
+    const m: any = meta.ok ? await meta.json() : null;
+    if (!m?.file || !/\.pdf$/i.test(m.name ?? "") || !/Espelhos_agrupados/i.test(m.parentReference?.path ?? "")) throw new Error("Arquivo inválido");
     const res = await fetch(`${GW}${DRIVE}/items/${data.id}/content`, { headers: keys(), signal: AbortSignal.timeout(60000) });
     if (!res.ok) throw new Error(`Não foi possível baixar o espelho (${res.status})`);
     const u = new Uint8Array(await res.arrayBuffer());

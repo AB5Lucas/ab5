@@ -73,6 +73,9 @@ export type PushSubscriptionRow = { endpoint: string; p256dh: string; auth: stri
 
 /** Envia uma mensagem; gone = inscrição vencida (apagar). */
 export async function sendWebPush(sub: PushSubscriptionRow, data: unknown, keys: VapidKeys): Promise<{ ok: boolean; gone: boolean; status: number; error?: string }> {
+  const host = (() => { try { const u = new URL(sub.endpoint); return u.protocol === "https:" ? u.hostname.toLowerCase() : ""; } catch { return ""; } })();
+  const PUSH_HOSTS = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/, /^web\.push\.apple\.com$/, /\.push\.apple\.com$/, /^android\.googleapis\.com$/];
+  if (!PUSH_HOSTS.some((r) => r.test(host))) return { ok: false, gone: true, status: 0, error: "Endereço de push não permitido" };
   const body = await encryptPayload(enc.encode(JSON.stringify(data)), sub.p256dh, sub.auth);
   const res = await fetch(sub.endpoint, {
     method: "POST",

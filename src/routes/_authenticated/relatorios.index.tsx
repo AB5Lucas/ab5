@@ -51,7 +51,8 @@ function downloadCsv(filename: string, rows: (string | number)[][]) {
     .map((r) =>
       r
         .map((cell) => {
-          const s = String(cell ?? "");
+          let s = String(cell ?? "");
+          if (typeof cell === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
           return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
         })
         .join(";"),
