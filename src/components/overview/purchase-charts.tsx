@@ -42,7 +42,7 @@ export function PurchaseBelt({ stages, cart }: { stages: BeltStage[]; cart: Belt
     return () => ts.forEach(clearTimeout);
   }, [W, run, done]);
 
-  const cw = W / cols, y = Math.max(H * 0.72, H - 46), top = y - 6, cx = cw * n + cw * 0.55;
+  const cw = W / cols, y = H - 40, top = y - 6, cx = cw * n + cw * 0.42;
   const ln = (k: string, x1: number, y1: number, x2: number, y2: number, w: number, at: number, d: number, op = 1) => (
     <line key={k} x1={x1} y1={y1} x2={x2} y2={y2} stroke="currentColor" strokeOpacity={op} strokeWidth={w} strokeLinecap="round" className="andam-draw"
       style={{ ["--len" as string]: Math.hypot(x2 - x1, y2 - y1), ["--at" as string]: `${at}s`, ["--d" as string]: `${d}s` }} />
@@ -54,12 +54,13 @@ export function PurchaseBelt({ stages, cart }: { stages: BeltStage[]; cart: Belt
 
   const all = [...stages, cart];
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-x-auto">
+    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
       <button type="button" onClick={() => setRun((r) => r + 1)}
-        className="absolute right-0 top-0 z-10 rounded-full border border-background/25 px-2.5 py-0.5 text-[11px] text-background/70 transition-colors hover:text-background">
+        className="absolute bottom-0 right-0 z-10 rounded-full border border-background/25 px-2.5 py-0.5 text-[11px] text-background/70 transition-colors hover:text-background">
         Rodar de novo
       </button>
-      <div ref={ref} className="relative grid min-h-[13rem] min-w-[760px] flex-1" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr)) minmax(0, 1.1fr)` }}>
+      {/* Números das etapas em cima (compactos) e a esteira embaixo, no resto da altura; cada coluna inteira é o link da etapa. */}
+      <div ref={ref} className="relative grid min-h-[10rem] flex-1" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr)) minmax(0, 1.1fr)` }}>
         <Fragment key={run}>
         {W > 0 && (
           <svg className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden>
@@ -108,18 +109,20 @@ export function PurchaseBelt({ stages, cart }: { stages: BeltStage[]; cart: Belt
           const isCart = i === n;
           return (
             <Link key={s.label} to={s.to as never} title={s.linkLabel} aria-label={`${s.label}: ${s.value} ${s.sub}. ${s.linkLabel}`}
-              className="esteira-stage group relative z-[1] flex min-w-0 flex-col gap-0.5 self-start rounded-xl px-3 py-2.5 transition-colors hover:bg-background/10 focus-visible:bg-background/10 focus-visible:outline-none"
+              className="esteira-stage group relative z-[1] flex min-w-0 flex-col gap-0.5 rounded-xl px-2.5 py-1.5 transition-colors hover:bg-background/10 focus-visible:bg-background/10 focus-visible:outline-none"
               style={{ animationDelay: `${0.45 + i * step}s` }}>
               <span className="flex items-center justify-between gap-2 text-[11px] text-background/60">
                 <span className="truncate">{isCart ? s.label : `${i + 1} · ${s.label}`}</span>
                 <ArrowUpRight className="h-3.5 w-3.5 shrink-0 -translate-x-1 translate-y-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible:opacity-100" />
               </span>
-              <span className={cn("font-display font-semibold leading-none tabular-nums", isCart ? "text-[clamp(1.5rem,3.6vh,2.3rem)]" : "text-[clamp(1.9rem,4.8vh,3rem)]")}>
-                <CountUp value={s.value} duration={1100} />
+              <span className="flex min-w-0 items-baseline gap-1.5">
+                <span className={cn("shrink-0 font-display font-semibold leading-none tabular-nums", isCart ? "text-[clamp(1.35rem,3vh,2rem)]" : "text-[clamp(1.6rem,3.6vh,2.4rem)]")}>
+                  <CountUp value={s.value} duration={1100} />
+                </span>
+                <span className="truncate text-[11px] text-background/75">{s.sub}</span>
               </span>
-              <span className="text-xs text-background/75">{s.sub}</span>
               {s.chips.length > 0 && (
-                <span className="mt-0.5 flex flex-wrap gap-1">
+                <span className="flex max-h-[2.6rem] flex-wrap gap-1 overflow-hidden">
                   {s.chips.map((c) => <span key={c.text} className={cn("whitespace-nowrap rounded-full px-1.5 py-px text-[10.5px]", c.hot ? "bg-destructive text-white" : "bg-background/15")}>{c.text}</span>)}
                 </span>
               )}
