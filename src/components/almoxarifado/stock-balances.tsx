@@ -74,7 +74,7 @@ function ConfigDialog({ wh, item, onClose }: { wh: string; item: string; onClose
     <DialogHeader><DialogTitle>{it?.name}</DialogTitle><DialogDescription>Estoque mínimo neste almoxarifado (vazio usa o padrão do item{it?.min_qty != null ? `: ${fmtQty(it.min_qty)}` : ""}) e posição no mapa.</DialogDescription></DialogHeader>
     <AlmField label="Estoque mínimo" id="cf-min"><Input id="cf-min" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} /></AlmField>
     <AlmField label="Localização (rua-estante-nível)">{opts.length ? <SearchSelect value={loc} onChange={setLoc} placeholder="Sem posição" options={[{ value: "", label: "Sem posição" }, ...opts]} />
-      : <p className="text-sm text-muted-foreground">Gere as localizações na aba Localizações.</p>}</AlmField>
+      : <p className="text-sm text-muted-foreground">As posições do CD serão criadas com o modelo da planta baixa.</p>}</AlmField>
     <DialogFooter><Button disabled={act.isPending || (min.trim() !== "" && !(num(min) >= 0))} onClick={() => act.mutate({ fn: "alm_stock_config", args: { _wh: wh, _item: item, _p: { min_qty: min.trim() === "" ? null : num(min), location_id: loc || null } }, ok: "Configuração salva" })}>Salvar</Button></DialogFooter>
   </DialogContent></Dialog>;
 }

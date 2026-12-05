@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Download, PackageCheck, Wand2 } from "lucide-react";
+import { Download, PackageCheck } from "lucide-react";
 import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -13,7 +13,7 @@ import { useAlmItems, useEpiCollaborators, useEpiWorks } from "@/components/epi/
 import { brl, fmtQty, MOVEMENT_LABEL, ORIGIN_LABEL, matches } from "@/lib/almoxarifado-stock";
 import { AlmField } from "./fields";
 import { useWarehouses } from "./use-alm";
-import { useLocations, useMovements, useServeWarehouses, useStock, useStockAction } from "./use-stock";
+import { useMovements, useStockAction } from "./use-stock";
 import { ItemPick } from "./stock-shared";
 import { num } from "@/lib/almoxarifado-stock";
 
@@ -99,38 +99,3 @@ function ReceiveDialog({ r, onClose }: { r: Receipt; onClose: () => void }) {
       <Button disabled={!item || !(q > 0) || q > left || !(c >= 0) || act.isPending} onClick={() => act.mutate({ fn: "alm_receive", args: { _purchase_item: r.purchase_item_id, _item: item, _qty: q, _unit_cost: c, _p: { doc } }, ok: "Recebimento lançado" })}>Receber</Button></DialogFooter>
   </DialogContent></Dialog>;
 }
-
-export function LocationsTab() {
-  const locs = useLocations(); const stock = useStock(); const whs = useWarehouses(); const serve = useServeWarehouses(); const items = useAlmItems();
-  const [wh, setWh] = useState(""); const [g, setG] = useState({ aisles: "3", bays: "6", levels: "4" });
-  const act = useStockAction();
-  const itemName = new Map((items.data ?? []).map((i) => [i.id, i.name]));
-  const wl = (locs.data ?? []).filter((l) => l.warehouse_id === wh);
-  const byLoc = new Map<string, string[]>();
-  for (const s of stock.data ?? []) if (s.warehouse_id === wh && s.location_id && Number(s.qty) > 0) byLoc.set(s.location_id, [...(byLoc.get(s.location_id) ?? []), itemName.get(s.item_id) ?? ""]);
-  const aisles = [...new Set(wl.map((l) => l.aisle))].sort();
-  const summary = (whs.data ?? []).map((w) => { const l = (locs.data ?? []).filter((x) => x.warehouse_id === w.id); return { w, n: l.length, aisles: new Set(l.map((x) => x.aisle)).size }; });
-  const n = { a: Number(g.aisles), b: Number(g.bays), l: Number(g.levels) };
-  return <div className="space-y-4">
-    <p className="text-sm text-muted-foreground">Monte o almoxarifado em ruas (A, B, C…), estantes (01, 02…) e níveis (1 = chão). Cada posição vira um código como <b>A-01-2</b>, usado no saldo, na planilha e no modelo 3D do painel. Gerar de novo só acrescenta posições.</p>
-    <div className="grid gap-3 sm:grid-cols-4">{summary.map(({ w, n: c, aisles: a }) => <button key={w.id} type="button" onClick={() => setWh(w.id)}
-      className={`rounded-lg border p-3 text-left text-sm hover:bg-muted ${wh === w.id ? "border-primary" : "border-border"}`}><p className="font-medium">{w.name}</p><p className="text-xs text-muted-foreground">{c ? `${a} rua(s) · ${c} posições` : "Sem localizações"}</p></button>)}</div>
-    {wh && <>
-      {serve.data?.has(wh) && <div className="flex flex-wrap items-end gap-3 rounded-lg border border-border p-3">
-        <AlmField label="Ruas (1–26)" id="lg-a"><Input id="lg-a" inputMode="numeric" className="w-24" value={g.aisles} onChange={(e) => setG({ ...g, aisles: e.target.value.replace(/\D/g, "") })} /></AlmField>
-        <AlmField label="Estantes por rua (1–60)" id="lg-b"><Input id="lg-b" inputMode="numeric" className="w-24" value={g.bays} onChange={(e) => setG({ ...g, bays: e.target.value.replace(/\D/g, "") })} /></AlmField>
-        <AlmField label="Níveis (1–10)" id="lg-l"><Input id="lg-l" inputMode="numeric" className="w-24" value={g.levels} onChange={(e) => setG({ ...g, levels: e.target.value.replace(/\D/g, "") })} /></AlmField>
-        <Button disabled={act.isPending || !(n.a >= 1 && n.a <= 26 && n.b >= 1 && n.b <= 60 && n.l >= 1 && n.l <= 10)}
-          onClick={() => act.mutate({ fn: "alm_locations_generate", args: { _wh: wh, _aisles: n.a, _bays: n.b, _levels: n.l }, ok: "Localizações geradas" })}><Wand2 className="h-4 w-4" />Gerar {n.a * n.b * n.l || 0} posições</Button>
-      </div>}
-      {aisles.map((a) => { const al = wl.filter((l) => l.aisle === a); const bays = Math.max(...al.map((l) => l.bay)); const levels = Math.max(...al.map((l) => l.level));
-        return <div key={a} className="space-y-1"><p className="text-sm font-medium">Rua {a}</p>
-          <div className="overflow-x-auto"><div className="inline-grid gap-1" style={{ gridTemplateColumns: `repeat(${bays}, minmax(4.5rem, 1fr))` }}>
-            {Array.from({ length: levels }, (_, i) => levels - i).flatMap((lv) => Array.from({ length: bays }, (_, b) => { const l = al.find((x) => x.bay === b + 1 && x.level === lv); const its = l ? byLoc.get(l.id) ?? [] : [];
-              return <div key={`${lv}-${b}`} title={its.join("\n")} className={`rounded border px-1.5 py-1 text-[10px] ${!l ? "border-dashed opacity-30" : its.length ? "border-slate-400 bg-slate-100 dark:bg-slate-800" : "border-border"}`}>
-                <span className="font-mono">{l?.code ?? "—"}</span><span className="block truncate text-muted-foreground">{its.length ? `${its.length} item(ns)` : "vazia"}</span></div>; }))}
-          </div></div></div>; })}
-    </>}
-  </div>;
-}
-
