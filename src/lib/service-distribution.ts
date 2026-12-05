@@ -1,4 +1,5 @@
-export type DistributionWork = { id: string; client_id: string | null; active: boolean };
+/** status: situação do serviço; só "active" (ou sem status) conta como serviço ativo. */
+export type DistributionWork = { id: string; client_id: string | null; active: boolean; status?: string | null };
 export type DistributionAllocation = { work_id: string; collaborator_id: string; service_assigned: boolean };
 
 export function serviceDistribution(
@@ -9,7 +10,7 @@ export function serviceDistribution(
   const byWork = new Map(works.map((w) => [w.id, w]));
   const activeByClient = new Map<string, Set<string>>();
   for (const w of works) {
-    if (!w.active || !w.client_id) continue;
+    if (!w.active || !w.client_id || (w.status ?? "active") !== "active") continue;
     const ids = activeByClient.get(w.client_id) ?? new Set<string>();
     ids.add(w.id);
     activeByClient.set(w.client_id, ids);

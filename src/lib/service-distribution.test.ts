@@ -16,6 +16,10 @@ describe("indicadores de Serviços", () => {
   it("conta cada cliente não distribuído uma única vez", () => {
     expect(serviceDistribution(works, [allocation("a1", false), allocation("a2", false, "other"), allocation("c1", false)]).pendingClients).toBe(2);
   });
+  it("serviço concluído que segue na escala não conta como ativo", () => {
+    const ws: DistributionWork[] = [{ id: "t1", client_id: "t", active: true, status: "active" }, { id: "t2", client_id: "t", active: true, status: "completed" }];
+    expect(serviceDistribution(ws, [allocation("t2", false)]).pendingClients).toBe(0);
+  });
   it("considera apenas clientes com mais de um serviço ativo", () => {
     expect(serviceDistribution(works, [allocation("b1", false)]).pendingClients).toBe(0);
   });

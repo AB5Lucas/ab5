@@ -12,7 +12,7 @@ const safe = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
 
 /** Serviços e clientes (cadastro) — mesma leitura para os avisos da Programação e a distribuição da aba Serviços. */
 export const readWorksCadastro = (qc?: QueryClient) => readCadastro(qc, "works", () =>
-  fetchAll<any>((a, b) => supabase.from("works").select("id, name, client_id, active, entry_time, exit_time, exit_time_weekend, night_shift").order("id").range(a, b)));
+  fetchAll<any>((a, b) => supabase.from("works").select("id, name, client_id, active, status, entry_time, exit_time, exit_time_weekend, night_shift").order("id").range(a, b)));
 export const readClientsCadastro = (qc?: QueryClient) => readCadastro(qc, "clients", () =>
   fetchAll<any>((a, b) => supabase.from("clients").select("id, name, city, distance_km, needs_company_transport, needs_transport_voucher").order("id").range(a, b)));
 
