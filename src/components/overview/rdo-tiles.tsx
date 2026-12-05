@@ -108,11 +108,15 @@ export function PeopleTiles({ fns: allFns, cols: rawCols, unit, fill, total, avg
   const shade = (v: number) => `color-mix(in oklab, var(--foreground) ${Math.round(18 + (v / top) * 82)}%, var(--card))`;
   const rows = Math.max(1, fns.length);
   const pplFnTotal = fns.map((_, i) => cols.reduce((a, c) => a + (c.byFn[i] ?? 0), 0));
+  // No quadro (fill): as linhas dividem toda a altura disponível (o quadradinho estica na vertical),
+  // em vez de ficarem quadradas e presas embaixo quando há muitos dias e poucas funções.
+  const stretch = !!fill && box.h > 0;
   return (
     <div className={cn("flex flex-col gap-4 md:flex-row", fill && "min-h-0 flex-1")}>
       {/* Grade: 1ª coluna = nome da função, depois um quadradinho por dia (quadrados, como em Atividades); a última linha são os dias. */}
       <div ref={boxRef} className={cn("flex min-w-0 flex-1 flex-col justify-end", fill && "min-h-0 overflow-hidden")}>
-        <div className="grid items-end gap-[3px]" style={{ gridTemplateColumns: `6rem repeat(${Math.max(1, cols.length)}, minmax(0, 1fr))` }}>
+        <div className={cn("grid gap-[3px]", stretch ? "items-stretch" : "items-end")}
+          style={{ gridTemplateColumns: `6rem repeat(${Math.max(1, cols.length)}, minmax(0, 1fr))`, ...(stretch ? { height: box.h, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr)) auto` } : {}) }}>
           {Array.from({ length: rows }, (_, r) => [
             <span key={`fn-${r}`} title={fns[r]} onMouseEnter={() => setHoverFn(r)} onMouseLeave={() => setHoverFn(null)}
               className={cn("self-center truncate pr-1 text-[10px] leading-none text-muted-foreground transition-colors", hoverFn === r && "font-medium text-foreground")}>{fns[r] ?? "—"}</span>,
@@ -123,7 +127,7 @@ export function PeopleTiles({ fns: allFns, cols: rawCols, unit, fill, total, avg
                 <button key={`${col.key}-${r}`} type="button" onClick={(e) => { e.stopPropagation(); setSel(sel === ci ? null : ci); }}
                   onMouseEnter={() => setHoverFn(r)} onMouseLeave={() => setHoverFn(null)}
                   title={empty ? `${col.title}: ${col.future ? "ainda sem escalação" : "sem escalação"}` : `${col.title} · ${fns[r]}: ${nf(v)} ${v === 1 ? "pessoa" : "pessoas"}${unit === "month" ? " (média por dia)" : ""}`}
-                  className={cn("ov-grow aspect-square max-h-6 w-full rounded-[4px] transition-opacity",
+                  className={cn("ov-grow w-full rounded-[4px] transition-opacity", stretch ? "h-full min-h-[6px]" : "aspect-square max-h-6",
                     v ? "" : empty ? "border border-dashed border-border bg-muted/40" : "bg-muted/70",
                     ci === sel && "ring-1 ring-foreground/50",
                     hoverFn != null && hoverFn !== r && "opacity-40")}
