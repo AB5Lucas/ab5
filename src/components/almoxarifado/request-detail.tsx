@@ -11,6 +11,9 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { almRpc, useAlmPerms, useAlmRequest, useWarehouses } from "./use-alm";
+import { ItemPick } from "./stock-shared";
+import { useStock } from "./use-stock";
+import { fmtQty } from "@/lib/almoxarifado-stock";
 
 const br = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "—");
 const brDt = (d: string) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
@@ -19,11 +22,12 @@ const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", curren
 export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const q = useAlmRequest(id); const qc = useQueryClient(); const whs = useWarehouses(); const users = useScUsers(); const clients = useClientsList();
   const perms = useAlmPerms();
-  const [serve, setServe] = useState<{ id: string; qty: string; restock: boolean } | null>(null);
+  const [serve, setServe] = useState<{ id: string; qty: string; restock: boolean; item: string } | null>(null);
+  const stock = useStock();
   const [cancel, setCancel] = useState<{ id: string | null; reason: string } | null>(null);
   const [confirmSc, setConfirmSc] = useState(false);
   const [addItem, setAddItem] = useState<{ quantity: string; unit: string; description: string; budget: string } | null>(null);
-  const done = () => { qc.invalidateQueries({ queryKey: ["alm-request", id] }); qc.invalidateQueries({ queryKey: ["alm-requests"] }); };
+  const done = () => { for (const k of ["alm-request", "alm-requests", "alm-stock", "alm-movements", "alm-items"]) qc.invalidateQueries({ queryKey: [k] }); };
   // Diz qual caminho a SC gerada tomou (último registro do histórico da requisição).
   async function scOutcome() {
     const { data } = await supabase.from("alm_events").select("action, after").eq("request_id", id).like("action", "SC gerada%").order("at", { ascending: false }).limit(1).maybeSingle();
@@ -70,7 +74,7 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
           <TableCell>{i.served_qty != null ? Number(i.served_qty).toLocaleString("pt-BR") : "—"}</TableCell>
           <TableCell>{i.status === "ALMOXARIFADO" ? <Switch checked={i.restock} disabled={!canServe || locked || !open} aria-label="Repor estoque" onCheckedChange={(v) => act.mutate({ fn: "alm_item_set", args: { _id: i.id, _p: { restock: v } } })} /> : "—"}</TableCell>
           <TableCell className="whitespace-nowrap">{open && !locked && <div className="flex gap-1">
-            {canServe && <Button size="sm" variant="outline" onClick={() => setServe({ id: i.id, qty: String(i.quantity), restock: i.restock })}>Almoxarifado</Button>}
+            {canServe && <Button size="sm" variant="outline" onClick={() => setServe({ id: i.id, qty: String(i.quantity), restock: i.restock, item: (i as { item_id?: string | null }).item_id ?? "" })}>Almoxarifado</Button>}
             {canServe && i.status !== "COMPRAR" && <Button size="sm" variant="outline" onClick={() => act.mutate({ fn: "alm_item_set", args: { _id: i.id, _p: { status: "COMPRAR" } } })}>Comprar</Button>}
             {(canServe || mine) && <Button size="sm" variant="ghost" onClick={() => setCancel({ id: i.id, reason: "" })}>Cancelar</Button>}
           </div>}</TableCell>
@@ -91,10 +95,15 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
       {open && (mine || canServe) && <Button disabled={!toSc.length} title={toSc.length ? "" : "Nenhum item novo para comprar ou repor"} onClick={() => setConfirmSc(true)}>Enviar ao Validador ({toSc.length})</Button>}
     </DialogFooter>
 
-    {serve && <Dialog open onOpenChange={(o) => !o && setServe(null)}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Atender pelo almoxarifado</DialogTitle><DialogDescription>Quantidade menor que a pedida divide o item: o saldo fica como COMPRAR.</DialogDescription></DialogHeader>
+    {serve && <Dialog open onOpenChange={(o) => !o && setServe(null)}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>Atender pelo almoxarifado</DialogTitle><DialogDescription>Quantidade menor que a pedida divide o item: o saldo fica como COMPRAR.</DialogDescription></DialogHeader>
       <Input type="number" min="0" step="any" value={serve.qty} onChange={(e) => setServe({ ...serve, qty: e.target.value })} aria-label="Quantidade atendida" />
+      <ItemPick label="Item do catálogo (baixa no estoque)" value={serve.item} onChange={(v) => setServe({ ...serve, item: v })} warehouseId={r.warehouse_id} />
+      {(() => { const bal = Number((stock.data ?? []).find((s) => s.warehouse_id === r.warehouse_id && s.item_id === serve.item)?.qty ?? 0);
+        return !serve.item ? <p className="text-xs text-muted-foreground">Sem item do catálogo, o atendimento não baixa o estoque.</p>
+          : Number(serve.qty) > bal ? <p className="text-xs text-destructive">Saldo insuficiente no {wh?.name}: há {fmtQty(bal)}. Atenda menos (o resto vira COMPRAR) ou lance a entrada antes.</p>
+          : <p className="text-xs text-muted-foreground">Sai do saldo ({fmtQty(bal)}) ao custo médio, no cliente da requisição e no serviço do item.</p>; })()}
       <label className="flex items-center gap-2 text-sm"><Switch checked={serve.restock} onCheckedChange={(v) => setServe({ ...serve, restock: v })} />Repor estoque (entra na SC)</label>
-      <DialogFooter><Button disabled={!(Number(serve.qty) > 0) || act.isPending} onClick={() => act.mutate({ fn: "alm_item_set", args: { _id: serve.id, _p: { status: "ALMOXARIFADO", served_qty: Number(serve.qty), restock: serve.restock } } })}>Confirmar</Button></DialogFooter></DialogContent></Dialog>}
+      <DialogFooter><Button disabled={!(Number(serve.qty) > 0) || act.isPending} onClick={() => act.mutate({ fn: "alm_item_set", args: { _id: serve.id, _p: { status: "ALMOXARIFADO", served_qty: Number(serve.qty), restock: serve.restock, item_id: serve.item || null } } })}>Confirmar</Button></DialogFooter></DialogContent></Dialog>}
     {cancel && <Dialog open onOpenChange={(o) => !o && setCancel(null)}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>{cancel.id ? "Cancelar item" : "Cancelar requisição"}</DialogTitle><DialogDescription>O motivo fica no histórico.</DialogDescription></DialogHeader>
       <Input placeholder="Motivo *" value={cancel.reason} onChange={(e) => setCancel({ ...cancel, reason: e.target.value })} />
       <DialogFooter><Button variant="destructive" disabled={!cancel.reason.trim() || act.isPending} onClick={() => act.mutate(cancel.id ? { fn: "alm_item_set", args: { _id: cancel.id, _p: { status: "CANCELADO", reason: cancel.reason } } } : { fn: "alm_request_cancel", args: { _req: id, _reason: cancel.reason } })}>Cancelar</Button></DialogFooter></DialogContent></Dialog>}

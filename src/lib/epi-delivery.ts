@@ -1,3 +1,4 @@
+import { kindFromText, parseNumberBR } from "./almoxarifado-stock";
 /** Regras puras da Entrega de EPI (termo, documento canônico, prazos e conferência facial). */
 
 export const EPI_TERM_VERSION = "v1-2026-12";
@@ -115,5 +116,9 @@ export function catalogRowFromSheet(row: Record<string, unknown>) {
     ca_number: ca,
     ca_valid_until,
     replace_days: Number.isFinite(days) && days > 0 ? String(Math.round(days)) : "",
+    kind: kindFromText(get("tipo", "tipodoitem", "classe"), ["s", "sim", "x", "epi", "true", "1"].includes(epi) || !!ca),
+    min_qty: numOrEmpty(get("minimo", "estoqueminimo", "qtdminima")),
+    unit_cost: numOrEmpty(get("custounitario", "custo", "valorunitario", "precounitario", "customedio")),
   };
 }
+const numOrEmpty = (v: unknown) => { const n = parseNumberBR(v); return Number.isFinite(n) && n >= 0 ? String(n) : ""; };

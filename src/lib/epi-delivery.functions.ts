@@ -135,6 +135,7 @@ async function createPending(db: any, d: DeliveryIn, operatorId: string, mode: "
     if (d.kind === "entrega" && c.is_epi && caExpired(c.ca_valid_until, today)) throw new Error(`${c.name}: CA ${c.ca_number} vencido em ${c.ca_valid_until}`);
   }
   await collaborator(db, d.collaboratorId);
+  if (d.kind === "entrega" && d.warehouseId) await checkStock(db, d.warehouseId, items, byId);
   const { data: del, error } = await db.from("epi_deliveries").insert({
     collaborator_id: d.collaboratorId, client_id: d.clientId, work_id: d.workId || null, warehouse_id: d.warehouseId || null, kind: d.kind, reason: d.reason.trim(), notes: d.notes?.trim() || null,
     operator_id: operatorId, mode, status: "pendente", sign_token_hash: tokenHash,
@@ -149,6 +150,15 @@ async function createPending(db: any, d: DeliveryIn, operatorId: string, mode: "
 }
 
 /** Assina a entrega pendente: confere o rosto com o termo, guarda evidências, calcula o hash e carimba. */
+/** Entrega com almoxarifado: o saldo precisa cobrir os itens (a baixa acontece na assinatura). */
+async function checkStock(db: any, warehouseId: string, items: ItemIn[], byId: Map<unknown, unknown>) {
+  const need = new Map<string, number>();
+  for (const i of items) need.set(i.item_id, (need.get(i.item_id) ?? 0) + Number(i.quantity));
+  const { data } = await db.from("alm_stock").select("item_id, qty").eq("warehouse_id", warehouseId).in("item_id", [...need.keys()]);
+  const has = new Map<string, number>((data ?? []).map((r: any) => [r.item_id, Number(r.qty)]));
+  for (const [id, q] of need) if ((has.get(id) ?? 0) < q) throw new Error(`Saldo insuficiente de ${(byId.get(id) as any)?.name ?? "item"} no almoxarifado: há ${has.get(id) ?? 0}. Lance a entrada no Estoque ou deixe o almoxarifado em branco.`);
+}
+
 async function signDelivery(db: any, deliveryId: string, capture: EpiCapture, opts: { faceFromConsentSession?: boolean; actorId: string | null }) {
   const { data: del } = await db.from("epi_deliveries").select("*").eq("id", deliveryId).maybeSingle();
   if (!del || del.status !== "pendente") throw new Error("Entrega não está pendente de assinatura");
@@ -197,6 +207,9 @@ async function signDelivery(db: any, deliveryId: string, capture: EpiCapture, op
   if (error) throw new Error(error.message);
   if (!count) throw new Error("A entrega já foi assinada");
   await db.from("epi_events").insert({ delivery_id: del.id, actor_id: opts.actorId, action: "assinada", data: { distance, mode: del.mode } });
+  // Baixa no estoque do almoxarifado escolhido (cliente/serviço da entrega). A assinatura vale mesmo se a baixa falhar: fica o aviso no histórico.
+  const out = await db.rpc("epi_stock_out", { _delivery: del.id });
+  if (out.error) await db.from("epi_events").insert({ delivery_id: del.id, actor_id: opts.actorId, action: "baixa_estoque_falhou", data: { error: out.error.message } });
   const tsa = await stamp(db, "epi_deliveries", del.id, hash);
   return { id: del.id as string, number: del.number as string, verify_code: verify, hash, tsa: !!tsa };
 }

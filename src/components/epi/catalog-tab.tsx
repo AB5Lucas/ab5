@@ -11,19 +11,22 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlmField } from "@/components/almoxarifado/fields";
 import { catalogRowFromSheet, caExpired } from "@/lib/epi-delivery";
+import { brl, fmtQty, ITEM_KINDS, KIND_LABEL, type ItemKind } from "@/lib/almoxarifado-stock";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAlmItems } from "./use-epi";
 
 const sb = supabase as any;
 const d = (s: string | null) => s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : "—";
-const empty = { id: "", code: "", name: "", unit: "UN", category: "", is_epi: true, ca_number: "", ca_valid_until: "", replace_days: "", active: true };
+const empty = { id: "", code: "", name: "", unit: "UN", category: "", kind: "epi" as ItemKind, is_epi: true, ca_number: "", ca_valid_until: "", replace_days: "", min_qty: "", active: true };
 const in30 = () => { const t = new Date(); t.setDate(t.getDate() + 30); return t.toISOString().slice(0, 10); };
 
-export function CatalogTab({ canEdit }: { canEdit: boolean }) {
+/** general: catálogo inteiro do almoxarifado (Itens); sem ele, a aba da Entrega de EPI (começa só com EPIs). */
+export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; general?: boolean }) {
   const qc = useQueryClient(); const items = useAlmItems();
-  const [text, setText] = useState(""); const [onlyEpi, setOnlyEpi] = useState(true);
+  const [text, setText] = useState(""); const [onlyEpi, setOnlyEpi] = useState(!general);
   const [form, setForm] = useState<typeof empty | null>(null);
   const file = useRef<HTMLInputElement>(null);
-  const save = useMutation({ mutationFn: async (p: typeof empty) => { const { error } = await sb.rpc("alm_item_save", { _p: p }); if (error) throw new Error(error.message); },
+  const save = useMutation({ mutationFn: async (p: typeof empty) => { const { error } = await sb.rpc("alm_item_save", { _p: { ...p, is_epi: p.kind === "epi" } }); if (error) throw new Error(error.message); },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["alm-items"] }); setForm(null); toast.success("Item salvo"); }, onError: (e: Error) => toast.error(e.message) });
   const today = new Date().toISOString().slice(0, 10);
   const t = text.trim().toLowerCase();
@@ -43,7 +46,8 @@ export function CatalogTab({ canEdit }: { canEdit: boolean }) {
     } catch (e) { toast.error((e as Error).message); } finally { if (file.current) file.current.value = ""; }
   }
   function template() {
-    const ws = XLSX.utils.aoa_to_sheet([["Código", "Descrição", "Unidade", "Categoria", "EPI", "CA", "Validade CA", "Troca (dias)"], ["EPI-001", "Luva nitrílica", "PAR", "Proteção das mãos", "S", "12345", "31/12/2027", 30]]);
+    const ws = XLSX.utils.aoa_to_sheet([["Código", "Descrição", "Unidade", "Categoria", "Tipo", "CA", "Validade CA", "Troca (dias)", "Estoque mínimo", "Custo unitário"],
+      ["EPI-001", "Luva nitrílica", "PAR", "Proteção das mãos", "EPI", "12345", "31/12/2027", 30, 20, 4.5], ["FER-001", "Furadeira de impacto", "UN", "Elétricas", "Ferramenta", "", "", "", 2, 350]]);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Itens"); XLSX.writeFile(wb, "modelo-catalogo-almoxarifado.xlsx");
   }
 
@@ -55,16 +59,17 @@ export function CatalogTab({ canEdit }: { canEdit: boolean }) {
         <Button variant="ghost" onClick={template}><Download className="h-4 w-4" />Modelo</Button>
         <Button variant="outline" disabled={!canEdit} onClick={() => file.current?.click()}><Upload className="h-4 w-4" />Importar planilha</Button>
         <input ref={file} type="file" accept=".xlsx,.xls,.csv" hidden onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
-        <Button disabled={!canEdit} onClick={() => setForm({ ...empty })}><Plus className="h-4 w-4" />Incluir item</Button>
+        <Button disabled={!canEdit} onClick={() => setForm({ ...empty, ...(general ? { kind: "consumo" as ItemKind, is_epi: false } : {}) })}><Plus className="h-4 w-4" />Incluir item</Button>
       </div></div>
-    <div className="panel overflow-x-auto"><Table className="text-xs"><TableHeader><TableRow>{["Código", "Item", "Un.", "Categoria", "CA", "Validade CA", "Troca", "Ativo", ""].map((c) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
+    <div className="panel overflow-x-auto"><Table className="text-xs"><TableHeader><TableRow>{["Código", "Item", "Un.", "Tipo", "Categoria", "CA", "Validade CA", "Troca", "Mínimo", "Custo médio", "Ativo", ""].map((c) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
       <TableBody>{rows.length ? rows.map((i) => {
         const exp = caExpired(i.ca_valid_until, today), soon = !exp && i.ca_valid_until && i.ca_valid_until <= in30();
-        return <TableRow key={i.id}><TableCell>{i.code ?? "—"}</TableCell><TableCell className="font-medium">{i.name}</TableCell><TableCell>{i.unit}</TableCell><TableCell>{i.category ?? "—"}</TableCell>
+        return <TableRow key={i.id}><TableCell>{i.code ?? "—"}</TableCell><TableCell className="font-medium">{i.name}</TableCell><TableCell>{i.unit}</TableCell><TableCell>{KIND_LABEL[i.kind as ItemKind] ?? "—"}</TableCell><TableCell>{i.category ?? "—"}</TableCell>
           <TableCell>{i.ca_number ?? "—"}</TableCell><TableCell className={exp ? "font-medium text-destructive" : soon ? "font-medium text-amber-600" : ""}>{d(i.ca_valid_until)}{exp ? " (vencido)" : soon ? " (vence em breve)" : ""}</TableCell>
-          <TableCell>{i.replace_days ? `${i.replace_days} dias` : "—"}</TableCell><TableCell>{i.active ? "Sim" : "Não"}</TableCell>
-          <TableCell>{canEdit && <Button size="icon" variant="ghost" aria-label={`Editar ${i.name}`} onClick={() => setForm({ ...empty, ...Object.fromEntries(Object.entries(i).map(([k, v]) => [k, v ?? ""])), replace_days: i.replace_days ? String(i.replace_days) : "" } as any)}><Pencil className="h-4 w-4" /></Button>}</TableCell></TableRow>;
-      }) : <TableRow><TableCell colSpan={9} className="h-24 text-center text-muted-foreground">{items.isLoading ? "Carregando…" : "Nenhum item. Inclua ou importe uma planilha (Código, Descrição, Unidade, Categoria, EPI, CA, Validade CA, Troca)."}</TableCell></TableRow>}</TableBody></Table></div>
+          <TableCell>{i.replace_days ? `${i.replace_days} dias` : "—"}</TableCell><TableCell>{i.min_qty != null ? fmtQty(i.min_qty) : "—"}</TableCell>
+          <TableCell className="whitespace-nowrap">{Number(i.avg_cost) ? brl(i.avg_cost) : "—"}</TableCell><TableCell>{i.active ? "Sim" : "Não"}</TableCell>
+          <TableCell>{canEdit && <Button size="icon" variant="ghost" aria-label={`Editar ${i.name}`} onClick={() => setForm({ ...empty, ...Object.fromEntries(Object.entries(i).map(([k, v]) => [k, v ?? ""])), replace_days: i.replace_days ? String(i.replace_days) : "", min_qty: i.min_qty != null ? String(i.min_qty) : "" } as any)}><Pencil className="h-4 w-4" /></Button>}</TableCell></TableRow>;
+      }) : <TableRow><TableCell colSpan={12} className="h-24 text-center text-muted-foreground">{items.isLoading ? "Carregando…" : "Nenhum item. Inclua ou importe uma planilha (baixe o Modelo)."}</TableCell></TableRow>}</TableBody></Table></div>
 
     {form && <Dialog open onOpenChange={(o) => !o && setForm(null)}><DialogContent className="max-w-lg">
       <DialogHeader><DialogTitle>{form.id ? "Editar item" : "Novo item"}</DialogTitle><DialogDescription>Consulte o CA em caepi.mte.gov.br. EPI com CA vencido não pode ser entregue.</DialogDescription></DialogHeader>
@@ -73,8 +78,10 @@ export function CatalogTab({ canEdit }: { canEdit: boolean }) {
         <AlmField label="Código" id="f-code"><Input id="f-code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></AlmField>
         <AlmField label="Unidade" id="f-unit"><Input id="f-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} /></AlmField>
         <AlmField label="Categoria" id="f-cat"><Input id="f-cat" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></AlmField>
-        <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={form.is_epi} onCheckedChange={(v) => setForm({ ...form, is_epi: !!v })} />É EPI (exige CA)</label>
-        {form.is_epi && <>
+        <AlmField label="Tipo" id="f-kind"><Select value={form.kind} onValueChange={(v) => setForm({ ...form, kind: v as ItemKind, is_epi: v === "epi" })}><SelectTrigger id="f-kind"><SelectValue /></SelectTrigger>
+          <SelectContent>{ITEM_KINDS.map((k) => <SelectItem key={k} value={k}>{KIND_LABEL[k]}{k === "epi" ? " (exige CA)" : ""}</SelectItem>)}</SelectContent></Select></AlmField>
+        <AlmField label="Estoque mínimo padrão" id="f-min"><Input id="f-min" inputMode="decimal" value={form.min_qty} onChange={(e) => setForm({ ...form, min_qty: e.target.value.replace(",", ".") })} placeholder="Opcional" /></AlmField>
+        {form.kind === "epi" && <>
           <AlmField label="Nº do CA" id="f-ca"><Input id="f-ca" value={form.ca_number} onChange={(e) => setForm({ ...form, ca_number: e.target.value })} /></AlmField>
           <AlmField label="Validade do CA" id="f-cav"><Input id="f-cav" type="date" value={form.ca_valid_until} onChange={(e) => setForm({ ...form, ca_valid_until: e.target.value })} /></AlmField>
           <AlmField label="Troca a cada (dias)" id="f-rd"><Input id="f-rd" inputMode="numeric" value={form.replace_days} onChange={(e) => setForm({ ...form, replace_days: e.target.value.replace(/\D/g, "") })} /></AlmField>
