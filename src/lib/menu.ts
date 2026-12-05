@@ -37,6 +37,7 @@ import {
   Shield,
   ClipboardList,
   Boxes,
+  HardHat,
   ShieldCheck,
   FilePlus,
   PackageCheck,
@@ -135,6 +136,7 @@ const RAW_GROUPS: MenuGroup[] = [
     icon: Boxes,
     items: [
       { title: "Requisições", url: "/almoxarifado/requisicoes", icon: ClipboardList },
+      { title: "Entrega de EPI", url: "/almoxarifado/entrega-epi", icon: HardHat },
       { title: "Cadastros", url: "/almoxarifado/cadastros", icon: Settings },
     ],
   },

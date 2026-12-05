@@ -1660,6 +1660,13 @@
       "when": 1796470456514,
       "tag": "0236_treinamento_nr33_nr35_dez05",
       "breakpoints": true
+    },
+    {
+      "idx": 237,
+      "version": "7",
+      "when": 1796472718783,
+      "tag": "0237_entrega_epi",
+      "breakpoints": true
     }
   ]
 }

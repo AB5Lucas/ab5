@@ -1,0 +1,87 @@
+import { useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Download, Pencil, Plus, Upload } from "lucide-react";
+import { toast } from "sonner";
+import * as XLSX from "xlsx";
+import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { AlmField } from "@/components/almoxarifado/fields";
+import { catalogRowFromSheet, caExpired } from "@/lib/epi-delivery";
+import { useAlmItems } from "./use-epi";
+
+const sb = supabase as any;
+const d = (s: string | null) => s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : "—";
+const empty = { id: "", code: "", name: "", unit: "UN", category: "", is_epi: true, ca_number: "", ca_valid_until: "", replace_days: "", active: true };
+const in30 = () => { const t = new Date(); t.setDate(t.getDate() + 30); return t.toISOString().slice(0, 10); };
+
+export function CatalogTab({ canEdit }: { canEdit: boolean }) {
+  const qc = useQueryClient(); const items = useAlmItems();
+  const [text, setText] = useState(""); const [onlyEpi, setOnlyEpi] = useState(true);
+  const [form, setForm] = useState<typeof empty | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const save = useMutation({ mutationFn: async (p: typeof empty) => { const { error } = await sb.rpc("alm_item_save", { _p: p }); if (error) throw new Error(error.message); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["alm-items"] }); setForm(null); toast.success("Item salvo"); }, onError: (e: Error) => toast.error(e.message) });
+  const today = new Date().toISOString().slice(0, 10);
+  const t = text.trim().toLowerCase();
+  const rows = (items.data ?? []).filter((i) => (!onlyEpi || i.is_epi) && (!t || `${i.code ?? ""} ${i.name} ${i.ca_number ?? ""} ${i.category ?? ""}`.toLowerCase().includes(t)));
+
+  async function importFile(f: File) {
+    try {
+      const wb = XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true });
+      const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]!]!, { defval: "" });
+      const parsed = raw.map(catalogRowFromSheet).filter((r) => r.name);
+      const bad = parsed.filter((r) => r.is_epi && !r.ca_number);
+      if (!parsed.length) throw new Error("Nenhuma linha com Nome/Descrição");
+      const { data, error } = await sb.rpc("alm_items_import", { _rows: parsed.filter((r) => !(r.is_epi && !r.ca_number)) });
+      if (error) throw new Error(error.message);
+      toast.success(`Importados: ${data.inserted} novos, ${data.updated} atualizados${bad.length ? ` · ${bad.length} EPI(s) sem CA ignorados` : ""}`);
+      qc.invalidateQueries({ queryKey: ["alm-items"] });
+    } catch (e) { toast.error((e as Error).message); } finally { if (file.current) file.current.value = ""; }
+  }
+  function template() {
+    const ws = XLSX.utils.aoa_to_sheet([["Código", "Descrição", "Unidade", "Categoria", "EPI", "CA", "Validade CA", "Troca (dias)"], ["EPI-001", "Luva nitrílica", "PAR", "Proteção das mãos", "S", "12345", "31/12/2027", 30]]);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Itens"); XLSX.writeFile(wb, "modelo-catalogo-almoxarifado.xlsx");
+  }
+
+  return <div className="space-y-3">
+    <div className="flex flex-wrap items-end gap-3">
+      <AlmField label="Busca" id="cat-q"><Input id="cat-q" value={text} onChange={(e) => setText(e.target.value)} placeholder="Código, nome, CA ou categoria" /></AlmField>
+      <label className="flex items-center gap-2 pb-2 text-sm"><Checkbox checked={onlyEpi} onCheckedChange={(v) => setOnlyEpi(!!v)} />Só EPIs</label>
+      <div className="flex flex-wrap gap-2 sm:ml-auto">
+        <Button variant="ghost" onClick={template}><Download className="h-4 w-4" />Modelo</Button>
+        <Button variant="outline" disabled={!canEdit} onClick={() => file.current?.click()}><Upload className="h-4 w-4" />Importar planilha</Button>
+        <input ref={file} type="file" accept=".xlsx,.xls,.csv" hidden onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
+        <Button disabled={!canEdit} onClick={() => setForm({ ...empty })}><Plus className="h-4 w-4" />Incluir item</Button>
+      </div></div>
+    <div className="panel overflow-x-auto"><Table className="text-xs"><TableHeader><TableRow>{["Código", "Item", "Un.", "Categoria", "CA", "Validade CA", "Troca", "Ativo", ""].map((c) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
+      <TableBody>{rows.length ? rows.map((i) => {
+        const exp = caExpired(i.ca_valid_until, today), soon = !exp && i.ca_valid_until && i.ca_valid_until <= in30();
+        return <TableRow key={i.id}><TableCell>{i.code ?? "—"}</TableCell><TableCell className="font-medium">{i.name}</TableCell><TableCell>{i.unit}</TableCell><TableCell>{i.category ?? "—"}</TableCell>
+          <TableCell>{i.ca_number ?? "—"}</TableCell><TableCell className={exp ? "font-medium text-destructive" : soon ? "font-medium text-amber-600" : ""}>{d(i.ca_valid_until)}{exp ? " (vencido)" : soon ? " (vence em breve)" : ""}</TableCell>
+          <TableCell>{i.replace_days ? `${i.replace_days} dias` : "—"}</TableCell><TableCell>{i.active ? "Sim" : "Não"}</TableCell>
+          <TableCell>{canEdit && <Button size="icon" variant="ghost" aria-label={`Editar ${i.name}`} onClick={() => setForm({ ...empty, ...Object.fromEntries(Object.entries(i).map(([k, v]) => [k, v ?? ""])), replace_days: i.replace_days ? String(i.replace_days) : "" } as any)}><Pencil className="h-4 w-4" /></Button>}</TableCell></TableRow>;
+      }) : <TableRow><TableCell colSpan={9} className="h-24 text-center text-muted-foreground">{items.isLoading ? "Carregando…" : "Nenhum item. Inclua ou importe uma planilha (Código, Descrição, Unidade, Categoria, EPI, CA, Validade CA, Troca)."}</TableCell></TableRow>}</TableBody></Table></div>
+
+    {form && <Dialog open onOpenChange={(o) => !o && setForm(null)}><DialogContent className="max-w-lg">
+      <DialogHeader><DialogTitle>{form.id ? "Editar item" : "Novo item"}</DialogTitle><DialogDescription>Consulte o CA em caepi.mte.gov.br. EPI com CA vencido não pode ser entregue.</DialogDescription></DialogHeader>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <AlmField label="Descrição" id="f-name"><Input id="f-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></AlmField>
+        <AlmField label="Código" id="f-code"><Input id="f-code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></AlmField>
+        <AlmField label="Unidade" id="f-unit"><Input id="f-unit" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value })} /></AlmField>
+        <AlmField label="Categoria" id="f-cat"><Input id="f-cat" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} /></AlmField>
+        <label className="flex items-center gap-2 text-sm sm:col-span-2"><Checkbox checked={form.is_epi} onCheckedChange={(v) => setForm({ ...form, is_epi: !!v })} />É EPI (exige CA)</label>
+        {form.is_epi && <>
+          <AlmField label="Nº do CA" id="f-ca"><Input id="f-ca" value={form.ca_number} onChange={(e) => setForm({ ...form, ca_number: e.target.value })} /></AlmField>
+          <AlmField label="Validade do CA" id="f-cav"><Input id="f-cav" type="date" value={form.ca_valid_until} onChange={(e) => setForm({ ...form, ca_valid_until: e.target.value })} /></AlmField>
+          <AlmField label="Troca a cada (dias)" id="f-rd"><Input id="f-rd" inputMode="numeric" value={form.replace_days} onChange={(e) => setForm({ ...form, replace_days: e.target.value.replace(/\D/g, "") })} /></AlmField>
+        </>}
+        <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: !!v })} />Ativo</label>
+      </div>
+      <DialogFooter><Button variant="ghost" onClick={() => setForm(null)}>Cancelar</Button><Button disabled={save.isPending} onClick={() => save.mutate(form)}>Salvar</Button></DialogFooter>
+    </DialogContent></Dialog>}
+  </div>;
+}
