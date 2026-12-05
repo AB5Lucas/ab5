@@ -9589,6 +9589,7 @@ export type Database = {
           id: string
           schedule_date: string
           sort_order: number
+          trip: number
           vehicle_schedule_id: string | null
         }
         ComputedFields: never
@@ -9599,6 +9600,7 @@ export type Database = {
           id?: string
           schedule_date: string
           sort_order?: number
+          trip?: number
           vehicle_schedule_id?: string | null
         }
         Update: {
@@ -9608,6 +9610,7 @@ export type Database = {
           id?: string
           schedule_date?: string
           sort_order?: number
+          trip?: number
           vehicle_schedule_id?: string | null
         }
         Relationships: [
@@ -9633,6 +9636,34 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      transport_trips: {
+        Row: {
+          client_id: string
+          created_at: string
+          id: string
+          label: string | null
+          trip: number
+          vehicle_schedule_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          created_at?: string
+          id?: string
+          label?: string | null
+          trip: number
+          vehicle_schedule_id: string
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          id?: string
+          label?: string | null
+          trip?: number
+          vehicle_schedule_id?: string
+        }
+        Relationships: []
       }
       transport_voucher_rules: {
         Row: {
@@ -11490,12 +11521,25 @@ export type Database = {
           user_id: string
         }[]
       }
+      transport_add_trip: {
+        Args: { _client_id: string; _vs_id: string }
+        Returns: number
+      }
+      transport_remove_trip: {
+        Args: { _client_id: string; _trip: number; _vs_id: string }
+        Returns: undefined
+      }
+      transport_set_trip_label: {
+        Args: { _client_id: string; _label: string; _trip: number; _vs_id: string }
+        Returns: undefined
+      }
       set_transport_passenger: {
         Args: {
           _client_id: string
           _collaborator_id: string
           _date: string
           _remove?: boolean
+          _trip?: number
           _vs_id: string
         }
         Returns: undefined

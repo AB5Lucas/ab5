@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Car, Copy, GripVertical, Users } from "lucide-react";
+import { Car, Copy, CopyPlus, GripVertical, Users, X } from "lucide-react";
+import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { cnhIssues } from "@/lib/logistics";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,12 @@ type Person = { collaborator_id: string; name: string };
 const OWN = "__own__";
 const POOL = "__pool__";
 const NONE = "__none__";
+// Caixa de um carro numa viagem: "<vehicle_schedule_id>#<viagem>". A 2ª viagem em diante é exceção (carro duplicado).
+const boxKey = (vsId: string, trip: number) => `${vsId}#${trip}`;
+const parseKey = (key: string) => {
+  const [vsId = "", t] = key.split("#");
+  return { vsId, trip: Number(t) || 1 };
+};
 
 export function TransportBuilderDialog({
   open,
@@ -41,15 +48,16 @@ export function TransportBuilderDialog({
     queryKey: ["transport-builder", clientId, date],
     enabled: open && !!clientId,
     queryFn: async () => {
-      const [{ data: vs }, { data: tp }, { data: drivers }] = await Promise.all([
+      const [{ data: vs }, { data: tp }, { data: drivers }, { data: trips }] = await Promise.all([
         supabase
           .from("vehicle_schedules")
           .select("id, vehicle_id, driver_id, client_id, extra_client_ids, extra_driver_ids, is_maintenance, vehicles(plate, brand, model, passenger_capacity)")
           .eq("schedule_date", date)
           .eq("is_maintenance", false)
           .or(`client_id.eq.${clientId},extra_client_ids.cs.{${clientId}}`),
-        supabase.from("transport_passengers").select("id, vehicle_schedule_id, collaborator_id, created_at").eq("schedule_date", date).eq("client_id", clientId),
+        supabase.from("transport_passengers").select("id, vehicle_schedule_id, collaborator_id, trip, created_at").eq("schedule_date", date).eq("client_id", clientId),
         supabase.from("collaborators").select("id, full_name, is_driver, driver_license_category, driver_license_expiry").eq("status", "active").order("full_name"),
+        supabase.from("transport_trips").select("vehicle_schedule_id, trip, label").eq("client_id", clientId),
       ]);
       // Motorista do frete DESTE cliente: o principal (driver_id) ou, se o cliente é obra adicional do carro, o do extra.
       const cars = (vs ?? []).slice().sort((a, b) => (a.vehicles?.plate ?? "").localeCompare(b.vehicles?.plate ?? "")).map((c) => {
@@ -58,13 +66,23 @@ export function TransportBuilderDialog({
       });
       // Qualquer ativo pode dirigir; motoristas primeiro e "!" em quem está sem CNH válida (só aviso).
       const all = (drivers ?? []).map((d) => ({ ...d, warn: cnhIssues(d, date)[0] ?? null })).sort((a, b) => Number(b.is_driver) - Number(a.is_driver));
-      return { cars, passengers: tp ?? [], drivers: all };
+      // Viagens de cada carro (1 = normal; mais que 1 = carro duplicado) e o horário de cada uma.
+      const ids = new Set(cars.map((c) => c.id));
+      const tripCount = new Map<string, number>();
+      const tripLabel = new Map<string, string>();
+      (trips ?? []).filter((t) => ids.has(t.vehicle_schedule_id)).forEach((t) => {
+        tripCount.set(t.vehicle_schedule_id, Math.max(tripCount.get(t.vehicle_schedule_id) ?? 1, t.trip));
+        if (t.label) tripLabel.set(boxKey(t.vehicle_schedule_id, t.trip), t.label);
+      });
+      return { cars, passengers: tp ?? [], drivers: all, tripCount, tripLabel };
     },
   });
 
   const cars = q.data?.cars ?? [];
   const passengers = q.data?.passengers ?? [];
   const drivers = q.data?.drivers ?? [];
+  const tripsOf = (vsId: string) => q.data?.tripCount.get(vsId) ?? 1;
+  const labelOf = (key: string) => q.data?.tripLabel.get(key) ?? "";
   const nameOf = useMemo(() => {
     const m = new Map<string, string>();
     drivers.forEach((d) => m.set(d.id, d.full_name));
@@ -78,13 +96,15 @@ export function TransportBuilderDialog({
   // e quem saiu do cliente na Programação (não está mais na lista do dia) não aparece como "—" no carro.
   const inDay = new Set(people.map((p) => p.collaborator_id));
   const live = passengers.filter((p) => (!p.vehicle_schedule_id || carIds.has(p.vehicle_schedule_id)) && inDay.has(p.collaborator_id));
-  const placed = new Map(live.map((p) => [p.collaborator_id, p.vehicle_schedule_id ?? OWN]));
+  const keyOf = (p: (typeof live)[number]) =>
+    p.vehicle_schedule_id ? boxKey(p.vehicle_schedule_id, Math.min(Math.max(p.trip ?? 1, 1), tripsOf(p.vehicle_schedule_id))) : OWN;
+  const placed = new Map(live.map((p) => [p.collaborator_id, keyOf(p)]));
   const pool = people
     .filter((p) => !placed.has(p.collaborator_id) && !driverIds.has(p.collaborator_id))
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   const inBox = (key: string) =>
     live
-      .filter((p) => (p.vehicle_schedule_id ?? OWN) === key && !driverIds.has(p.collaborator_id))
+      .filter((p) => keyOf(p) === key && !driverIds.has(p.collaborator_id))
       .map((p) => ({ collaborator_id: p.collaborator_id, name: nameOf.get(p.collaborator_id) ?? "—" }))
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 
@@ -99,9 +119,10 @@ export function TransportBuilderDialog({
       const { error } = await supabase.rpc("set_transport_passenger", {
         _date: date,
         _client_id: clientId,
-        _vs_id: key === OWN || key === POOL ? (null as unknown as string) : key,
+        _vs_id: key === OWN || key === POOL ? (null as unknown as string) : parseKey(key).vsId,
         _collaborator_id: collaboratorId,
         _remove: key === POOL,
+        _trip: key === OWN || key === POOL ? 1 : parseKey(key).trip,
       });
       if (error) throw error;
     },
@@ -120,6 +141,32 @@ export function TransportBuilderDialog({
       refresh();
       for (const key of ["vehicle-schedules", "km-report", "transport-builder-fleet", "schedule-alerts", "driver-bonus-calc-v3", "transport-needs"]) qc.invalidateQueries({ queryKey: [key] });
     },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  const addTrip = useMutation({
+    mutationFn: async (vsId: string) => {
+      const { data, error } = await supabase.rpc("transport_add_trip", { _vs_id: vsId, _client_id: clientId });
+      if (error) throw error;
+      return data as number;
+    },
+    onSuccess: (n) => { toast.success(`Carro duplicado: ${n}ª viagem`); refresh(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const removeTrip = useMutation({
+    mutationFn: async ({ vsId, trip }: { vsId: string; trip: number }) => {
+      const { error } = await supabase.rpc("transport_remove_trip", { _vs_id: vsId, _client_id: clientId, _trip: trip });
+      if (error) throw error;
+    },
+    onSuccess: () => { toast.success("Viagem removida"); refresh(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const setLabel = useMutation({
+    mutationFn: async ({ vsId, trip, label }: { vsId: string; trip: number; label: string }) => {
+      const { error } = await supabase.rpc("transport_set_trip_label", { _vs_id: vsId, _client_id: clientId, _trip: trip, _label: label });
+      if (error) throw error;
+    },
+    onSuccess: refresh,
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -184,7 +231,7 @@ export function TransportBuilderDialog({
     const current = placed.get(id) ?? POOL;
     if (current === key) return;
     if (key !== OWN && key !== POOL) {
-      const car = cars.find((c) => c.id === key);
+      const car = cars.find((c) => c.id === parseKey(key).vsId);
       const cap = car?.vehicles?.passenger_capacity ?? 0;
       if (cap > 0 && inBox(key).length + (car?.driver_id ? 1 : 0) >= cap) {
         toast.error(`Capacidade do carro atingida (${cap} lugares, incluindo o motorista).`);
@@ -204,14 +251,19 @@ export function TransportBuilderDialog({
       lines.push("*Próprio*", ...own.map((p) => p.name), "");
     }
     cars.forEach((c) => {
-      const list = inBox(c.id);
-      lines.push(`*${carLabel(c)}*`);
-      if (c.driver_id) lines.push(nameOf.get(c.driver_id) ?? "—");
-      lines.push(...list.map((p) => p.name), "");
+      const n = tripsOf(c.id);
+      for (let t = 1; t <= n; t++) {
+        const key = boxKey(c.id, t);
+        const list = inBox(key);
+        const label = labelOf(key);
+        lines.push(`*${carLabel(c)}${n > 1 ? ` - ${t}ª viagem` : ""}${label ? ` (${label})` : ""}*`);
+        if (c.driver_id) lines.push(nameOf.get(c.driver_id) ?? "—");
+        lines.push(...list.map((p) => p.name), "");
+      }
     });
     return lines.join("\n").trim();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cars, passengers, nameOf, clientName, dayLabel]);
+  }, [cars, passengers, nameOf, clientName, dayLabel, q.data?.tripCount, q.data?.tripLabel]);
 
   const row = (p: Person) => (
     <li
@@ -286,34 +338,84 @@ export function TransportBuilderDialog({
               </header>
               <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">{inBox(OWN).map(row)}</ul>
             </section>
-            {cars.map((c) => {
-              const list = inBox(c.id);
+            {cars.flatMap((c) => {
+              const n = tripsOf(c.id);
+              return Array.from({ length: n }, (_, idx) => idx + 1).map((t) => {
+              const key = boxKey(c.id, t);
+              const list = inBox(key);
               const cap = c.vehicles?.passenger_capacity ?? 0;
               const used = list.length + (c.driver_id ? 1 : 0);
               return (
-                <section key={c.id} {...zone(c.id)} className={cn("panel flex h-64 flex-col overflow-hidden", hover === c.id && "ring-2 ring-emerald-500")}>
+                <section key={key} {...zone(key)} className={cn("panel flex h-64 flex-col overflow-hidden", hover === key && "ring-2 ring-emerald-500")}>
                   <header className="space-y-1 border-b border-border bg-secondary/60 px-2 py-1.5">
                     <div className="flex items-center gap-1.5">
                       <Car className="h-3 w-3" />
-                      <h3 className="font-display flex-1 truncate text-[11px] font-semibold uppercase">{carLabel(c)}</h3>
+                      <h3 className="font-display flex-1 truncate text-[11px] font-semibold uppercase">
+                        {carLabel(c)}{n > 1 && <span className="ml-1 font-normal normal-case text-muted-foreground">· {t}ª viagem</span>}
+                      </h3>
                       <Badge variant={cap > 0 && used >= cap ? "destructive" : "outline"} className="px-1 py-0 text-[10px]">
                         {used}{cap > 0 ? `/${cap}` : ""}
                       </Badge>
+                      {t === n && n < 4 && (
+                        <button
+                          type="button"
+                          title="Duplicar carro (outra viagem em outro horário)"
+                          disabled={addTrip.isPending}
+                          onClick={() => addTrip.mutate(c.id)}
+                          className="rounded p-0.5 text-muted-foreground/60 hover:bg-background hover:text-foreground disabled:opacity-40"
+                        >
+                          <CopyPlus className="h-3 w-3" />
+                        </button>
+                      )}
+                      {t > 1 && (
+                        <button
+                          type="button"
+                          title="Remover esta viagem (quem está nela volta para Sem transporte)"
+                          disabled={removeTrip.isPending}
+                          onClick={() => {
+                            if (list.length && !confirm(`Remover a ${t}ª viagem? ${list.length} colaborador(es) voltam para Sem transporte.`)) return;
+                            removeTrip.mutate({ vsId: c.id, trip: t });
+                          }}
+                          className="rounded p-0.5 text-muted-foreground/60 hover:bg-background hover:text-destructive disabled:opacity-40"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
                     </div>
-                    <Select
-                      value={c.driver_id ?? NONE}
-                      onValueChange={(v) => changeDriver.mutate({ vsId: c.id, driverId: v === NONE ? null : v })}
-                    >
-                      <SelectTrigger className="h-7 text-xs"><SelectValue placeholder="Motorista" /></SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value={NONE}>Sem motorista</SelectItem>
-                        {drivers.map((d) => <SelectItem key={d.id} value={d.id}>{d.full_name}{d.warn ? ` — ! ${d.warn}` : ""}</SelectItem>)}
-                      </SelectContent>
-                    </Select>
+                    {t === 1 ? (
+                      <Select
+                        value={c.driver_id ?? NONE}
+                        onValueChange={(v) => changeDriver.mutate({ vsId: c.id, driverId: v === NONE ? null : v })}
+                      >
+                        <SelectTrigger className="h-7 text-xs"><SelectValue placeholder="Motorista" /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NONE}>Sem motorista</SelectItem>
+                          {drivers.map((d) => <SelectItem key={d.id} value={d.id}>{d.full_name}{d.warn ? ` — ! ${d.warn}` : ""}</SelectItem>)}
+                        </SelectContent>
+                      </Select>
+                    ) : (
+                      <p className="flex h-7 items-center truncate px-1 text-xs text-muted-foreground">
+                        Motorista: {c.driver_id ? nameOf.get(c.driver_id) ?? "—" : "sem motorista"}
+                      </p>
+                    )}
+                    {n > 1 && (
+                      <Input
+                        key={`${key}:${labelOf(key)}`}
+                        defaultValue={labelOf(key)}
+                        placeholder="Horário (ex.: 06:00)"
+                        className="h-6 text-[11px]"
+                        onBlur={(e) => {
+                          const v = e.target.value.trim();
+                          if (v !== labelOf(key)) setLabel.mutate({ vsId: c.id, trip: t, label: v });
+                        }}
+                        onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
+                      />
+                    )}
                   </header>
                   <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">{list.map(row)}</ul>
                 </section>
               );
+              });
             })}
             {cars.length === 0 && !q.isLoading && (
               <p className="rounded-lg border border-dashed border-border p-6 text-center text-xs text-muted-foreground sm:col-span-2">
