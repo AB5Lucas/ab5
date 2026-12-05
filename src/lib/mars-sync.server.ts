@@ -34,7 +34,10 @@ function dbError(step: string, e: { message?: string; details?: string | null; h
  * aba se a planilha (ex.: a do ano novo) ainda não tem. Devolve o que avisar no histórico da leitura ("" = nada).
  */
 async function writeSaldoLists(c: Credentials, file: string, values: (string | number)[][]): Promise<string> {
-  const wb = `https://connector-gateway.lovable.dev/microsoft_excel${DRIVE}/root:/${enc(file)}:/workbook`;
+  // Pelo id do arquivo, como a leitura do faturamento: o endereço pelo caminho (root:/…:/workbook) é recusado (403).
+  const info = (await graph(`${DRIVE}/root:/${enc(file)}?$select=id`, c)) as { id?: string };
+  if (!info?.id) return `Listas do "Adicional de" não gravadas: arquivo não encontrado`;
+  const wb = `https://connector-gateway.lovable.dev/microsoft_excel${DRIVE}/items/${info.id}/workbook`;
   const range = `${wb}/worksheets/${encodeURIComponent(SALDO_LISTS_SHEET)}/range(address='${SALDO_LISTS_RANGE}')`;
   const call = (url: string, method: string, body?: unknown) => fetch(url, {
     method, headers: { Authorization: `Bearer ${c.lovableKey}`, "X-Connection-Api-Key": c.excelKey, "Content-Type": "application/json" },
@@ -45,7 +48,7 @@ async function writeSaldoLists(c: Credentials, file: string, values: (string | n
   if (res.status === 404) {
     res = await call(`${wb}/worksheets/add`, "POST", { name: SALDO_LISTS_SHEET });
     if (!res.ok) return `Aba ${SALDO_LISTS_SHEET} não criada (${res.status})`;
-  } else if (!res.ok) return `Listas do "Adicional de" não lidas (${res.status})`;
+  } else if (!res.ok) return `Listas do "Adicional de" não lidas (${res.status}): ${(await res.text()).slice(0, 120)}`;
   else {
     const cur = ((await res.json()) as { values?: unknown[][] }).values ?? [];
     if (values.every((row, i) => row.every((v, j) => cell(v) === cell(cur[i]?.[j])))) return "";
