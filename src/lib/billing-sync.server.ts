@@ -75,22 +75,24 @@ export async function billingWorkbookLink(credentials: Credentials) {
 /**
  * Cliente da planilha que não bate com nenhum cadastro nem equivalência: grava a equivalência sozinho (aparece em
  * Faturamento › Equivalências) quando (1) o pedido/orçamento da nota é de serviços de um único cliente com nome parecido
- * ("MAHLE METAL LEVE" → MAHLE) ou (2) o nome sem a unidade entre parênteses é de um único cliente ("MANSERV (ITAU)").
+ * ("MAHLE METAL LEVE" → MAHLE), ou com nome diferente quando o pedido e o valor (tolerância) batem (TAKEDA), ou (2) o nome sem a unidade entre parênteses é de um único cliente ("MANSERV (ITAU)").
  * Assim a nota é lançada pelo pedido, orçamento ou valor exato como as do nome cadastrado.
  */
-async function addAutomaticEquivalences(notes: { client: string; order?: string | null; quote?: string | null }[]) {
+async function addAutomaticEquivalences(notes: { client: string; order?: string | null; quote?: string | null; amountCents?: number | null }[]) {
   if (!notes.length) return;
-  const [{ data: clients }, { data: eq }, { data: works }] = await Promise.all([
+  const [{ data: clients }, { data: eq }, { data: works }, { data: settings }] = await Promise.all([
     supabaseAdmin.from("clients").select("id, name"),
     supabaseAdmin.from("billing_client_equivalences").select("source_key"),
-    supabaseAdmin.from("works").select("client_id, order_number, quote_number, orders"),
+    supabaseAdmin.from("works").select("client_id, order_number, quote_number, orders, order_value"),
+    supabaseAdmin.from("billing_sync_settings").select("tolerance_cents").maybeSingle(),
   ]);
+  const tol = Number((settings as { tolerance_cents?: number } | null)?.tolerance_cents ?? 5);
   const list = (clients ?? []).map((c) => ({ id: c.id, name: c.name ?? "" }));
   const keys = list.map((c) => ({ id: c.id, key: billingSourceKey(c.name) }));
   const known = new Set((eq ?? []).map((e) => e.source_key));
   const rows = notes.flatMap((n) => {
     // 1º pelo pedido/orçamento (MAHLE METAL LEVE → MAHLE); depois pelo nome sem a unidade entre parênteses.
-    const hit = documentAlias(n, list, (works ?? []) as never, known) ?? (/\(.*\)/.test(n.client) ? parentheticalAlias(n.client, keys, known) : null);
+    const hit = documentAlias(n, list, (works ?? []) as never, known, tol) ?? (/\(.*\)/.test(n.client) ? parentheticalAlias(n.client, keys, known) : null);
     if (!hit) return [];
     known.add(hit.sourceKey);
     return [{ source_key: hit.sourceKey, source_name: n.client.trim(), client_id: hit.clientId, updated_at: new Date().toISOString() }];

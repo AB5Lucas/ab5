@@ -46,24 +46,36 @@ export function similarClientNames(a: string, b: string): boolean {
   return fa.length >= 4 && fa === fb;
 }
 
-type AliasWork = { client_id: string | null; order_number?: string | null; quote_number?: string | null; orders?: unknown };
+type AliasWork = { client_id: string | null; order_number?: string | null; quote_number?: string | null; orders?: unknown; order_value?: number | string | null };
 /**
  * Nota cujo cliente não bate com cadastro nem equivalência, mas cujo pedido (ou, sem pedido, orçamento) aponta para
- * serviços de um único cliente com nome parecido: devolve a equivalência a gravar ({ sourceKey, clientId }), ou null.
+ * serviços de um único cliente: devolve a equivalência a gravar ({ sourceKey, clientId }), ou null.
+ * Vale quando o nome é parecido (MAHLE METAL LEVE → MAHLE) ou, com nome diferente (TAKEDA → CRISTÁLIA JAG, 05/12),
+ * quando o pedido é o mesmo e o valor da nota bate com o valor desse pedido no serviço dentro da tolerância
+ * (amountCents/toleranceCents), desde que o nome da nota não pareça com outro cliente cadastrado.
  */
 export function documentAlias(
-  note: { client: string; order?: string | null; quote?: string | null },
-  clients: { id: string; name: string }[], works: AliasWork[], known: Set<string>,
+  note: { client: string; order?: string | null; quote?: string | null; amountCents?: number | null },
+  clients: { id: string; name: string }[], works: AliasWork[], known: Set<string>, toleranceCents = 5,
 ): { sourceKey: string; clientId: string } | null {
   const sourceKey = billingSourceKey(note.client);
   if (!sourceKey || known.has(sourceKey) || clients.some((c) => billingSourceKey(c.name) === sourceKey)) return null;
   const numbers = (w: AliasWork) => [w.order_number, ...(Array.isArray(w.orders) ? (w.orders as { number?: string | null }[]).map((o) => o?.number) : [])];
   const order = billingDocKey(note.order);
   const quote = billingQuoteKey(note.quote);
-  let hits = order ? works.filter((w) => numbers(w).some((n) => billingDocKey(n) === order)) : [];
+  const byOrder = order ? works.filter((w) => numbers(w).some((n) => billingDocKey(n) === order)) : [];
+  let hits = byOrder;
   if (!hits.length && quote) hits = works.filter((w) => billingQuoteKey(w.quote_number) === quote || numbers(w).some((n) => billingQuoteKey(n) === quote));
   const ids = [...new Set(hits.map((w) => w.client_id).filter((x): x is string => !!x))];
   if (ids.length !== 1) return null;
   const client = clients.find((c) => c.id === ids[0]);
-  return client && similarClientNames(note.client, client.name) ? { sourceKey, clientId: client.id } : null;
+  if (!client) return null;
+  if (similarClientNames(note.client, client.name)) return { sourceKey, clientId: client.id };
+  // Nome diferente: só pelo mesmo pedido e mesmo valor (tolerância), e sem parecer com outro cliente.
+  if (!byOrder.length || note.amountCents == null || clients.some((c) => c.id !== client.id && similarClientNames(note.client, c.name))) return null;
+  const values = byOrder.flatMap((w) => {
+    const lines = (Array.isArray(w.orders) ? (w.orders as { number?: string | null; value?: unknown }[]) : []).filter((o) => billingDocKey(o?.number) === order);
+    return lines.length ? lines.map((o) => Math.round(Number(o.value ?? 0) * 100)) : [Math.round(Number(w.order_value ?? 0) * 100)];
+  });
+  return values.some((v) => v > 0 && Math.abs(v - note.amountCents!) <= toleranceCents) ? { sourceKey, clientId: client.id } : null;
 }

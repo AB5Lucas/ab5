@@ -28,4 +28,17 @@ describe('equivalências', () => {
   expect(similarClientNames('SPAL JUNDIAI', 'SPAL OUTRA UNIDADE')).toBe(true);
   expect(similarClientNames('ABC', 'ABCD')).toBe(false);
  });
+ it('nome diferente com mesmo pedido e mesmo valor vira equivalência (TAKEDA → CRISTÁLIA JAG)', () => {
+  const clients = [{id: 'cj', name: 'CRISTÁLIA JAG'}, {id: 'mh', name: 'MAHLE'}];
+  const works = [{client_id: 'cj', order_number: '8002276100', quote_number: '26/0351', orders: [{number: '8002276100', value: 5225}], order_value: 5225}];
+  expect(documentAlias({client: 'TAKEDA', order: '8002276100', amountCents: 522500}, clients, works, new Set())).toEqual({sourceKey: 'TAKEDA', clientId: 'cj'});
+  expect(documentAlias({client: 'TAKEDA', order: '8002276100', amountCents: 522503}, clients, works, new Set(), 5)).toEqual({sourceKey: 'TAKEDA', clientId: 'cj'});
+  // valor fora da tolerância, sem valor, pedido diferente ou só orçamento: não grava
+  expect(documentAlias({client: 'TAKEDA', order: '8002276100', amountCents: 500000}, clients, works, new Set())).toBeNull();
+  expect(documentAlias({client: 'TAKEDA', order: '8002276100'}, clients, works, new Set())).toBeNull();
+  expect(documentAlias({client: 'TAKEDA', order: '8002246100', amountCents: 522500}, clients, works, new Set())).toBeNull();
+  expect(documentAlias({client: 'TAKEDA', order: '', quote: '26/0351', amountCents: 522500}, clients, works, new Set())).toBeNull();
+  // nome parecido com outro cliente cadastrado: não grava
+  expect(documentAlias({client: 'MAHLE METAL LEVE', order: '8002276100', amountCents: 522500}, clients, works, new Set())).toBeNull();
+ });
 });
