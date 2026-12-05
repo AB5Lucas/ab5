@@ -430,6 +430,7 @@
 @media (prefers-reduced-motion: reduce) { .ov-draw { animation: none; } }
 /* Materiais na composição das despesas: hachurado, para diferenciar dos cinzas. */
 .cost-hatch { background-image: repeating-linear-gradient(45deg, var(--color-foreground) 0 1.5px, transparent 1.5px 3.5px); background-color: color-mix(in oklab, var(--color-foreground) 12%, transparent); }
+.cost-hatch-light { background-image: repeating-linear-gradient(45deg, var(--color-background) 0 1.5px, transparent 1.5px 3.5px); background-color: color-mix(in oklab, var(--color-background) 15%, transparent); }
 @keyframes gauge-needle { from { transform: rotate(-90deg); } }
 .gauge-needle { animation: gauge-needle 1.2s cubic-bezier(0.32, 0.72, 0, 1) both; }
 @media (prefers-reduced-motion: reduce) { .gauge-needle { animation: none; } }

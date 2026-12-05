@@ -100,6 +100,29 @@ export function stockValue(stock: StockRow[], items: Map<string, Pick<ItemRow, "
   return stock.reduce((s, r) => s + Number(r.qty) * Number(items.get(r.item_id)?.avg_cost ?? 0), 0);
 }
 
+/** Patrimônio (saldo × custo médio) de um conjunto de saldos, separado em peças (consumo, ferramentas, equipamentos) e EPIs. */
+export function patrimonySplit(stock: StockRow[], items: Map<string, Pick<ItemRow, "avg_cost" | "kind">>) {
+  let pecas = 0, epis = 0;
+  for (const r of stock) {
+    const it = items.get(r.item_id); const v = Number(r.qty) * Number(it?.avg_cost ?? 0);
+    if (it?.kind === "epi") epis += v; else pecas += v;
+  }
+  return { pecas, epis, total: pecas + epis };
+}
+
+/**
+ * Resumo de quantidades por tipo de item: "dentro" = saldo no almoxarifado de referência; "fora" = o resto
+ * (saldo dos outros almoxarifados, ferramentas em caixas e itens em manutenção ainda não retornados).
+ */
+export function quantitySummary(dentro: { item_id: string; qty: number }[], fora: { item_id: string; qty: number }[], items: Map<string, Pick<ItemRow, "kind">>) {
+  const rows = new Map<ItemKind, { dentro: number; fora: number }>(ITEM_KINDS.map((k) => [k, { dentro: 0, fora: 0 }]));
+  const add = (list: { item_id: string; qty: number }[], side: "dentro" | "fora") => {
+    for (const r of list) { const k = items.get(r.item_id)?.kind; const q = Number(r.qty); if (k && q > 0) rows.get(k)![side] += q; }
+  };
+  add(dentro, "dentro"); add(fora, "fora");
+  return rows;
+}
+
 /** Valor das saídas de consumo por mês (yyyy-mm) e por cliente, em ordem decrescente. */
 export function consumption(moves: MoveRow[], since: string) {
   const months = new Map<string, number>(); const byClient = new Map<string, number>();

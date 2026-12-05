@@ -5,12 +5,13 @@ import { PageHeader } from "@/components/page-header";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Big, HoverBars, OverviewCard } from "@/components/overview/charts";
+import { CountUp } from "@/components/count-up";
 import { useAlmRequests, useWarehouses } from "@/components/almoxarifado/use-alm";
-import { useLocations, useMovements, useStock, useStockReader } from "@/components/almoxarifado/use-stock";
+import { useLocations, useMaintenance, useMovements, useStock, useStockReader, useToolboxes } from "@/components/almoxarifado/use-stock";
 import type { SlotState } from "@/components/almoxarifado/warehouse-3d";
 import { useAlmItems } from "@/components/epi/use-epi";
 import { todayISO } from "@/components/compras/sc-shared";
-import { brl, consumption, fmtQty, isBelowMin, KIND_LABEL, lastMonths, matches, stockValue, type ItemRow, type Loc, type StockRow } from "@/lib/almoxarifado-stock";
+import { brl, consumption, fmtQty, isBelowMin, KIND_LABEL, lastMonths, matches, patrimonySplit, quantitySummary, type ItemKind, type ItemRow, type Loc, type StockRow } from "@/lib/almoxarifado-stock";
 import { deadlineState, requestStatus } from "@/lib/almoxarifado";
 import { cn } from "@/lib/utils";
 
@@ -20,6 +21,9 @@ export const Route = createFileRoute("/_authenticated/almoxarifado/")({
   head: () => ({ meta: [{ title: "Almoxarifado | AB5 Hub" }, { name: "description", content: "Visão geral do almoxarifado: valor em estoque, itens abaixo do mínimo, requisições, consumo por cliente e modelo 3D com busca de itens." }] }),
   component: Page,
 });
+
+const KIND_PLURAL: [ItemKind, string][] = [["ferramenta", "Ferramentas"], ["equipamento", "Equipamentos"], ["epi", "EPIs"], ["consumo", "Consumo"]];
+const brl0 = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
@@ -33,12 +37,11 @@ function Page() {
 function Overview() {
   const today = todayISO(); const months = lastMonths(today, 6);
   const whs = useWarehouses(); const items = useAlmItems(); const stock = useStock(); const locs = useLocations();
-  const moves = useMovements(`${months[0]}-01`); const reqs = useAlmRequests();
+  const moves = useMovements(`${months[0]}-01`); const reqs = useAlmRequests(); const boxes = useToolboxes(); const maint = useMaintenance();
   const [wh, setWh] = useState<string>("all");
 
   const itemMap = useMemo(() => new Map<string, ItemRow>((items.data ?? []).map((i) => [i.id, i])), [items.data]);
   const st = (stock.data ?? []).filter((s) => wh === "all" || s.warehouse_id === wh);
-  const value = stockValue(st, itemMap);
   const low = st.filter((s) => isBelowMin(s, itemMap.get(s.item_id)));
   const mv = (moves.data ?? []).filter((m) => wh === "all" || m.warehouse_id === wh);
   const cons = consumption(mv, `${today.slice(0, 7)}-01`);
@@ -56,7 +59,27 @@ function Overview() {
 
 
   // Mapa 3D só do CD principal (os almoxarifados das obras não têm modelo).
-  const cd = (whs.data ?? []).find((w) => w.name.trim().toUpperCase() === "CD");
+  const cd = (whs.data ?? []).find((w) => w.name.trim().toUpperCase() === "CD") ?? (whs.data ?? []).find((w) => w.kind === "central");
+  const whName = new Map((whs.data ?? []).map((w) => [w.id, w.name] as const));
+
+  // Patrimônio: CD × Externo (almoxarifados das obras); com um almoxarifado escolhido, só ele.
+  const allStock = stock.data ?? [];
+  const isCd = (id: string) => !!cd && id === cd.id;
+  const patSides = wh === "all"
+    ? [{ label: "CD", sub: "central", ...patrimonySplit(allStock.filter((s) => isCd(s.warehouse_id)), itemMap) },
+       { label: "Externo", sub: "obras", ...patrimonySplit(allStock.filter((s) => !isCd(s.warehouse_id)), itemMap) }]
+    : [{ label: whName.get(wh) ?? "Almoxarifado", sub: isCd(wh) ? "central" : "obra", ...patrimonySplit(st, itemMap) }];
+  const patTotal = patSides.reduce((a, p) => a + p.total, 0);
+
+  // Resumo em quantidade: dentro = saldo do CD (ou do almoxarifado escolhido); fora = saldo dos outros, caixas de ferramentas e manutenção aberta.
+  const boxOf = new Map(((boxes.data?.boxes ?? []) as { id: string; warehouse_id: string; active: boolean }[]).map((b) => [b.id, b] as const));
+  const inBoxes = (boxes.data?.items ?? []).filter((i) => boxOf.get(i.toolbox_id)?.active && (wh === "all" || boxOf.get(i.toolbox_id)?.warehouse_id === wh));
+  const inMaint = ((maint.data ?? []) as { warehouse_id: string; item_id: string; qty: number; status: string }[])
+    .filter((m) => m.status === "aberta" && (wh === "all" || m.warehouse_id === wh)).map((m) => ({ item_id: m.item_id, qty: Number(m.qty) }));
+  const baseId = wh === "all" ? cd?.id ?? "" : wh;
+  const summary = quantitySummary(allStock.filter((s) => s.warehouse_id === baseId),
+    [...(wh === "all" ? allStock.filter((s) => s.warehouse_id !== baseId) : []), ...inBoxes, ...inMaint], itemMap);
+  const baseLabel = wh === "all" ? "No CD" : "No almox.";
 
   return <div className="flex min-h-[calc(100dvh-7rem)] flex-col gap-4">
     <PageHeader title="Almoxarifado" description="Estoque central e das obras, com custo médio por item e mapa 3D do CD."
@@ -64,20 +87,49 @@ function Overview() {
         <SelectContent><SelectItem value="all">Todos os almoxarifados</SelectItem>{(whs.data ?? []).map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select>} />
 
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <OverviewCard dark title="Valor em estoque" to="/almoxarifado/estoque" linkLabel="Abrir estoque" hint="Saldo × custo médio ponderado de cada item">
-        <Big dark value={brl(value)} /><p className="mt-1 text-xs text-background/70">{st.filter((s) => Number(s.qty) > 0).length} itens com saldo</p>
+      <OverviewCard dark title="Patrimônio — peças e EPIs" to="/almoxarifado/estoque" linkLabel="Abrir estoque" bodyClassName="flex flex-col gap-2"
+        hint="Saldo × custo médio ponderado de cada item. CD = almoxarifado central; Externo = almoxarifados das obras. EPIs = itens do tipo EPI; Peças = consumo, ferramentas e equipamentos.">
+        <p className="text-[11px] text-background/65"><b className="tabular-nums text-background">{brl0(patTotal)}</b> no total · {st.filter((s) => Number(s.qty) > 0).length} itens com saldo</p>
+        <div className={cn("grid flex-1 gap-3", patSides.length > 1 && "grid-cols-2")}>
+          {patSides.map((p, k) => (
+            <div key={p.label} className={cn("flex min-w-0 flex-col gap-1", k > 0 && "border-l border-background/15 pl-3")}>
+              <p className="truncate text-[11px] font-semibold">{p.label} <span className="font-normal text-background/65">· {p.sub}</span></p>
+              <span className="truncate font-display text-2xl font-semibold tabular-nums"><CountUp value={brl0(p.total)} /></span>
+              <div className="flex h-1.5 overflow-hidden rounded-full bg-background/15">
+                <span className="ov-widen h-full bg-background" style={{ width: `${p.total ? (p.pecas / p.total) * 100 : 0}%`, animationDelay: `${k * 200}ms` }} />
+                <span className="ov-widen cost-hatch-light h-full" style={{ width: `${p.total ? (p.epis / p.total) * 100 : 0}%`, animationDelay: `${k * 200 + 150}ms` }} />
+              </div>
+              <div className="grid grid-cols-[auto_1fr_auto] items-center gap-x-1.5 text-[11px]">
+                <span className="h-2 w-2 rounded-[2px] bg-background" /><span>Peças</span><span className="text-right tabular-nums">{brl0(p.pecas)}</span>
+                <span className="cost-hatch-light h-2 w-2 rounded-[2px] outline outline-1 outline-background/40" /><span>EPIs</span><span className="text-right tabular-nums">{brl0(p.epis)}</span>
+              </div>
+            </div>
+          ))}
+        </div>
       </OverviewCard>
-      <OverviewCard title="Abaixo do mínimo" to="/almoxarifado/estoque" linkLabel="Ver saldos" hint="Saldo menor que o mínimo do almoxarifado (ou o padrão do item)">
-        <Big value={low.length} />
-        <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">{low.slice(0, 3).map((s) => <li key={s.warehouse_id + s.item_id} className="truncate">{itemMap.get(s.item_id)?.name} · {fmtQty(s.qty)}</li>)}</ul>
+      <OverviewCard dark title="Saídas do mês" to="/almoxarifado/estoque" linkLabel="Ver movimentações" hint="Consumo: saídas para clientes, requisições, EPIs e perdas, ao custo médio">
+        <Big dark value={brl(monthOut)} delta={prevOut ? ((monthOut - prevOut) / prevOut) * 100 : null} />
+        <HoverBars dark data={monthBars} format={brl} height="h-10" />
+      </OverviewCard>
+      <OverviewCard title="Resumo de itens" to="/almoxarifado/estoque" linkLabel="Ver saldos" bodyClassName="flex flex-col gap-1.5"
+        hint={`Quantidade por tipo de item (não valor). ${baseLabel} = saldo ${wh === "all" ? "do CD" : "do almoxarifado escolhido"}; Fora = ${wh === "all" ? "saldo dos almoxarifados das obras, " : ""}ferramentas em caixas e itens em manutenção.`}>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] gap-x-3 gap-y-1 text-xs">
+          <span /><span className="text-right text-[10px] text-muted-foreground">{baseLabel}</span><span className="text-right text-[10px] text-muted-foreground">Fora</span>
+          {KIND_PLURAL.map(([k, label]) => { const r = summary.get(k)!; return (
+            <div key={k} className="contents">
+              <span className="truncate">{label}</span>
+              <span className="text-right font-display text-base font-semibold leading-tight tabular-nums">{fmtQty(r.dentro)}</span>
+              <span className="text-right font-display text-base font-semibold leading-tight tabular-nums text-muted-foreground">{fmtQty(r.fora)}</span>
+            </div>
+          ); })}
+        </div>
+        <p className={cn("mt-auto text-[11px]", low.length ? "font-medium text-destructive" : "text-muted-foreground")}>
+          {low.length ? `${low.length} ${low.length === 1 ? "item abaixo" : "itens abaixo"} do mínimo` : "Nenhum item abaixo do mínimo"}
+        </p>
       </OverviewCard>
       <OverviewCard title="Requisições abertas" to="/almoxarifado/requisicoes" linkLabel="Abrir requisições">
         <Big value={openReq} />
         <p className={cn("mt-1 text-xs", lateReq ? "font-medium text-destructive" : "text-muted-foreground")}>{lateReq ? `${lateReq} atrasada(s) para o almoxarifado` : "Nenhuma atrasada"}</p>
-      </OverviewCard>
-      <OverviewCard title="Saídas do mês" to="/almoxarifado/estoque" linkLabel="Ver movimentações" hint="Consumo: saídas para clientes, requisições, EPIs e perdas, ao custo médio">
-        <Big value={brl(monthOut)} delta={prevOut ? ((monthOut - prevOut) / prevOut) * 100 : null} />
-        <HoverBars data={monthBars} format={brl} height="h-10" />
       </OverviewCard>
     </div>
 
