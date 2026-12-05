@@ -1639,6 +1639,13 @@
       "when": 1796465715843,
       "tag": "0233_client_images_read_authenticated",
       "breakpoints": true
+    },
+    {
+      "idx": 234,
+      "version": "7",
+      "when": 1796468382962,
+      "tag": "0234_ketlin_termination_nov02",
+      "breakpoints": true
     }
   ]
 }
