@@ -1,5 +1,8 @@
 {
   "permissions": {
-    "allow": ["mcp__Lovable__deploy_project"]
+    "allow": [
+      "mcp__Lovable__query_database",
+      "mcp__Lovable__deploy_project"
+    ]
   }
 }
