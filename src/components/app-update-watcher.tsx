@@ -11,7 +11,7 @@ const IDLE_MS = 15_000;
 
 async function assetsKey(): Promise<string | null> {
   try {
-    const res = await fetch(`/login?_v=${Date.now()}`, { cache: "no-store", credentials: "same-origin" });
+    const res = await fetch(`/auth?_v=${Date.now()}`, { cache: "no-store", credentials: "same-origin" });
     if (!res.ok) return null;
     const html = await res.text();
     const list = [...new Set(html.match(/\/assets\/[A-Za-z0-9_.-]+\.js/g) ?? [])].sort();

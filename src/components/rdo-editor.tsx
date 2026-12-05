@@ -447,8 +447,8 @@ function AddWorker({ rdoId, night, work, date, existing }: { rdoId: string; nigh
       if (o) {
         const { data: inRdo } = await supabase.from("rdo_workforce").select("id").eq("collaborator_id", p.id).eq("report_date", date).neq("rdo_id", rdoId).limit(1);
         if (inRdo?.length) throw new Error(`Esta pessoa já está no RDO de ${o.works?.name ?? "outro serviço"} neste dia`);
-        const { error: mvErr } = await supabase.rpc("move_allocation_service" as never, { _alloc_id: o.id, _work_id: work.id } as never);
-        if (mvErr) throw mvErr;
+        // Mesmo cliente: leva a escala para este serviço; outro cliente: segue como antes (rdo_add_worker inclui aqui).
+        await supabase.rpc("move_allocation_service" as never, { _alloc_id: o.id, _work_id: work.id } as never);
       }
       const { error } = await supabase.rpc("rdo_add_worker" as never, {
         _rdo_id: rdoId,
