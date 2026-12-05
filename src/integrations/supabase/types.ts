@@ -3713,6 +3713,152 @@ export type Database = {
         }
         Relationships: []
       }
+      backup_sp00066_20261204_entries: {
+        Row: {
+          amount: number | null
+          category: string | null
+          competence_month: string | null
+          created_at: string | null
+          description: string | null
+          entry_date: string | null
+          id: string | null
+          industry_invoice_id: string | null
+          industry_order_id: string | null
+          industry_part: string | null
+          industry_part_ref: string | null
+          purchase_cc_id: string | null
+          purchase_item_key: string | null
+          recurrence_id: string | null
+          recurrence_month: string | null
+          split_group: string | null
+          split_note: string | null
+          split_total: number | null
+          sync_cancelled: boolean | null
+          sync_note_id: string | null
+          sync_split_note_id: string | null
+          updated_at: string | null
+          work_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          category?: string | null
+          competence_month?: string | null
+          created_at?: string | null
+          description?: string | null
+          entry_date?: string | null
+          id?: string | null
+          industry_invoice_id?: string | null
+          industry_order_id?: string | null
+          industry_part?: string | null
+          industry_part_ref?: string | null
+          purchase_cc_id?: string | null
+          purchase_item_key?: string | null
+          recurrence_id?: string | null
+          recurrence_month?: string | null
+          split_group?: string | null
+          split_note?: string | null
+          split_total?: number | null
+          sync_cancelled?: boolean | null
+          sync_note_id?: string | null
+          sync_split_note_id?: string | null
+          updated_at?: string | null
+          work_id?: string | null
+        }
+        Update: {
+          amount?: number | null
+          category?: string | null
+          competence_month?: string | null
+          created_at?: string | null
+          description?: string | null
+          entry_date?: string | null
+          id?: string | null
+          industry_invoice_id?: string | null
+          industry_order_id?: string | null
+          industry_part?: string | null
+          industry_part_ref?: string | null
+          purchase_cc_id?: string | null
+          purchase_item_key?: string | null
+          recurrence_id?: string | null
+          recurrence_month?: string | null
+          split_group?: string | null
+          split_note?: string | null
+          split_total?: number | null
+          sync_cancelled?: boolean | null
+          sync_note_id?: string | null
+          sync_split_note_id?: string | null
+          updated_at?: string | null
+          work_id?: string | null
+        }
+        Relationships: []
+      }
+      backup_sp00066_20261204_lines: {
+        Row: {
+          amount: number | null
+          cc_code: string | null
+          cc_name: string | null
+          directed_by: string | null
+          effective_cc: string | null
+          excluded_amount: number | null
+          file_path: string | null
+          id: string | null
+          item_states: Json | null
+          items: Json | null
+          launched_amount: number | null
+          pending_amount: number | null
+          reason: string | null
+          ref_month: string | null
+          scheduled_amount: number | null
+          status: string | null
+          synced_at: string | null
+          target_client_id: string | null
+          target_work_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          amount?: number | null
+          cc_code?: string | null
+          cc_name?: string | null
+          directed_by?: string | null
+          effective_cc?: string | null
+          excluded_amount?: number | null
+          file_path?: string | null
+          id?: string | null
+          item_states?: Json | null
+          items?: Json | null
+          launched_amount?: number | null
+          pending_amount?: number | null
+          reason?: string | null
+          ref_month?: string | null
+          scheduled_amount?: number | null
+          status?: string | null
+          synced_at?: string | null
+          target_client_id?: string | null
+          target_work_id?: string | null
+        }
+        Update: {
+          amount?: number | null
+          cc_code?: string | null
+          cc_name?: string | null
+          directed_by?: string | null
+          effective_cc?: string | null
+          excluded_amount?: number | null
+          file_path?: string | null
+          id?: string | null
+          item_states?: Json | null
+          items?: Json | null
+          launched_amount?: number | null
+          pending_amount?: number | null
+          reason?: string | null
+          ref_month?: string | null
+          scheduled_amount?: number | null
+          status?: string | null
+          synced_at?: string | null
+          target_client_id?: string | null
+          target_work_id?: string | null
+        }
+        Relationships: []
+      }
       backup_work_entries_20261126: {
         Row: {
           amount: number | null
