@@ -71,6 +71,10 @@ function Overview({ canCost }: { canCost: boolean }) {
   const [selectedDay, setSelectedDay] = useState(today);
   // Guindaste do contêiner (consumo de combustível): só na entrada da página, não ao trocar o período.
   const craneOnce = useRef(true);
+  // Enquanto o guindaste desce, os dois quadros de cima (por onde passa a lança) ficam escondidos; ao terminar, entram com efeito.
+  const [topCards, setTopCards] = useState<"hidden" | "enter" | "static">("hidden");
+  useEffect(() => { if (topCards !== "enter") return; const t = setTimeout(() => setTopCards("static"), 1200); return () => clearTimeout(t); }, [topCards]);
+  const topCls = (i: number) => topCards === "hidden" ? "invisible" : topCards === "enter" ? cn("crane-reveal", i && "crane-reveal-2") : undefined;
   const [period, setPeriod] = useState<Period>("mes");
   const R = rangeOf(period, today);
   const single = R.from === R.to;
@@ -228,14 +232,14 @@ function Overview({ canCost }: { canCost: boolean }) {
       ) : (
         <div key={`${R.from}|${R.to}`} className="fleet-dashboard-layout grid min-h-0 flex-1 gap-3 md:grid-cols-2 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]">
 
-          <OverviewCard dark title={`Km rodados — ${pLabel}`} to="/veiculos/transporte" linkLabel="Abrir Transporte" hint="Km da escala da Transporte (ida e volta × viagens + obras adicionais)" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
+          <OverviewCard dark title={`Km rodados — ${pLabel}`} to="/veiculos/transporte" linkLabel="Abrir Transporte" hint="Km da escala da Transporte (ida e volta × viagens + obras adicionais)" className={cn("min-h-0", topCls(0))} bodyClassName="flex min-h-0 flex-col">
             <Big dark value={Math.round(d.km).toLocaleString("pt-BR")} />
             <p className="text-xs text-background/60">{d.ran} de {d.fleet} veículos rodaram{single ? ` · barras do mês` : ""}</p>
             <div className="mt-auto pt-2"><HoverBars dark data={d.series} format={(v) => `${v.toLocaleString("pt-BR")} km`} height="h-16" /></div>
           </OverviewCard>
 
           {canCost ? (
-            <OverviewCard title={`Custo da frota — ${pLabel}`} to="/frota/custos" linkLabel="Ver custos detalhados" hint="Combustível (planilha do posto) + manutenção (planilha do Romildo) + pedágio + locação proporcional aos dias" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
+            <OverviewCard title={`Custo da frota — ${pLabel}`} to="/frota/custos" linkLabel="Ver custos detalhados" hint="Combustível (planilha do posto) + manutenção (planilha do Romildo) + pedágio + locação proporcional aos dias" className={cn("min-h-0", topCls(1))} bodyClassName="flex min-h-0 flex-col">
               <Big value={brl(d.cost.total)} />
               <p className="text-xs text-muted-foreground">{d.km ? `${(d.cost.total / d.km).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} por km` : "sem km no período"}</p>
               <div className="mt-auto">
@@ -250,7 +254,7 @@ function Overview({ canCost }: { canCost: boolean }) {
               </div>
             </OverviewCard>
           ) : (
-            <OverviewCard title={`Manutenções na escala — ${pLabel}`} to="/veiculos/transporte" linkLabel="Abrir Transporte" hint="Dias de manutenção/revisão lançados na Transporte" className="min-h-0">
+            <OverviewCard title={`Manutenções na escala — ${pLabel}`} to="/veiculos/transporte" linkLabel="Abrir Transporte" hint="Dias de manutenção/revisão lançados na Transporte" className={cn("min-h-0", topCls(1))}>
               <Big value={d.maintInRange} />
               <p className="text-xs text-muted-foreground">dias de veículo em manutenção ou revisão</p>
             </OverviewCard>
@@ -282,7 +286,7 @@ function Overview({ canCost }: { canCost: boolean }) {
           <ResultCard title={`Manutenções e revisões — ${MONTHS[Number(ym.slice(5, 7)) - 1]}`} className="min-h-[22rem] lg:min-h-0 lg:col-start-3 lg:col-span-2 lg:row-start-2 lg:row-span-2">
             <MaintCalendar ym={ym} calFrom={calFrom} calTo={calTo} range={R} today={today} maintDays={d.maintDays} suggestions={d.suggestions} selected={selectedDay} onSelect={setSelectedDay} />
           </ResultCard>
-          <CraneContainer title={`Consumo de combustível — ${when}`} animate={craneOnce.current} onDone={() => { craneOnce.current = false; }} className="min-h-64 lg:min-h-0 lg:col-start-1 lg:col-span-2 lg:row-start-2">
+          <CraneContainer title={`Consumo de combustível — ${when}`} animate={craneOnce.current} onDone={() => { craneOnce.current = false; setTopCards((s) => (s === "hidden" ? "enter" : s)); }} className="min-h-64 lg:min-h-0 lg:col-start-1 lg:col-span-2 lg:row-start-2">
             {fuelQ.isPending ? <ResultChartSkeleton /> : <FuelConsumption rows={fuelQ.data ?? []} />}
           </CraneContainer>
           <ResultCard title={single ? `Orçado × gasto por veículo — ${when}` : `Orçado × gasto por dia — ${when}`} className="min-h-64 lg:min-h-0 lg:col-start-1 lg:col-span-2 lg:row-start-3">

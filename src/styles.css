@@ -486,3 +486,9 @@ html[data-hide-money] [data-money] { filter: blur(5px); user-select: none; }
 .cargo-door i::before, .cargo-door i::after { content: ""; position: absolute; left: -3px; width: 9px; height: 5px; border-radius: 1.5px; background: color-mix(in oklab, var(--foreground) 30%, var(--card)); }
 .cargo-door i::before { top: 22%; } .cargo-door i::after { bottom: 22%; }
 .cargo-door::before { content: ""; position: absolute; left: -10px; top: -14px; bottom: -14px; width: 1px; background: color-mix(in oklab, black 30%, transparent); }
+
+/* Quadros de cima do dashboard de Veículos entrando depois do guindaste. */
+@keyframes crane-reveal { from { opacity: 0; transform: translateY(-14px) scale(0.97); } to { opacity: 1; transform: none; } }
+.crane-reveal { animation: crane-reveal 0.65s cubic-bezier(0.32, 0.72, 0, 1) both; }
+.crane-reveal-2 { animation-delay: 140ms; }
+@media (prefers-reduced-motion: reduce) { .crane-reveal { animation: none; } }

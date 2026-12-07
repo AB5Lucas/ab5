@@ -41,7 +41,7 @@ export function CraneContainer({ title, code = "AB5U 220417 · 22G1", className,
         </div>
         <div className={cn("relative z-[1] min-h-0 flex-1 transition-opacity duration-500", stage === "landed" ? "opacity-100" : "opacity-0")}>{children}</div>
       </section>
-      {stage === "fly" && geo && createPortal(<CraneFlight geo={geo} title={title} code={code} onLand={() => setStage("landed")} onEnd={() => { setGeo(null); onDone?.(); }} />, document.body)}
+      {geo && createPortal(<CraneFlight geo={geo} title={title} code={code} onLand={() => setStage("landed")} onEnd={() => { setGeo(null); onDone?.(); }} />, document.body)}
     </>
   );
 }
@@ -61,8 +61,8 @@ function CargoDressing() {
 }
 
 const DUR = 3000;
-/** Amarelo de equipamento de içamento, sombra dele e aço dos cabos (fixos: não mudam com o tema). */
-const CRANE = "#f2b705", CRANE_DARK = "#7a5a00", STEEL = "#8d8f93";
+/** Guindaste e cabos na cor do texto (preto no tema claro), sem detalhes claros. */
+const CRANE = "var(--foreground)", STEEL = "var(--foreground)";
 
 /** Lança, cabo, moitão, spreader e uma cópia vazia do contêiner descendo; no pouso o quadro real aparece por baixo. */
 function CraneFlight({ geo, title, code, onLand, onEnd }: {
@@ -140,7 +140,7 @@ function CraneFlight({ geo, title, code, onLand, onEnd }: {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
       <div ref={shell} className="absolute" style={{ left: r.left, top: r.top, width: r.width, height: r.height, transformOrigin: "50% 0" }}>
-        <div className="invert-scope cargo-box flex flex-col text-foreground" style={{ width: w, height: h, transform: scale === 1 ? undefined : `scale(${scale})`, transformOrigin: "top left", outline: "1.5px solid var(--paper)" }}>
+        <div className="invert-scope cargo-box flex flex-col text-foreground" style={{ width: w, height: h, transform: scale === 1 ? undefined : `scale(${scale})`, transformOrigin: "top left" }}>
           <CargoDressing />
           <div className="relative z-[1] mb-2 flex items-center justify-between gap-2">
             <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
@@ -149,16 +149,14 @@ function CraneFlight({ geo, title, code, onLand, onEnd }: {
         </div>
       </div>
       <div ref={rig} className="absolute inset-0">
-        {/* Guindaste amarelo e cabos de aço cinza-médio: aparecem tanto sobre os quadros claros quanto sobre os escuros. */}
-        <svg className="absolute inset-0 h-full w-full overflow-visible">
+                <svg className="absolute inset-0 h-full w-full overflow-visible">
           <g fill="none" stroke={CRANE} strokeLinecap="round">
             <path d={`M${cx},${tipY} L${tieEnd.x.toFixed(1)},${tieEnd.y}`} stroke={STEEL} strokeWidth="1.2" />
             <path d={chordA} strokeWidth="3" />
             <path d={chordB} strokeWidth="3" />
             <path d={lace} strokeWidth="1.4" />
           </g>
-          <circle cx={cx} cy={tipY} r="7.5" fill={CRANE_DARK} stroke={CRANE} strokeWidth="2.5" />
-          <circle cx={cx} cy={tipY} r="2" fill={CRANE} />
+          <circle cx={cx} cy={tipY} r="7" fill={CRANE} />
         </svg>
         <div ref={rope} className="absolute w-[2px]" style={{ left: cx - 1, top: tipY, height: ropeLen, background: STEEL }} />
         <div ref={load} className="absolute inset-0" style={{ transformOrigin: `${cx}px ${tipY}px` }}>
@@ -169,9 +167,8 @@ function CraneFlight({ geo, title, code, onLand, onEnd }: {
               <path d={`M${r.left + 10},${beamY + 3} L${r.left + 10},${r.top + 4}`} strokeWidth="2.2" />
               <path d={`M${r.right - 10},${beamY + 3} L${r.right - 10},${r.top + 4}`} strokeWidth="2.2" />
             </g>
-            <rect x={r.left + 2} y={beamY - 3} width={r.width - 4} height="7" rx="1.5" fill={CRANE} stroke={CRANE_DARK} strokeWidth="1" />
-            <rect x={cx - 9} y={hookY - 2} width="18" height="20" rx="4" fill={CRANE} stroke={CRANE_DARK} strokeWidth="1" />
-            <circle cx={cx} cy={hookY + 6} r="3" fill={CRANE_DARK} />
+            <rect x={r.left + 2} y={beamY - 3} width={r.width - 4} height="7" rx="1.5" fill={CRANE} />
+            <rect x={cx - 9} y={hookY - 2} width="18" height="20" rx="4" fill={CRANE} />
           </svg>
         </div>
       </div>
