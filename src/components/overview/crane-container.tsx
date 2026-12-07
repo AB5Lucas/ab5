@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
@@ -67,6 +67,7 @@ function CraneFlight({ geo, title, code, onLand, onEnd }: {
   geo: { r: DOMRect; w: number; h: number; scale: number }; title: string; code: string; onLand: () => void; onEnd: () => void;
 }) {
   const { r, w, h, scale } = geo;
+  const halo = `halo${useId().replace(/:/g, "")}`;
   const rig = useRef<HTMLDivElement>(null), load = useRef<HTMLDivElement>(null), rope = useRef<HTMLDivElement>(null), shell = useRef<HTMLDivElement>(null);
   const cx = r.left + r.width / 2;
   const beamY = r.top - 12;               // spreader
@@ -147,28 +148,41 @@ function CraneFlight({ geo, title, code, onLand, onEnd }: {
         </div>
       </div>
       <div ref={rig} className="absolute inset-0">
-        <svg className="absolute inset-0 h-full w-full overflow-visible text-foreground">
-          <g fill="none" stroke="currentColor" strokeLinecap="round">
-            <path d={`M${cx},${tipY} L${tieEnd.x.toFixed(1)},${tieEnd.y}`} strokeWidth="1" opacity="0.45" />
-            <path d={chordA} strokeWidth="2.4" opacity="0.85" />
-            <path d={chordB} strokeWidth="2.4" opacity="0.85" />
-            <path d={lace} strokeWidth="1" opacity="0.6" />
-          </g>
-          <circle cx={cx} cy={tipY} r="7" className="fill-card stroke-foreground" strokeWidth="2" />
-          <circle cx={cx} cy={tipY} r="2" className="fill-foreground" />
+        {/* Contorno na cor do fundo da página: o guindaste continua visível ao passar sobre os quadros escuros. */}
+        <svg className="absolute h-0 w-0">
+          <filter id={halo} x="-5%" y="-5%" width="110%" height="110%">
+            <feMorphology in="SourceAlpha" operator="dilate" radius="1.6" result="d" />
+            <feFlood floodColor="var(--background)" />
+            <feComposite in2="d" operator="in" result="h" />
+            <feMerge><feMergeNode in="h" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
         </svg>
-        <div ref={rope} className="absolute w-[2px] bg-foreground/80" style={{ left: cx - 1, top: tipY, height: ropeLen }} />
+        <svg className="absolute inset-0 h-full w-full overflow-visible text-foreground">
+          <g filter={`url(#${halo})`}>
+            <g fill="none" stroke="currentColor" strokeLinecap="round">
+              <path d={`M${cx},${tipY} L${tieEnd.x.toFixed(1)},${tieEnd.y}`} strokeWidth="1" />
+              <path d={chordA} strokeWidth="2.4" />
+              <path d={chordB} strokeWidth="2.4" />
+              <path d={lace} strokeWidth="1" />
+            </g>
+            <circle cx={cx} cy={tipY} r="7" className="fill-card stroke-foreground" strokeWidth="2" />
+            <circle cx={cx} cy={tipY} r="2" className="fill-foreground" />
+          </g>
+        </svg>
+        <div ref={rope} className="absolute w-[2px] bg-foreground" style={{ left: cx - 1, top: tipY, height: ropeLen, boxShadow: "0 0 0 1.6px var(--background)" }} />
         <div ref={load} className="absolute inset-0" style={{ transformOrigin: `${cx}px ${tipY}px` }}>
           <svg className="absolute inset-0 h-full w-full overflow-visible">
+            <g filter={`url(#${halo})`}>
             <g className="stroke-foreground" fill="none" strokeLinecap="round">
-              <path d={`M${cx},${hookY + 18} L${slingL},${beamY}`} strokeWidth="1.4" opacity="0.8" />
-              <path d={`M${cx},${hookY + 18} L${slingR},${beamY}`} strokeWidth="1.4" opacity="0.8" />
+              <path d={`M${cx},${hookY + 18} L${slingL},${beamY}`} strokeWidth="1.4" />
+              <path d={`M${cx},${hookY + 18} L${slingR},${beamY}`} strokeWidth="1.4" />
               <path d={`M${r.left + 10},${beamY + 3} L${r.left + 10},${r.top + 4}`} strokeWidth="2" />
               <path d={`M${r.right - 10},${beamY + 3} L${r.right - 10},${r.top + 4}`} strokeWidth="2" />
             </g>
-            <rect x={r.left + 2} y={beamY - 3} width={r.width - 4} height="7" rx="1.5" className="fill-foreground" opacity="0.88" />
+            <rect x={r.left + 2} y={beamY - 3} width={r.width - 4} height="7" rx="1.5" className="fill-foreground" />
             <rect x={cx - 9} y={hookY - 2} width="18" height="20" rx="4" className="fill-foreground" />
             <circle cx={cx} cy={hookY + 6} r="3" className="fill-card" />
+            </g>
           </svg>
         </div>
       </div>
