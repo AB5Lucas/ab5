@@ -1,5 +1,5 @@
 import { FitScreen } from "@/components/overview/fit-screen";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,6 +14,7 @@ import { closestPlate, currentKm, isoDay, maintenanceState, nextService, type Ma
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ResultCard, ResultChartSkeleton } from "@/components/result-dashboard-shell";
+import { CraneContainer } from "@/components/overview/crane-container";
 import { useDashboardBudget } from "@/components/frota/use-dashboard-budget";
 import { fleetDashboardCosts } from "@/lib/fleet-dashboard-costs";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
@@ -68,6 +69,8 @@ type Suggestion = { vehicleId: string; plate: string; due: string; week: string;
 function Overview({ canCost }: { canCost: boolean }) {
   const today = todayIso();
   const [selectedDay, setSelectedDay] = useState(today);
+  // Guindaste do contêiner (consumo de combustível): só na entrada da página, não ao trocar o período.
+  const craneOnce = useRef(true);
   const [period, setPeriod] = useState<Period>("mes");
   const R = rangeOf(period, today);
   const single = R.from === R.to;
@@ -279,18 +282,18 @@ function Overview({ canCost }: { canCost: boolean }) {
           <ResultCard title={`Manutenções e revisões — ${MONTHS[Number(ym.slice(5, 7)) - 1]}`} className="min-h-[22rem] lg:min-h-0 lg:col-start-3 lg:col-span-2 lg:row-start-2 lg:row-span-2">
             <MaintCalendar ym={ym} calFrom={calFrom} calTo={calTo} range={R} today={today} maintDays={d.maintDays} suggestions={d.suggestions} selected={selectedDay} onSelect={setSelectedDay} />
           </ResultCard>
-                <ResultCard dark title={single ? `Orçado × gasto por veículo — ${when}` : `Orçado × gasto por dia — ${when}`} className="min-h-64 lg:min-h-0 lg:col-start-1 lg:col-span-2 lg:row-start-2">
-                  {canCost ? budget.error || expQ.error ? <p className="text-sm text-background/60">Não foi possível carregar os custos.</p> : !budget.data || expQ.isPending ? <ResultChartSkeleton /> : (
-                    <div className="flex h-full min-h-0 flex-col">
-                      <div className="mb-2 flex flex-wrap gap-4 text-xs text-background/60"><span>Orçado <CountUp value={brl(comparison.reduce((sum, x) => sum + x.a, 0))} /></span><span>Gasto <CountUp value={brl(comparison.reduce((sum, x) => sum + x.b, 0))} /></span></div>
-                      <div className="mb-2 flex gap-4 text-[10px] text-background/60"><span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-background" />Orçado</span><span className="flex items-center gap-1"><span className="w-3 border-t border-dashed border-background/60" />Gasto</span></div>
-                      <LineArea className="min-h-0 flex-1 [--color-foreground:var(--background)] [&_.stroke-foreground]:stroke-background [&_.stroke-muted-foreground\/60]:stroke-background/60 [&_.text-muted-foreground]:text-background/60 [&_.bg-popover]:text-foreground [&_.bg-popover_.text-muted-foreground]:text-muted-foreground" height="h-36 lg:h-auto lg:min-h-0 lg:flex-1" data={comparison} format={(x) => `Orçado ${brl(x.a)} · Gasto ${brl(x.b ?? 0)}`} />
-                    </div>
-                  ) : <p className="text-sm text-background/60">Custos disponíveis para quem tem acesso à Visão Geral.</p>}
-                </ResultCard>
-                <ResultCard title={`Consumo de combustível — ${when}`} className="min-h-64 lg:min-h-0 lg:col-start-1 lg:col-span-2 lg:row-start-3">
-                  {fuelQ.isPending ? <ResultChartSkeleton /> : <FuelConsumption rows={fuelQ.data ?? []} />}
-                </ResultCard>
+          <CraneContainer title={`Consumo de combustível — ${when}`} animate={craneOnce.current} onDone={() => { craneOnce.current = false; }} className="min-h-64 lg:min-h-0 lg:col-start-1 lg:col-span-2 lg:row-start-2">
+            {fuelQ.isPending ? <ResultChartSkeleton /> : <FuelConsumption rows={fuelQ.data ?? []} />}
+          </CraneContainer>
+          <ResultCard title={single ? `Orçado × gasto por veículo — ${when}` : `Orçado × gasto por dia — ${when}`} className="min-h-64 lg:min-h-0 lg:col-start-1 lg:col-span-2 lg:row-start-3">
+            {canCost ? budget.error || expQ.error ? <p className="text-sm text-muted-foreground">Não foi possível carregar os custos.</p> : !budget.data || expQ.isPending ? <ResultChartSkeleton /> : (
+              <div className="flex h-full min-h-0 flex-col">
+                <div className="mb-2 flex flex-wrap gap-4 text-xs text-muted-foreground"><span>Orçado <CountUp value={brl(comparison.reduce((sum, x) => sum + x.a, 0))} /></span><span>Gasto <CountUp value={brl(comparison.reduce((sum, x) => sum + x.b, 0))} /></span></div>
+                <div className="mb-2 flex gap-4 text-[10px] text-muted-foreground"><span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-foreground" />Orçado</span><span className="flex items-center gap-1"><span className="w-3 border-t border-dashed border-muted-foreground" />Gasto</span></div>
+                <LineArea className="min-h-0 flex-1" height="h-36 lg:h-auto lg:min-h-0 lg:flex-1" data={comparison} format={(x) => `Orçado ${brl(x.a)} · Gasto ${brl(x.b ?? 0)}`} />
+              </div>
+            ) : <p className="text-sm text-muted-foreground">Custos disponíveis para quem tem acesso à Visão Geral.</p>}
+          </ResultCard>
         </div>
       )}
     </div>
