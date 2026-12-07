@@ -150,16 +150,16 @@ export function LineArea({ data, format, height = "h-44", className }: { data: {
         onMouseLeave={() => setHover(null)}>
         <defs>
           <linearGradient id={`g${id}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor="var(--color-foreground)" stopOpacity="0.18" />
-            <stop offset="1" stopColor="var(--color-foreground)" stopOpacity="0" />
+            <stop offset="0" stopColor="var(--ov-ink, var(--color-foreground))" stopOpacity="0.18" />
+            <stop offset="1" stopColor="var(--ov-ink, var(--color-foreground))" stopOpacity="0" />
           </linearGradient>
         </defs>
         {data.some((d) => d.b != null) && <path d={path("b")} fill="none" className="stroke-muted-foreground/60" strokeWidth="1" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />}
         <path d={`${path("a")} L 100 50 L 0 50 Z`} fill={`url(#g${id})`} className="ov-fade" />
-        <path d={path("a")} fill="none" className="ov-fade stroke-foreground" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        <path d={path("a")} fill="none" className="ov-fade stroke-[var(--ov-ink,var(--foreground))]" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         <line x1={sx} x2={sx} y1={0} y2={50} className="stroke-border" strokeWidth="1" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
       </svg>
-      <span className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-foreground shadow" style={{ left: `${sx}%`, top: `${(sy / 50) * 100}%` }} />
+      <span className="pointer-events-none absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background bg-[var(--ov-ink,var(--foreground))] shadow" style={{ left: `${sx}%`, top: `${(sy / 50) * 100}%` }} />
       {data[sel] && (
         <div className="pointer-events-none absolute top-0 rounded-lg border bg-popover px-2 py-1 text-[11px] shadow-md"
           style={{ left: `clamp(0px, calc(${sx}% - 70px), calc(100% - 140px))`, width: 140 }}>
@@ -448,7 +448,7 @@ export function Donut({ frac, center, sub, size = "h-28 w-28" }: { frac: number;
     <div className={cn("relative mx-auto", size)}>
       <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
         <circle cx="50" cy="50" r={r} fill="none" strokeWidth="12" className="stroke-muted" />
-        <circle cx="50" cy="50" r={r} fill="none" strokeWidth="12" strokeLinecap="round" className="ov-gauge stroke-foreground"
+        <circle cx="50" cy="50" r={r} fill="none" strokeWidth="12" strokeLinecap="round" className="ov-gauge stroke-[var(--ov-ink,var(--foreground))]"
           style={{ strokeDasharray: c, ["--ov-off" as string]: c * (1 - f), strokeDashoffset: c * (1 - f) }} />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
