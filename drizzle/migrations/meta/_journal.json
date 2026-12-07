@@ -1688,6 +1688,13 @@
       "when": 1796495285590,
       "tag": "0240_transport_trips",
       "breakpoints": true
+    },
+    {
+      "idx": 241,
+      "version": "7",
+      "when": 1796683912485,
+      "tag": "0241_aso_delete_inactivates",
+      "breakpoints": true
     }
   ]
 }

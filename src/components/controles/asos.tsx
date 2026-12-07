@@ -240,9 +240,10 @@ export function AsosPage() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("ASO excluído");
+      toast.success("ASO excluído e colaborador inativado");
       setDeleting(null);
       qc.invalidateQueries({ queryKey: ["asos"] });
+      qc.invalidateQueries({ queryKey: ["collaborators"] });
       qc.invalidateQueries({ queryKey: ["schedule-ctx"] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -535,7 +536,8 @@ export function AsosPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Excluir ASO</AlertDialogTitle>
             <AlertDialogDescription>
-              O ASO de {personById.get(deleting?.collaborator_id ?? "")?.full_name ?? "—"} será removido. Esta
+              O ASO de {personById.get(deleting?.collaborator_id ?? "")?.full_name ?? "—"} será removido e o
+              colaborador será inativado, com demissão na data de hoje (sai das escalações a partir de hoje). Esta
               ação não pode ser desfeita.
             </AlertDialogDescription>
           </AlertDialogHeader>
