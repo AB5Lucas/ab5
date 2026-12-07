@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 
@@ -61,13 +61,14 @@ function CargoDressing() {
 }
 
 const DUR = 3000;
+/** Amarelo de equipamento de içamento, sombra dele e aço dos cabos (fixos: não mudam com o tema). */
+const CRANE = "#f2b705", CRANE_DARK = "#7a5a00", STEEL = "#8d8f93";
 
 /** Lança, cabo, moitão, spreader e uma cópia vazia do contêiner descendo; no pouso o quadro real aparece por baixo. */
 function CraneFlight({ geo, title, code, onLand, onEnd }: {
   geo: { r: DOMRect; w: number; h: number; scale: number }; title: string; code: string; onLand: () => void; onEnd: () => void;
 }) {
   const { r, w, h, scale } = geo;
-  const halo = `halo${useId().replace(/:/g, "")}`;
   const rig = useRef<HTMLDivElement>(null), load = useRef<HTMLDivElement>(null), rope = useRef<HTMLDivElement>(null), shell = useRef<HTMLDivElement>(null);
   const cx = r.left + r.width / 2;
   const beamY = r.top - 12;               // spreader
@@ -139,7 +140,7 @@ function CraneFlight({ geo, title, code, onLand, onEnd }: {
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 z-[60] overflow-hidden">
       <div ref={shell} className="absolute" style={{ left: r.left, top: r.top, width: r.width, height: r.height, transformOrigin: "50% 0" }}>
-        <div className="invert-scope cargo-box flex flex-col text-foreground" style={{ width: w, height: h, transform: scale === 1 ? undefined : `scale(${scale})`, transformOrigin: "top left" }}>
+        <div className="invert-scope cargo-box flex flex-col text-foreground" style={{ width: w, height: h, transform: scale === 1 ? undefined : `scale(${scale})`, transformOrigin: "top left", outline: "1.5px solid var(--paper)" }}>
           <CargoDressing />
           <div className="relative z-[1] mb-2 flex items-center justify-between gap-2">
             <h2 className="text-xs font-medium text-muted-foreground">{title}</h2>
@@ -148,41 +149,29 @@ function CraneFlight({ geo, title, code, onLand, onEnd }: {
         </div>
       </div>
       <div ref={rig} className="absolute inset-0">
-        {/* Contorno na cor do fundo da página: o guindaste continua visível ao passar sobre os quadros escuros. */}
-        <svg className="absolute h-0 w-0">
-          <filter id={halo} x="-5%" y="-5%" width="110%" height="110%">
-            <feMorphology in="SourceAlpha" operator="dilate" radius="1.6" result="d" />
-            <feFlood floodColor="var(--background)" />
-            <feComposite in2="d" operator="in" result="h" />
-            <feMerge><feMergeNode in="h" /><feMergeNode in="SourceGraphic" /></feMerge>
-          </filter>
-        </svg>
-        <svg className="absolute inset-0 h-full w-full overflow-visible text-foreground">
-          <g filter={`url(#${halo})`}>
-            <g fill="none" stroke="currentColor" strokeLinecap="round">
-              <path d={`M${cx},${tipY} L${tieEnd.x.toFixed(1)},${tieEnd.y}`} strokeWidth="1" />
-              <path d={chordA} strokeWidth="2.4" />
-              <path d={chordB} strokeWidth="2.4" />
-              <path d={lace} strokeWidth="1" />
-            </g>
-            <circle cx={cx} cy={tipY} r="7" className="fill-card stroke-foreground" strokeWidth="2" />
-            <circle cx={cx} cy={tipY} r="2" className="fill-foreground" />
+        {/* Guindaste amarelo e cabos de aço cinza-médio: aparecem tanto sobre os quadros claros quanto sobre os escuros. */}
+        <svg className="absolute inset-0 h-full w-full overflow-visible">
+          <g fill="none" stroke={CRANE} strokeLinecap="round">
+            <path d={`M${cx},${tipY} L${tieEnd.x.toFixed(1)},${tieEnd.y}`} stroke={STEEL} strokeWidth="1.2" />
+            <path d={chordA} strokeWidth="3" />
+            <path d={chordB} strokeWidth="3" />
+            <path d={lace} strokeWidth="1.4" />
           </g>
+          <circle cx={cx} cy={tipY} r="7.5" fill={CRANE_DARK} stroke={CRANE} strokeWidth="2.5" />
+          <circle cx={cx} cy={tipY} r="2" fill={CRANE} />
         </svg>
-        <div ref={rope} className="absolute w-[2px] bg-foreground" style={{ left: cx - 1, top: tipY, height: ropeLen, boxShadow: "0 0 0 1.6px var(--background)" }} />
+        <div ref={rope} className="absolute w-[2px]" style={{ left: cx - 1, top: tipY, height: ropeLen, background: STEEL }} />
         <div ref={load} className="absolute inset-0" style={{ transformOrigin: `${cx}px ${tipY}px` }}>
           <svg className="absolute inset-0 h-full w-full overflow-visible">
-            <g filter={`url(#${halo})`}>
-            <g className="stroke-foreground" fill="none" strokeLinecap="round">
-              <path d={`M${cx},${hookY + 18} L${slingL},${beamY}`} strokeWidth="1.4" />
-              <path d={`M${cx},${hookY + 18} L${slingR},${beamY}`} strokeWidth="1.4" />
-              <path d={`M${r.left + 10},${beamY + 3} L${r.left + 10},${r.top + 4}`} strokeWidth="2" />
-              <path d={`M${r.right - 10},${beamY + 3} L${r.right - 10},${r.top + 4}`} strokeWidth="2" />
+            <g fill="none" stroke={STEEL} strokeLinecap="round">
+              <path d={`M${cx},${hookY + 18} L${slingL},${beamY}`} strokeWidth="1.6" />
+              <path d={`M${cx},${hookY + 18} L${slingR},${beamY}`} strokeWidth="1.6" />
+              <path d={`M${r.left + 10},${beamY + 3} L${r.left + 10},${r.top + 4}`} strokeWidth="2.2" />
+              <path d={`M${r.right - 10},${beamY + 3} L${r.right - 10},${r.top + 4}`} strokeWidth="2.2" />
             </g>
-            <rect x={r.left + 2} y={beamY - 3} width={r.width - 4} height="7" rx="1.5" className="fill-foreground" />
-            <rect x={cx - 9} y={hookY - 2} width="18" height="20" rx="4" className="fill-foreground" />
-            <circle cx={cx} cy={hookY + 6} r="3" className="fill-card" />
-            </g>
+            <rect x={r.left + 2} y={beamY - 3} width={r.width - 4} height="7" rx="1.5" fill={CRANE} stroke={CRANE_DARK} strokeWidth="1" />
+            <rect x={cx - 9} y={hookY - 2} width="18" height="20" rx="4" fill={CRANE} stroke={CRANE_DARK} strokeWidth="1" />
+            <circle cx={cx} cy={hookY + 6} r="3" fill={CRANE_DARK} />
           </svg>
         </div>
       </div>
