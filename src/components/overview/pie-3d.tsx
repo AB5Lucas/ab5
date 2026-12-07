@@ -17,8 +17,8 @@ function slicePath(a0: number, a1: number, dy = 0) {
 }
 /** Cor da fatia (tom do texto sobre o fundo do quadro) e da lateral (mais escura). */
 const toneFill = (tone: number, side = false) =>
-  side ? `color-mix(in oklab, color-mix(in oklab, var(--ov-ink, var(--foreground)) ${Math.round(tone * 100)}%, var(--card)) 72%, black)`
-    : `color-mix(in oklab, var(--ov-ink, var(--foreground)) ${Math.round(tone * 100)}%, var(--card))`;
+  side ? `color-mix(in oklab, color-mix(in oklab, var(--foreground) ${Math.round(tone * 100)}%, var(--card)) 72%, black)`
+    : `color-mix(in oklab, var(--foreground) ${Math.round(tone * 100)}%, var(--card))`;
 
 /**
  * Pizza 3D com lista por fatia (Planejamento: veículos; guardada para o dashboard de Funcionários: ausências).
@@ -112,7 +112,7 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
               <button key={p.key} type="button" disabled={!p.n} onMouseEnter={() => setHover(p.key)} onMouseLeave={() => setHover(null)}
                 onClick={(e) => { stop(e); setHover(null); setSel(p.key); }}
                 className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs hover:bg-muted disabled:opacity-50">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-[var(--ov-ink,var(--foreground))]" style={{ opacity: pieTone(i, parts.length) }} />
+                <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-foreground" style={{ opacity: pieTone(i, parts.length) }} />
                 <span className="flex-1">{p.label}</span><b className="tabular-nums">{p.n}</b>
               </button>
             ));

@@ -11,9 +11,9 @@ import { cn } from "@/lib/utils";
 export type TeamStatus = "obra" | "patio" | "doc" | "ausente" | "sem";
 export type TeamPerson = { id: string; name: string; status: TeamStatus; place: string; detail: string; fn: string; contract: string };
 export const STATUS_META: Record<TeamStatus, { label: string; dot: string; text: string }> = {
-  obra: { label: "Em obra", dot: "bg-[var(--ov-ink,var(--foreground))]", text: "text-background" },
-  patio: { label: "Pátio", dot: "bg-[var(--ov-ink,var(--foreground))]/55", text: "text-background" },
-  doc: { label: "Treinamento / ASO / Integração", dot: "bg-card ring-[2.5px] ring-inset ring-[var(--ov-ink,var(--foreground))]", text: "text-foreground" },
+  obra: { label: "Em obra", dot: "bg-foreground", text: "text-background" },
+  patio: { label: "Pátio", dot: "bg-foreground/55", text: "text-background" },
+  doc: { label: "Treinamento / ASO / Integração", dot: "bg-card ring-[2.5px] ring-inset ring-foreground", text: "text-foreground" },
   ausente: { label: "Ausente", dot: "bg-foreground/15", text: "text-foreground/70" },
   sem: { label: "Sem escala", dot: "border border-dashed border-foreground/35 bg-transparent", text: "text-foreground/50" },
 };

@@ -1,6 +1,6 @@
 import { MENU_GROUPS } from "@/lib/menu";
 import { FitScreen } from "@/components/overview/fit-screen";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,7 +13,6 @@ import { TeamMosaic, type TeamPerson, type TeamStatus } from "@/components/overv
 import { cn } from "@/lib/utils";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { DOC_WARN_DAYS } from "@/lib/doc-status";
-import { FuncionariosClassico } from "@/components/overview/funcionarios-classico";
 
 export const Route = createFileRoute("/_authenticated/funcionarios")({
   pendingComponent: DashboardSkeleton,
@@ -52,7 +51,7 @@ function rangeOf(p: Period, today: string) {
 const BOX_KIND: Record<string, AbsKind> = { folga: "folga", ferias: "ferias", atestado: "atestado", medico: "atestado", afastado: "atestado", licenca: "atestado", falta: "falta" };
 type AbsKind = "folga" | "ferias" | "atestado" | "falta";
 const ABS_PARTS: [AbsKind, string][] = [["folga", "Folgas"], ["ferias", "Férias"], ["atestado", "Atestados"], ["falta", "Faltas"]];
-const CONTRACT: [string, string, string][] = [["efetivo", "Efetivo", "bg-[var(--warm)]"], ["intermitente", "Intermitente", "bg-[var(--warm)]/50"], ["pj", "PJ", "bg-background/25"]];
+const CONTRACT: [string, string, string][] = [["efetivo", "Efetivo", "bg-background"], ["intermitente", "Intermitente", "bg-background/55"], ["pj", "PJ", "bg-background/25"]];
 const TYPE_LABEL: Record<string, string> = { aso: "ASO", integracao: "Integração", treinamento: "Treinamento" };
 const HIRING_OPEN = new Set(["aberta", "analise", "aguardando", "processo", "parcial"]);
 
@@ -65,26 +64,10 @@ function FuncionariosOverview() {
   useEffect(() => { if (!loading && !allowed) nav({ to: "/dashboard", replace: true }); }, [loading, allowed]); // eslint-disable-line react-hooks/exhaustive-deps
   if (loading) return <DashboardSkeleton />;
   if (!allowed) return null;
-  return <ModelPicker />;
+  return <Overview />;
 }
 
-/** Modelo novo (acento pêssego, 07/12) ou o clássico monocromático; a escolha fica salva no navegador. */
-const MODEL_KEY = "ab5.funcionarios.modelo";
-function ModelPicker() {
-  const [model, setModel] = useState<"novo" | "classico">(() => (typeof localStorage !== "undefined" && localStorage.getItem(MODEL_KEY) === "classico" ? "classico" : "novo"));
-  const pick = (m: "novo" | "classico") => { setModel(m); try { localStorage.setItem(MODEL_KEY, m); } catch { /* sem armazenamento */ } };
-  const switcher = (
-    <div className="flex rounded-full border bg-muted/40 p-0.5 text-[11px]" title="Modelo do dashboard">
-      {([["novo", "Novo"], ["classico", "Clássico"]] as const).map(([k, l]) => (
-        <button key={k} type="button" onClick={() => pick(k)}
-          className={cn("rounded-full px-2.5 py-0.5 transition-colors duration-300", model === k ? "bg-muted text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>{l}</button>
-      ))}
-    </div>
-  );
-  return model === "classico" ? <FuncionariosClassico switcher={switcher} /> : <Overview switcher={switcher} />;
-}
-
-function Overview({ switcher }: { switcher: ReactNode }) {
+function Overview() {
   const today = todayIso();
   const [period, setPeriod] = useState<Period>("mes");
   const R = rangeOf(period, today);
@@ -258,22 +241,19 @@ function Overview({ switcher }: { switcher: ReactNode }) {
   const loadingNew = absQ.isPlaceholderData || apQ.isPlaceholderData;
   return (
     <FitScreen>
-    <div className={cn("ov-warm flex flex-col gap-3 transition-opacity duration-300 lg:h-full", loadingNew && "opacity-70")}>
+    <div className={cn("flex flex-col gap-3 transition-opacity duration-300 lg:h-full", loadingNew && "opacity-70")}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-baseline gap-3">
           <h1 className="font-display text-xl font-semibold tracking-tight">Funcionários</h1>
           <p className="hidden text-xs text-muted-foreground md:block">{when}. Clique em um quadro para abrir a página.</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-        {switcher}
         <div className="flex rounded-full border bg-muted/40 p-0.5 text-xs">
           {PERIODS.map((p) => (
             <button key={p.key} type="button" onClick={() => setPeriod(p.key)}
-              className={cn("rounded-full px-3 py-1 transition-colors duration-300", period === p.key ? "bg-[var(--warm)] font-medium text-neutral-900" : "text-muted-foreground hover:text-foreground")}>
+              className={cn("rounded-full px-3 py-1 transition-colors duration-300", period === p.key ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>
               {p.label}
             </button>
           ))}
-        </div>
         </div>
       </div>
       {!d ? <DashboardSkeleton /> : (
@@ -281,7 +261,7 @@ function Overview({ switcher }: { switcher: ReactNode }) {
           <OverviewCard dark title="Colaboradores ativos" to="/colaboradores" linkLabel="Abrir Colaboradores" hint="Colaboradores ativos no cadastro, por tipo de contrato" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-baseline justify-between gap-2">
               <Big dark value={d.total} />
-              <span className="text-right text-[11px] text-background/60">{d.hired} {d.hired === 1 ? "admissão" : "admissões"} · <span className={cn(d.notice.length > 0 && "text-[var(--warm)]")}>{d.notice.length} em aviso</span></span>
+              <span className="text-right text-[11px] text-background/60">{d.hired} {d.hired === 1 ? "admissão" : "admissões"} · {d.notice.length} em aviso</span>
             </div>
             <div className="mt-auto">
               <div className="flex h-2.5 overflow-hidden rounded-full bg-background/10">
@@ -299,14 +279,14 @@ function Overview({ switcher }: { switcher: ReactNode }) {
           </OverviewCard>
 
           <OverviewCard title={`Agendamentos — ${pLabel}`} to="/documentos/agendamentos" linkLabel="Abrir Agendamentos" hint="ASO, integrações e treinamentos agendados ou realizados no período (cancelados fora)" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
-            <div className="flex items-baseline gap-2"><Big value={d.apTotal} /><span className="text-xs text-muted-foreground">{d.apDone} realizados{d.apLate > 0 && <span className="text-destructive/80"> · {d.apLate} atrasados</span>}</span></div>
+            <div className="flex items-baseline gap-2"><Big value={d.apTotal} /><span className="text-xs text-muted-foreground">{d.apDone} realizados{d.apLate > 0 && ` · ${d.apLate} atrasados`}</span></div>
             <div className="mt-auto space-y-1.5">
               {d.apTypes.map((t, i) => (
                 <div key={t.key} className="grid grid-cols-[5.5rem_minmax(0,1fr)_3rem] items-center gap-2 text-[11px]" title={`${t.label}: ${t.done} de ${t.total} realizados`}>
                   <span className="truncate">{t.label}</span>
                   <span className="relative h-1.5 overflow-hidden rounded-full bg-muted">
                     <span className="ov-widen absolute inset-y-0 left-0 rounded-full bg-foreground/25" style={{ width: `${(t.total / Math.max(1, ...d.apTypes.map((x) => x.total))) * 100}%`, animationDelay: `${i * 90}ms` }} />
-                    <span className="ov-widen absolute inset-y-0 left-0 rounded-full bg-[var(--warm)]" style={{ width: `${(t.done / Math.max(1, ...d.apTypes.map((x) => x.total))) * 100}%`, animationDelay: `${i * 90 + 60}ms` }} />
+                    <span className="ov-widen absolute inset-y-0 left-0 rounded-full bg-foreground" style={{ width: `${(t.done / Math.max(1, ...d.apTypes.map((x) => x.total))) * 100}%`, animationDelay: `${i * 90 + 60}ms` }} />
                   </span>
                   <span className="text-right tabular-nums text-muted-foreground">{t.done}/{t.total}</span>
                 </div>
@@ -329,7 +309,7 @@ function Overview({ switcher }: { switcher: ReactNode }) {
                       <p className="text-[11px] text-muted-foreground">atendidas</p>
                     </div>
                     <div className="flex flex-wrap gap-[3px]" aria-hidden="true">
-                      {Array.from({ length: Math.min(tot, 24) }, (_, i) => <span key={i} className={cn("tile-snap h-2 w-2 rounded-[2px]", i < Math.round((d.filled / Math.max(1, tot)) * Math.min(tot, 24)) ? "bg-[var(--warm)]" : "border border-dashed border-border bg-muted/40")} style={{ animationDelay: `${i * 30}ms` }} />)}
+                      {Array.from({ length: Math.min(tot, 24) }, (_, i) => <span key={i} className={cn("tile-snap h-2 w-2 rounded-[2px]", i < Math.round((d.filled / Math.max(1, tot)) * Math.min(tot, 24)) ? "bg-foreground" : "border border-dashed border-border bg-muted/40")} style={{ animationDelay: `${i * 30}ms` }} />)}
                     </div>
                   </div>
                   <Donut frac={tot ? d.filled / tot : 0} center={tot ? `${Math.round((d.filled / tot) * 100)}%` : "—"} sub="atendidas" size="h-[9.75rem] w-[9.75rem]" />
@@ -341,10 +321,10 @@ function Overview({ switcher }: { switcher: ReactNode }) {
           <OverviewCard title="ASO dos ativos" to="/consulta" linkLabel="Abrir Consulta" hint={`Situação do ASO de cada colaborador ativo hoje (vencendo = próximos ${DOC_WARN_DAYS} dias)`} className="min-h-0" bodyClassName="flex min-h-0 flex-col justify-center pb-5">
             {(() => {
               const parts = [
-                { label: "Em dia", n: d.aso.ok, cls: "stroke-foreground/80", dot: "bg-foreground/80" },
-                { label: "Vencendo", n: d.aso.soon, cls: "stroke-[var(--warm)]", dot: "bg-[var(--warm)]" },
+                { label: "Em dia", n: d.aso.ok, cls: "stroke-foreground", dot: "bg-foreground" },
+                { label: "Vencendo", n: d.aso.soon, cls: "stroke-foreground/55", dot: "bg-foreground/55" },
                 { label: "Vencidos", n: d.aso.late, cls: "stroke-destructive/70", dot: "bg-destructive/70" },
-                { label: "Sem ASO", n: d.aso.none, cls: "stroke-foreground/20", dot: "bg-foreground/20" },
+                { label: "Sem ASO", n: d.aso.none, cls: "stroke-foreground/15", dot: "bg-foreground/15" },
               ];
               return (
                 <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
@@ -393,7 +373,7 @@ function Overview({ switcher }: { switcher: ReactNode }) {
 function TrainingTiles({ rows, from, to, today, dark }: { rows: any[]; from: string; to: string; today: string; dark?: boolean }) {
   const K = dark
     ? { done: "bg-background", sched: "bg-background/45", empty: "border border-dashed border-background/25 bg-background/5", sel: "bg-background/10 ring-1 ring-background/30", now: "ring-1 ring-background/40", mut: "text-background/60", line: "border-background/15", track: "bg-background/15" }
-    : { done: "bg-[var(--warm)]", sched: "bg-[var(--warm)]/30", empty: "border border-dashed border-border bg-muted/40", sel: "bg-[var(--warm)]/10 ring-1 ring-[var(--warm)]/40", now: "ring-1 ring-[var(--warm)]/60", mut: "text-muted-foreground", line: "border-border", track: "bg-muted" };
+    : { done: "bg-foreground", sched: "bg-foreground/45", empty: "border border-dashed border-border bg-muted/40", sel: "bg-muted ring-1 ring-border", now: "ring-1 ring-foreground/30", mut: "text-muted-foreground", line: "border-border", track: "bg-muted" };
   const [sel, setSel] = useState<number | null>(null);
   const days = daysBetween(from, to);
   const cols = days.map((x) => {

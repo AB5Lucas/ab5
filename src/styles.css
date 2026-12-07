@@ -467,12 +467,3 @@ html[data-hide-money] [data-money] { filter: blur(5px); user-select: none; }
 .esteira-needle { animation: esteira-needle 1.4s cubic-bezier(.2,.8,.2,1) both .3s; }
 @keyframes esteira-needle { from { transform: rotate(0deg); } }
 @media (prefers-reduced-motion: reduce) { .esteira-spin, .esteira-stage, .esteira-needle { animation: none; opacity: 1; } }
-
-/* Acento pêssego discreto (dashboard de Funcionários, modelo novo de 07/12). --warm é a cor; dentro de .ov-warm os
-   gráficos compartilhados (Donut, LineArea, Pie3D, TeamMosaic) trocam o tom do texto (--ov-ink) por ela.
-   Declarado em cada elemento para que o quadro escuro (invert-scope) pegue o tom certo. */
-:root { --warm: #df8150; }
-.dark { --warm: #f0a679; }
-.invert-scope { --warm: #f2a97e; }
-.dark .invert-scope { --warm: #d9784a; }
-.ov-warm, .ov-warm * { --ov-ink: var(--warm); }
