@@ -9,7 +9,7 @@ type Along = (a: number, b: number, w: number, h: number, d: number, c: string, 
 type Fill = (a: number, w: number, y: number, h: number, along: Along, dep: number, li: number) => void;
 type Api = { select: (id: string | null, fly: boolean) => void; level: (l: CdLevel, focus: boolean) => void; home: () => void; top: () => void };
 
-const HOME = { p: new THREE.Vector3(14, 17, 25), t: new THREE.Vector3(0.5, 2, 0) };
+const HOME = { p: new THREE.Vector3(5, 11.5, 17.5), t: new THREE.Vector3(0.5, 1.8, -0.5) };
 const LEVELS: { label: string; l: CdLevel; focus: boolean }[] = [
   { label: "Todos", l: 3, focus: false }, { label: CD_LEVEL_LABEL[1], l: 1, focus: true }, { label: CD_LEVEL_LABEL[2], l: 2, focus: true }, { label: CD_LEVEL_LABEL[3], l: 3, focus: true },
 ];
@@ -52,7 +52,7 @@ export default function CdModel3D({ selected, onSelect, className }: { selected:
     const mats = new Map<string, THREE.MeshStandardMaterial>();
     const mat = (c: string, o: THREE.MeshStandardMaterialParameters = {}) => { const k = c + JSON.stringify(o); if (!mats.has(k)) mats.set(k, track(new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0.05, ...o }))); return mats.get(k)!; };
     const BOX = track(new THREE.BoxGeometry(1, 1, 1));
-    const coilGeo = track(new THREE.CylinderGeometry(0.3, 0.3, 0.32, 18)), tireGeo = track(new THREE.TorusGeometry(0.26, 0.11, 10, 20));
+    const coilGeo = track(new THREE.CylinderGeometry(0.3, 0.3, 0.32, 18));
     const layers: Record<CdLevel, THREE.Object3D[]> = { 1: [], 2: [], 3: [] };
     let L: CdLevel = 1; // andar em que as peças novas entram
     const add = <T extends THREE.Mesh>(m: T) => { m.castShadow = m.receiveShadow = true; root.add(m); layers[L].push(m); return m; };
@@ -141,7 +141,7 @@ export default function CdModel3D({ selected, onSelect, className }: { selected:
     L = 2;
     box(0, H1 - 0.06, 0, 6, 0.06, 10, C.deck);
     steps(0.2, 6.0, 2.2, H1, H2);
-    tubeShelf(1.45, 0.3, 0.9, 9.3, [H1 + 0.05, H1 + 0.7, H1 + 1.35, H1 + 1.95], (x: number, y: number, z: number, w: number, d: number) => { let p = 0.1; while (p < d - 0.6) { const k = rnd(); if (k < 0.35) { const t = new THREE.Mesh(tireGeo, mat("#2f2f31")); t.rotation.y = Math.PI / 2; t.position.set(x + w / 2, y + 0.37, z + p + 0.3); add(t); } else if (k < 0.65) box(x + 0.08, y, z + p, w - 0.16, 0.3, 0.55, "#dcdcda", { wireframe: true }); else box(x + 0.08, y, z + p, w - 0.16, 0.22, 0.55, "#b8a17e"); p += 0.68; } });
+    tubeShelf(1.45, 0.3, 0.9, 9.3, [H1 + 0.05, H1 + 0.7, H1 + 1.35, H1 + 1.95], (x: number, y: number, z: number, w: number, d: number) => { let p = 0.1; while (p < d - 0.6) { const k = rnd(); if (k < 0.35) box(x + 0.08, y, z + p, w - 0.16, 0.35, 0.55, C.card); else if (k < 0.65) box(x + 0.08, y, z + p, w - 0.16, 0.3, 0.55, "#dcdcda", { wireframe: true }); else box(x + 0.08, y, z + p, w - 0.16, 0.22, 0.55, "#b8a17e"); p += 0.68; } });
     for (let i = 0; i < 12; i++) box(3.75, H1 + 0.7, 2.0 + i * 0.5, 0.18, 1.3, 0.14, i % 3 ? "#2f2f31" : "#c9a227");  // cinturões pendurados
     box(3.7, H1 + 2.0, 1.8, 0.05, 0.05, 6.2, C.tube);
     tubeShelf(4.9, 0.3, 0.95, 9.3, [H1 + 0.05, H1 + 0.75, H1 + 1.5], mixFill([C.bag, "#e2e2df", "#2f2f31", C.card]));
