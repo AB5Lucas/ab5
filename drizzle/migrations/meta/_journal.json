@@ -1695,6 +1695,13 @@
       "when": 1796683912485,
       "tag": "0241_aso_delete_inactivates",
       "breakpoints": true
+    },
+    {
+      "idx": 242,
+      "version": "7",
+      "when": 1796729440241,
+      "tag": "0242_feriado_0712_folga_semanal",
+      "breakpoints": true
     }
   ]
 }
