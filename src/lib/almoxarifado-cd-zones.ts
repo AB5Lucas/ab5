@@ -1,0 +1,23 @@
+/** Setores do modelo 3D do CD (src/components/almoxarifado/cd-model-3d.tsx). Medidas em metros: x = largura (0–16), y = altura, z = fundo → frente (0–12). */
+export const CD_H = { piso2: 2.6, piso3: 5.0, tetoBloco: 7.4, telhado: 9.2 } as const;
+const H1 = CD_H.piso2, H2 = CD_H.piso3, H3 = CD_H.tetoBloco;
+
+export type CdLevel = 1 | 2 | 3;
+export type CdZone = { id: string; g: "Galpão alto" | "Bloco de andaime"; name: string; lvl: CdLevel; b: [number, number, number, number, number, number]; txt: string };
+export const CD_LEVEL_LABEL: Record<CdLevel, string> = { 1: "Térreo", 2: "2º andar", 3: "3º andar" };
+
+export const CD_ZONES: CdZone[] = [
+  { id: "p1", g: "Galpão alto", name: "P1 · Setor laranja", lvl: 1, b: [6.1, 0, 1.3, 7.5, 6.2, 9.7], txt: "Acessórios metálicos: parafusos, arruelas e porcas em caixas de divisória; bobinas de embalagem (polycinta, fitilho, fivelas) nos paletes de cima; caixas Fasten embaixo." },
+  { id: "fundo", g: "Galpão alto", name: "Sacarias do fundo", lvl: 1, b: [7.5, 0, 0, 16, 5.2, 1.4], txt: "Porta-paletes encostado na parede do fundo, com sacos de material a granel em três níveis; janelas altas acima." },
+  { id: "pintura", g: "Galpão alto", name: "Estantes de pintura e consumo", lvl: 1, b: [8.2, 0, 1.5, 9.3, 2.4, 6.7], txt: "Estantes de aço com rolos de pintura, fitas adesivas e crepe, espátulas e trinchas nos ganchos, tintas, solventes, sprays e caixas 3M." },
+  { id: "armario", g: "Galpão alto", name: "Corredor do armário", lvl: 1, b: [7.5, 0, 0.9, 8.2, 2.2, 7.8], txt: "Corredor estreito entre o P1 e as estantes, terminando no armário de aço cinza com maletas de ferramentas em cima." },
+  { id: "caixas", g: "Galpão alto", name: "Caixas e capas (lateral direita)", lvl: 1, b: [14.4, 0, 1.5, 16, 5.2, 8.6], txt: "Porta-paletes com caixas Schioppa (rodas), caixas frágeis e capas de big bag (FA, RP, LX) etiquetadas na viga." },
+  { id: "estoque", g: "Galpão alto", name: "Área reservada de estoque", lvl: 1, b: [10.5, 0, 1.6, 13.3, 1.0, 6.6], txt: "Espaço livre, demarcado no piso, reservado para estoque. O almoxarife escolhe quais itens ficam aqui." },
+  { id: "armario2", g: "Galpão alto", name: "Armário de aço", lvl: 1, b: [15.3, 0, 9.5, 16, 2.1, 11.5], txt: "Armário de aço no começo da parede da direita, perto da entrada." },
+  { id: "quadro", g: "Galpão alto", name: "Quadro de ferramentas", lvl: 1, b: [10.2, 0.8, 11.6, 13.8, 2.5, 12.05], txt: "Na parede da frente (transparente na maquete): painel preto com serras, chaves de grifo, alicates, níveis, chaves combinadas e de fenda; baterias e carregadores; marretas e desempenadeiras embaixo." },
+  { id: "mesa", g: "Galpão alto", name: "Mesa do almoxarife", lvl: 1, b: [9.1, 0, 9.9, 10.1, 1.2, 12], txt: "Perto da entrada do galpão alto: computador, impressora multifuncional, gaveteiro e fichas de retirada." },
+  { id: "epi", g: "Bloco de andaime", name: "Corredor de EPIs", lvl: 1, b: [1.4, 0, 0, 6, H1, 10], txt: "Térreo do bloco: luvas, vestimentas, óculos, máscaras e protetores auriculares em prateleiras sinalizadas; papel e descartáveis; armário branco no fundo do corredor." },
+  { id: "escada", g: "Bloco de andaime", name: "Escada e cinturões", lvl: 1, b: [0, 0, 0, 1.4, H1, 10], txt: "Escada de andaime junto à parede de blocos até o 2º andar; cinturões pendurados, galões de água, extintor e pneus." },
+  { id: "andar2", g: "Bloco de andaime", name: "2º andar", lvl: 2, b: [0, H1, 0, 6, H2, 10], txt: "Corredor sobre pranchas metálicas: cinturões e talabartes pendurados, cintas de elevação, pneus e rodas, cestos aramados, enxadas e pás, sacarias e caixas plásticas. Escada sobe para o 3º." },
+  { id: "andar3", g: "Bloco de andaime", name: "3º andar", lvl: 3, b: [0, H2, 0, 6, H3, 10], txt: "Debaixo do telhado: estantes de tubo com caixas (Econopot, Henry), maleta Hilti, maletas de ferramentas, caixas plásticas azuis e tubos guardados." },
+];

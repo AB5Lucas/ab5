@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Box, Lock, MapPin, Search } from "lucide-react";
+import { Lock, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -8,14 +8,14 @@ import { Big, HoverBars, OverviewCard } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
 import { useAlmRequests, useWarehouses } from "@/components/almoxarifado/use-alm";
 import { useLocations, useMaintenance, useMovements, useStock, useStockReader, useToolboxes } from "@/components/almoxarifado/use-stock";
-import type { SlotState } from "@/components/almoxarifado/warehouse-3d";
 import { useAlmItems } from "@/components/epi/use-epi";
 import { todayISO } from "@/components/compras/sc-shared";
 import { brl, consumption, fmtQty, isBelowMin, KIND_LABEL, lastMonths, matches, patrimonySplit, quantitySummary, type ItemKind, type ItemRow, type Loc, type StockRow } from "@/lib/almoxarifado-stock";
 import { deadlineState, requestStatus } from "@/lib/almoxarifado";
 import { cn } from "@/lib/utils";
+import { CD_LEVEL_LABEL, CD_ZONES } from "@/lib/almoxarifado-cd-zones";
 
-const Warehouse3D = lazy(() => import("@/components/almoxarifado/warehouse-3d"));
+const CdModel3D = lazy(() => import("@/components/almoxarifado/cd-model-3d"));
 
 export const Route = createFileRoute("/_authenticated/almoxarifado/")({
   head: () => ({ meta: [{ title: "Almoxarifado | AB5 Hub" }, { name: "description", content: "Visão geral do almoxarifado: valor em estoque, itens abaixo do mínimo, requisições, consumo por cliente e modelo 3D com busca de itens." }] }),
@@ -82,7 +82,7 @@ function Overview() {
   const baseLabel = wh === "all" ? "No CD" : "No almox.";
 
   return <div className="flex min-h-[calc(100dvh-7rem)] flex-col gap-4">
-    <PageHeader title="Almoxarifado" description="Estoque central e das obras, com custo médio por item e mapa 3D do CD."
+    <PageHeader title="Almoxarifado" description="Estoque central e das obras, com custo médio por item e maquete 3D do CD."
       actions={<Select value={wh} onValueChange={setWh}><SelectTrigger className="w-56" aria-label="Almoxarifado"><SelectValue /></SelectTrigger>
         <SelectContent><SelectItem value="all">Todos os almoxarifados</SelectItem>{(whs.data ?? []).map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}</SelectContent></Select>} />
 
@@ -139,47 +139,52 @@ function Overview() {
 }
 
 function MapView({ whId, whName, itemMap, locs, stock }: { whId: string; whName: string; itemMap: Map<string, ItemRow>; locs: Loc[]; stock: StockRow[] }) {
-  const [q, setQ] = useState(""); const [picked, setPicked] = useState<string | null>(null);
-  const wl = useMemo(() => locs.filter((l) => l.warehouse_id === whId), [locs, whId]);
-  const locCode = new Map(wl.map((l) => [l.id, l.code]));
+  const [q, setQ] = useState(""); const [zone, setZone] = useState<string | null>(null);
+  const locCode = useMemo(() => new Map(locs.filter((l) => l.warehouse_id === whId).map((l) => [l.id, l.code])), [locs, whId]);
   const rows = useMemo(() => stock.filter((s) => s.warehouse_id === whId && Number(s.qty) > 0), [stock, whId]);
-  const slots = useMemo(() => {
-    const m = new Map<string, SlotState>();
-    for (const s of rows) if (s.location_id) m.set(s.location_id, m.get(s.location_id) === "low" || isBelowMin(s, itemMap.get(s.item_id)) ? "low" : "ok");
-    return m;
-  }, [rows.length, whId]); // eslint-disable-line react-hooks/exhaustive-deps
-  const found = q.trim() ? rows.filter((s) => { const it = itemMap.get(s.item_id); return it && matches(`${it.code ?? ""} ${it.name} ${locCode.get(s.location_id ?? "") ?? ""}`, q); }) : [];
-  const atPicked = picked ? rows.filter((s) => s.location_id === picked) : [];
-  const highlight = useMemo(() => picked ? [picked] : [...new Set(found.map((s) => s.location_id).filter(Boolean) as string[])].slice(0, 20), [picked, q, rows]); // eslint-disable-line react-hooks/exhaustive-deps
-  const list = picked ? atPicked : found;
+  const term = q.trim();
+  const zones = term ? CD_ZONES.filter((z) => matches(`${z.name} ${z.txt}`, term)) : CD_ZONES;
+  const found = term ? rows.filter((s) => { const it = itemMap.get(s.item_id); return it && matches(`${it.code ?? ""} ${it.name} ${locCode.get(s.location_id ?? "") ?? ""}`, term); }).slice(0, 60) : [];
+  const sel = CD_ZONES.find((z) => z.id === zone);
+  const search = (v: string) => { setQ(v); const t = v.trim(); const first = t.length >= 3 ? CD_ZONES.find((z) => matches(`${z.name} ${z.txt}`, t)) : undefined; if (first) setZone(first.id); };
+  const groups = [...new Set(zones.map((z) => z.g))];
 
-  return <section className="grid flex-1 gap-3 rounded-2xl border border-border bg-card p-3 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[minmax(0,1fr)]" aria-label="Mapa 3D do CD">
-    <div className="relative min-h-[26rem]"><div className="absolute inset-0">
-      {whId && wl.length ? <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">Carregando modelo 3D…</div>}>
-        <Warehouse3D locations={wl} slots={slots} highlight={highlight} onPick={(id) => { setPicked(id); setQ(""); }} />
-      </Suspense> : <div className="flex h-full flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground"><Box className="h-8 w-8" />
-        <span>O modelo 3D do CD ainda não foi montado.</span><span className="text-xs">Ele será feito a partir da planta baixa do CD; depois as caixas com os itens são alocadas nele.</span></div>}
-      </div>
-      <div className="pointer-events-none absolute left-2 top-2 flex gap-3 rounded-md bg-background/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur">
-        <span className="font-medium text-foreground">{whName}</span>
-        <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-sm bg-slate-500" />com saldo</span>
-        <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-sm bg-amber-500" />abaixo do mínimo</span>
-        <span className="flex items-center gap-1"><i className="h-2.5 w-2.5 rounded-sm bg-red-600" />busca</span></div>
+  return <section className="grid flex-1 gap-3 rounded-2xl border border-border bg-card p-3 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[minmax(0,1fr)]" aria-label="Maquete 3D do CD">
+    <div className="relative min-h-[28rem]"><div className="absolute inset-0">
+      <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">Carregando a maquete 3D…</div>}>
+        <CdModel3D selected={zone} onSelect={setZone} />
+      </Suspense></div>
+      <p className="pointer-events-none absolute left-2 top-2 rounded-md bg-background/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur">
+        <span className="font-medium text-foreground">{whName}</span> · 16 × 12 m · arraste para girar, clique num setor</p>
     </div>
     <aside className="flex min-h-0 flex-col gap-2">
       <div className="relative"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input value={q} onChange={(e) => { setQ(e.target.value); setPicked(null); }} placeholder="Buscar item, código ou posição no CD" className="pl-8" aria-label="Buscar item no CD" /></div>
-      {picked && <p className="flex items-center justify-between text-xs"><span className="flex items-center gap-1 font-medium"><MapPin className="h-3.5 w-3.5" />Posição {locCode.get(picked)}</span>
-        <button type="button" className="text-muted-foreground underline" onClick={() => setPicked(null)}>limpar</button></p>}
-      <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto text-sm">
-        {list.map((s) => { const it = itemMap.get(s.item_id)!; const loc = locCode.get(s.location_id ?? "");
-          return <li key={s.item_id}><button type="button" disabled={!loc} onClick={() => { if (s.location_id) { setPicked(s.location_id); } }}
-            className={cn("w-full rounded-md border border-border px-2 py-1.5 text-left hover:bg-muted", isBelowMin(s, it) && "border-amber-500/60")}>
-            <span className="block truncate font-medium">{it.name}</span>
-            <span className="flex justify-between text-xs text-muted-foreground"><span>{it.code ?? KIND_LABEL[it.kind]}</span><span>{fmtQty(s.qty)} {it.unit} · {loc ?? "sem posição"}</span></span>
-          </button></li>; })}
-        {!list.length && <li className="px-1 py-6 text-center text-xs text-muted-foreground">{q || picked ? "Nada encontrado no CD." : "Digite para localizar um item no mapa, ou clique numa caixa."}</li>}
-      </ul>
+        <Input value={q} onChange={(e) => search(e.target.value)} placeholder="Buscar item ou setor" className="pl-8" aria-label="Buscar item ou setor do CD" /></div>
+      {sel && <div className="rounded-lg border border-border p-2.5">
+        <p className="flex items-start justify-between gap-2 text-sm font-semibold">{sel.name}
+          <button type="button" aria-label="Limpar setor" className="text-muted-foreground hover:text-foreground" onClick={() => setZone(null)}><X className="h-4 w-4" /></button></p>
+        <p className="mt-1 text-xs text-muted-foreground">{sel.txt}</p>
+        <span className="mt-1.5 inline-block rounded-full border border-border px-2 text-[10px] text-muted-foreground">{CD_LEVEL_LABEL[sel.lvl]}</span>
+      </div>}
+      <div className="min-h-0 flex-1 overflow-y-auto text-sm">
+        {groups.map((g) => <div key={g}>
+          <p className="px-1 pb-1 pt-2 text-[11px] text-muted-foreground">{g}</p>
+          {zones.filter((z) => z.g === g).map((z) => <button key={z.id} type="button" aria-pressed={zone === z.id} onClick={() => setZone(zone === z.id ? null : z.id)}
+            className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left", zone === z.id ? "bg-foreground text-background" : "hover:bg-muted")}>
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-current text-[10px] opacity-70">{CD_ZONES.indexOf(z) + 1}</span>
+            <span className="truncate">{z.name}</span></button>)}
+        </div>)}
+        {term && <>
+          <p className="px-1 pb-1 pt-3 text-[11px] text-muted-foreground">Itens no estoque do {whName}</p>
+          <ul className="space-y-1">{found.map((s) => { const it = itemMap.get(s.item_id)!; const loc = locCode.get(s.location_id ?? "");
+            return <li key={s.item_id} className={cn("rounded-md border border-border px-2 py-1.5", isBelowMin(s, it) && "border-amber-500/60")}>
+              <span className="block truncate font-medium">{it.name}</span>
+              <span className="flex justify-between text-xs text-muted-foreground"><span>{it.code ?? KIND_LABEL[it.kind]}</span><span>{fmtQty(s.qty)} {it.unit} · {loc ?? "sem posição"}</span></span>
+            </li>; })}</ul>
+          {!found.length && <p className="px-1 py-2 text-xs text-muted-foreground">Nenhum item com saldo encontrado.</p>}
+          {!zones.length && !found.length && <p className="px-1 text-xs text-muted-foreground">Nenhum setor encontrado.</p>}
+        </>}
+      </div>
     </aside>
   </section>;
 }
