@@ -1800,6 +1800,13 @@
       "when": 1796753814809,
       "tag": "0256_integration_unilever_cancel_ryan",
       "breakpoints": true
+    },
+    {
+      "idx": 257,
+      "version": "7",
+      "when": 1796756816963,
+      "tag": "0257_integration_modality_auto_transport",
+      "breakpoints": true
     }
   ]
 }

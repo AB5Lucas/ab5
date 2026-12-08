@@ -692,7 +692,7 @@ export function VehicleTimeline() {
             .from("appointments")
             .select("collaborator_id, type, client_id")
             .eq("scheduled_date", needsDate)
-            .neq("status", "cancelled"),
+            .neq("status", "cancelado"),
           supabase
             .from("daily_allocations")
             .select("collaborator_id, work_id, travel_bonus_override, works(client_id, clients(name, city, distance_km))")
@@ -716,12 +716,13 @@ export function VehicleTimeline() {
           counts[cid] = (counts[cid] ?? 0) + 1;
         });
       }
-      // Integrações agendadas também viajam para o cliente e somam na necessidade.
+      // Integrações presenciais agendadas também viajam para o cliente e somam na necessidade.
       const { data: integ } = await supabase
         .from("appointments")
         .select("collaborator_id, type, client_id")
         .eq("scheduled_date", needsDate)
-        .neq("status", "cancelled");
+        .neq("status", "cancelado")
+        .or("modality.is.null,modality.neq.online"); // integração online não viaja
       const seen = new Set<string>();
       (integ ?? []).forEach((a) => {
         if (!a.client_id || !String(a.type).toLowerCase().startsWith("integ")) return;

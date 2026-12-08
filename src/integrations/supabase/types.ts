@@ -1107,6 +1107,7 @@ export type Database = {
       appointments: {
         Row: {
           client_booked: boolean
+          modality: string | null
           client_id: string | null
           collaborator_id: string
           completed_at: string | null
@@ -1130,6 +1131,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           client_booked?: boolean
+          modality?: string | null
           client_id?: string | null
           collaborator_id: string
           completed_at?: string | null
@@ -1152,6 +1154,7 @@ export type Database = {
         }
         Update: {
           client_booked?: boolean
+          modality?: string | null
           client_id?: string | null
           collaborator_id?: string
           completed_at?: string | null
@@ -10117,6 +10120,7 @@ export type Database = {
       vehicle_schedules: {
         Row: {
           adm_place: string | null
+          auto_integration: boolean
           client_id: string | null
           created_at: string
           driver_bonus: boolean
@@ -10148,6 +10152,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           adm_place?: string | null
+          auto_integration?: boolean
           client_id?: string | null
           created_at?: string
           driver_bonus?: boolean
@@ -10178,6 +10183,7 @@ export type Database = {
         }
         Update: {
           adm_place?: string | null
+          auto_integration?: boolean
           client_id?: string | null
           created_at?: string
           driver_bonus?: boolean
@@ -11562,6 +11568,14 @@ export type Database = {
       transport_set_trip_label: {
         Args: { _client_id: string; _label: string; _trip: number; _vs_id: string }
         Returns: undefined
+      }
+      plan_integration_transport: {
+        Args: { _client_id: string; _date: string }
+        Returns: Json
+      }
+      integration_transport_summary: {
+        Args: { _client_id: string; _date: string }
+        Returns: Json
       }
       set_transport_passenger: {
         Args: {

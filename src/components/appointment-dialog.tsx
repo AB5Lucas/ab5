@@ -31,6 +31,8 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDateBR, todayISO } from "@/lib/scheduling";
 import { OnboardingPendingNotice, onboardingPendingWarning } from "@/components/controles/onboarding-pending";
+import { IntegrationModalityField } from "@/components/integration-modality-field";
+import { notifyIntegrationTransport, type IntegrationModality } from "@/lib/integration-transport";
 
 export type AppointmentType = "aso" | "treinamento" | "integracao";
 
@@ -57,6 +59,7 @@ type Row = {
   client_id: string | null;
   status: string;
   notes: string | null;
+  modality: string | null;
 };
 
 type FormState = {
@@ -66,6 +69,8 @@ type FormState = {
   training_id: string;
   client_id: string;
   notes: string;
+  /** Só integração: obrigatório escolher. */
+  modality: IntegrationModality | "";
 };
 
 const emptyForm = (): FormState => ({
@@ -75,6 +80,7 @@ const emptyForm = (): FormState => ({
   training_id: "",
   client_id: "",
   notes: "",
+  modality: "",
 });
 
 type AppointmentDialogProps = {
@@ -114,7 +120,7 @@ export function AppointmentDialog({ type, iconOnly, initialValues, open: openPro
     queryFn: async () => {
       const { data, error } = await supabase
         .from("appointments")
-        .select("id, type, collaborator_id, scheduled_date, scheduled_time, training_id, work_id, client_id, status, notes")
+        .select("id, type, collaborator_id, scheduled_date, scheduled_time, training_id, work_id, client_id, status, notes, modality")
         .eq("type", type)
         .order("scheduled_date", { ascending: false });
       if (error) throw error;
@@ -218,6 +224,7 @@ export function AppointmentDialog({ type, iconOnly, initialValues, open: openPro
       if (!form.scheduled_time) throw new Error("Informe o horário do agendamento");
       if (type === "treinamento" && !form.training_id) throw new Error("Selecione o treinamento (NR)");
       if (type === "integracao" && !form.client_id) throw new Error("Selecione o cliente");
+      if (type === "integracao" && !form.modality) throw new Error("Informe se a integração é presencial ou online");
       const conflicts = await findDateConflicts(form.collaborator_id, form.scheduled_date, form.scheduled_date, editing ? { table: "appointments", id: editing.id } : undefined, form.scheduled_time,
         editing ? undefined : { type, training_id: type === "treinamento" ? form.training_id : null, client_id: type === "integracao" ? form.client_id : null });
       if (conflicts.length) throw new Error(`Não é possível agendar: ${conflicts.join("; ")}`);
@@ -230,14 +237,21 @@ export function AppointmentDialog({ type, iconOnly, initialValues, open: openPro
         client_id: type === "integracao" ? form.client_id : null,
         work_id: null,
         notes: form.notes.trim() || null,
+        modality: type === "integracao" ? form.modality || null : null,
       };
+      // Integração presencial: o banco monta o transporte; aqui só mostra o resultado.
+      const transport = () => type === "integracao" && payload.modality === "presencial" && payload.client_id
+        ? notifyIntegrationTransport(payload.scheduled_date, payload.client_id, clientById.get(payload.client_id) ?? "cliente")
+        : Promise.resolve();
       if (editing) {
         const { error } = await supabase.from("appointments").update(payload).eq("id", editing.id);
         if (error) throw error;
+        await transport();
       } else {
         const replaced = await futureSameKind(payload);
         const { error } = await supabase.from("appointments").insert(payload);
         if (error) throw error;
+        await transport();
         const warn = type === "integracao" ? await onboardingPendingWarning(payload.collaborator_id, payload.client_id) : null;
         return { replaced, warn };
       }
@@ -252,6 +266,9 @@ export function AppointmentDialog({ type, iconOnly, initialValues, open: openPro
       qc.invalidateQueries({ queryKey: ["appointments-day"] });
       qc.invalidateQueries({ queryKey: ["scheduled-tags"] });
       qc.invalidateQueries({ queryKey: ["release-by-client"] });
+      qc.invalidateQueries({ queryKey: ["vehicle-schedules"] });
+      qc.invalidateQueries({ queryKey: ["transport-needs"] });
+      qc.invalidateQueries({ queryKey: ["transport-builder"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -291,6 +308,7 @@ export function AppointmentDialog({ type, iconOnly, initialValues, open: openPro
       training_id: r.training_id ?? "",
       client_id: r.client_id ?? "",
       notes: r.notes ?? "",
+      modality: (r.modality as IntegrationModality | null) ?? (r.type === "integracao" ? "presencial" : ""),
     });
   };
 
@@ -417,6 +435,9 @@ export function AppointmentDialog({ type, iconOnly, initialValues, open: openPro
                     </Select>
                   </div>
                 )}
+                {type === "integracao" && (
+                  <IntegrationModalityField value={form.modality} onChange={(v) => set("modality", v)} />
+                )}
                 {type === "integracao" && !editing && (
                   <OnboardingPendingNotice collaboratorId={form.collaborator_id} clientId={form.client_id} />
                 )}
@@ -516,7 +537,7 @@ export function AppointmentDialog({ type, iconOnly, initialValues, open: openPro
                         {type === "treinamento"
                           ? (r.training_id ? trainingById.get(r.training_id) : null) ?? "—"
                           : type === "integracao"
-                            ? (r.client_id ? clientById.get(r.client_id) : null) ?? "—"
+                            ? `${(r.client_id ? clientById.get(r.client_id) : null) ?? "—"}${r.modality === "online" ? " · online" : ""}`
                             : "Exame ASO"}
                       </TableCell>
                       <TableCell>

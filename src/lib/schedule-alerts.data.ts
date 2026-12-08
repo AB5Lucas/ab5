@@ -29,7 +29,7 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
     safe(readClientsCadastro(qc)),
     safe(readCadastro(qc, "collaborators:alerts", () => fetchAll<any>((a, b) => supabase.from("collaborators").select("id, full_name, status, contract_type, driver_license_expiry, vt_enabled, city, notice_end, positions(name)").order("id").range(a, b)))),
     safe(fetchAll<any>((a, b) => supabase.from("vehicle_schedules").select("driver_id, extra_driver_ids, client_id, extra_client_ids, is_maintenance, is_external, is_suzano_local, vehicles(plate, model)").eq("schedule_date", date).order("id").range(a, b))),
-    safe(fetchAll<any>((a, b) => supabase.from("appointments").select("collaborator_id, type, status, client_booked, training_id, client_id, trainings(name), clients(name)").eq("scheduled_date", date).neq("status", "cancelado").order("id").range(a, b))),
+    safe(fetchAll<any>((a, b) => supabase.from("appointments").select("collaborator_id, type, status, client_booked, training_id, client_id, modality, trainings(name), clients(name)").eq("scheduled_date", date).neq("status", "cancelado").order("id").range(a, b))),
     safe(fetchAll<any>((a, b) => supabase.from("appointments").select("collaborator_id, type, training_id, client_id").eq("status", "agendado").gte("scheduled_date", today).order("id").range(a, b))),
   ]);
   const sched = schedules.find((s) => s.schedule_date === date);
@@ -44,7 +44,7 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
     safe(fetchAll<any>((a, b) => supabase.from("days_off").select("collaborator_id, date, end_date").lte("date", date).or(`end_date.gte.${date},and(end_date.is.null,date.eq.${date})`).order("id").range(a, b))),
     safe(fetchAll<any>((a, b) => supabase.from("medical_leaves").select("collaborator_id").lte("start_date", date).gte("end_date", date).order("id").range(a, b))),
     sched ? safe(fetchAll<any>((a, b) => supabase.from("schedule_work_vt").select("work_id, pays_vt").eq("schedule_id", sched.id).order("id").range(a, b))) : [],
-    safe(fetchAll<any>((a, b) => supabase.from("transport_passengers").select("client_id").eq("schedule_date", date).order("id").range(a, b))),
+    safe(fetchAll<any>((a, b) => supabase.from("transport_passengers").select("client_id, collaborator_id").eq("schedule_date", date).order("id").range(a, b))),
   ]);
   const [catalog, decisions, clientHol] = await Promise.all([
     safe(readCadastro(qc, "city_holiday_catalog", () => fetchAll<any>((a, b) => supabase.from("city_holiday_catalog").select("*").order("id").range(a, b)))) as Promise<CityHoliday[]>,
@@ -113,6 +113,10 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
     scheduleExists: !!sched,
     allocations: allocs.map((a: any) => ({ collaborator_id: a.collaborator_id, work_id: a.work_id, vt: vtOf(a), travel: traveling.has(a.collaborator_id) })), prevAllocations: prevAllocs,
     builtTransport: new Set(passengers.map((p: any) => p.client_id)),
+    seated: new Set([
+      ...passengers.map((p: any) => `${p.client_id}|${p.collaborator_id}`),
+      ...vehicles.flatMap((v: any) => [v.driver_id, ...(v.extra_driver_ids ?? [])]).filter(Boolean).map((id: string) => `*|${id}`),
+    ]),
     works: new Map(works.map((w) => [w.id, w as AlertWork])),
     clients: new Map(clients.map((c) => [c.id, { name: c.name, needs_company_transport: c.needs_company_transport }])),
     people: new Map(people.map((p) => [p.id, { name: p.full_name, position: p.positions?.name ?? null, cnh: p.driver_license_expiry, active: p.status === "active", contract: p.contract_type, noticeEnd: p.notice_end ?? null }])),
@@ -122,6 +126,7 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
     })),
     appointments: appts.map((a) => ({
       collaborator_id: a.collaborator_id, type: kind(a.type) === "trn" ? "treinamento" : kind(a.type) === "int" ? "integracao" : a.type, status: a.status, client_booked: !!a.client_booked,
+      client_id: a.client_id ?? null, online: a.modality === "online",
       label: kind(a.type) === "trn" ? `treinamento ${a.trainings?.name ?? ""}`.trim() : kind(a.type) === "int" ? `integração ${a.clients?.name ?? ""}`.trim() : "ASO",
     })),
     covered, pendingClients,

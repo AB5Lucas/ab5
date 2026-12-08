@@ -3,6 +3,7 @@
  * Vermelho = alto impacto; laranja = pequeno impacto. Regras escolhidas pelo usuário:
  * V1 treinamento sem TST no ADM · V8 veículo sem motorista / CNH vencida · V9 cliente sem transporte ·
  * V10 descanso < 11h entre jornadas · V11 programação do próximo dia útil não criada após o horário de corte ·
+ * V13 integração presencial sem lugar no transporte ·
  * L1 documentos vencendo em 7 dias · L2 agendamento sem confirmação na plataforma · L5 pessoas sem escalação (sem intermitentes e PJ).
  * (L4, manutenção de veículo, aguarda a aba Manutenção estar alimentada.)
  */
@@ -49,7 +50,9 @@ export type AlertData = {
   /** Clientes com transporte montado no dia (aba Serviços → Montar transporte). */
   builtTransport?: Set<string>;
   vehicles: { plate: string; driver_id: string | null; extra_driver_ids: string[]; client_id: string | null; extra_client_ids: string[]; is_maintenance: boolean; is_external: boolean }[];
-  appointments: { collaborator_id: string; type: string; status: string; client_booked: boolean; label: string }[];
+  appointments: { collaborator_id: string; type: string; status: string; client_booked: boolean; label: string; client_id?: string | null; online?: boolean }[];
+  /** Quem tem lugar no transporte do dia: "cliente|pessoa" (passageiro) ou "*|pessoa" (motorista de algum carro). */
+  seated?: Set<string>;
   /** Agendamentos futuros (ASO/treinamento/integração) que já cobrem um vencimento: tipo|pessoa|treino-ou-cliente. */
   covered: Set<string>;
   /** Conferência: clientes ainda não OK no documento mais recente (aso|pessoa ou trn|pessoa|treinamento). */
@@ -160,6 +163,13 @@ export function scheduleAlerts(d: AlertData): ScheduleAlert[] {
   // L2: integração agendada no dia sem confirmação na plataforma do cliente (só integrações têm a bolinha verde).
   const unbooked = d.appointments.filter((a) => a.type === "integracao" && a.status === "agendado" && !a.client_booked);
   if (unbooked.length) out.push({ key: "l2", tone: "orange", title: `${unbooked.length} integração(ões) sem confirmação na plataforma`, people: unbooked.map((a) => `${name(a.collaborator_id)} · ${a.label}`).sort() });
+
+  // V13: integração presencial no dia sem lugar no transporte (nem passageiro, nem motorista, nem por conta/VT).
+  if (d.seated) {
+    const noSeat = d.appointments.filter((a) => a.type === "integracao" && a.status === "agendado" && !a.online && a.client_id
+      && !d.seated!.has(`${a.client_id}|${a.collaborator_id}`) && !d.seated!.has(`*|${a.collaborator_id}`));
+    if (noSeat.length) out.push({ key: "v13", tone: "red", title: `${noSeat.length} pessoa(s) em integração presencial sem transporte`, people: noSeat.map((a) => `${name(a.collaborator_id)} · ${a.label}`).sort() });
+  }
 
   // L5: quem trabalhou nos últimos 14 dias e está sem escalação, quadro, férias, folga ou agendamento (só em dia útil).
   // Quem já terminou o aviso prévio não pode mais ser escalado: fica fora.

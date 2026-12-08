@@ -201,7 +201,8 @@ function ServicesPage() {
     queryFn: async () => {
       const m = new Map<string, string>();
       const { data: ap } = await supabase.from("appointments").select("collaborator_id, collaborators(full_name)")
-        .eq("type", "integracao").eq("client_id", clientId).eq("scheduled_date", date).neq("status", "cancelado");
+        .eq("type", "integracao").eq("client_id", clientId).eq("scheduled_date", date).neq("status", "cancelado")
+        .or("modality.is.null,modality.neq.online"); // integração online não viaja
       (ap ?? []).forEach((a: any) => m.set(a.collaborator_id, a.collaborators?.full_name ?? "—"));
       const { data: sched } = await supabase.from("daily_schedules").select("id").eq("schedule_date", date).maybeSingle();
       if (sched && clientName) {
