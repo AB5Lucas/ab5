@@ -126,7 +126,7 @@ export default function CdModel3D({ selected, onSelect, className }: { selected:
   
     // Bloco de andaime — térreo
     const steps = (x: number, z0: number, z1: number, y0: number, y1: number) => { const n = 13; for (let i = 0; i < n; i++) box(x, y0 + (i + 1) * (y1 - y0) / n - 0.05, z0 + (i * (z1 - z0)) / n, 1.0, 0.05, Math.abs(z1 - z0) / n * 0.9 * Math.sign(z1 - z0) || 0.2, C.deck); };
-    steps(0.2, 1.0, 5.0, 0, H1);
+    steps(0.2, 5.4, 1.4, 0, H1); // sobe da frente para o fundo, como a de cima
     for (let i = 0; i < 4; i++) box(0.4, 0, 6.2 + i * 0.5, 0.3, 0.45, 0.3, C.blue, { roughness: 0.4 });
     box(0.3, 0, 9.4, 0.25, 0.7, 0.25, C.red);
     const tubeShelf = (x: number, z: number, w: number, d: number, ys: number[], fill: (x: number, y: number, z: number, w: number, d: number) => void) => { for (const [dx, dz] of [[0, 0], [w - 0.05, 0], [0, d - 0.05], [w - 0.05, d - 0.05]] as const) box(x + dx, ys[0]! - (ys[0]! > 1 ? ys[0]! - Math.floor(ys[0]!) : 0), z + dz, 0.05, ys[ys.length - 1]! - ys[0]! + 0.3, 0.05, C.tube); ys.forEach((y) => { box(x, y, z, w, 0.04, d, C.deck); fill(x, y + 0.04, z, w, d); }); };
