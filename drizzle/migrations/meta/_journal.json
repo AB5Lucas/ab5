@@ -1751,6 +1751,13 @@
       "when": 1796742215704,
       "tag": "0249_integration_appointments_unilever_cristalia",
       "breakpoints": true
+    },
+    {
+      "idx": 250,
+      "version": "7",
+      "when": 1796746422526,
+      "tag": "0250_onboarding_close_unilever_scheduled",
+      "breakpoints": true
     }
   ]
 }
