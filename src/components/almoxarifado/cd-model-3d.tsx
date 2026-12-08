@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { CD_H, CD_LEVEL_LABEL, CD_STOCK_SLOTS, CD_ZONES, cdSpotAt, type CdLevel, type CdSpot } from "@/lib/almoxarifado-cd-zones";
+import { CD_H, CD_LEVEL_LABEL, CD_STOCK_SLOTS, CD_ZONES, cdBoxKey, cdSpotAt, type CdLevel, type CdSpot } from "@/lib/almoxarifado-cd-zones";
 import { cn } from "@/lib/utils";
 
 type V3 = [number, number, number];
 type Along = (a: number, b: number, w: number, h: number, d: number, c: string, y: number) => THREE.Mesh;
 type Fill = (a: number, w: number, y: number, h: number, along: Along, dep: number, li: number) => void;
-type Api = { select: (id: string | null, fly: boolean) => void; level: (l: CdLevel, focus: boolean) => void; home: () => void; top: () => void; pins: (s: CdSpot[], fly: boolean) => void; filled: (slots: number[]) => void };
+type Api = { box: (key: string | null, fly: boolean) => void; marks: (m: CdMark[]) => void; select: (id: string | null, fly: boolean) => void; level: (l: CdLevel, focus: boolean) => void; home: () => void; top: () => void; pins: (s: CdSpot[], fly: boolean) => void };
+export type CdMark = { key: string; state: "ok" | "low"; label: string };
+const LOW = new THREE.Color("#f59e0b");
 
 const HOME = { p: new THREE.Vector3(4, 9, 13.5), t: new THREE.Vector3(0.5, 1.8, -0.5) };
 const LEVELS: { label: string; l: CdLevel; focus: boolean }[] = [
@@ -21,13 +23,15 @@ const isDark = () => document.documentElement.classList.contains("dark");
  * Montada a partir das fotos do almoxarifado; setores em lib/almoxarifado-cd-zones.ts.
  * - selected/onSelect: setor destacado (caixa); vindo de fora, a câmera vai até ele.
  * - pins: locais de itens (alm_items.cd_spot), marcados com um pino; a câmera vai até o primeiro.
- * - filled: paletes da área reservada que já têm item cadastrado (aparecem ocupados).
- * - onPickSpot: modo de marcar — o clique devolve o ponto clicado (na área reservada, o palete).
+ * - Cada caixa guardada é selecionável (chave = centro dela, cdSpotKey). marks: caixas com item cadastrado (estado low = abaixo do
+ *   mínimo pinta a caixa de âmbar; na área reservada, "slot:k" mostra o palete ocupado). selectedBox/onSelectBox: caixa escolhida.
+ * - onPickSpot: modo de marcar — o clique numa caixa (ou num palete livre da área reservada) devolve o local.
  * Desempenho: carregada sob demanda; peças fixas juntas por material (poucas chamadas de desenho), sombra calculada uma vez
  * e só redesenha quando algo muda (câmera, voo, pino); parada fora da tela ou com a aba escondida.
  */
-export default function CdModel3D({ selected = null, onSelect, pins = [], filled = [], onPickSpot, className }: {
-  selected?: string | null; onSelect?: (id: string | null) => void; pins?: CdSpot[]; filled?: number[]; onPickSpot?: (s: CdSpot) => void; className?: string;
+export default function CdModel3D({ selected = null, onSelect, selectedBox = null, onSelectBox, marks = [], pins = [], onPickSpot, className }: {
+  selected?: string | null; onSelect?: (id: string | null) => void; selectedBox?: string | null; onSelectBox?: (key: string | null) => void;
+  marks?: CdMark[]; pins?: CdSpot[]; onPickSpot?: (s: CdSpot) => void; className?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
@@ -35,7 +39,8 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
   const selectCb = useRef(onSelect); selectCb.current = onSelect;
   const pickCb = useRef(onPickSpot); pickCb.current = onPickSpot;
   const fromClick = useRef(false);
-  const init = useRef({ selected, pins, filled }); init.current = { selected, pins, filled };
+  const boxCb = useRef(onSelectBox); boxCb.current = onSelectBox;
+  const init = useRef({ selected, selectedBox, pins, marks }); init.current = { selected, selectedBox, pins, marks };
   const [lvIdx, setLvIdx] = useState(0);
 
   useEffect(() => {
@@ -65,7 +70,9 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
     const coilGeo = track(new THREE.CylinderGeometry(0.3, 0.3, 0.32, 18)), galGeo = track(new THREE.CylinderGeometry(0.14, 0.14, 0.48, 14)), cableGeo = track(new THREE.TorusGeometry(0.2, 0.025, 8, 24));
     const layers: Record<CdLevel, THREE.Object3D[]> = { 1: [], 2: [], 3: [] };
     let L: CdLevel = 1; // andar em que as peças novas entram
-    const add = <T extends THREE.Mesh>(m: T) => { m.castShadow = m.receiveShadow = true; root.add(m); layers[L].push(m); return m; };
+    // Caixas (o que é guardado) ficam marcadas: viram peças selecionáveis; o resto é estrutura.
+    let asItem = false; const I = (f: () => void) => { asItem = true; f(); asItem = false; };
+    const add = <T extends THREE.Mesh>(m: T) => { m.castShadow = m.receiveShadow = true; if (asItem) m.userData["item"] = true; root.add(m); layers[L].push(m); return m; };
     const box = (x: number, y: number, z: number, w: number, h: number, d: number, c: string, o?: THREE.MeshStandardMaterialParameters) => { const m = new THREE.Mesh(BOX, mat(c, o)); m.scale.set(w, h, d); m.position.set(x + w / 2, y + h / 2, z + d / 2); return add(m); };
     let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
     const C = { steel: "#8e9297", beam: "#5f6368", deck: "#a08a6c", card: "#c2a47a", card2: "#b08f63", bag: "#cfc8bb", bag2: "#a79f92", coil: "#7a6658", wood: "#9b7b55", blue: "#4b6c9a", red: "#b5483e", orange: "#e0743a", black: "#2b2b2d", white: "#ecebe8", tube: "#a8acb0" };
@@ -90,15 +97,15 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
         if (li < levels.length - 1) for (let i = 0; i < bays; i++) fill(i * bl + 0.1, bl - 0.2, y, Math.min(1.4, levels[li + 1]! - y - 0.2), along, dep, li);
       });
     }
-    const bags = (a: number, w: number, y: number, h: number, along: Along, dep: number) => { for (let k = 0; k < Math.floor(w / 0.55); k++) along(a + k * 0.55, 0.1, 0.5, 0.25 + rnd() * Math.min(0.5, h), dep - 0.2, rnd() < 0.5 ? C.bag : C.bag2, y); };
-    const cartons = (a: number, w: number, y: number, h: number, along: Along, dep: number) => { let p = 0; while (p < w - 0.3) { const s = 0.35 + rnd() * 0.35; along(a + p, 0.12, Math.min(s, w - p), Math.min(h, 0.3 + rnd() * 0.5), dep - 0.24, rnd() < 0.6 ? C.card : C.card2, y); p += s + 0.05; } };
+    const bags = (a: number, w: number, y: number, h: number, along: Along, dep: number) => I(() => { for (let k = 0; k < Math.floor(w / 0.55); k++) along(a + k * 0.55, 0.1, 0.5, 0.25 + rnd() * Math.min(0.5, h), dep - 0.2, rnd() < 0.5 ? C.bag : C.bag2, y); });
+    const cartons = (a: number, w: number, y: number, h: number, along: Along, dep: number) => I(() => { let p = 0; while (p < w - 0.3) { const s = 0.35 + rnd() * 0.35; along(a + p, 0.12, Math.min(s, w - p), Math.min(h, 0.3 + rnd() * 0.5), dep - 0.24, rnd() < 0.6 ? C.card : C.card2, y); p += s + 0.05; } });
     const pallet = (a: number, w: number, y: number, along: Along, dep: number) => along(a, 0.05, w, 0.12, dep - 0.1, C.wood, y);
   
     // P1 · setor laranja (lado esquerdo do galpão)
     rack(6.15, 1.4, 8.2, 1.2, [0, 1.2, 2.3, 3.6, 4.8, 6.0], "z", (a, w, y, h, along, dep, li) => {
       if (li === 0) cartons(a, w, y, 0.5, along, dep);
-      else if (li === 1 || li === 2) { along(a, 0.1, w, 0.22, dep - 0.2, C.wood, y); for (let k = 0; k < Math.floor(w / 0.3); k++) along(a + k * 0.3 + 0.02, 0.12, 0.26, 0.2, 0.35, "#b9bcbf", y + 0.22); }
-      else { pallet(a, w, y, along, dep); for (let k = 0; k < Math.floor(w / 0.7); k++) { const c = new THREE.Mesh(coilGeo, mat(k % 3 ? C.coil : "#e9e6df")); c.position.set(6.15 + 0.6, y + 0.3, 1.4 + a + k * 0.7 + 0.35); add(c); } }
+      else if (li === 1 || li === 2) { along(a, 0.1, w, 0.22, dep - 0.2, C.wood, y); I(() => { for (let k = 0; k < Math.floor(w / 0.3); k++) along(a + k * 0.3 + 0.02, 0.12, 0.26, 0.2, 0.35, "#b9bcbf", y + 0.22); }); }
+      else { pallet(a, w, y, along, dep); I(() => { for (let k = 0; k < Math.floor(w / 0.7); k++) { const c = new THREE.Mesh(coilGeo, mat(k % 3 ? C.coil : "#e9e6df")); c.position.set(6.15 + 0.6, y + 0.3, 1.4 + a + k * 0.7 + 0.35); add(c); } }); }
     });
     box(6.05, 5.2, 1.2, 0.04, 0.7, 0.9, C.orange);                 // placa P1
   
@@ -109,10 +116,10 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
     rack(14.6, 1.6, 7.0, 1.3, [0, 1.5, 2.8, 4.0, 5.2], "z", (a, w, y, h, along, dep, li) => { pallet(a, w, y, along, dep); if (li === 1) bags(a, w, y + 0.12, 0.4, along, dep); else cartons(a, w, y + 0.12, h, along, dep); });
   
     // Estantes de aço (pintura e consumo) e corredor do armário
-    function shelf(x: number, z: number, w: number, d: number, n: number, c: string[]) { for (const [dx, dz] of [[0, 0], [w - 0.04, 0], [0, d - 0.04], [w - 0.04, d - 0.04]] as const) box(x + dx, 0, z + dz, 0.04, 2.1, 0.04, C.steel); for (let i = 0; i < n; i++) { const y = 0.15 + i * 0.42; box(x, y, z, w, 0.03, d, "#b4b8bc"); let p = 0.05; while (p < w - 0.15) { const s = 0.12 + rnd() * 0.25; box(x + p, y + 0.03, z + 0.06, Math.min(s, w - p - 0.05), 0.12 + rnd() * 0.22, d - 0.14, c[Math.floor(rnd() * c.length)]!); p += s + 0.03; } } }
+    function shelf(x: number, z: number, w: number, d: number, n: number, c: string[]) { for (const [dx, dz] of [[0, 0], [w - 0.04, 0], [0, d - 0.04], [w - 0.04, d - 0.04]] as const) box(x + dx, 0, z + dz, 0.04, 2.1, 0.04, C.steel); for (let i = 0; i < n; i++) { const y = 0.15 + i * 0.42; box(x, y, z, w, 0.03, d, "#b4b8bc"); let p = 0.05; I(() => { while (p < w - 0.15) { const s = 0.12 + rnd() * 0.25; box(x + p, y + 0.03, z + 0.06, Math.min(s, w - p - 0.05), 0.12 + rnd() * 0.22, d - 0.14, c[Math.floor(rnd() * c.length)]!); p += s + 0.03; } }); } }
     const PAINT = ["#e8e2d4", "#d9cfb8", "#c7d6cf", "#b9c4cc", C.card, "#d4b48c"];
     for (let i = 0; i < 5; i++) shelf(8.3, 1.6 + i * 1.0, 0.9, 0.95, 5, PAINT);
-    box(7.55, 0, 0.35, 0.65, 1.9, 0.45, "#a9adb2"); box(7.6, 1.9, 0.4, 0.55, 0.25, 0.35, C.blue);
+    box(7.55, 0, 0.35, 0.65, 1.9, 0.45, "#a9adb2"); I(() => box(7.6, 1.9, 0.4, 0.55, 0.25, 0.35, C.blue));
   
     // Área reservada de estoque: faixa amarela no piso e posições de palete livres
     { const Y = "#d9b23a", x0 = 10.5, z0 = 1.6, x1 = 13.3, z1 = 6.6, t = 0.08;
@@ -127,8 +134,8 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
     // Parede da frente (transparente) e quadro de ferramentas nela
     for (const [x0, x1] of [[6, 8.4], [9.9, 16]] as const) { const w = new THREE.Mesh(BOX, new THREE.MeshStandardMaterial({ color: 0xc9c6c1, transparent: true, opacity: 0.12, depthWrite: false })); w.scale.set(x1 - x0, 3.2, 0.05); w.position.set((x0 + x1) / 2, 1.6, 12.02); track(w.material); root.add(w); layers[1].push(w); }
     box(10.2, 0.85, 11.9, 3.6, 1.65, 0.06, "#2b2b2d", { transparent: true, opacity: 0.18, depthWrite: false }); box(10.2, 0.85, 11.35, 3.6, 0.06, 0.55, "#4a4a4d"); box(10.2, 0.35, 11.35, 3.6, 0.05, 0.55, "#4a4a4d");
-    for (let i = 0; i < 12; i++) box(10.35 + i * 0.29, 1.3 + rnd() * 0.9, 11.84, 0.08, 0.35, 0.05, i % 3 ? "#c9b230" : C.red);
-    for (let i = 0; i < 7; i++) box(10.4 + i * 0.48, 0.91, 11.5, 0.2, 0.18, 0.25, i % 2 ? "#d1a62a" : C.red);
+    I(() => { for (let i = 0; i < 12; i++) box(10.35 + i * 0.29, 1.3 + rnd() * 0.9, 11.84, 0.08, 0.35, 0.05, i % 3 ? "#c9b230" : C.red); });
+    I(() => { for (let i = 0; i < 7; i++) box(10.4 + i * 0.48, 0.91, 11.5, 0.2, 0.18, 0.25, i % 2 ? "#d1a62a" : C.red); });
   
     // Mesa do almoxarife, perto da entrada
     box(9.2, 0.72, 9.95, 0.75, 0.05, 1.5, "#e3e0da"); box(9.2, 0, 9.95, 0.7, 0.72, 0.45, "#e3e0da"); box(9.22, 0.77, 10.5, 0.05, 0.35, 0.45, C.black);
@@ -138,13 +145,13 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
     const steps = (x: number, z0: number, z1: number, y0: number, y1: number) => { const n = 13, dz = (z1 - z0) / n; for (let i = 0; i < n; i++) { const za = z0 + i * dz; box(x, y0 + (i + 1) * (y1 - y0) / n - 0.05, Math.min(za, za + dz * 0.9), 1.0, 0.05, Math.abs(dz) * 0.9, C.deck); } };
     steps(0.2, 9.6, 5.8, 0, H1); // na frente do bloco, sobe para o fundo como a de cima
     // galões de água embaixo da escada
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) { const g = new THREE.Mesh(galGeo, mat("#6f9fcf", { transparent: true, opacity: 0.8, roughness: 0.3 })); g.position.set(0.4 + i * 0.32, 0.25, 6.1 + j * 0.32); add(g); }
-  for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) { const g = new THREE.Mesh(galGeo, mat("#6f9fcf", { transparent: true, opacity: 0.8, roughness: 0.3 })); g.position.set(0.55 + i * 0.32, 0.75, 6.25 + j * 0.32); add(g); }
+  I(() => { for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) { const g = new THREE.Mesh(galGeo, mat("#6f9fcf", { transparent: true, opacity: 0.8, roughness: 0.3 })); g.position.set(0.4 + i * 0.32, 0.25, 6.1 + j * 0.32); add(g); } });
+  I(() => { for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) { const g = new THREE.Mesh(galGeo, mat("#6f9fcf", { transparent: true, opacity: 0.8, roughness: 0.3 })); g.position.set(0.55 + i * 0.32, 0.75, 6.25 + j * 0.32); add(g); } });
   // extensões e cabos pendurados na parede, ao lado da escada
   box(0.02, 1.9, 2.9, 0.04, 0.04, 2.7, C.steel);
-  for (let i = 0; i < 7; i++) { const r = new THREE.Mesh(cableGeo, mat(["#e0743a", "#2b2b2d", "#d9b23a", "#4b6c9a"][i % 4]!)); r.rotation.y = Math.PI / 2; r.scale.setScalar(0.8 + (i % 3) * 0.15); r.position.set(0.08, 1.55 - (i % 2) * 0.12, 3.1 + i * 0.36); add(r); }
+  I(() => { for (let i = 0; i < 7; i++) { const r = new THREE.Mesh(cableGeo, mat(["#e0743a", "#2b2b2d", "#d9b23a", "#4b6c9a"][i % 4]!)); r.rotation.y = Math.PI / 2; r.scale.setScalar(0.8 + (i % 3) * 0.15); r.position.set(0.08, 1.55 - (i % 2) * 0.12, 3.1 + i * 0.36); add(r); } });
       const tubeShelf = (x: number, z: number, w: number, d: number, ys: number[], fill: (x: number, y: number, z: number, w: number, d: number) => void) => { for (const [dx, dz] of [[0, 0], [w - 0.05, 0], [0, d - 0.05], [w - 0.05, d - 0.05]] as const) box(x + dx, ys[0]! - (ys[0]! > 1 ? ys[0]! - Math.floor(ys[0]!) : 0), z + dz, 0.05, ys[ys.length - 1]! - ys[0]! + 0.3, 0.05, C.tube); ys.forEach((y) => { box(x, y, z, w, 0.04, d, C.deck); fill(x, y + 0.04, z, w, d); }); };
-    const mixFill = (cols: string[]) => (x: number, y: number, z: number, w: number, d: number) => { let p = 0.05; while (p < d - 0.2) { const s = 0.3 + rnd() * 0.45; box(x + 0.06, y, z + p, w - 0.12, 0.2 + rnd() * 0.3, Math.min(s, d - p - 0.05), cols[Math.floor(rnd() * cols.length)]!); p += s + 0.06; } };
+    const mixFill = (cols: string[]) => (x: number, y: number, z: number, w: number, d: number) => I(() => { let p = 0.05; while (p < d - 0.2) { const s = 0.3 + rnd() * 0.45; box(x + 0.06, y, z + p, w - 0.12, 0.2 + rnd() * 0.3, Math.min(s, d - p - 0.05), cols[Math.floor(rnd() * cols.length)]!); p += s + 0.06; } });
     tubeShelf(1.45, 0.3, 0.8, 9.4, [0.05, 0.75, 1.45, 2.1], mixFill([C.card, C.card2, C.white, "#d9d3c4"]));
     tubeShelf(3.65, 0.9, 0.75, 8.8, [0.05, 0.6, 1.15, 1.7, 2.2], mixFill([C.white, "#cfd2d6", "#8d9aa3", C.card, "#e6dccd"]));
     tubeShelf(5.05, 0.3, 0.8, 9.4, [0.05, 0.75, 1.45, 2.1], mixFill([C.card, C.card2, "#d9d3c4"]));
@@ -155,18 +162,18 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
     L = 2;
     box(0, H1 - 0.06, 0, 6, 0.06, 10, C.deck);
     steps(0.2, 6.0, 2.2, H1, H2);
-    tubeShelf(1.45, 0.3, 0.9, 9.3, [H1 + 0.05, H1 + 0.7, H1 + 1.35, H1 + 1.95], (x: number, y: number, z: number, w: number, d: number) => { let p = 0.1; while (p < d - 0.6) { const k = rnd(); if (k < 0.35) box(x + 0.08, y, z + p, w - 0.16, 0.35, 0.55, C.card); else if (k < 0.65) box(x + 0.08, y, z + p, w - 0.16, 0.3, 0.55, "#dcdcda", { wireframe: true }); else box(x + 0.08, y, z + p, w - 0.16, 0.22, 0.55, "#b8a17e"); p += 0.68; } });
-    for (let i = 0; i < 9; i++) box(1.24, H1 + 0.7, 2.3 + i * 0.42, 0.12, 1.3, 0.14, i % 3 ? "#2f2f31" : "#c9a227");  // cinturões pendurados
+    tubeShelf(1.45, 0.3, 0.9, 9.3, [H1 + 0.05, H1 + 0.7, H1 + 1.35, H1 + 1.95], (x: number, y: number, z: number, w: number, d: number) => { let p = 0.1; while (p < d - 0.6) { const k = rnd(); if (k < 0.35) I(() => box(x + 0.08, y, z + p, w - 0.16, 0.35, 0.55, C.card)); else if (k < 0.65) box(x + 0.08, y, z + p, w - 0.16, 0.3, 0.55, "#dcdcda", { wireframe: true }); else I(() => box(x + 0.08, y, z + p, w - 0.16, 0.22, 0.55, "#b8a17e")); p += 0.68; } });
+    I(() => { for (let i = 0; i < 9; i++) box(1.24, H1 + 0.7, 2.3 + i * 0.42, 0.12, 1.3, 0.14, i % 3 ? "#2f2f31" : "#c9a227"); }); // cinturões pendurados
     box(1.27, H1 + 2.0, 2.1, 0.05, 0.05, 4.0, C.tube);
     tubeShelf(4.9, 0.3, 0.95, 9.3, [H1 + 0.05, H1 + 0.75, H1 + 1.5], mixFill([C.bag, "#e2e2df", "#2f2f31", C.card]));
-    for (let i = 0; i < 14; i++) box(4.55 + (i % 2) * 0.12, H1, 0.4 + i * 0.07, 0.04, 1.5, 0.04, C.wood); // enxadas e pás
+    I(() => { for (let i = 0; i < 14; i++) box(4.55 + (i % 2) * 0.12, H1, 0.4 + i * 0.07, 0.04, 1.5, 0.04, C.wood); }); // enxadas e pás
   
     // 3º andar
     L = 3;
     box(0, H2 - 0.06, 0, 6, 0.06, 10, C.deck);
     tubeShelf(1.4, 0.3, 1.1, 9.3, [H2 + 0.05, H2 + 0.8, H2 + 1.5], mixFill([C.card, C.card2, "#e2ddd3", C.red, C.blue]));
     tubeShelf(4.7, 0.3, 1.1, 9.3, [H2 + 0.05, H2 + 0.8, H2 + 1.5], mixFill([C.card, C.card2, "#8aa3c2", C.black]));
-    for (let i = 0; i < 8; i++) box(2.9, H2 + 0.02 + (i % 2) * 0.09, 1.2 + i * 0.05, 0.08, 0.08, 7.5, C.tube);
+    I(() => { for (let i = 0; i < 8; i++) box(2.9, H2 + 0.02 + (i % 2) * 0.09, 1.2 + i * 0.05, 0.08, 0.08, 7.5, C.tube); });
   
     // Andaime: pilares e fachada de tubos (cada trecho no andar dele)
     const tubeGeo = track(new THREE.CylinderGeometry(0.024, 0.024, 1, 6)), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
@@ -185,37 +192,62 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
   
 
     // Desempenho: junta as peças fixas de cada andar por material (de ~1.500 objetos para algumas dezenas de desenhos).
-    const solids: THREE.Object3D[] = [];
+    // As caixas guardadas viram InstancedMesh (uma por andar e forma), cada uma selecionável e com cor própria.
+    type BoxInfo = { key: string; lv: CdLevel; center: THREE.Vector3; size: THREE.Vector3; im: THREE.InstancedMesh; idx: number; color: THREE.Color };
+    const solids: THREE.Object3D[] = []; const boxes: BoxInfo[] = []; const byKey = new Map<string, BoxInfo>(); const ims: THREE.InstancedMesh[] = [];
     for (const lv of [1, 2, 3] as CdLevel[]) {
       const groups = new Map<THREE.Material, THREE.BufferGeometry[]>(); const keep: THREE.Object3D[] = [];
+      const items = new Map<string, THREE.Mesh[]>();
       for (const o of layers[lv]) {
         if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) { keep.push(o); solids.push(o); continue; }
-        o.updateMatrix(); const g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrix);
-        const m = o.material as THREE.Material; const list = groups.get(m) ?? []; list.push(g); groups.set(m, list); root.remove(o);
+        root.remove(o); o.updateMatrix();
+        if (o.userData["item"]) { const k = `${o.geometry.uuid}|${(o.material as THREE.Material).transparent}`; const l = items.get(k) ?? []; l.push(o); items.set(k, l); continue; }
+        const g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrix);
+        const m = o.material as THREE.Material; const list = groups.get(m) ?? []; list.push(g); groups.set(m, list);
       }
       for (const [m, gs] of groups) {
         const merged = mergeGeometries(gs); for (const g of gs) g.dispose(); if (!merged) continue; track(merged);
         const mesh = new THREE.Mesh(merged, m); mesh.castShadow = !m.transparent; mesh.receiveShadow = true;
         root.add(mesh); keep.push(mesh); solids.push(mesh);
       }
+      for (const list of items.values()) {
+        const first = list[0]!; const transparent = (first.material as THREE.Material).transparent;
+        const im = new THREE.InstancedMesh(first.geometry, track(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, metalness: 0.05, transparent, opacity: transparent ? 0.8 : 1 })), list.length);
+        const geo = first.geometry as THREE.BufferGeometry; if (!geo.boundingBox) geo.computeBoundingBox(); const gsz = geo.boundingBox!.getSize(new THREE.Vector3());
+        list.forEach((o, idx) => {
+          im.setMatrixAt(idx, o.matrix); const color = (o.material as THREE.MeshStandardMaterial).color.clone(); im.setColorAt(idx, color);
+          const key = cdBoxKey(o.position); if (byKey.has(key)) return;
+          const b: BoxInfo = { key, lv, center: o.position.clone(), size: gsz.clone().multiply(o.scale), im, idx, color }; boxes.push(b); byKey.set(key, b);
+        });
+        im.castShadow = !transparent; im.receiveShadow = true; im.userData["boxes"] = true; disposers.push(() => im.dispose());
+        root.add(im); keep.push(im); solids.push(im); ims.push(im);
+      }
       layers[lv] = keep;
     }
+    const boxAt = (im: THREE.InstancedMesh, idx: number) => boxes.find((b) => b.im === im && b.idx === idx);
 
     let dirty = true; const invalidate = () => { dirty = true; };
     const reshadow = () => { renderer.shadowMap.needsUpdate = true; dirty = true; };
 
-    // Paletes ocupados da área reservada (itens cadastrados nela)
+    // Caixas com item cadastrado: abaixo do mínimo = âmbar. Na área reservada, palete ocupado (slot:k) aparece com caixas.
     const stockG = new THREE.Group(); root.add(stockG); layers[1].push(stockG);
-    const setFilled = (slots: number[]) => {
+    let labels = new Map<string, string>();
+    const setMarks = (list: CdMark[]) => {
+      const state = new Map<string, "ok" | "low">(); labels = new Map();
+      for (const m of list) { if (state.get(m.key) !== "low") state.set(m.key, m.state); labels.set(m.key, labels.has(m.key) ? `${labels.get(m.key)}, ${m.label}` : m.label); }
+      for (const b of boxes) b.im.setColorAt(b.idx, state.get(b.key) === "low" ? LOW : b.color);
+      for (const im of ims) if (im.instanceColor) im.instanceColor.needsUpdate = true;
       stockG.clear();
-      for (const k of new Set(slots)) {
-        const s = CD_STOCK_SLOTS[k]; if (!s) continue;
-        const part = (x: number, y: number, z: number, w: number, h: number, d: number, c: string) => { const m = new THREE.Mesh(BOX, mat(c)); m.scale.set(w, h, d); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; stockG.add(m); };
+      CD_STOCK_SLOTS.forEach((s, k) => {
+        const st = state.get(`slot:${k}`); if (!st) return;
+        const part = (x: number, y: number, z: number, w: number, h: number, d: number, c: string | THREE.Color) => { const m = new THREE.Mesh(BOX, typeof c === "string" ? mat(c) : mat(`#${c.getHexString()}`)); m.scale.set(w, h, d); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; stockG.add(m); };
         part(s.x, 0, s.z, 0.95, 0.12, 0.95, C.wood);
-        part(s.x, 0.12, s.z, 0.85, 0.45, 0.85, C.card); part(s.x - 0.12, 0.57, s.z + 0.05, 0.55, 0.35, 0.6, C.card2);
-      }
+        part(s.x, 0.12, s.z, 0.85, 0.45, 0.85, st === "low" ? LOW : C.card); part(s.x - 0.12, 0.57, s.z + 0.05, 0.55, 0.35, 0.6, st === "low" ? LOW : C.card2);
+      });
       reshadow();
     };
+    const slotCenter = (key: string) => { const k = /^slot:(\d)$/.exec(key); const s = k ? CD_STOCK_SLOTS[Number(k[1])] : undefined; return s ? { center: new THREE.Vector3(s.x, 0.5, s.z), size: new THREE.Vector3(0.95, 1.0, 0.95), lv: 1 as CdLevel } : null; };
+    const findBox = (key: string | null | undefined) => (key ? byKey.get(key) ?? slotCenter(key) : null);
 
     // Pinos dos itens procurados
     const pinMat = track(new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xdc2626, emissiveIntensity: 0.35 }));
@@ -226,7 +258,8 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
     const setPins = (spots: CdSpot[], go: boolean) => {
       pinG.clear(); pulseUntil = performance.now() + 5000;
       for (const p of spots) {
-        const g = new THREE.Group(); g.position.set(p.x, p.y, p.z);
+        const b = findBox(p.box ?? (p.slot != null ? `slot:${p.slot}` : null)); const g = new THREE.Group();
+        if (b) g.position.set(b.center.x, b.center.y + b.size.y / 2, b.center.z); else g.position.set(p.x, p.y, p.z);
         const cone = new THREE.Mesh(coneGeo, pinMat); cone.rotation.x = Math.PI; cone.position.y = 0.45; g.add(cone);
         const ball = new THREE.Mesh(ballGeo, pinMat); ball.position.y = 0.74; g.add(ball);
         const ring = new THREE.Mesh(ringGeo, ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; ring.userData["ring"] = true; g.add(ring);
@@ -267,8 +300,16 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
       if (go) { const t = p.position.clone().add(root.position); const dir = cam.position.clone().sub(ctl.target).normalize(); flyTo(t, t.clone().add(dir.multiplyScalar(Math.max(9, p.scale.length() * 1.6)))); }
       dirty = true;
     };
+    const selectBox = (key: string | null, go: boolean) => {
+      const b = findBox(key);
+      if (!b) { if (!key) { hl.visible = hlEdge.visible = false; dirty = true; } return; }
+      hl.position.copy(b.center); hl.scale.copy(b.size).addScalar(0.06); hlEdge.position.copy(hl.position); hlEdge.scale.copy(hl.scale); hl.visible = hlEdge.visible = true;
+      if (b.lv > level) { setLevel(b.lv, false); setLvIdx(b.lv === 3 ? 0 : b.lv); }
+      if (go) { const t = b.center.clone().add(root.position); const dir = cam.position.clone().sub(ctl.target).normalize(); flyTo(t, t.clone().add(dir.multiplyScalar(6))); }
+      dirty = true;
+    };
     api.current = {
-      select, level: setLevel, pins: setPins, filled: setFilled,
+      select, box: selectBox, marks: setMarks, level: setLevel, pins: setPins,
       home: () => flyTo(HOME.t.clone(), HOME.p.clone()),
       top: () => flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.01, 30, 2)),
     };
@@ -284,15 +325,26 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
       hs.sort((a, b) => (CD_ZONES[b.object.userData["i"]]!.lvl - CD_ZONES[a.object.userData["i"]]!.lvl) || a.distance - b.distance);
       return hs[0];
     };
-    const surface = (e: PointerEvent) => {
+    /** Caixa sob o mouse (ou palete da área reservada, se o clique cair no piso dela). */
+    const boxHit = (e: PointerEvent): { key: string; spot: CdSpot } | null => {
       aim(e);
-      const h = ray.intersectObjects(solids.filter((o) => o.visible), false).find((x) => !((x.object as THREE.Mesh).material as THREE.Material).transparent);
-      return h ? cdSpotAt(h.point.clone().sub(root.position)) : null;
+      const all = ray.intersectObjects(solids.filter((o) => o.visible), false).filter((x) => x.object.userData["boxes"] || !((x.object as THREE.Mesh).material as THREE.Material).transparent);
+      const first = all[0]; if (!first) return null;
+      // Montantes, vigas e tubos finos na frente não bloqueiam: vale a caixa até 1,2 m atrás do primeiro toque.
+      const h = all.find((x) => x.object.userData["boxes"] && x.distance - first.distance < 1.2) ?? first;
+      if (h.object instanceof THREE.InstancedMesh && h.instanceId != null) {
+        const b = boxAt(h.object, h.instanceId); if (!b) return null;
+        const at = cdSpotAt(b.center);
+        return { key: b.key, spot: { x: Math.round(b.center.x * 100) / 100, y: Math.round(b.center.y * 100) / 100, z: Math.round(b.center.z * 100) / 100, zone: at.zone, box: b.key } };
+      }
+      const at = cdSpotAt(h.point.clone().sub(root.position));
+      return at.slot != null ? { key: `slot:${at.slot}`, spot: at } : null;
     };
     const onMove = (e: PointerEvent) => {
       const t = tip.current; if (!t) return;
-      const name = pickCb.current ? (() => { const s = surface(e); return s ? `Marcar aqui · ${CD_ZONES.find((z) => z.id === s.zone)?.name ?? "CD"}${s.slot != null ? ` · palete ${s.slot + 1}` : ""}` : ""; })()
-        : (() => { const h = hit(e); return h ? CD_ZONES[h.object.userData["i"]]!.name : ""; })();
+      const bh = boxHit(e); const zoneName = (z: string) => CD_ZONES.find((x) => x.id === z)?.name ?? "CD";
+      const name = pickCb.current ? (bh ? `Escolher esta ${bh.spot.slot != null ? `posição · palete ${bh.spot.slot + 1}` : "caixa"} · ${zoneName(bh.spot.zone)}` : "Clique numa caixa")
+        : bh && labels.has(bh.key) ? labels.get(bh.key)! : bh?.spot.box ? `Caixa sem item · ${zoneName(bh.spot.zone)}` : (() => { const h = hit(e); return h ? CD_ZONES[h.object.userData["i"]]!.name : ""; })();
       if (name) { const r = el.getBoundingClientRect(); t.textContent = name; t.style.left = `${e.clientX - r.left}px`; t.style.top = `${e.clientY - r.top}px`; t.style.opacity = "1"; }
       else t.style.opacity = "0";
     };
@@ -300,8 +352,11 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
     const onDown = (e: PointerEvent) => { downAt = [e.clientX, e.clientY]; };
     const onUp = (e: PointerEvent) => {
       if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
-      if (pickCb.current) { const s = surface(e); if (s) pickCb.current(s); return; }
-      const h = hit(e); fromClick.current = true; selectCb.current?.(h ? CD_ZONES[h.object.userData["i"]]!.id : null);
+      const bh = boxHit(e);
+      if (pickCb.current) { if (bh) pickCb.current(bh.spot); return; }
+      fromClick.current = true;
+      if (bh && boxCb.current) { selectCb.current?.(null); boxCb.current(bh.key); return; }
+      boxCb.current?.(null); const h = hit(e); selectCb.current?.(h ? CD_ZONES[h.object.userData["i"]]!.id : null);
     };
     const cv = renderer.domElement;
     cv.addEventListener("pointermove", onMove); cv.addEventListener("pointerleave", onLeave); cv.addEventListener("pointerdown", onDown); cv.addEventListener("pointerup", onUp);
@@ -313,9 +368,9 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
     const ro = new ResizeObserver(size); ro.observe(el); size();
     let onScreen = true; const io = new IntersectionObserver(([en]) => { onScreen = !!en?.isIntersecting; dirty = true; }); io.observe(el);
 
-    setFilled(init.current.filled);
+    setMarks(init.current.marks);
     if (init.current.pins.length) setPins(init.current.pins, false);
-    select(init.current.selected, false);
+    select(init.current.selected, false); if (init.current.selectedBox) selectBox(init.current.selectedBox, false);
 
     // Entrada: a maquete gira devagar até a vista inicial.
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -343,12 +398,13 @@ export default function CdModel3D({ selected = null, onSelect, pins = [], filled
   useEffect(() => { api.current?.select(selected, !fromClick.current); fromClick.current = false; }, [selected]);
   const pinKey = pins.map((p) => `${p.x},${p.y},${p.z}`).join("|");
   useEffect(() => { api.current?.pins(pins, !pickCb.current); }, [pinKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const fillKey = [...new Set(filled)].sort().join(",");
-  useEffect(() => { api.current?.filled(filled); }, [fillKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const markKey = marks.map((m) => `${m.key}:${m.state}:${m.label}`).join("|");
+  useEffect(() => { api.current?.marks(marks); }, [markKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (selectedBox || !selected) api.current?.box(selectedBox, !fromClick.current); fromClick.current = false; }, [selectedBox]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pill = "rounded-full px-3 py-1 text-xs transition-colors";
-  return <div ref={host} className={cn("relative h-full w-full overflow-hidden rounded-xl [&>canvas]:cursor-grab [&>canvas:active]:cursor-grabbing", onPickSpot && "[&>canvas]:cursor-crosshair", className)}
-    role="img" aria-label={onPickSpot ? "Maquete 3D do CD: clique no lugar onde o item fica" : "Maquete 3D do CD: arraste para girar, role para aproximar, clique num setor para ver o que fica guardado nele"}>
+  return <div ref={host} className={cn("relative h-full w-full overflow-hidden rounded-xl [&>canvas]:cursor-grab [&>canvas:active]:cursor-grabbing", onPickSpot && "[&>canvas]:cursor-pointer", className)}
+    role="img" aria-label={onPickSpot ? "Maquete 3D do CD: clique na caixa onde o item fica" : "Maquete 3D do CD: arraste para girar, role para aproximar, clique num setor para ver o que fica guardado nele"}>
     <div ref={tip} className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[140%] whitespace-nowrap rounded-full bg-foreground px-2.5 py-1 text-[11px] text-background opacity-0 transition-opacity" />
     <div className="absolute right-2 top-2 z-10 flex rounded-full border border-border bg-background/85 p-0.5 backdrop-blur" role="group" aria-label="Andares">
       {LEVELS.map((v, i) => <button key={v.label} type="button" aria-pressed={lvIdx === i}

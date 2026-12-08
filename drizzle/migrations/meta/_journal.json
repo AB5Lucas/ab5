@@ -1758,6 +1758,13 @@
       "when": 1796746422526,
       "tag": "0250_onboarding_close_unilever_scheduled",
       "breakpoints": true
+    },
+    {
+      "idx": 249,
+      "version": "7",
+      "when": 1796746733186,
+      "tag": "0249_alm_item_delete",
+      "breakpoints": true
     }
   ]
 }

@@ -23,7 +23,12 @@ export const CD_ZONES: CdZone[] = [
 ];
 
 /** Local de um item na maquete (alm_items.cd_spot): ponto em metros no sistema acima + setor; slot = palete da área reservada (0–7). */
-export type CdSpot = { x: number; y: number; z: number; zone: string; slot?: number };
+export type CdSpot = { x: number; y: number; z: number; zone: string; slot?: number; box?: string };
+
+/** Chave da caixa = centro dela em cm (estável enquanto a caixa não muda de lugar na maquete). */
+export const cdBoxKey = (p: { x: number; y: number; z: number }) => `${Math.round(p.x * 100)}:${Math.round(p.y * 100)}:${Math.round(p.z * 100)}`;
+/** Chave do local de um item: a caixa, ou o palete da área reservada. */
+export const cdSpotKey = (s: CdSpot | null) => (s ? s.box ?? (s.slot != null ? `slot:${s.slot}` : null) : null);
 
 /** Centros das 8 posições de palete da área reservada de estoque (faixa amarela): 2 colunas × 4 linhas. */
 export const CD_STOCK_SLOTS = Array.from({ length: 8 }, (_, k) => ({ x: 10.5 + 0.2 + Math.floor(k / 4) * 1.3 + 0.5, z: 1.6 + 0.2 + (k % 4) * 1.2 + 0.5 }));
@@ -51,11 +56,12 @@ export function parseCdSpot(v: unknown): CdSpot | null {
   if (![o["x"], o["y"], o["z"]].every((n) => typeof n === "number" && Number.isFinite(n))) return null;
   const s: CdSpot = { x: o["x"] as number, y: o["y"] as number, z: o["z"] as number, zone: typeof o["zone"] === "string" ? o["zone"] : "" };
   if (typeof o["slot"] === "number") s.slot = o["slot"];
+  if (typeof o["box"] === "string") s.box = o["box"];
   return s;
 }
 
 export const cdSpotLabel = (s: CdSpot | null) => {
   if (!s) return "";
   const z = CD_ZONES.find((x) => x.id === s.zone);
-  return `${z ? z.name : "CD"}${s.slot != null ? ` · palete ${s.slot + 1}` : ""}`;
+  return `${z ? z.name : "CD"}${s.slot != null ? ` · palete ${s.slot + 1}` : s.box ? " · caixa" : ""}`;
 };

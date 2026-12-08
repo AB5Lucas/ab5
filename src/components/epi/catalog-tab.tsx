@@ -1,6 +1,6 @@
 import { lazy, Suspense, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Download, MapPin, Pencil, Plus, Upload } from "lucide-react";
+import { Download, MapPin, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,7 +14,8 @@ import { catalogRowFromSheet, caExpired } from "@/lib/epi-delivery";
 import { brl, fmtQty, ITEM_KINDS, KIND_LABEL, type ItemKind } from "@/lib/almoxarifado-stock";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAlmItems } from "./use-epi";
-import { cdSpotLabel, parseCdSpot, type CdSpot } from "@/lib/almoxarifado-cd-zones";
+import { cdSpotKey, cdSpotLabel, parseCdSpot, type CdSpot } from "@/lib/almoxarifado-cd-zones";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 const CdModel3D = lazy(() => import("@/components/almoxarifado/cd-model-3d"));
 
@@ -32,6 +33,9 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
   const file = useRef<HTMLInputElement>(null);
   const save = useMutation({ mutationFn: async (p: typeof empty) => { const { error } = await sb.rpc("alm_item_save", { _p: { ...p, is_epi: p.kind === "epi" } }); if (error) throw new Error(error.message); },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["alm-items"] }); setForm(null); toast.success("Item salvo"); }, onError: (e: Error) => toast.error(e.message) });
+  const [del, setDel] = useState<{ id: string; name: string } | null>(null);
+  const remove = useMutation({ mutationFn: async (id: string) => { const { error } = await sb.rpc("alm_item_delete", { _id: id }); if (error) throw new Error(error.message); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["alm-items"] }); setDel(null); toast.success("Item excluído"); }, onError: (e: Error) => { setDel(null); toast.error(e.message); } });
   const today = new Date().toISOString().slice(0, 10);
   const t = text.trim().toLowerCase();
   const rows = (items.data ?? []).filter((i) => (!onlyEpi || i.is_epi) && (!t || `${i.code ?? ""} ${i.name} ${i.ca_number ?? ""} ${i.category ?? ""}`.toLowerCase().includes(t)));
@@ -72,7 +76,8 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
           <TableCell>{i.ca_number ?? "—"}</TableCell><TableCell className={exp ? "font-medium text-destructive" : soon ? "font-medium text-amber-600" : ""}>{d(i.ca_valid_until)}{exp ? " (vencido)" : soon ? " (vence em breve)" : ""}</TableCell>
           <TableCell>{i.replace_days ? `${i.replace_days} dias` : "—"}</TableCell><TableCell>{i.min_qty != null ? fmtQty(i.min_qty) : "—"}</TableCell>
           <TableCell className="whitespace-nowrap">{Number(i.avg_cost) ? brl(i.avg_cost) : "—"}</TableCell><TableCell>{i.active ? "Sim" : "Não"}</TableCell>
-          <TableCell>{canEdit && <Button size="icon" variant="ghost" aria-label={`Editar ${i.name}`} onClick={() => setForm({ ...empty, ...Object.fromEntries(Object.entries(i).map(([k, v]) => [k, v ?? ""])), replace_days: i.replace_days ? String(i.replace_days) : "", min_qty: i.min_qty != null ? String(i.min_qty) : "", cd_spot: parseCdSpot(i.cd_spot) } as any)}><Pencil className="h-4 w-4" /></Button>}</TableCell></TableRow>;
+          <TableCell>{canEdit && <Button size="icon" variant="ghost" aria-label={`Editar ${i.name}`} onClick={() => setForm({ ...empty, ...Object.fromEntries(Object.entries(i).map(([k, v]) => [k, v ?? ""])), replace_days: i.replace_days ? String(i.replace_days) : "", min_qty: i.min_qty != null ? String(i.min_qty) : "", cd_spot: parseCdSpot(i.cd_spot) } as any)}><Pencil className="h-4 w-4" /></Button>}
+            {canEdit && <Button size="icon" variant="ghost" aria-label={`Excluir ${i.name}`} className="text-muted-foreground hover:text-destructive" onClick={() => setDel({ id: i.id, name: i.name })}><Trash2 className="h-4 w-4" /></Button>}</TableCell></TableRow>;
       }) : <TableRow><TableCell colSpan={12} className="h-24 text-center text-muted-foreground">{items.isLoading ? "Carregando…" : "Nenhum item. Inclua ou importe uma planilha (baixe o Modelo)."}</TableCell></TableRow>}</TableBody></Table></div>
 
     {form && <Dialog open onOpenChange={(o) => !o && setForm(null)}><DialogContent className="max-w-lg">
@@ -100,17 +105,23 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
       </div>
       <DialogFooter><Button variant="ghost" onClick={() => setForm(null)}>Cancelar</Button><Button disabled={save.isPending} onClick={() => save.mutate(form)}>Salvar</Button></DialogFooter>
     </DialogContent></Dialog>}
+    <AlertDialog open={!!del} onOpenChange={(o) => !o && setDel(null)}><AlertDialogContent>
+      <AlertDialogHeader><AlertDialogTitle>Excluir {del?.name}?</AlertDialogTitle>
+        <AlertDialogDescription>O item sai do catálogo. Se ele já teve movimentação, entrega ou requisição, não pode ser excluído: nesse caso, edite e desmarque Ativo.</AlertDialogDescription></AlertDialogHeader>
+      <AlertDialogFooter><AlertDialogCancel>Cancelar</AlertDialogCancel>
+        <AlertDialogAction disabled={remove.isPending} className="bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={(e) => { e.preventDefault(); if (del) remove.mutate(del.id); }}>Excluir</AlertDialogAction></AlertDialogFooter>
+    </AlertDialogContent></AlertDialog>
     {form && picking !== undefined && <Dialog open onOpenChange={(o) => !o && setPicking(undefined)}><DialogContent className="max-w-5xl">
       <DialogHeader><DialogTitle>Onde fica {form.name.trim() || "o item"}?</DialogTitle>
-        <DialogDescription>Clique no lugar exato na maquete do CD. Na área reservada de estoque (faixa amarela), o item ocupa um palete.</DialogDescription></DialogHeader>
+        <DialogDescription>Clique na caixa onde o item fica. Na área reservada de estoque (faixa amarela), clique no palete. Passe o mouse para ver o que já está em cada caixa.</DialogDescription></DialogHeader>
       <div className="relative h-[60vh] min-h-80 rounded-xl border border-border bg-card">
         <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">Carregando a maquete 3D…</div>}>
-          <CdModel3D onPickSpot={setPicking} pins={picking ? [picking] : []}
-            filled={(items.data ?? []).filter((i) => i.id !== form.id).map((i) => parseCdSpot(i.cd_spot)?.slot).filter((n): n is number => n != null)} />
+          <CdModel3D onPickSpot={setPicking} pins={picking ? [picking] : []} selectedBox={cdSpotKey(picking ?? null)}
+            marks={(items.data ?? []).filter((i) => i.id !== form.id).flatMap((i) => { const k = cdSpotKey(parseCdSpot(i.cd_spot)); return k ? [{ key: k, state: "ok" as const, label: i.name as string }] : []; })} />
         </Suspense></div>
-      <DialogFooter className="items-center sm:justify-between"><span className="text-sm">{picking ? cdSpotLabel(picking) : "Nenhum ponto escolhido"}</span>
+      <DialogFooter className="items-center sm:justify-between"><span className="text-sm">{picking ? cdSpotLabel(picking) : "Nenhuma caixa escolhida"}</span>
         <div className="flex gap-2"><Button variant="ghost" onClick={() => setPicking(undefined)}>Cancelar</Button>
-          <Button disabled={!picking} onClick={() => { setForm({ ...form, cd_spot: picking ?? null }); setPicking(undefined); }}>Usar este local</Button></div></DialogFooter>
+          <Button disabled={!picking} onClick={() => { setForm({ ...form, cd_spot: picking ?? null }); setPicking(undefined); }}>Usar esta caixa</Button></div></DialogFooter>
     </DialogContent></Dialog>}
   </div>;
 }
