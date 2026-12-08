@@ -10,7 +10,7 @@ import { useCompanyRole } from "@/hooks/use-company-role";
 import { useEffect, useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { MENU_GROUPS, isDashboardPath, menuUrlFor } from "@/lib/menu";
+import { MENU_GROUPS, opensModuleDashboard, menuUrlFor } from "@/lib/menu";
 import { useAccess } from "@/hooks/use-access";
 import { useMenuBadges } from "@/hooks/use-nav-badges";
 import { useCurrentUser, ROLE_LABEL } from "@/hooks/use-auth";
@@ -196,7 +196,7 @@ function DesktopRail({ modules, adminItems, current, currentMod, badges }: {
               return (
                 <div key={g.label}>
                   <button type="button" aria-expanded={isOpen}
-                    onClick={() => { const opening = openLabel !== g.label; setOpenMod(opening ? g.label : null); if (opening && g.overview && isDashboardPath(current)) void navigate({ to: g.overview as never }); }}
+                    onClick={() => { const opening = openLabel !== g.label; setOpenMod(opening ? g.label : null); if (opening && opensModuleDashboard(g, current)) void navigate({ to: g.overview as never }); }}
                     className={cn(rowBase, active ? "bg-foreground/[0.09] font-semibold text-foreground dark:bg-white/15" : "text-foreground/80 hover:bg-white/70 hover:shadow-sm dark:hover:bg-white/10")}>
                     <span className={iconWrap(active)}><g.icon className="h-4 w-4" /></span>
                     <span className={cn(fade, expanded && "flex-1", "truncate text-left font-medium")}>{g.label}</span>

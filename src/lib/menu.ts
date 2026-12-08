@@ -203,3 +203,7 @@ export function menuUrlFor(pathname: string): string | null {
  * de dentro de uma página, o clique só abre a lista de páginas do módulo (08/12).
  */
 export const isDashboardPath = (path: string) => path === "/dashboard" || MENU_GROUPS.some((g) => g.overview === path);
+/** Ao clicar no título de um módulo, abre o dashboard dele, exceto quando já se está numa página desse módulo (aí só abre a lista). */
+export const opensModuleDashboard = (g: MenuGroup, path: string) =>
+  !!g.overview && path !== g.overview &&
+  (isDashboardPath(path) || !g.items.some((i) => path === i.url || path.startsWith(i.url + "/")));

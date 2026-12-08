@@ -7,7 +7,7 @@
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { LayoutList, Search, Settings } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MENU_GROUPS, isDashboardPath, menuUrlFor } from "@/lib/menu";
+import { MENU_GROUPS, opensModuleDashboard, menuUrlFor } from "@/lib/menu";
 import { useAccess } from "@/hooks/use-access";
 import { useMenuBadges } from "@/hooks/use-nav-badges";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -102,8 +102,8 @@ export function TopMenu() {
                   if (hover === g.label) { setHover(null); return; }
                   setHover(g.label);
                   // Título com dashboard: abre o dashboard e mantém a barra de páginas aberta.
-                  // De dentro de uma página só abre a lista; de um dashboard, abre o dashboard do módulo.
-                  if (g.overview && current !== g.overview && isDashboardPath(current)) { keepOpen.current = true; navigate({ to: g.overview as never }); }
+                  // Dentro de uma página do próprio módulo só abre a lista; de qualquer outro lugar, abre o dashboard.
+                  if (opensModuleDashboard(g, current)) { keepOpen.current = true; navigate({ to: g.overview as never }); }
                 }}
                 className={cn("relative z-10 flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium outline-none [-webkit-tap-highlight-color:transparent] transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-foreground/30",
                   active ? "text-background" : hover === g.label ? "text-foreground" : "text-foreground/65 hover:text-foreground")}>
