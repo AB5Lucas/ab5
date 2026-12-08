@@ -85,7 +85,7 @@ export function warehouseLayout(locs: Loc[]) {
 }
 
 export type StockRow = { warehouse_id: string; item_id: string; qty: number; min_qty: number | null; location_id: string | null };
-export type ItemRow = { id: string; name: string; code: string | null; unit: string; kind: ItemKind; avg_cost: number; min_qty: number | null; active: boolean };
+export type ItemRow = { id: string; name: string; code: string | null; unit: string; kind: ItemKind; avg_cost: number; min_qty: number | null; active: boolean; cd_spot?: unknown };
 
 /** Mínimo vale o do almoxarifado; sem ele, o padrão do item. Abaixo = saldo menor que o mínimo (mínimo > 0). */
 export const effectiveMin = (s: Pick<StockRow, "min_qty">, it?: Pick<ItemRow, "min_qty"> | null) => Number(s.min_qty ?? it?.min_qty ?? 0);

@@ -1,19 +1,19 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Lock, Search, X } from "lucide-react";
+import { Lock, MapPin, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Big, HoverBars, OverviewCard } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
 import { useAlmRequests, useWarehouses } from "@/components/almoxarifado/use-alm";
-import { useLocations, useMaintenance, useMovements, useStock, useStockReader, useToolboxes } from "@/components/almoxarifado/use-stock";
+import { useMaintenance, useMovements, useStock, useStockReader, useToolboxes } from "@/components/almoxarifado/use-stock";
 import { useAlmItems } from "@/components/epi/use-epi";
 import { todayISO } from "@/components/compras/sc-shared";
-import { brl, consumption, fmtQty, isBelowMin, KIND_LABEL, lastMonths, matches, patrimonySplit, quantitySummary, type ItemKind, type ItemRow, type Loc, type StockRow } from "@/lib/almoxarifado-stock";
+import { brl, consumption, fmtQty, isBelowMin, KIND_LABEL, lastMonths, matches, patrimonySplit, quantitySummary, type ItemKind, type ItemRow, type StockRow } from "@/lib/almoxarifado-stock";
 import { deadlineState, requestStatus } from "@/lib/almoxarifado";
 import { cn } from "@/lib/utils";
-import { CD_LEVEL_LABEL, CD_ZONES } from "@/lib/almoxarifado-cd-zones";
+import { CD_LEVEL_LABEL, CD_ZONES, cdSpotLabel, parseCdSpot, type CdSpot } from "@/lib/almoxarifado-cd-zones";
 
 const CdModel3D = lazy(() => import("@/components/almoxarifado/cd-model-3d"));
 
@@ -36,7 +36,7 @@ function Page() {
 
 function Overview() {
   const today = todayISO(); const months = lastMonths(today, 6);
-  const whs = useWarehouses(); const items = useAlmItems(); const stock = useStock(); const locs = useLocations();
+  const whs = useWarehouses(); const items = useAlmItems(); const stock = useStock();
   const moves = useMovements(`${months[0]}-01`); const reqs = useAlmRequests(); const boxes = useToolboxes(); const maint = useMaintenance();
   const [wh, setWh] = useState<string>("all");
 
@@ -133,33 +133,36 @@ function Overview() {
       </OverviewCard>
     </div>
 
-    <MapView whId={cd?.id ?? ""} whName={cd?.name ?? "CD"} itemMap={itemMap} locs={locs.data ?? []} stock={stock.data ?? []} />
+    <MapView whId={cd?.id ?? ""} whName={cd?.name ?? "CD"} itemMap={itemMap} stock={stock.data ?? []} />
 
   </div>;
 }
 
-function MapView({ whId, whName, itemMap, locs, stock }: { whId: string; whName: string; itemMap: Map<string, ItemRow>; locs: Loc[]; stock: StockRow[] }) {
-  const [q, setQ] = useState(""); const [zone, setZone] = useState<string | null>(null);
-  const locCode = useMemo(() => new Map(locs.filter((l) => l.warehouse_id === whId).map((l) => [l.id, l.code])), [locs, whId]);
-  const rows = useMemo(() => stock.filter((s) => s.warehouse_id === whId && Number(s.qty) > 0), [stock, whId]);
+function MapView({ whId, whName, itemMap, stock }: { whId: string; whName: string; itemMap: Map<string, ItemRow>; stock: StockRow[] }) {
+  const [q, setQ] = useState(""); const [zone, setZone] = useState<string | null>(null); const [item, setItem] = useState<string | null>(null);
+  const qtyOf = useMemo(() => new Map(stock.filter((s) => s.warehouse_id === whId).map((s) => [s.item_id, s] as const)), [stock, whId]);
+  // Item com local marcado no cadastro (alm_items.cd_spot)
+  const spots = useMemo(() => { const m = new Map<string, CdSpot>(); for (const it of itemMap.values()) { const s = parseCdSpot(it.cd_spot); if (s && it.active) m.set(it.id, s); } return m; }, [itemMap]);
+  const filled = useMemo(() => [...spots.values()].map((s) => s.slot).filter((n): n is number => n != null), [spots]);
   const term = q.trim();
   const zones = term ? CD_ZONES.filter((z) => matches(`${z.name} ${z.txt}`, term)) : CD_ZONES;
-  const found = term ? rows.filter((s) => { const it = itemMap.get(s.item_id); return it && matches(`${it.code ?? ""} ${it.name} ${locCode.get(s.location_id ?? "") ?? ""}`, term); }).slice(0, 60) : [];
+  const found = term ? [...itemMap.values()].filter((it) => it.active && matches(`${it.code ?? ""} ${it.name}`, term))
+    .sort((a, b) => Number(spots.has(b.id)) - Number(spots.has(a.id)) || a.name.localeCompare(b.name)).slice(0, 60) : [];
+  const pins = item ? [spots.get(item)].filter((s): s is CdSpot => !!s) : found.map((it) => spots.get(it.id)).filter((s): s is CdSpot => !!s).slice(0, 20);
   const sel = CD_ZONES.find((z) => z.id === zone);
-  const search = (v: string) => { setQ(v); const t = v.trim(); const first = t.length >= 3 ? CD_ZONES.find((z) => matches(`${z.name} ${z.txt}`, t)) : undefined; if (first) setZone(first.id); };
   const groups = [...new Set(zones.map((z) => z.g))];
 
   return <section className="grid flex-1 gap-3 rounded-2xl border border-border bg-card p-3 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[minmax(0,1fr)]" aria-label="Maquete 3D do CD">
     <div className="relative min-h-[28rem]"><div className="absolute inset-0">
       <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">Carregando a maquete 3D…</div>}>
-        <CdModel3D selected={zone} onSelect={setZone} />
+        <CdModel3D selected={zone} onSelect={(z) => { setZone(z); setItem(null); }} pins={pins} filled={filled} />
       </Suspense></div>
       <p className="pointer-events-none absolute left-2 top-2 rounded-md bg-background/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur">
         <span className="font-medium text-foreground">{whName}</span> · 16 × 12 m · arraste para girar, clique num setor</p>
     </div>
     <aside className="flex min-h-0 flex-col gap-2">
       <div className="relative"><Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-        <Input value={q} onChange={(e) => search(e.target.value)} placeholder="Buscar item ou setor" className="pl-8" aria-label="Buscar item ou setor do CD" /></div>
+        <Input value={q} onChange={(e) => { setQ(e.target.value); setItem(null); setZone(null); }} placeholder="Buscar item ou setor" className="pl-8" aria-label="Buscar item ou setor do CD" /></div>
       {sel && <div className="rounded-lg border border-border p-2.5">
         <p className="flex items-start justify-between gap-2 text-sm font-semibold">{sel.name}
           <button type="button" aria-label="Limpar setor" className="text-muted-foreground hover:text-foreground" onClick={() => setZone(null)}><X className="h-4 w-4" /></button></p>
@@ -167,23 +170,24 @@ function MapView({ whId, whName, itemMap, locs, stock }: { whId: string; whName:
         <span className="mt-1.5 inline-block rounded-full border border-border px-2 text-[10px] text-muted-foreground">{CD_LEVEL_LABEL[sel.lvl]}</span>
       </div>}
       <div className="min-h-0 flex-1 overflow-y-auto text-sm">
+        {term && <>
+          <p className="px-1 pb-1 pt-1 text-[11px] text-muted-foreground">Itens</p>
+          <ul className="space-y-1">{found.map((it) => { const s = qtyOf.get(it.id); const spot = spots.get(it.id);
+            return <li key={it.id}><button type="button" disabled={!spot} aria-pressed={item === it.id} onClick={() => setItem(item === it.id ? null : it.id)}
+              className={cn("w-full rounded-md border border-border px-2 py-1.5 text-left enabled:hover:bg-muted", item === it.id && "border-foreground", s && isBelowMin(s, it) && "border-amber-500/60")}>
+              <span className="flex items-center gap-1.5 font-medium"><span className="truncate">{it.name}</span>{spot && <MapPin className="h-3.5 w-3.5 shrink-0 text-red-600" aria-label="Com local na maquete" />}</span>
+              <span className="flex justify-between gap-2 text-xs text-muted-foreground"><span className="truncate">{spot ? cdSpotLabel(spot) : "Local não marcado no cadastro"}</span>
+                <span className="shrink-0">{s ? `${fmtQty(s.qty)} ${it.unit}` : "sem saldo"}</span></span>
+            </button></li>; })}</ul>
+          {!found.length && <p className="px-1 py-2 text-xs text-muted-foreground">Nenhum item encontrado.</p>}
+        </>}
         {groups.map((g) => <div key={g}>
           <p className="px-1 pb-1 pt-2 text-[11px] text-muted-foreground">{g}</p>
-          {zones.filter((z) => z.g === g).map((z) => <button key={z.id} type="button" aria-pressed={zone === z.id} onClick={() => setZone(zone === z.id ? null : z.id)}
+          {zones.filter((z) => z.g === g).map((z) => <button key={z.id} type="button" aria-pressed={zone === z.id} onClick={() => { setZone(zone === z.id ? null : z.id); setItem(null); }}
             className={cn("flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left", zone === z.id ? "bg-foreground text-background" : "hover:bg-muted")}>
             <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full border border-current text-[10px] opacity-70">{CD_ZONES.indexOf(z) + 1}</span>
             <span className="truncate">{z.name}</span></button>)}
         </div>)}
-        {term && <>
-          <p className="px-1 pb-1 pt-3 text-[11px] text-muted-foreground">Itens no estoque do {whName}</p>
-          <ul className="space-y-1">{found.map((s) => { const it = itemMap.get(s.item_id)!; const loc = locCode.get(s.location_id ?? "");
-            return <li key={s.item_id} className={cn("rounded-md border border-border px-2 py-1.5", isBelowMin(s, it) && "border-amber-500/60")}>
-              <span className="block truncate font-medium">{it.name}</span>
-              <span className="flex justify-between text-xs text-muted-foreground"><span>{it.code ?? KIND_LABEL[it.kind]}</span><span>{fmtQty(s.qty)} {it.unit} · {loc ?? "sem posição"}</span></span>
-            </li>; })}</ul>
-          {!found.length && <p className="px-1 py-2 text-xs text-muted-foreground">Nenhum item com saldo encontrado.</p>}
-          {!zones.length && !found.length && <p className="px-1 text-xs text-muted-foreground">Nenhum setor encontrado.</p>}
-        </>}
       </div>
     </aside>
   </section>;

@@ -1737,6 +1737,13 @@
       "when": 1796737782297,
       "tag": "0247_onboarding_cristalia_jag_to_ita",
       "breakpoints": true
+    },
+    {
+      "idx": 248,
+      "version": "7",
+      "when": 1796741175304,
+      "tag": "0248_alm_item_cd_spot",
+      "breakpoints": true
     }
   ]
 }

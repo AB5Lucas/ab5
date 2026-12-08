@@ -21,3 +21,41 @@ export const CD_ZONES: CdZone[] = [
   { id: "andar2", g: "Bloco de andaime", name: "2º andar", lvl: 2, b: [0, H1, 0, 6, H2, 10], txt: "Corredor sobre pranchas metálicas: cinturões e talabartes pendurados ao lado da escada, cintas de elevação, cestos aramados, enxadas e pás, sacarias e caixas plásticas. Escada sobe para o 3º." },
   { id: "andar3", g: "Bloco de andaime", name: "3º andar", lvl: 3, b: [0, H2, 0, 6, H3, 10], txt: "Debaixo do telhado: estantes de tubo com caixas (Econopot, Henry), maleta Hilti, maletas de ferramentas, caixas plásticas azuis e tubos guardados." },
 ];
+
+/** Local de um item na maquete (alm_items.cd_spot): ponto em metros no sistema acima + setor; slot = palete da área reservada (0–7). */
+export type CdSpot = { x: number; y: number; z: number; zone: string; slot?: number };
+
+/** Centros das 8 posições de palete da área reservada de estoque (faixa amarela): 2 colunas × 4 linhas. */
+export const CD_STOCK_SLOTS = Array.from({ length: 8 }, (_, k) => ({ x: 10.5 + 0.2 + Math.floor(k / 4) * 1.3 + 0.5, z: 1.6 + 0.2 + (k % 4) * 1.2 + 0.5 }));
+
+const inBox = (z: CdZone, p: { x: number; y: number; z: number }, tol = 0.15) =>
+  p.x >= z.b[0] - tol && p.x <= z.b[3] + tol && p.y >= z.b[1] - tol && p.y <= z.b[4] + tol && p.z >= z.b[2] - tol && p.z <= z.b[5] + tol;
+const vol = (z: CdZone) => (z.b[3] - z.b[0]) * (z.b[4] - z.b[1]) * (z.b[5] - z.b[2]);
+
+/** Setor de um ponto (o menor que o contém); na área reservada, encaixa no palete mais próximo. Fora de setor: zone "". */
+export function cdSpotAt(p: { x: number; y: number; z: number }): CdSpot {
+  const zone = CD_ZONES.filter((z) => inBox(z, p)).sort((a, b) => vol(a) - vol(b))[0];
+  const r = (n: number) => Math.round(n * 100) / 100;
+  if (zone?.id === "estoque") {
+    let slot = 0, best = Infinity;
+    CD_STOCK_SLOTS.forEach((s, i) => { const d = Math.hypot(s.x - p.x, s.z - p.z); if (d < best) { best = d; slot = i; } });
+    const s = CD_STOCK_SLOTS[slot]!; return { x: r(s.x), y: 0.2, z: r(s.z), zone: zone.id, slot };
+  }
+  return { x: r(p.x), y: r(p.y), z: r(p.z), zone: zone?.id ?? "" };
+}
+
+/** Lê o jsonb do banco; qualquer coisa fora do formato vira null. */
+export function parseCdSpot(v: unknown): CdSpot | null {
+  if (!v || typeof v !== "object") return null;
+  const o = v as Record<string, unknown>;
+  if (![o["x"], o["y"], o["z"]].every((n) => typeof n === "number" && Number.isFinite(n))) return null;
+  const s: CdSpot = { x: o["x"] as number, y: o["y"] as number, z: o["z"] as number, zone: typeof o["zone"] === "string" ? o["zone"] : "" };
+  if (typeof o["slot"] === "number") s.slot = o["slot"];
+  return s;
+}
+
+export const cdSpotLabel = (s: CdSpot | null) => {
+  if (!s) return "";
+  const z = CD_ZONES.find((x) => x.id === s.zone);
+  return `${z ? z.name : "CD"}${s.slot != null ? ` · palete ${s.slot + 1}` : ""}`;
+};

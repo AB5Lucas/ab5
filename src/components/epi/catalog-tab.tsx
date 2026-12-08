@@ -1,6 +1,6 @@
-import { useRef, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Download, Pencil, Plus, Upload } from "lucide-react";
+import { Download, MapPin, Pencil, Plus, Upload } from "lucide-react";
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,10 +14,13 @@ import { catalogRowFromSheet, caExpired } from "@/lib/epi-delivery";
 import { brl, fmtQty, ITEM_KINDS, KIND_LABEL, type ItemKind } from "@/lib/almoxarifado-stock";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAlmItems } from "./use-epi";
+import { cdSpotLabel, parseCdSpot, type CdSpot } from "@/lib/almoxarifado-cd-zones";
+
+const CdModel3D = lazy(() => import("@/components/almoxarifado/cd-model-3d"));
 
 const sb = supabase as any;
 const d = (s: string | null) => s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : "—";
-const empty = { id: "", code: "", name: "", unit: "UN", category: "", kind: "epi" as ItemKind, is_epi: true, ca_number: "", ca_valid_until: "", replace_days: "", min_qty: "", active: true };
+const empty = { id: "", code: "", name: "", unit: "UN", category: "", kind: "epi" as ItemKind, is_epi: true, ca_number: "", ca_valid_until: "", replace_days: "", min_qty: "", active: true, cd_spot: null as CdSpot | null };
 const in30 = () => { const t = new Date(); t.setDate(t.getDate() + 30); return t.toISOString().slice(0, 10); };
 
 /** general: catálogo inteiro do almoxarifado (Itens); sem ele, a aba da Entrega de EPI (começa só com EPIs). */
@@ -25,6 +28,7 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
   const qc = useQueryClient(); const items = useAlmItems();
   const [text, setText] = useState(""); const [onlyEpi, setOnlyEpi] = useState(!general);
   const [form, setForm] = useState<typeof empty | null>(null);
+  const [picking, setPicking] = useState<CdSpot | null | undefined>(undefined); // undefined = maquete fechada
   const file = useRef<HTMLInputElement>(null);
   const save = useMutation({ mutationFn: async (p: typeof empty) => { const { error } = await sb.rpc("alm_item_save", { _p: { ...p, is_epi: p.kind === "epi" } }); if (error) throw new Error(error.message); },
     onSuccess: () => { qc.invalidateQueries({ queryKey: ["alm-items"] }); setForm(null); toast.success("Item salvo"); }, onError: (e: Error) => toast.error(e.message) });
@@ -68,7 +72,7 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
           <TableCell>{i.ca_number ?? "—"}</TableCell><TableCell className={exp ? "font-medium text-destructive" : soon ? "font-medium text-amber-600" : ""}>{d(i.ca_valid_until)}{exp ? " (vencido)" : soon ? " (vence em breve)" : ""}</TableCell>
           <TableCell>{i.replace_days ? `${i.replace_days} dias` : "—"}</TableCell><TableCell>{i.min_qty != null ? fmtQty(i.min_qty) : "—"}</TableCell>
           <TableCell className="whitespace-nowrap">{Number(i.avg_cost) ? brl(i.avg_cost) : "—"}</TableCell><TableCell>{i.active ? "Sim" : "Não"}</TableCell>
-          <TableCell>{canEdit && <Button size="icon" variant="ghost" aria-label={`Editar ${i.name}`} onClick={() => setForm({ ...empty, ...Object.fromEntries(Object.entries(i).map(([k, v]) => [k, v ?? ""])), replace_days: i.replace_days ? String(i.replace_days) : "", min_qty: i.min_qty != null ? String(i.min_qty) : "" } as any)}><Pencil className="h-4 w-4" /></Button>}</TableCell></TableRow>;
+          <TableCell>{canEdit && <Button size="icon" variant="ghost" aria-label={`Editar ${i.name}`} onClick={() => setForm({ ...empty, ...Object.fromEntries(Object.entries(i).map(([k, v]) => [k, v ?? ""])), replace_days: i.replace_days ? String(i.replace_days) : "", min_qty: i.min_qty != null ? String(i.min_qty) : "", cd_spot: parseCdSpot(i.cd_spot) } as any)}><Pencil className="h-4 w-4" /></Button>}</TableCell></TableRow>;
       }) : <TableRow><TableCell colSpan={12} className="h-24 text-center text-muted-foreground">{items.isLoading ? "Carregando…" : "Nenhum item. Inclua ou importe uma planilha (baixe o Modelo)."}</TableCell></TableRow>}</TableBody></Table></div>
 
     {form && <Dialog open onOpenChange={(o) => !o && setForm(null)}><DialogContent className="max-w-lg">
@@ -86,9 +90,27 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
           <AlmField label="Validade do CA" id="f-cav"><Input id="f-cav" type="date" value={form.ca_valid_until} onChange={(e) => setForm({ ...form, ca_valid_until: e.target.value })} /></AlmField>
           <AlmField label="Troca a cada (dias)" id="f-rd"><Input id="f-rd" inputMode="numeric" value={form.replace_days} onChange={(e) => setForm({ ...form, replace_days: e.target.value.replace(/\D/g, "") })} /></AlmField>
         </>}
+        <div className="space-y-1 sm:col-span-2"><span className="text-sm font-medium">Local no CD</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setPicking(form.cd_spot ?? null)}><MapPin className="mr-1 h-4 w-4" />{form.cd_spot ? "Trocar na maquete" : "Marcar na maquete"}</Button>
+            {form.cd_spot ? <><span className="text-sm">{cdSpotLabel(form.cd_spot)}</span><button type="button" className="text-xs text-muted-foreground underline" onClick={() => setForm({ ...form, cd_spot: null })}>tirar</button></>
+              : <span className="text-xs text-muted-foreground">Sem local marcado</span>}
+          </div></div>
         <label className="flex items-center gap-2 text-sm"><Checkbox checked={form.active} onCheckedChange={(v) => setForm({ ...form, active: !!v })} />Ativo</label>
       </div>
       <DialogFooter><Button variant="ghost" onClick={() => setForm(null)}>Cancelar</Button><Button disabled={save.isPending} onClick={() => save.mutate(form)}>Salvar</Button></DialogFooter>
+    </DialogContent></Dialog>}
+    {form && picking !== undefined && <Dialog open onOpenChange={(o) => !o && setPicking(undefined)}><DialogContent className="max-w-5xl">
+      <DialogHeader><DialogTitle>Onde fica {form.name.trim() || "o item"}?</DialogTitle>
+        <DialogDescription>Clique no lugar exato na maquete do CD. Na área reservada de estoque (faixa amarela), o item ocupa um palete.</DialogDescription></DialogHeader>
+      <div className="relative h-[60vh] min-h-80 rounded-xl border border-border bg-card">
+        <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">Carregando a maquete 3D…</div>}>
+          <CdModel3D onPickSpot={setPicking} pins={picking ? [picking] : []}
+            filled={(items.data ?? []).filter((i) => i.id !== form.id).map((i) => parseCdSpot(i.cd_spot)?.slot).filter((n): n is number => n != null)} />
+        </Suspense></div>
+      <DialogFooter className="items-center sm:justify-between"><span className="text-sm">{picking ? cdSpotLabel(picking) : "Nenhum ponto escolhido"}</span>
+        <div className="flex gap-2"><Button variant="ghost" onClick={() => setPicking(undefined)}>Cancelar</Button>
+          <Button disabled={!picking} onClick={() => { setForm({ ...form, cd_spot: picking ?? null }); setPicking(undefined); }}>Usar este local</Button></div></DialogFooter>
     </DialogContent></Dialog>}
   </div>;
 }

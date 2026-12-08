@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { CD_H, CD_LEVEL_LABEL, CD_ZONES, type CdLevel } from "@/lib/almoxarifado-cd-zones";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { CD_H, CD_LEVEL_LABEL, CD_STOCK_SLOTS, CD_ZONES, cdSpotAt, type CdLevel, type CdSpot } from "@/lib/almoxarifado-cd-zones";
 import { cn } from "@/lib/utils";
 
 type V3 = [number, number, number];
 type Along = (a: number, b: number, w: number, h: number, d: number, c: string, y: number) => THREE.Mesh;
 type Fill = (a: number, w: number, y: number, h: number, along: Along, dep: number, li: number) => void;
-type Api = { select: (id: string | null, fly: boolean) => void; level: (l: CdLevel, focus: boolean) => void; home: () => void; top: () => void };
+type Api = { select: (id: string | null, fly: boolean) => void; level: (l: CdLevel, focus: boolean) => void; home: () => void; top: () => void; pins: (s: CdSpot[], fly: boolean) => void; filled: (slots: number[]) => void };
 
 const HOME = { p: new THREE.Vector3(4, 9, 13.5), t: new THREE.Vector3(0.5, 1.8, -0.5) };
 const LEVELS: { label: string; l: CdLevel; focus: boolean }[] = [
@@ -18,21 +19,30 @@ const isDark = () => document.documentElement.classList.contains("dark");
 /**
  * Maquete 3D do CD (16 × 12 m): galpão alto de 10 × 12 m e bloco de andaime de 6 × 10 m com três andares.
  * Montada a partir das fotos do almoxarifado; setores em lib/almoxarifado-cd-zones.ts.
- * Clique num setor chama onSelect; selected vindo de fora destaca o setor e leva a câmera até ele.
+ * - selected/onSelect: setor destacado (caixa); vindo de fora, a câmera vai até ele.
+ * - pins: locais de itens (alm_items.cd_spot), marcados com um pino; a câmera vai até o primeiro.
+ * - filled: paletes da área reservada que já têm item cadastrado (aparecem ocupados).
+ * - onPickSpot: modo de marcar — o clique devolve o ponto clicado (na área reservada, o palete).
+ * Desempenho: carregada sob demanda; peças fixas juntas por material (poucas chamadas de desenho), sombra calculada uma vez
+ * e só redesenha quando algo muda (câmera, voo, pino); parada fora da tela ou com a aba escondida.
  */
-export default function CdModel3D({ selected, onSelect, className }: { selected: string | null; onSelect: (id: string | null) => void; className?: string }) {
+export default function CdModel3D({ selected = null, onSelect, pins = [], filled = [], onPickSpot, className }: {
+  selected?: string | null; onSelect?: (id: string | null) => void; pins?: CdSpot[]; filled?: number[]; onPickSpot?: (s: CdSpot) => void; className?: string;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
-  const pickCb = useRef(onSelect); pickCb.current = onSelect;
+  const selectCb = useRef(onSelect); selectCb.current = onSelect;
+  const pickCb = useRef(onPickSpot); pickCb.current = onPickSpot;
   const fromClick = useRef(false);
+  const init = useRef({ selected, pins, filled }); init.current = { selected, pins, filled };
   const [lvIdx, setLvIdx] = useState(0);
 
   useEffect(() => {
     const el = host.current!;
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-    renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
-    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio));
+    renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
     renderer.setClearColor(0x000000, 0);
     el.prepend(renderer.domElement);
     renderer.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%;display:block";
@@ -125,7 +135,7 @@ export default function CdModel3D({ selected, onSelect, className }: { selected:
     box(9.25, 0, 11.5, 0.6, 1.05, 0.42, "#d6d6d4"); box(9.25, 1.05, 11.5, 0.6, 0.2, 0.42, "#bdbdbb");
   
     // Bloco de andaime — térreo
-    const steps = (x: number, z0: number, z1: number, y0: number, y1: number) => { const n = 13; for (let i = 0; i < n; i++) box(x, y0 + (i + 1) * (y1 - y0) / n - 0.05, z0 + (i * (z1 - z0)) / n, 1.0, 0.05, Math.abs(z1 - z0) / n * 0.9 * Math.sign(z1 - z0) || 0.2, C.deck); };
+    const steps = (x: number, z0: number, z1: number, y0: number, y1: number) => { const n = 13, dz = (z1 - z0) / n; for (let i = 0; i < n; i++) { const za = z0 + i * dz; box(x, y0 + (i + 1) * (y1 - y0) / n - 0.05, Math.min(za, za + dz * 0.9), 1.0, 0.05, Math.abs(dz) * 0.9, C.deck); } };
     steps(0.2, 9.6, 5.8, 0, H1); // na frente do bloco, sobe para o fundo como a de cima
     // galões de água embaixo da escada
   for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) { const g = new THREE.Mesh(galGeo, mat("#6f9fcf", { transparent: true, opacity: 0.8, roughness: 0.3 })); g.position.set(0.4 + i * 0.32, 0.25, 6.1 + j * 0.32); add(g); }
@@ -174,6 +184,61 @@ export default function CdModel3D({ selected, onSelect, className }: { selected:
     }
   
 
+    // Desempenho: junta as peças fixas de cada andar por material (de ~1.500 objetos para algumas dezenas de desenhos).
+    const solids: THREE.Object3D[] = [];
+    for (const lv of [1, 2, 3] as CdLevel[]) {
+      const groups = new Map<THREE.Material, THREE.BufferGeometry[]>(); const keep: THREE.Object3D[] = [];
+      for (const o of layers[lv]) {
+        if (!(o instanceof THREE.Mesh) || o instanceof THREE.InstancedMesh) { keep.push(o); solids.push(o); continue; }
+        o.updateMatrix(); const g = (o.geometry as THREE.BufferGeometry).clone().applyMatrix4(o.matrix);
+        const m = o.material as THREE.Material; const list = groups.get(m) ?? []; list.push(g); groups.set(m, list); root.remove(o);
+      }
+      for (const [m, gs] of groups) {
+        const merged = mergeGeometries(gs); for (const g of gs) g.dispose(); if (!merged) continue; track(merged);
+        const mesh = new THREE.Mesh(merged, m); mesh.castShadow = !m.transparent; mesh.receiveShadow = true;
+        root.add(mesh); keep.push(mesh); solids.push(mesh);
+      }
+      layers[lv] = keep;
+    }
+
+    let dirty = true; const invalidate = () => { dirty = true; };
+    const reshadow = () => { renderer.shadowMap.needsUpdate = true; dirty = true; };
+
+    // Paletes ocupados da área reservada (itens cadastrados nela)
+    const stockG = new THREE.Group(); root.add(stockG); layers[1].push(stockG);
+    const setFilled = (slots: number[]) => {
+      stockG.clear();
+      for (const k of new Set(slots)) {
+        const s = CD_STOCK_SLOTS[k]; if (!s) continue;
+        const part = (x: number, y: number, z: number, w: number, h: number, d: number, c: string) => { const m = new THREE.Mesh(BOX, mat(c)); m.scale.set(w, h, d); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; stockG.add(m); };
+        part(s.x, 0, s.z, 0.95, 0.12, 0.95, C.wood);
+        part(s.x, 0.12, s.z, 0.85, 0.45, 0.85, C.card); part(s.x - 0.12, 0.57, s.z + 0.05, 0.55, 0.35, 0.6, C.card2);
+      }
+      reshadow();
+    };
+
+    // Pinos dos itens procurados
+    const pinMat = track(new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xdc2626, emissiveIntensity: 0.35 }));
+    const ringMat = track(new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.5, depthWrite: false }));
+    const coneGeo = track(new THREE.ConeGeometry(0.16, 0.42, 18)), ballGeo = track(new THREE.SphereGeometry(0.16, 18, 12)), ringGeo = track(new THREE.RingGeometry(0.22, 0.3, 32));
+    const pinG = new THREE.Group(); root.add(pinG);
+    let pulseUntil = 0; // o pino pulsa só por alguns segundos; depois a maquete para de redesenhar
+    const setPins = (spots: CdSpot[], go: boolean) => {
+      pinG.clear(); pulseUntil = performance.now() + 5000;
+      for (const p of spots) {
+        const g = new THREE.Group(); g.position.set(p.x, p.y, p.z);
+        const cone = new THREE.Mesh(coneGeo, pinMat); cone.rotation.x = Math.PI; cone.position.y = 0.45; g.add(cone);
+        const ball = new THREE.Mesh(ballGeo, pinMat); ball.position.y = 0.74; g.add(ball);
+        const ring = new THREE.Mesh(ringGeo, ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; ring.userData["ring"] = true; g.add(ring);
+        pinG.add(g);
+      }
+      const top = Math.max(0, ...spots.map((p) => (p.y >= H2 - 0.1 ? 3 : p.y >= H1 - 0.1 ? 2 : 1))) as CdLevel | 0;
+      if (top && top > level) { setLevel(top, false); setLvIdx(top === 3 ? 0 : top); }
+      const f = spots[0];
+      if (go && f) { const t = new THREE.Vector3(f.x, f.y + 0.4, f.z).add(root.position); const dir = cam.position.clone().sub(ctl.target).normalize(); flyTo(t, t.clone().add(dir.multiplyScalar(8))); }
+      dirty = true;
+    };
+
     // Setores clicáveis (volumes invisíveis) e realce
     const pickMat = track(new THREE.MeshBasicMaterial({ visible: false }));
     const hlMat = track(new THREE.MeshBasicMaterial({ color: 0x18181a, transparent: true, opacity: 0.08, depthWrite: false }));
@@ -185,57 +250,72 @@ export default function CdModel3D({ selected, onSelect, className }: { selected:
 
     type Fly = { t0: number; fromP: THREE.Vector3; fromT: THREE.Vector3; toP: THREE.Vector3; toT: THREE.Vector3; dur?: number | undefined };
     let fly: Fly | null = null;
-    const flyTo = (toT: THREE.Vector3, toP: THREE.Vector3, dur?: number) => { fly = { t0: performance.now(), fromP: cam.position.clone(), fromT: ctl.target.clone(), toT, toP, dur }; };
-    const setLevel = (l: CdLevel, focus: boolean) => {
+    function flyTo(toT: THREE.Vector3, toP: THREE.Vector3, dur?: number) { fly = { t0: performance.now(), fromP: cam.position.clone(), fromT: ctl.target.clone(), toT, toP, dur }; }
+    function setLevel(l: CdLevel, focus: boolean) {
       level = l;
       for (const k of [1, 2, 3] as CdLevel[]) for (const m of layers[k]) m.visible = k <= l;
       pick.forEach((m, i) => { m.userData["off"] = CD_ZONES[i]!.lvl > l; });
       if (focus) { const t = new THREE.Vector3(3.5, [0, 0, H1, H2][l]! + 0.6, 5).add(root.position); flyTo(t, t.clone().add(new THREE.Vector3(11, 10, 13))); }
-    };
+      reshadow();
+    }
     const select = (id: string | null, go: boolean) => {
       const i = CD_ZONES.findIndex((z) => z.id === id);
-      if (i < 0) { hl.visible = hlEdge.visible = false; return; }
+      if (i < 0) { hl.visible = hlEdge.visible = false; dirty = true; return; }
       const z = CD_ZONES[i]!, p = pick[i]!;
       hl.position.copy(p.position); hl.scale.copy(p.scale).multiplyScalar(1.01); hlEdge.position.copy(hl.position); hlEdge.scale.copy(hl.scale); hl.visible = hlEdge.visible = true;
       if (z.lvl > level) { setLevel(z.lvl, false); setLvIdx(z.lvl === 3 ? 0 : z.lvl); }
       if (go) { const t = p.position.clone().add(root.position); const dir = cam.position.clone().sub(ctl.target).normalize(); flyTo(t, t.clone().add(dir.multiplyScalar(Math.max(9, p.scale.length() * 1.6)))); }
+      dirty = true;
     };
     api.current = {
-      select, level: setLevel,
+      select, level: setLevel, pins: setPins, filled: setFilled,
       home: () => flyTo(HOME.t.clone(), HOME.p.clone()),
       top: () => flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.01, 30, 2)),
     };
     const onStart = () => { fly = null; };
-    ctl.addEventListener("start", onStart);
+    ctl.addEventListener("start", onStart); ctl.addEventListener("change", invalidate);
 
-    // Mouse: nome do setor ao passar e clique para escolher
+    // Mouse: nome do setor ao passar; clique escolhe o setor ou, no modo de marcar, o ponto do item
     const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(); let downAt: [number, number] | null = null;
+    const aim = (e: PointerEvent) => { const r = renderer.domElement.getBoundingClientRect(); mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, cam); };
     const hit = (e: PointerEvent) => {
-      const r = renderer.domElement.getBoundingClientRect();
-      mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1); ray.setFromCamera(mouse, cam);
+      aim(e);
       const hs = ray.intersectObjects(pick.filter((m) => !m.userData["off"]));
       hs.sort((a, b) => (CD_ZONES[b.object.userData["i"]]!.lvl - CD_ZONES[a.object.userData["i"]]!.lvl) || a.distance - b.distance);
       return hs[0];
     };
+    const surface = (e: PointerEvent) => {
+      aim(e);
+      const h = ray.intersectObjects(solids.filter((o) => o.visible), false).find((x) => !((x.object as THREE.Mesh).material as THREE.Material).transparent);
+      return h ? cdSpotAt(h.point.clone().sub(root.position)) : null;
+    };
     const onMove = (e: PointerEvent) => {
-      const t = tip.current; if (!t) return; const h = hit(e);
-      if (h) { const r = el.getBoundingClientRect(); t.textContent = CD_ZONES[h.object.userData["i"]]!.name; t.style.left = `${e.clientX - r.left}px`; t.style.top = `${e.clientY - r.top}px`; t.style.opacity = "1"; }
+      const t = tip.current; if (!t) return;
+      const name = pickCb.current ? (() => { const s = surface(e); return s ? `Marcar aqui · ${CD_ZONES.find((z) => z.id === s.zone)?.name ?? "CD"}${s.slot != null ? ` · palete ${s.slot + 1}` : ""}` : ""; })()
+        : (() => { const h = hit(e); return h ? CD_ZONES[h.object.userData["i"]]!.name : ""; })();
+      if (name) { const r = el.getBoundingClientRect(); t.textContent = name; t.style.left = `${e.clientX - r.left}px`; t.style.top = `${e.clientY - r.top}px`; t.style.opacity = "1"; }
       else t.style.opacity = "0";
     };
     const onLeave = () => { if (tip.current) tip.current.style.opacity = "0"; };
     const onDown = (e: PointerEvent) => { downAt = [e.clientX, e.clientY]; };
     const onUp = (e: PointerEvent) => {
       if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
-      const h = hit(e); fromClick.current = true; pickCb.current(h ? CD_ZONES[h.object.userData["i"]]!.id : null);
+      if (pickCb.current) { const s = surface(e); if (s) pickCb.current(s); return; }
+      const h = hit(e); fromClick.current = true; selectCb.current?.(h ? CD_ZONES[h.object.userData["i"]]!.id : null);
     };
     const cv = renderer.domElement;
     cv.addEventListener("pointermove", onMove); cv.addEventListener("pointerleave", onLeave); cv.addEventListener("pointerdown", onDown); cv.addEventListener("pointerup", onUp);
 
-    // Tema e tamanho
-    const theme = () => { const ink = isDark() ? 0xf1f1ef : 0x18181a; hlMat.color.setHex(ink); edgeMat.color.setHex(ink); };
+    // Tema, tamanho e visibilidade
+    const theme = () => { const ink = isDark() ? 0xf1f1ef : 0x18181a; hlMat.color.setHex(ink); edgeMat.color.setHex(ink); dirty = true; };
     theme(); const mo = new MutationObserver(theme); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    const size = () => { const w = el.clientWidth, h = el.clientHeight || 1; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); };
+    const size = () => { const w = el.clientWidth, h = el.clientHeight || 1; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dirty = true; };
     const ro = new ResizeObserver(size); ro.observe(el); size();
+    let onScreen = true; const io = new IntersectionObserver(([en]) => { onScreen = !!en?.isIntersecting; dirty = true; }); io.observe(el);
+
+    setFilled(init.current.filled);
+    if (init.current.pins.length) setPins(init.current.pins, false);
+    select(init.current.selected, false);
 
     // Entrada: a maquete gira devagar até a vista inicial.
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -244,28 +324,35 @@ export default function CdModel3D({ selected, onSelect, className }: { selected:
     let raf = 0;
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
+      if (!onScreen || document.hidden) return;
       const f = fly as Fly | null;
-      if (f) { const k = Math.min(1, Math.max(0, (now - f.t0) / (reduce ? 1 : f.dur ?? 900))), e = ease(k); cam.position.lerpVectors(f.fromP, f.toP, e); ctl.target.lerpVectors(f.fromT, f.toT, e); if (k >= 1) fly = null; }
-      ctl.update(); renderer.render(scene, cam);
+      if (f) { const k = Math.min(1, Math.max(0, (now - f.t0) / (reduce ? 1 : f.dur ?? 900))), e = ease(k); cam.position.lerpVectors(f.fromP, f.toP, e); ctl.target.lerpVectors(f.fromT, f.toT, e); if (k >= 1) fly = null; dirty = true; }
+      if (ctl.update()) dirty = true;
+      if (pinG.children.length && !reduce && now < pulseUntil) { const s = 1 + 0.35 * (0.5 + 0.5 * Math.sin(now / 260)); for (const g of pinG.children) for (const c of g.children) if (c.userData["ring"]) c.scale.setScalar(s); dirty = true; }
+      if (dirty) { renderer.render(scene, cam); dirty = false; }
     };
     raf = requestAnimationFrame(loop);
 
     return () => {
-      cancelAnimationFrame(raf); ro.disconnect(); mo.disconnect(); ctl.removeEventListener("start", onStart); ctl.dispose();
+      cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); mo.disconnect(); ctl.removeEventListener("start", onStart); ctl.removeEventListener("change", invalidate); ctl.dispose();
       cv.removeEventListener("pointermove", onMove); cv.removeEventListener("pointerleave", onLeave); cv.removeEventListener("pointerdown", onDown); cv.removeEventListener("pointerup", onUp);
       for (const d of disposers) d(); renderer.dispose(); cv.remove(); api.current = null;
     };
   }, []);
 
   useEffect(() => { api.current?.select(selected, !fromClick.current); fromClick.current = false; }, [selected]);
+  const pinKey = pins.map((p) => `${p.x},${p.y},${p.z}`).join("|");
+  useEffect(() => { api.current?.pins(pins, !pickCb.current); }, [pinKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const fillKey = [...new Set(filled)].sort().join(",");
+  useEffect(() => { api.current?.filled(filled); }, [fillKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pill = "rounded-full px-3 py-1 text-xs transition-colors";
-  return <div ref={host} className={cn("relative h-full w-full overflow-hidden rounded-xl [&>canvas]:cursor-grab [&>canvas:active]:cursor-grabbing", className)}
-    role="img" aria-label="Maquete 3D do CD: arraste para girar, role para aproximar, clique num setor para ver o que fica guardado nele">
+  return <div ref={host} className={cn("relative h-full w-full overflow-hidden rounded-xl [&>canvas]:cursor-grab [&>canvas:active]:cursor-grabbing", onPickSpot && "[&>canvas]:cursor-crosshair", className)}
+    role="img" aria-label={onPickSpot ? "Maquete 3D do CD: clique no lugar onde o item fica" : "Maquete 3D do CD: arraste para girar, role para aproximar, clique num setor para ver o que fica guardado nele"}>
     <div ref={tip} className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[140%] whitespace-nowrap rounded-full bg-foreground px-2.5 py-1 text-[11px] text-background opacity-0 transition-opacity" />
     <div className="absolute right-2 top-2 z-10 flex rounded-full border border-border bg-background/85 p-0.5 backdrop-blur" role="group" aria-label="Andares">
       {LEVELS.map((v, i) => <button key={v.label} type="button" aria-pressed={lvIdx === i}
-        onClick={() => { setLvIdx(i); const s = CD_ZONES.find((z) => z.id === selected); if (s && s.lvl > v.l) onSelect(null); api.current?.level(v.l, v.focus); }}
+        onClick={() => { setLvIdx(i); const s = CD_ZONES.find((z) => z.id === selected); if (s && s.lvl > v.l) onSelect?.(null); api.current?.level(v.l, v.focus); }}
         className={cn(pill, lvIdx === i ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>{v.label}</button>)}
     </div>
     <div className="absolute bottom-2 right-2 z-10 flex gap-1.5">
