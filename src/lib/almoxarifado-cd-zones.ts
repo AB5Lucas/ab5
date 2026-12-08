@@ -18,6 +18,6 @@ export const CD_ZONES: CdZone[] = [
   { id: "mesa", g: "Galpão alto", name: "Mesa do almoxarife", lvl: 1, b: [9.1, 0, 9.9, 10.1, 1.2, 12], txt: "Perto da entrada do galpão alto: computador, impressora multifuncional, gaveteiro e fichas de retirada." },
   { id: "epi", g: "Bloco de andaime", name: "Corredor de EPIs", lvl: 1, b: [1.4, 0, 0, 6, H1, 10], txt: "Térreo do bloco: luvas, vestimentas, óculos, máscaras e protetores auriculares em prateleiras sinalizadas; papel e descartáveis; armário branco no fundo do corredor." },
   { id: "escada", g: "Bloco de andaime", name: "Escada e cinturões", lvl: 1, b: [0, 0, 0, 1.4, H1, 10], txt: "Escada de andaime junto à parede de blocos até o 2º andar; cinturões pendurados, galões de água e extintor." },
-  { id: "andar2", g: "Bloco de andaime", name: "2º andar", lvl: 2, b: [0, H1, 0, 6, H2, 10], txt: "Corredor sobre pranchas metálicas: cinturões e talabartes pendurados, cintas de elevação, cestos aramados, enxadas e pás, sacarias e caixas plásticas. Escada sobe para o 3º." },
+  { id: "andar2", g: "Bloco de andaime", name: "2º andar", lvl: 2, b: [0, H1, 0, 6, H2, 10], txt: "Corredor sobre pranchas metálicas: cinturões e talabartes pendurados ao lado da escada, cintas de elevação, cestos aramados, enxadas e pás, sacarias e caixas plásticas. Escada sobe para o 3º." },
   { id: "andar3", g: "Bloco de andaime", name: "3º andar", lvl: 3, b: [0, H2, 0, 6, H3, 10], txt: "Debaixo do telhado: estantes de tubo com caixas (Econopot, Henry), maleta Hilti, maletas de ferramentas, caixas plásticas azuis e tubos guardados." },
 ];

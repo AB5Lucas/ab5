@@ -142,8 +142,8 @@ export default function CdModel3D({ selected, onSelect, className }: { selected:
     box(0, H1 - 0.06, 0, 6, 0.06, 10, C.deck);
     steps(0.2, 6.0, 2.2, H1, H2);
     tubeShelf(1.45, 0.3, 0.9, 9.3, [H1 + 0.05, H1 + 0.7, H1 + 1.35, H1 + 1.95], (x: number, y: number, z: number, w: number, d: number) => { let p = 0.1; while (p < d - 0.6) { const k = rnd(); if (k < 0.35) box(x + 0.08, y, z + p, w - 0.16, 0.35, 0.55, C.card); else if (k < 0.65) box(x + 0.08, y, z + p, w - 0.16, 0.3, 0.55, "#dcdcda", { wireframe: true }); else box(x + 0.08, y, z + p, w - 0.16, 0.22, 0.55, "#b8a17e"); p += 0.68; } });
-    for (let i = 0; i < 12; i++) box(3.75, H1 + 0.7, 2.0 + i * 0.5, 0.18, 1.3, 0.14, i % 3 ? "#2f2f31" : "#c9a227");  // cinturões pendurados
-    box(3.7, H1 + 2.0, 1.8, 0.05, 0.05, 6.2, C.tube);
+    for (let i = 0; i < 9; i++) box(1.24, H1 + 0.7, 2.3 + i * 0.42, 0.12, 1.3, 0.14, i % 3 ? "#2f2f31" : "#c9a227");  // cinturões pendurados
+    box(1.27, H1 + 2.0, 2.1, 0.05, 0.05, 4.0, C.tube);
     tubeShelf(4.9, 0.3, 0.95, 9.3, [H1 + 0.05, H1 + 0.75, H1 + 1.5], mixFill([C.bag, "#e2e2df", "#2f2f31", C.card]));
     for (let i = 0; i < 14; i++) box(4.55 + (i % 2) * 0.12, H1, 0.4 + i * 0.07, 0.04, 1.5, 0.04, C.wood); // enxadas e pás
   
