@@ -116,7 +116,7 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
         <DialogDescription>Clique na caixa onde o item fica. Na área reservada de estoque (faixa amarela), clique no palete. Passe o mouse para ver o que já está em cada caixa.</DialogDescription></DialogHeader>
       <div className="relative h-[60vh] min-h-80 rounded-xl border border-border bg-card">
         <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">Carregando a maquete 3D…</div>}>
-          <CdModel3D onPickSpot={setPicking} pins={picking ? [picking] : []} selectedBox={cdSpotKey(picking ?? null)}
+          <CdModel3D onPickSpot={setPicking} selectedBox={cdSpotKey(picking ?? null)}
             marks={(items.data ?? []).filter((i) => i.id !== form.id).flatMap((i) => { const k = cdSpotKey(parseCdSpot(i.cd_spot)); return k ? [{ key: k, state: "ok" as const, label: i.name as string }] : []; })} />
         </Suspense></div>
       <DialogFooter className="items-center sm:justify-between"><span className="text-sm">{picking ? cdSpotLabel(picking) : "Nenhuma caixa escolhida"}</span>

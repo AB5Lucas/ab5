@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 type V3 = [number, number, number];
 type Along = (a: number, b: number, w: number, h: number, d: number, c: string, y: number) => THREE.Mesh;
 type Fill = (a: number, w: number, y: number, h: number, along: Along, dep: number, li: number) => void;
-type Api = { box: (key: string | null, fly: boolean) => void; marks: (m: CdMark[]) => void; select: (id: string | null, fly: boolean) => void; level: (l: CdLevel, focus: boolean) => void; home: () => void; top: () => void; pins: (s: CdSpot[], fly: boolean) => void };
+type Api = { box: (key: string | null, fly: boolean) => void; marks: (m: CdMark[]) => void; select: (id: string | null, fly: boolean) => void; level: (l: CdLevel, focus: boolean) => void; home: () => void; top: () => void; found: (keys: string[], fly: boolean) => void };
 export type CdMark = { key: string; state: "ok" | "low"; label: string };
 const LOW = new THREE.Color("#f59e0b");
 
@@ -22,16 +22,17 @@ const isDark = () => document.documentElement.classList.contains("dark");
  * Maquete 3D do CD (16 × 12 m): galpão alto de 10 × 12 m e bloco de andaime de 6 × 10 m com três andares.
  * Montada a partir das fotos do almoxarifado; setores em lib/almoxarifado-cd-zones.ts.
  * - selected/onSelect: setor destacado (caixa); vindo de fora, a câmera vai até ele.
- * - pins: locais de itens (alm_items.cd_spot), marcados com um pino; a câmera vai até o primeiro.
+ * - found: chaves das caixas dos itens procurados — ficam vermelhas e a câmera aproxima da primeira (sem pinos).
+ * - Mouse em cima clareia a caixa; clique seleciona (clara + contorno).
  * - Cada caixa guardada é selecionável (chave = centro dela, cdSpotKey). marks: caixas com item cadastrado (estado low = abaixo do
  *   mínimo pinta a caixa de âmbar; na área reservada, "slot:k" mostra o palete ocupado). selectedBox/onSelectBox: caixa escolhida.
  * - onPickSpot: modo de marcar — o clique numa caixa (ou num palete livre da área reservada) devolve o local.
  * Desempenho: carregada sob demanda; peças fixas juntas por material (poucas chamadas de desenho), sombra calculada uma vez
  * e só redesenha quando algo muda (câmera, voo, pino); parada fora da tela ou com a aba escondida.
  */
-export default function CdModel3D({ selected = null, onSelect, selectedBox = null, onSelectBox, marks = [], pins = [], onPickSpot, className }: {
+export default function CdModel3D({ selected = null, onSelect, selectedBox = null, onSelectBox, marks = [], found = [], onPickSpot, className }: {
   selected?: string | null; onSelect?: (id: string | null) => void; selectedBox?: string | null; onSelectBox?: (key: string | null) => void;
-  marks?: CdMark[]; pins?: CdSpot[]; onPickSpot?: (s: CdSpot) => void; className?: string;
+  marks?: CdMark[]; found?: string[]; onPickSpot?: (s: CdSpot) => void; className?: string;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
@@ -40,7 +41,7 @@ export default function CdModel3D({ selected = null, onSelect, selectedBox = nul
   const pickCb = useRef(onPickSpot); pickCb.current = onPickSpot;
   const fromClick = useRef(false);
   const boxCb = useRef(onSelectBox); boxCb.current = onSelectBox;
-  const init = useRef({ selected, selectedBox, pins, marks }); init.current = { selected, selectedBox, pins, marks };
+  const init = useRef({ selected, selectedBox, found, marks }); init.current = { selected, selectedBox, found, marks };
   const [lvIdx, setLvIdx] = useState(0);
 
   useEffect(() => {
@@ -229,47 +230,57 @@ export default function CdModel3D({ selected = null, onSelect, selectedBox = nul
     let dirty = true; const invalidate = () => { dirty = true; };
     const reshadow = () => { renderer.shadowMap.needsUpdate = true; dirty = true; };
 
-    // Caixas com item cadastrado: abaixo do mínimo = âmbar. Na área reservada, palete ocupado (slot:k) aparece com caixas.
+    // Cor de cada caixa: procurada = vermelho; abaixo do mínimo = âmbar; mouse em cima = mais clara; selecionada = clara + contorno.
+    // Na área reservada, palete ocupado (slot:k) aparece com caixas.
     const stockG = new THREE.Group(); root.add(stockG); layers[1].push(stockG);
-    let labels = new Map<string, string>();
-    const setMarks = (list: CdMark[]) => {
-      const state = new Map<string, "ok" | "low">(); labels = new Map();
-      for (const m of list) { if (state.get(m.key) !== "low") state.set(m.key, m.state); labels.set(m.key, labels.has(m.key) ? `${labels.get(m.key)}, ${m.label}` : m.label); }
-      for (const b of boxes) b.im.setColorAt(b.idx, state.get(b.key) === "low" ? LOW : b.color);
-      for (const im of ims) if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    let labels = new Map<string, string>(); let lowSet = new Set<string>(); let foundSet = new Set<string>(); let slotState = new Map<string, "ok" | "low">();
+    let hoverKey: string | null = null; let selKey: string | null = null;
+    const FOUND = new THREE.Color("#dc2626"), WHITE = new THREE.Color(0xffffff), tmp = new THREE.Color();
+    const colorOf = (key: string, base: THREE.Color | string) => {
+      tmp.set(foundSet.has(key) ? FOUND : lowSet.has(key) ? LOW : base);
+      if (key === selKey) tmp.lerp(WHITE, 0.35); else if (key === hoverKey) tmp.lerp(WHITE, 0.45);
+      return tmp;
+    };
+    const buildSlots = () => {
       stockG.clear();
       CD_STOCK_SLOTS.forEach((s, k) => {
-        const st = state.get(`slot:${k}`); if (!st) return;
-        const part = (x: number, y: number, z: number, w: number, h: number, d: number, c: string | THREE.Color) => { const m = new THREE.Mesh(BOX, typeof c === "string" ? mat(c) : mat(`#${c.getHexString()}`)); m.scale.set(w, h, d); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; stockG.add(m); };
-        part(s.x, 0, s.z, 0.95, 0.12, 0.95, C.wood);
-        part(s.x, 0.12, s.z, 0.85, 0.45, 0.85, st === "low" ? LOW : C.card); part(s.x - 0.12, 0.57, s.z + 0.05, 0.55, 0.35, 0.6, st === "low" ? LOW : C.card2);
+        const key = `slot:${k}`; const st = slotState.get(key);
+        const part = (x: number, y: number, z: number, w: number, h: number, d: number, c: THREE.Color) => { const m = new THREE.Mesh(BOX, mat(`#${c.getHexString()}`)); m.scale.set(w, h, d); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; stockG.add(m); };
+        if (st) {
+          part(s.x, 0, s.z, 0.95, 0.12, 0.95, new THREE.Color(C.wood));
+          part(s.x, 0.12, s.z, 0.85, 0.45, 0.85, colorOf(key, C.card).clone()); part(s.x - 0.12, 0.57, s.z + 0.05, 0.55, 0.35, 0.6, colorOf(key, C.card2).clone());
+        } else if (key === hoverKey || key === selKey || foundSet.has(key)) part(s.x, 0, s.z, 0.95, 0.04, 0.95, colorOf(key, "#d8d4cc").clone()); // palete livre
       });
       reshadow();
     };
+    const paint = (key: string | null) => {
+      if (!key) return;
+      const b = byKey.get(key);
+      if (b) { b.im.setColorAt(b.idx, colorOf(key, b.color)); if (b.im.instanceColor) b.im.instanceColor.needsUpdate = true; dirty = true; }
+      else if (key.startsWith("slot:")) buildSlots();
+    };
+    const paintAll = () => { for (const b of boxes) b.im.setColorAt(b.idx, colorOf(b.key, b.color)); for (const im of ims) if (im.instanceColor) im.instanceColor.needsUpdate = true; buildSlots(); dirty = true; };
+    const setMarks = (list: CdMark[]) => {
+      labels = new Map(); lowSet = new Set(); slotState = new Map();
+      for (const m of list) {
+        if (m.state === "low") lowSet.add(m.key);
+        if (m.key.startsWith("slot:") && slotState.get(m.key) !== "low") slotState.set(m.key, m.state);
+        labels.set(m.key, labels.has(m.key) ? `${labels.get(m.key)}, ${m.label}` : m.label);
+      }
+      paintAll();
+    };
+    const setHover = (key: string | null) => { if (key === hoverKey) return; const old = hoverKey; hoverKey = key; paint(old); paint(key); };
     const slotCenter = (key: string) => { const k = /^slot:(\d)$/.exec(key); const s = k ? CD_STOCK_SLOTS[Number(k[1])] : undefined; return s ? { center: new THREE.Vector3(s.x, 0.5, s.z), size: new THREE.Vector3(0.95, 1.0, 0.95), lv: 1 as CdLevel } : null; };
     const findBox = (key: string | null | undefined) => (key ? byKey.get(key) ?? slotCenter(key) : null);
-
-    // Pinos dos itens procurados
-    const pinMat = track(new THREE.MeshStandardMaterial({ color: 0xdc2626, emissive: 0xdc2626, emissiveIntensity: 0.35 }));
-    const ringMat = track(new THREE.MeshBasicMaterial({ color: 0xdc2626, transparent: true, opacity: 0.5, depthWrite: false }));
-    const coneGeo = track(new THREE.ConeGeometry(0.16, 0.42, 18)), ballGeo = track(new THREE.SphereGeometry(0.16, 18, 12)), ringGeo = track(new THREE.RingGeometry(0.22, 0.3, 32));
-    const pinG = new THREE.Group(); root.add(pinG);
-    let pulseUntil = 0; // o pino pulsa só por alguns segundos; depois a maquete para de redesenhar
-    const setPins = (spots: CdSpot[], go: boolean) => {
-      pinG.clear(); pulseUntil = performance.now() + 5000;
-      for (const p of spots) {
-        const b = findBox(p.box ?? (p.slot != null ? `slot:${p.slot}` : null)); const g = new THREE.Group();
-        if (b) g.position.set(b.center.x, b.center.y + b.size.y / 2, b.center.z); else g.position.set(p.x, p.y, p.z);
-        const cone = new THREE.Mesh(coneGeo, pinMat); cone.rotation.x = Math.PI; cone.position.y = 0.45; g.add(cone);
-        const ball = new THREE.Mesh(ballGeo, pinMat); ball.position.y = 0.74; g.add(ball);
-        const ring = new THREE.Mesh(ringGeo, ringMat); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.02; ring.userData["ring"] = true; g.add(ring);
-        pinG.add(g);
-      }
-      const top = Math.max(0, ...spots.map((p) => (p.y >= H2 - 0.1 ? 3 : p.y >= H1 - 0.1 ? 2 : 1))) as CdLevel | 0;
-      if (top && top > level) { setLevel(top, false); setLvIdx(top === 3 ? 0 : top); }
-      const f = spots[0];
-      if (go && f) { const t = new THREE.Vector3(f.x, f.y + 0.4, f.z).add(root.position); const dir = cam.position.clone().sub(ctl.target).normalize(); flyTo(t, t.clone().add(dir.multiplyScalar(8))); }
-      dirty = true;
+    const zoomTo = (b: { center: THREE.Vector3; lv: CdLevel }, dist: number) => {
+      if (b.lv > level) { setLevel(b.lv, false); setLvIdx(b.lv === 3 ? 0 : b.lv); }
+      const t = b.center.clone().add(root.position); const dir = cam.position.clone().sub(ctl.target).normalize(); flyTo(t, t.clone().add(dir.multiplyScalar(dist)));
+    };
+    /** Caixas dos itens procurados: ficam vermelhas e a câmera aproxima da primeira. */
+    const setFound = (keys: string[], go: boolean) => {
+      foundSet = new Set(keys); paintAll();
+      const f = keys.map((k) => findBox(k)).find(Boolean);
+      if (go && f) zoomTo(f, 4);
     };
 
     // Setores clicáveis (volumes invisíveis) e realce
@@ -301,15 +312,15 @@ export default function CdModel3D({ selected = null, onSelect, selectedBox = nul
       dirty = true;
     };
     const selectBox = (key: string | null, go: boolean) => {
+      const old = selKey; selKey = key; paint(old); paint(key);
       const b = findBox(key);
-      if (!b) { if (!key) { hl.visible = hlEdge.visible = false; dirty = true; } return; }
-      hl.position.copy(b.center); hl.scale.copy(b.size).addScalar(0.06); hlEdge.position.copy(hl.position); hlEdge.scale.copy(hl.scale); hl.visible = hlEdge.visible = true;
-      if (b.lv > level) { setLevel(b.lv, false); setLvIdx(b.lv === 3 ? 0 : b.lv); }
-      if (go) { const t = b.center.clone().add(root.position); const dir = cam.position.clone().sub(ctl.target).normalize(); flyTo(t, t.clone().add(dir.multiplyScalar(6))); }
+      if (!b) { hl.visible = hlEdge.visible = false; dirty = true; return; }
+      hl.visible = false; hlEdge.position.copy(b.center); hlEdge.scale.copy(b.size).addScalar(0.04); hlEdge.visible = true;
+      if (go) zoomTo(b, 4);
       dirty = true;
     };
     api.current = {
-      select, box: selectBox, marks: setMarks, level: setLevel, pins: setPins,
+      select, box: selectBox, marks: setMarks, level: setLevel, found: setFound,
       home: () => flyTo(HOME.t.clone(), HOME.p.clone()),
       top: () => flyTo(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.01, 30, 2)),
     };
@@ -342,13 +353,13 @@ export default function CdModel3D({ selected = null, onSelect, selectedBox = nul
     };
     const onMove = (e: PointerEvent) => {
       const t = tip.current; if (!t) return;
-      const bh = boxHit(e); const zoneName = (z: string) => CD_ZONES.find((x) => x.id === z)?.name ?? "CD";
+      const bh = boxHit(e); setHover(bh?.key ?? null); const zoneName = (z: string) => CD_ZONES.find((x) => x.id === z)?.name ?? "CD";
       const name = pickCb.current ? (bh ? `Escolher esta ${bh.spot.slot != null ? `posição · palete ${bh.spot.slot + 1}` : "caixa"} · ${zoneName(bh.spot.zone)}` : "Clique numa caixa")
         : bh && labels.has(bh.key) ? labels.get(bh.key)! : bh?.spot.box ? `Caixa sem item · ${zoneName(bh.spot.zone)}` : (() => { const h = hit(e); return h ? CD_ZONES[h.object.userData["i"]]!.name : ""; })();
       if (name) { const r = el.getBoundingClientRect(); t.textContent = name; t.style.left = `${e.clientX - r.left}px`; t.style.top = `${e.clientY - r.top}px`; t.style.opacity = "1"; }
       else t.style.opacity = "0";
     };
-    const onLeave = () => { if (tip.current) tip.current.style.opacity = "0"; };
+    const onLeave = () => { setHover(null); if (tip.current) tip.current.style.opacity = "0"; };
     const onDown = (e: PointerEvent) => { downAt = [e.clientX, e.clientY]; };
     const onUp = (e: PointerEvent) => {
       if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 5) return;
@@ -369,7 +380,7 @@ export default function CdModel3D({ selected = null, onSelect, selectedBox = nul
     let onScreen = true; const io = new IntersectionObserver(([en]) => { onScreen = !!en?.isIntersecting; dirty = true; }); io.observe(el);
 
     setMarks(init.current.marks);
-    if (init.current.pins.length) setPins(init.current.pins, false);
+    if (init.current.found.length) setFound(init.current.found, false);
     select(init.current.selected, false); if (init.current.selectedBox) selectBox(init.current.selectedBox, false);
 
     // Entrada: a maquete gira devagar até a vista inicial.
@@ -383,7 +394,6 @@ export default function CdModel3D({ selected = null, onSelect, selectedBox = nul
       const f = fly as Fly | null;
       if (f) { const k = Math.min(1, Math.max(0, (now - f.t0) / (reduce ? 1 : f.dur ?? 900))), e = ease(k); cam.position.lerpVectors(f.fromP, f.toP, e); ctl.target.lerpVectors(f.fromT, f.toT, e); if (k >= 1) fly = null; dirty = true; }
       if (ctl.update()) dirty = true;
-      if (pinG.children.length && !reduce && now < pulseUntil) { const s = 1 + 0.35 * (0.5 + 0.5 * Math.sin(now / 260)); for (const g of pinG.children) for (const c of g.children) if (c.userData["ring"]) c.scale.setScalar(s); dirty = true; }
       if (dirty) { renderer.render(scene, cam); dirty = false; }
     };
     raf = requestAnimationFrame(loop);
@@ -396,11 +406,11 @@ export default function CdModel3D({ selected = null, onSelect, selectedBox = nul
   }, []);
 
   useEffect(() => { api.current?.select(selected, !fromClick.current); fromClick.current = false; }, [selected]);
-  const pinKey = pins.map((p) => `${p.x},${p.y},${p.z}`).join("|");
-  useEffect(() => { api.current?.pins(pins, !pickCb.current); }, [pinKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const foundKey = found.join("|");
+  useEffect(() => { api.current?.found(found, true); }, [foundKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const markKey = marks.map((m) => `${m.key}:${m.state}:${m.label}`).join("|");
   useEffect(() => { api.current?.marks(marks); }, [markKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (selectedBox || !selected) api.current?.box(selectedBox, !fromClick.current); fromClick.current = false; }, [selectedBox]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (selectedBox || !selected) api.current?.box(selectedBox, !fromClick.current && !pickCb.current); fromClick.current = false; }, [selectedBox]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pill = "rounded-full px-3 py-1 text-xs transition-colors";
   return <div ref={host} className={cn("relative h-full w-full overflow-hidden rounded-xl [&>canvas]:cursor-grab [&>canvas:active]:cursor-grabbing", onPickSpot && "[&>canvas]:cursor-pointer", className)}

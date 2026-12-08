@@ -1,6 +1,6 @@
 import { lazy, Suspense, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Lock, MapPin, Search, X } from "lucide-react";
+import { Box, Lock, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -151,14 +151,15 @@ function MapView({ whId, whName, itemMap, stock }: { whId: string; whName: strin
   const zones = term ? CD_ZONES.filter((z) => matches(`${z.name} ${z.txt}`, term)) : CD_ZONES;
   const found = term ? [...itemMap.values()].filter((it) => it.active && matches(`${it.code ?? ""} ${it.name}`, term))
     .sort((a, b) => Number(spots.has(b.id)) - Number(spots.has(a.id)) || a.name.localeCompare(b.name)).slice(0, 60) : [];
-  const pins = item ? [spots.get(item)].filter((s): s is CdSpot => !!s) : found.map((it) => spots.get(it.id)).filter((s): s is CdSpot => !!s).slice(0, 20);
+  // Busca: caixas dos itens encontrados ficam vermelhas e a maquete aproxima da primeira.
+  const foundKeys = [...new Set(found.map((it) => cdSpotKey(spots.get(it.id) ?? null)).filter((k): k is string => !!k))].slice(0, 30);
   const sel = CD_ZONES.find((z) => z.id === zone);
   const groups = [...new Set(zones.map((z) => z.g))];
 
   return <section className="grid flex-1 gap-3 rounded-2xl border border-border bg-card p-3 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[minmax(0,1fr)]" aria-label="Maquete 3D do CD">
     <div className="relative min-h-[28rem]"><div className="absolute inset-0">
       <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">Carregando a maquete 3D…</div>}>
-        <CdModel3D selected={zone} onSelect={(z) => { setZone(z); if (z) { setItem(null); setBox(null); } }} selectedBox={box} onSelectBox={(k) => { setBox(k); setItem(null); }} pins={pins} marks={marks} />
+        <CdModel3D selected={zone} onSelect={(z) => { setZone(z); if (z) { setItem(null); setBox(null); } }} selectedBox={box} onSelectBox={(k) => { setBox(k); setItem(null); }} found={foundKeys} marks={marks} />
       </Suspense></div>
       <p className="pointer-events-none absolute left-2 top-2 rounded-md bg-background/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur">
         <span className="font-medium text-foreground">{whName}</span> · clique numa caixa ou num setor · <i className="inline-block h-2.5 w-2.5 translate-y-[1px] rounded-sm bg-amber-500" /> abaixo do mínimo</p>
@@ -185,7 +186,7 @@ function MapView({ whId, whName, itemMap, stock }: { whId: string; whName: strin
           <ul className="space-y-1">{found.map((it) => { const s = qtyOf.get(it.id); const spot = spots.get(it.id);
             return <li key={it.id}><button type="button" disabled={!spot} aria-pressed={item === it.id} onClick={() => { const on = item !== it.id; setItem(on ? it.id : null); setBox(on ? cdSpotKey(spot ?? null) : null); setZone(null); }}
               className={cn("w-full rounded-md border border-border px-2 py-1.5 text-left enabled:hover:bg-muted", item === it.id && "border-foreground", s && isBelowMin(s, it) && "border-amber-500/60")}>
-              <span className="flex items-center gap-1.5 font-medium"><span className="truncate">{it.name}</span>{spot && <MapPin className="h-3.5 w-3.5 shrink-0 text-red-600" aria-label="Com local na maquete" />}</span>
+              <span className="flex items-center gap-1.5 font-medium"><span className="truncate">{it.name}</span>{spot && <Box className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Com caixa marcada na maquete" />}</span>
               <span className="flex justify-between gap-2 text-xs text-muted-foreground"><span className="truncate">{spot ? cdSpotLabel(spot) : "Local não marcado no cadastro"}</span>
                 <span className="shrink-0">{s ? `${fmtQty(s.qty)} ${it.unit}` : "sem saldo"}</span></span>
             </button></li>; })}</ul>
