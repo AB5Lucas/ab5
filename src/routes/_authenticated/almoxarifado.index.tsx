@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Box, Lock, Search, X } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
@@ -36,8 +36,16 @@ function Overview() {
   </div>;
 }
 
+const HITS_KEY = "alm-cd-busca-v1";
+const readHits = (): Record<string, number> => { try { const v = JSON.parse(localStorage.getItem(HITS_KEY) ?? "{}"); return v && typeof v === "object" ? v as Record<string, number> : {}; } catch { return {}; } };
+
 function MapView({ whId, whName, itemMap, stock }: { whId: string; whName: string; itemMap: Map<string, ItemRow>; stock: StockRow[] }) {
   const [q, setQ] = useState(""); const [item, setItem] = useState<string | null>(null); const [box, setBox] = useState<string | null>(null);
+  // Mais buscados: cada item aberto pela busca soma 1 (neste navegador); lista do mais buscado para o menos.
+  const [hits, setHits] = useState<Record<string, number>>({}); useEffect(() => setHits(readHits()), []);
+  const bump = (id: string) => setHits((h) => { const n = { ...h, [id]: (h[id] ?? 0) + 1 }; try { localStorage.setItem(HITS_KEY, JSON.stringify(n)); } catch { /* sem espaço: só não guarda */ } return n; });
+  const top = Object.entries(hits).filter(([id]) => itemMap.get(id)?.active).sort((a, b) => b[1] - a[1]).slice(0, 8);
+  const openItem = (id: string) => { const on = item !== id; setItem(on ? id : null); setBox(on ? cdSpotKey(spots.get(id) ?? null) : null); };
   const qtyOf = useMemo(() => new Map(stock.filter((s) => s.warehouse_id === whId).map((s) => [s.item_id, s] as const)), [stock, whId]);
   // Item com local marcado no cadastro (alm_items.cd_spot)
   const spots = useMemo(() => { const m = new Map<string, CdSpot>(); for (const it of itemMap.values()) { const s = parseCdSpot(it.cd_spot); if (s && it.active) m.set(it.id, s); } return m; }, [itemMap]);
@@ -73,7 +81,7 @@ function MapView({ whId, whName, itemMap, stock }: { whId: string; whName: strin
         {term && <>
           <p className="px-1 pb-1 pt-1 text-[11px] text-muted-foreground">Itens</p>
           <ul className="space-y-1">{found.map((it) => { const s = qtyOf.get(it.id); const spot = spots.get(it.id);
-            return <li key={it.id}><button type="button" disabled={!spot} aria-pressed={item === it.id} onClick={() => { const on = item !== it.id; setItem(on ? it.id : null); setBox(on ? cdSpotKey(spot ?? null) : null); }}
+            return <li key={it.id}><button type="button" disabled={!spot} aria-pressed={item === it.id} onClick={() => { if (item !== it.id) bump(it.id); openItem(it.id); }}
               className={cn("w-full rounded-md border border-border px-2 py-1.5 text-left enabled:hover:bg-muted", item === it.id && "border-foreground", s && isBelowMin(s, it) && "border-amber-500/60")}>
               <span className="flex items-center gap-1.5 font-medium"><span className="truncate">{it.name}</span>{spot && <Box className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Com caixa marcada na maquete" />}</span>
               <span className="flex justify-between gap-2 text-xs text-muted-foreground"><span className="truncate">{spot ? cdSpotLabel(spot) : "Local não marcado no cadastro"}</span>
@@ -81,7 +89,17 @@ function MapView({ whId, whName, itemMap, stock }: { whId: string; whName: strin
             </button></li>; })}</ul>
           {!found.length && <p className="px-1 py-2 text-xs text-muted-foreground">Nenhum item encontrado.</p>}
         </>}
-        {!term && <p className="px-1 py-2 text-xs text-muted-foreground">Busque um item para ver a caixa dele na maquete, ou clique numa caixa para ver o que fica guardado nela.</p>}
+        {!term && (top.length ? <>
+          <p className="px-1 pb-1 pt-1 text-[11px] text-muted-foreground">Mais buscados</p>
+          <ol className="space-y-1">{top.map(([id, n], k) => { const it = itemMap.get(id)!; const spot = spots.get(id);
+            return <li key={id}><button type="button" disabled={!spot} aria-pressed={item === id} onClick={() => openItem(id)}
+              className={cn("flex w-full items-center gap-2 rounded-md border border-border px-2 py-1.5 text-left enabled:hover:bg-muted", item === id && "border-foreground")}>
+              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-semibold tabular-nums">{k + 1}</span>
+              <span className="min-w-0 flex-1"><span className="block truncate font-medium">{it.name}</span>
+                <span className="block truncate text-xs text-muted-foreground">{spot ? cdSpotLabel(spot) : "Local não marcado no cadastro"}</span></span>
+              <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground" title="Vezes que foi aberto pela busca">{n}×</span>
+            </button></li>; })}</ol>
+        </> : <p className="px-1 py-2 text-xs text-muted-foreground">Busque um item para ver a caixa dele na maquete, ou clique numa caixa para ver o que fica guardado nela. Os itens mais buscados aparecem aqui.</p>)}
       </div>
     </aside>
   </section>;

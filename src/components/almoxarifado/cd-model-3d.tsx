@@ -135,8 +135,7 @@ export default function CdModel3D({ selectedBox = null, onSelectBox, marks = [],
     box(15.4, 0, 9.6, 0.55, 2.0, 1.8, "#8f9399"); box(15.39, 0.05, 10.49, 0.01, 1.9, 0.02, "#5f6368");
     for (const z of [10.35, 10.63]) box(15.37, 0.95, z, 0.03, 0.18, 0.03, "#2b2b2d");
   
-    // Parede da frente (transparente) e quadro de ferramentas nela
-    for (const [x0, x1] of [[6, 8.4], [9.9, 16]] as const) { const w = new THREE.Mesh(BOX, new THREE.MeshStandardMaterial({ color: 0xc9c6c1, transparent: true, opacity: 0.12, depthWrite: false })); w.scale.set(x1 - x0, 3.2, 0.05); w.position.set((x0 + x1) / 2, 1.6, 12.02); track(w.material); root.add(w); layers[1].push(w); }
+    // Frente aberta (sem parede), só o quadro de ferramentas
     // Quadro (transparente): grade de 10 × 4 repartições, cada uma é um local selecionável.
     { const QX = 10.2, QY = 0.95, QW = 3.6, QH = 1.5, COLS = 10, ROWS = 4, cw = QW / COLS, rh = QH / ROWS, frame = { transparent: true, opacity: 0.35, depthWrite: false };
       box(QX, QY, 11.93, QW, QH, 0.03, "#2b2b2d", { transparent: true, opacity: 0.14, depthWrite: false });
