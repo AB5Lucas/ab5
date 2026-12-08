@@ -56,7 +56,9 @@ export default function CdModel3D({ selectedBox = null, onSelectBox, marks = [],
     const scene = new THREE.Scene();
     const cam = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
     const ctl = new OrbitControls(cam, renderer.domElement);
-    ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * 0.49; ctl.minDistance = 6; ctl.maxDistance = 60;
+    ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * 0.49;
+    // Só a frente: o giro para os lados fica limitado (sem ver o fundo nem as laterais por fora).
+    ctl.minAzimuthAngle = -0.85; ctl.maxAzimuthAngle = 0.85; ctl.minDistance = 6; ctl.maxDistance = 60;
     cam.position.copy(HOME.p); ctl.target.copy(HOME.t);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8680, 0.75 * Math.PI));
     const sun = new THREE.DirectionalLight(0xffffff, 0.75 * Math.PI); sun.position.set(12, 22, 14); sun.castShadow = true;
@@ -140,7 +142,7 @@ export default function CdModel3D({ selectedBox = null, onSelectBox, marks = [],
       box(QX, QY, 11.93, QW, QH, 0.03, "#2b2b2d", { transparent: true, opacity: 0.14, depthWrite: false });
       for (let c = 0; c <= COLS; c++) box(QX + c * cw - 0.012, QY, 11.86, 0.024, QH, 0.06, "#3a3a3d", frame);
       for (let r = 0; r <= ROWS; r++) box(QX, QY + r * rh - 0.012, 11.86, QW, 0.024, 0.06, "#3a3a3d", frame);
-      I(() => { for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) box(QX + c * cw + 0.03, QY + r * rh + 0.03, 11.87, cw - 0.06, rh - 0.06, 0.04, (r + c) % 4 === 0 ? "#c9b230" : (r + c) % 4 === 2 ? C.red : "#9aa0a6", { transparent: true, opacity: 0.45, depthWrite: false }); }, "Repartição do quadro de ferramentas"); }
+      I(() => { for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) box(QX + c * cw + 0.03, QY + r * rh + 0.03, 11.87, cw - 0.06, rh - 0.06, 0.04, (r + c) % 2 ? C.card : C.card2, { transparent: true, opacity: 0.55, depthWrite: false }); }, "Repartição do quadro de ferramentas"); }
     // Bancada embaixo do quadro: tampo e prateleira com 8 lugares cada.
     box(10.2, 0.85, 11.35, 3.6, 0.06, 0.55, "#4a4a4d"); box(10.2, 0.35, 11.35, 3.6, 0.05, 0.55, "#4a4a4d");
     for (const [x, z] of [[10.2, 11.35], [13.74, 11.35], [10.2, 11.84], [13.74, 11.84]] as const) box(x, 0, z, 0.06, 0.85, 0.06, "#4a4a4d");
@@ -381,7 +383,7 @@ export default function CdModel3D({ selectedBox = null, onSelectBox, marks = [],
 
     // Entrada: a maquete gira devagar até a vista inicial.
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!reduce) { cam.position.set(26, 12, 4); fly = { t0: performance.now() + 150, fromP: cam.position.clone(), fromT: ctl.target.clone(), toT: HOME.t.clone(), toP: HOME.p.clone(), dur: 1800 }; }
+    if (!reduce) { cam.position.copy(HOME.t).add(new THREE.Vector3(-12, 12, 15)); fly = { t0: performance.now() + 150, fromP: cam.position.clone(), fromT: ctl.target.clone(), toT: HOME.t.clone(), toP: HOME.p.clone(), dur: 1800 }; }
     const ease = (t: number) => 1 - Math.pow(1 - t, 3);
     let raf = 0;
     const loop = (now: number) => {
