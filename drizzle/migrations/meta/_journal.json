@@ -1730,6 +1730,13 @@
       "when": 1796734717659,
       "tag": "0246_onboarding_close_existing_integration",
       "breakpoints": true
+    },
+    {
+      "idx": 247,
+      "version": "7",
+      "when": 1796737782297,
+      "tag": "0247_onboarding_cristalia_jag_to_ita",
+      "breakpoints": true
     }
   ]
 }
