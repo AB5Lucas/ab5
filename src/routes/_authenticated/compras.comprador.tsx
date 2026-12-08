@@ -15,6 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApproversPanel } from "@/components/compras/approvers";
 import { ReturnScDialog } from "@/components/compras/return-dialog";
 import { ScReportButton } from "@/components/compras/sc-report-dialog";
+import { TotvsSyncBar } from "@/components/compras/totvs";
 import { Pill, ScTable, todayISO, StatusFilter, statusCounts, useClientsList, useScRequests, type ScRow } from "@/components/compras/sc-shared";
 import { SC_DONE_STATUSES, SC_STATUSES, statusClass } from "@/lib/purchase-requests";
 import { QuotesAttachDialog } from "@/components/compras/quotes";
@@ -92,6 +93,7 @@ function Page() {
             <StatusFilter value={status} onChange={setStatus} counts={statusCounts(scoped)} exclude={["EM PREPARAÇÃO"]} />
             <div className="ml-auto"><ScReportButton /></div>
           </div>
+          <TotvsSyncBar canSync />
           {list.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
             <ScTable rows={rows} clientName={clientName} linkFrom="comprador" actions={(r) => (
               <div className="flex gap-1">

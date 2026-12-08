@@ -1,0 +1,36 @@
+﻿ATUALIZAÇÃO AUTOMÁTICA DA PLANILHA "SC TOTVS" PARA O AB5 HUB
+=============================================================
+
+Por que precisa de um PC
+  A planilha SC TOTVS.xlsx não guarda dados soltos: ela é uma consulta (Power Query) que busca as SCs direto no
+  banco do TOTVS pela conexão ODBC "Crystal". Essa conexão só existe nos computadores da rede da AB5 com o TOTVS
+  instalado; o Excel Online e o Hub (na nuvem) não conseguem apertar "Dados > Atualizar tudo". Este script faz isso
+  no PC e salva; o OneDrive leva o arquivo novo e o Hub lê.
+
+O que o script faz
+  - Todo dia no horário "dailyAt" (padrão 06:30) atualiza e salva a planilha.
+  - A cada minuto pergunta ao Hub se alguém está criando uma SC do TOTVS (botão Buscar) ou clicou em Sincronizar;
+    se sim, atualiza na hora. O Hub espera a planilha chegar e só então lê os itens.
+
+Requisitos do PC
+  1. Windows com Excel instalado e o ODBC "Crystal" configurado (o mesmo que funciona hoje ao clicar em
+     Dados > Atualizar tudo na planilha).
+  2. OneDrive sincronizando a pasta Geral > 06 SOLICITAÇÕES DE COMPRAS > TOTVS.
+  3. Ficar ligado e com o usuário conectado (pode bloquear a tela). Desligado, o Hub lê a planilha como estiver.
+
+Instalação (uma vez)
+  1. Copie esta pasta para o PC (ex.: C:\AB5\totvs-sc).
+  2. No Hub, como administrador: Compras > Solicitações > "Chave do script" > Gerar chave > Copiar.
+  3. Abra config.json no Bloco de Notas e preencha:
+       token    = a chave copiada;
+       workbook = o caminho da SC TOTVS.xlsx neste PC (no Explorador de Arquivos, Shift + botão direito no
+                  arquivo > "Copiar como caminho"; troque cada \ por \\).
+  4. Teste: PowerShell nesta pasta >  powershell -ExecutionPolicy Bypass -File .\Atualizar-SC-TOTVS.ps1 -Once
+     (deve aparecer "Planilha atualizada e salva.").
+  5. Instale a tarefa:  powershell -ExecutionPolicy Bypass -File .\Instalar-Tarefa.ps1
+  6. No Hub, em Compras > Solicitações, deve aparecer "atualização automática ligada" (bolinha verde).
+
+Problemas
+  - Veja atualizar-sc-totvs.log nesta pasta.
+  - "somente leitura": alguém está com a planilha aberta no Excel; feche e tente de novo.
+  - "Chave do script inválida": gere outra chave no Hub e troque no config.json.

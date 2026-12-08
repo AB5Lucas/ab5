@@ -20,7 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SearchSelect } from "@/components/search-select";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PRINT_REQUIRED, Pill, ScHeaderDialog, ScRemoveDialog, todayISO, useClientsList, useScRemove, useScUsers, type ScRow } from "@/components/compras/sc-shared";
+import { Pill, ScHeaderDialog, ScRemoveDialog, todayISO, useClientsList, useScRemove, useScUsers, type ScRow } from "@/components/compras/sc-shared";
 import {
   SC_CATEGORIES, SC_ITEM_STATUSES, SC_NATURES, SC_PRIORITIES, SC_UNITS, itemStatusClass, STAGE_LABEL, brDate, brl, budgetMissing, deadlineControl, deliveryLabel, priorityClass, statusClass, statusDot, type ScStage, SC_DONE_STATUSES, scValidationPerms } from "@/lib/purchase-requests";
 import type { Tables } from "@/integrations/supabase/types";
@@ -28,6 +28,7 @@ import { useEditHistory } from "@/hooks/use-edit-history";
 import { UndoRedoButtons } from "@/components/compras/undo-redo";
 import { ScImportButtons, type ScImportItem } from "@/components/compras/sc-import-dialog";
 import { PastePrint } from "@/components/compras/paste-print";
+import { TotvsLock, useCcNames } from "@/components/compras/totvs";
 import { useActionHistory, useUndoRedoKeys } from "@/hooks/use-action-history";
 import { QuotesAttachDialog } from "@/components/compras/quotes";
 import { ReturnScDialog } from "@/components/compras/return-dialog";
@@ -137,6 +138,12 @@ function Page() {
     void supabase.from("notifications").update({ read_at: new Date().toISOString() } as never).eq("entity_id", id).is("read_at", null)
       .then(() => qc.invalidateQueries({ queryKey: NOTIF_KEY }));
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // SC do TOTVS: abrir tira o destaque de "novo"/"alterado no TOTVS" no banco (nesta tela o destaque continua até sair).
+  const hasTotvsFlags = (items.data ?? []).some((i) => i.totvs_flag === "novo" || i.totvs_flag === "alterado");
+  useEffect(() => {
+    if (hasTotvsFlags) void supabase.rpc("totvs_seen" as never, { _req: id } as never);
+  }, [hasTotvsFlags, id]);
+  const totvsCc = useCcNames((items.data ?? []).filter((i) => i.totvs_item).map((i) => i.cc_code));
   // Validador com a SC aberta: avisa o banco a cada 30 s (vale 90 s); enquanto isso o solicitante não puxa de volta.
   useEffect(() => {
     if (!isValidator) return;
@@ -189,7 +196,7 @@ function Page() {
   const buyerCanEdit = isBuyer && r?.fa_state !== "em_aprovacao";
   const headerEdits = useQuery({
     queryKey: ["sc-header-edits", id],
-    enabled: !!r && r.stage === "compras",
+    enabled: !!r && (r.stage === "compras" || !!r.totvs_number),
     queryFn: async () => (await supabase.from("purchase_request_edits" as never).select("*").eq("request_id", id).order("edited_at", { ascending: false })).data as unknown as
       { id: string; field: string; old_value: string | null; new_value: string | null; edited_by: string | null; edited_at: string }[] ?? [],
   });
@@ -214,19 +221,27 @@ function Page() {
   const buyerStatusOptions = (cur: string) => SC_ITEM_STATUSES.filter((s) => (s !== "APROVADO" && s !== "RECUSADO") || s === cur);
   type IRow = { x: Draft; i: number };
   const savedStatus = (x: Draft) => (x.id ? (items.data ?? []).find((it) => it.id === x.id) : undefined);
+  // Item do TOTVS: o nº do item no TOTVS (0013 = 13); os demais, a posição na tabela.
+  const itemNo = (x: Draft, i: number) => { const t = savedStatus(x)?.totvs_item; return t ? Number(t) : i + 1; };
   const itemCols: ColumnDef<IRow>[] = [
-    { key: "item", label: "Item", values: ({ i }) => [String(i + 1)], sort: ({ i }) => i },
+    { key: "item", label: "Item", values: ({ x, i }) => [String(itemNo(x, i))], sort: ({ x, i }) => itemNo(x, i) },
     { key: "qty", label: "Qtd", values: ({ x }) => [String(x.quantity ?? "")], sort: ({ x }) => num(x.quantity) },
     { key: "unit", label: "Un. medida", values: ({ x }) => [x.unit ?? ""] },
     { key: "desc", label: "Descrição", values: ({ x }) => [x.description ?? ""] },
     { key: "budget", label: "Verba (R$)", values: ({ x }) => [num(x.budget) != null ? brl(num(x.budget)) : ""], sort: ({ x }) => num(x.budget) },
     { key: "notes", label: "Observações", values: ({ x }) => [x.notes ?? ""] },
-    { key: "work", label: "Centro de custo", values: ({ x }) => [x.work_id === RATEIO ? "Rateio geral" : workName.get(x.work_id) ?? ""] },
+    { key: "work", label: "Centro de custo", values: ({ x }) => [workText(x)] },
     { key: "cc", label: "CC", values: ({ x }) => [x.cc || ccOf(x.work_id)] },
     { key: "photo", label: "Foto", values: ({ x }) => [x.photo_path ? "Com foto" : "Sem foto"] },
     { key: "status", label: "Status", values: ({ x }) => [savedStatus(x)?.status ?? ""] },
     { key: "order", label: "Pedido de compras AB5", values: ({ x }) => [savedStatus(x)?.order_number ?? ""] },
   ];
+  // Centro de custo: do serviço escolhido; no item do TOTVS, o nome do CC no cadastro (ou "CC não cadastrado").
+  function workText(x: Draft) {
+    const sv = savedStatus(x);
+    if (sv?.totvs_item && (x.work_id === RATEIO || !workName.get(x.work_id))) return sv.cc_code ? totvsCc.data?.get(sv.cc_code)?.label ?? "CC não cadastrado" : "—";
+    return x.work_id === RATEIO ? "Rateio geral" : workName.get(x.work_id) ?? "";
+  }
   const indexedRows: IRow[] = rows.map((x, i) => ({ x, i }));
   const shownRows = applyColumnFilters(indexedRows, itemCols, itemFilters, itemSort);
   const [total, setTotal] = useState("");
@@ -423,7 +438,6 @@ function Page() {
   const send = useMutation({
     mutationFn: async () => {
       await settleAuto();
-      if (r!.system === "TOTVS" && !r!.photo_path) throw new Error(PRINT_REQUIRED);
       const filled = rows.filter((x) => x.description.trim() || x.quantity.trim());
       if (r!.system !== "TOTVS" && budgetMissing(r!.nature, num(total), filled.map((x) => num(x.budget)))) throw new Error("Informe a verba de cada item ou a verba total (só a natureza PROGRAMADA dispensa).");
       await saveItems();
@@ -440,7 +454,10 @@ function Page() {
       if (error) throw error;
     },
     onSuccess: (_d, v) => {
-      toast.success("Item atualizado");
+      const prevItem = (items.data ?? []).find((it) => it.id === v.item);
+      if (prevItem?.totvs_item && v.status === "CANCELADO" && prevItem.status !== "CANCELADO") {
+        toast.warning(`Item ${Number(prevItem.totvs_item)} cancelado no Hub. Cancele também no TOTVS (SC ${r?.totvs_number ?? ""}), senão a próxima leitura continua trazendo o item.`, { duration: 10_000 });
+      } else toast.success("Item atualizado");
       qc.invalidateQueries({ queryKey: ["sc-items", id] });
       // Procura o arquivo quando o nº muda ou ainda não há arquivo ligado.
       const prev = (items.data ?? []).find((it) => it.id === v.item);
@@ -566,6 +583,8 @@ function Page() {
         </Button>
         <span className={`inline-block h-3 w-3 rounded-full ${statusDot(r.status)}`} title={r.status} aria-label={`Status: ${r.status}`} />
         <h1 className="font-display text-xl font-semibold uppercase tracking-wide">{r.number}</h1>
+        {r.totvs_number && <Pill className="bg-muted text-foreground" title="Número da SC no TOTVS">TOTVS · SC {r.totvs_number}</Pill>}
+        {r.totvs_waiting && <Pill className="bg-amber-200 text-amber-950 dark:bg-amber-900/60 dark:text-amber-100" title="O número ainda não apareceu na planilha do TOTVS; os itens entram sozinhos na próxima leitura em que aparecer">Aguardando TOTVS</Pill>}
         <div className="ml-auto flex gap-2">
           {isBuyer && <UndoRedoButtons undoLabels={buyerHistory.undoLabels} redoLabels={buyerHistory.redoLabels} onUndo={(n) => void buyerHistory.undo(n)} onRedo={(n) => void buyerHistory.redo(n)} />}
           {buyerCanEdit && <Button variant="outline" size="sm" onClick={() => setAttachOpen(true)}><Paperclip className="h-4 w-4" /> Cotações</Button>}
@@ -603,7 +622,7 @@ function Page() {
           <span className="text-sm font-semibold">Ab5 Indústria e Comércio LTDA</span>
           <span className="flex items-center gap-2">
             <span className="font-display text-sm uppercase tracking-wide">Solicitação de compras</span>
-            {r.stage === "compras" && <EditHistory edits={headerEdits.data ?? []} userName={userName} />}
+            {(r.stage === "compras" || !!r.totvs_number) && <EditHistory edits={headerEdits.data ?? []} userName={userName} />}
           </span>
         </div>
         <div className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-border">
@@ -613,7 +632,7 @@ function Page() {
             </dl>
           ))}
         </div>
-        {r.system === "TOTVS" && (
+        {r.system === "TOTVS" && (r.work_id || r.cc_code) && (
           <p className="mt-3 rounded-md bg-muted p-2 text-xs">
             <b>Centro de custo:</b> {r.work_id ? workName.get(r.work_id) ?? "—" : "Rateio geral do cliente"} · <b>CC:</b> <span className="font-mono">{r.cc_code || ccOf(r.work_id ?? RATEIO)}</span>
           </p>
@@ -623,9 +642,9 @@ function Page() {
         {r.return_notes && (r.stage === "rascunho" || (r.stage === "aprovacao" && r.return_notes.startsWith("Comprador (ao validador)"))) && <p className="mt-2 rounded-md bg-destructive/10 p-2 text-xs text-destructive"><b>Devolvida</b> · {r.return_notes}</p>}
         {r.approver_notes && r.stage !== "rascunho" && <p className="mt-2 rounded-md bg-muted p-2 text-xs"><b>Validador:</b> {r.approver_notes}</p>}
         {r.system === "TOTVS" && canSendDraft && editMode ? (
-          // Rascunho do TOTVS (ex.: devolvido): o print só se troca colando; obrigatório para enviar.
+          // Rascunho do TOTVS (ex.: devolvido): o print (opcional) só se troca colando.
           <div className="mt-3 max-w-xl space-y-1">
-            <Label className="block">Print da solicitação <span className="text-destructive">*</span></Label>
+            <Label className="block">Print da solicitação (opcional)</Label>
             <PastePrint file={null} currentUrl={printUrl.data ?? null} disabled={savePrint.isPending} onPaste={(f) => savePrint.mutate(f)} />
           </div>
         ) : r.photo_path && <Button variant="outline" size="sm" className="mt-2" onClick={() => openPhoto(r.photo_path!)}><ImageIcon className="h-4 w-4" /> Print da SC do TOTVS</Button>}
@@ -660,19 +679,32 @@ function Page() {
             {rows.length > 0 && !shownRows.length && <TableRow><TableCell colSpan={12} className="text-center text-muted-foreground">Nenhum item com esses filtros.</TableCell></TableRow>}
             {shownRows.map(({ x, i }) => {
               const saved = x.id ? (items.data ?? []).find((it) => it.id === x.id) : undefined;
+              // Item do TOTVS: qtd, unidade, descrição, observações, CC e pedido só mudam pelo TOTVS (cadeado).
+              const tv = saved?.totvs_item ? saved : undefined;
+              const ed = editable && !tv;
+              const flag = tv?.totvs_flag;
+              const ccLabel = tv?.cc_code ? totvsCc.data?.get(tv.cc_code)?.label : undefined;
               return (
-                <TableRow key={x.id ?? `new-${i}`}>
-                  <TableCell>{i + 1}</TableCell>
-                  <TableCell>{editable ? <Input className="h-8 min-w-14 text-sm" inputMode="decimal" value={x.quantity} onChange={(e) => change(i, { quantity: e.target.value })} /> : x.quantity}</TableCell>
+                <TableRow key={x.id ?? `new-${i}`} className={flag === "alterado" ? "bg-yellow-100/70 dark:bg-yellow-900/30" : flag === "removido" ? "text-muted-foreground line-through" : undefined}
+                  title={flag === "alterado" ? "Alterado no TOTVS" : flag === "removido" ? "Removido no TOTVS: o Comprador decide se cancela o item" : undefined}>
+                  <TableCell className="whitespace-nowrap">
+                    {itemNo(x, i)}
+                    {tv && <span className="ml-1 inline-flex items-center gap-0.5 align-middle" title={`Vem do TOTVS${tv.totvs_product ? ` · código ${tv.totvs_product}` : ""}${tv.totvs_issued_on ? ` · lançado em ${brDate(tv.totvs_issued_on)}` : ""}${tv.totvs_requester ? ` · ${tv.totvs_requester}` : ""}`}><TotvsLock /></span>}
+                    {flag === "novo" && <Pill className="ml-1 bg-primary text-primary-foreground no-underline">novo</Pill>}
+                    {flag === "alterado" && <Pill className="ml-1 bg-yellow-300 text-yellow-950">alterado no TOTVS</Pill>}
+                    {flag === "removido" && <Pill className="ml-1 bg-zinc-800 text-white">removido no TOTVS</Pill>}
+                    {tv?.totvs_product && <span className="block font-mono text-[10px] text-muted-foreground no-underline">{tv.totvs_product}</span>}
+                  </TableCell>
+                  <TableCell>{ed ? <Input className="h-8 min-w-14 text-sm" inputMode="decimal" value={x.quantity} onChange={(e) => change(i, { quantity: e.target.value })} /> : x.quantity}</TableCell>
                   <TableCell>
-                    {editable ? (
+                    {ed ? (
                       <>
                         <Input className="h-8 min-w-20 text-sm" list="sc-units" value={x.unit} onChange={(e) => change(i, { unit: e.target.value.toUpperCase() })} />
                         <datalist id="sc-units">{SC_UNITS.map((u) => <option key={u} value={u} />)}</datalist>
                       </>
                     ) : x.unit}
                   </TableCell>
-                  <TableCell className="align-top">{editable
+                  <TableCell className="align-top">{ed
                     // A descrição quebra em várias linhas e a caixa cresce com o texto.
                     ? <Textarea rows={1} className="min-h-8 resize-none py-1.5 text-sm [field-sizing:content]" value={x.description} onChange={(e) => change(i, { description: e.target.value })} />
                     : <span className="whitespace-pre-wrap break-words">{x.description}</span>}</TableCell>
@@ -687,18 +719,20 @@ function Page() {
                       <ItemLink value={x.link} editable={editable} onChange={(v) => change(i, { link: v })} />
                     </div>
                   </TableCell>
-                  <TableCell className="align-top">{editable
+                  <TableCell className="align-top">{ed
                     ? <Textarea rows={1} className="min-h-8 resize-none py-1.5 text-sm [field-sizing:content]" value={x.notes} onChange={(e) => change(i, { notes: e.target.value })} />
                     : <span className="whitespace-pre-wrap break-words">{x.notes || "—"}</span>}</TableCell>
                   <TableCell>
-                    {editable ? (
+                    {tv ? (
+                      tv.cc_code && !ccLabel && !tv.work_id ? <span className="font-medium text-destructive">CC não cadastrado</span> : workText(x) || "—"
+                    ) : editable ? (
                       <SearchSelect className="h-8" value={x.work_id} onChange={(v) => change(i, { work_id: v, cc: "" })} searchPlaceholder="Digite o pedido, serviço ou CC"
                         options={[{ value: RATEIO, label: "Rateio geral do cliente" },
                           ...(works.data ?? []).filter((w) => w.active || w.id === x.work_id).map((w) => ({ value: w.id, label: workLabel(w), hint: [w.order_number, ccOf(w.id)].filter((v) => v && v !== "—").join(" ") }))]} />
                     ) : x.work_id === RATEIO ? "Rateio geral" : workName.get(x.work_id) ?? "—"}
                   </TableCell>
                   <TableCell className="whitespace-nowrap font-mono">
-                    {editable ? (
+                    {ed ? (
                       <Input className="h-8 w-28 font-mono" value={x.cc} placeholder={ccOf(x.work_id)} title="CC automático; digite para trocar"
                         onChange={(e) => change(i, { cc: e.target.value.replace(/[^\w]/g, "") })} />
                     ) : x.cc || ccOf(x.work_id)}
@@ -738,7 +772,10 @@ function Page() {
                     )}
                   </TableCell>
                   <TableCell>
-                    {isBuyer && saved ? (
+                    {tv ? (
+                      // Pedido do item do TOTVS: vem só da planilha (com o item do pedido).
+                      <span className="whitespace-nowrap">{tv.order_number ? `${tv.order_number}${tv.totvs_order_item ? ` / ${tv.totvs_order_item}` : ""}` : "—"}</span>
+                    ) : isBuyer && saved ? (
                       // A aprovação libera o primeiro pedido; um pedido já salvo continua editável.
                       <Input className="h-8" value={orders[saved.id] ?? saved.order_number ?? ""} onChange={(e) => setOrders((o) => ({ ...o, [saved.id]: e.target.value }))}
                         disabled={!canEditPurchaseOrder(saved.status, saved.order_number)} title={!canEditPurchaseOrder(saved.status, saved.order_number) ? "O pedido de compras só pode ser lançado com o item COMPRADO" : undefined}
@@ -766,9 +803,11 @@ function Page() {
                   </TableCell>
                   {editable && (
                     <TableCell>
-                      <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Tirar item" onClick={() => removeRow(i)}>
-                        <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      {!tv && (
+                        <Button variant="ghost" size="icon" className="h-7 w-7" aria-label="Tirar item" onClick={() => removeRow(i)}>
+                          <Trash2 className="h-4 w-4 text-destructive" />
+                        </Button>
+                      )}
                     </TableCell>
                   )}
                 </TableRow>
@@ -989,14 +1028,16 @@ function EditHistory({ edits, userName }: { edits: { id: string; field: string; 
       <PopoverContent align="end" className="w-96 p-0">
         <div className="border-b border-border px-3 py-2 text-sm font-medium">Histórico de edições</div>
         <div className="max-h-80 overflow-y-auto p-2 text-xs">
-          {!edits.length && <p className="p-2 text-muted-foreground">Nenhuma edição no cabeçalho.</p>}
+          {!edits.length && <p className="p-2 text-muted-foreground">Nenhuma edição.</p>}
           {edits.map((e) => (
             <div key={e.id} className="border-b border-border/60 px-1 py-1.5 last:border-0">
               <div className="flex justify-between gap-2 text-muted-foreground">
                 <span>{new Date(e.edited_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}</span>
-                <span className="truncate">{userName.get(e.edited_by ?? "") ?? "—"}</span>
+                <span className="truncate">{e.edited_by ? userName.get(e.edited_by) ?? "—" : e.field.startsWith("Planilha TOTVS") ? "Planilha TOTVS" : "—"}</span>
               </div>
-              <div><b>{EDIT_FIELD[e.field] ?? e.field}:</b> <span className="line-through opacity-60">{fmt(e.field, e.old_value)}</span> → <span className="font-medium">{fmt(e.field, e.new_value)}</span></div>
+              {e.field.startsWith("Planilha TOTVS")
+                ? <div><b>{e.field.replace(/^Planilha TOTVS · ?/, "") || "SC"}:</b> {e.old_value && <><span className="line-through opacity-60">{e.old_value}</span> → </>}<span className="font-medium">{e.new_value}</span></div>
+                : <div><b>{EDIT_FIELD[e.field] ?? e.field}:</b> <span className="line-through opacity-60">{fmt(e.field, e.old_value)}</span> → <span className="font-medium">{fmt(e.field, e.new_value)}</span></div>}
             </div>
           ))}
         </div>

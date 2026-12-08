@@ -8014,6 +8014,13 @@ export type Database = {
           request_id: string
           status: string
           status_at: string | null
+          totvs_flag: string | null
+          totvs_flag_at: string | null
+          totvs_issued_on: string | null
+          totvs_item: string | null
+          totvs_order_item: string | null
+          totvs_product: string | null
+          totvs_requester: string | null
           unit: string
           work_id: string | null
         }
@@ -8040,6 +8047,13 @@ export type Database = {
           request_id: string
           status?: string
           status_at?: string | null
+          totvs_flag?: string | null
+          totvs_flag_at?: string | null
+          totvs_issued_on?: string | null
+          totvs_item?: string | null
+          totvs_order_item?: string | null
+          totvs_product?: string | null
+          totvs_requester?: string | null
           unit: string
           work_id?: string | null
         }
@@ -8065,6 +8079,13 @@ export type Database = {
           request_id?: string
           status?: string
           status_at?: string | null
+          totvs_flag?: string | null
+          totvs_flag_at?: string | null
+          totvs_issued_on?: string | null
+          totvs_item?: string | null
+          totvs_order_item?: string | null
+          totvs_product?: string | null
+          totvs_requester?: string | null
           unit?: string
           work_id?: string | null
         }
@@ -8148,6 +8169,9 @@ export type Database = {
           substitute_id: string | null
           system: string
           total_budget: number | null
+          totvs_imported_at: string | null
+          totvs_number: string | null
+          totvs_waiting: boolean
           validator_open_at: string | null
           validator_open_by: string | null
           work_id: string | null
@@ -8228,6 +8252,9 @@ export type Database = {
           substitute_id?: string | null
           system: string
           total_budget?: number | null
+          totvs_imported_at?: string | null
+          totvs_number?: string | null
+          totvs_waiting?: boolean
           validator_open_at?: string | null
           validator_open_by?: string | null
           work_id?: string | null
@@ -8287,6 +8314,9 @@ export type Database = {
           substitute_id?: string | null
           system?: string
           total_budget?: number | null
+          totvs_imported_at?: string | null
+          totvs_number?: string | null
+          totvs_waiting?: boolean
           validator_open_at?: string | null
           validator_open_by?: string | null
           work_id?: string | null

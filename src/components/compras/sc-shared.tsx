@@ -15,8 +15,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SearchSelect } from "@/components/search-select";
-import { Lock, Send, X } from "lucide-react";
+import { Download, Lock, Send, X } from "lucide-react";
 import { PastePrint } from "@/components/compras/paste-print";
+import { TotvsLookupField, type TotvsLookup } from "@/components/compras/totvs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import { applyColumnFilters, FilterHead, rowsForColumn, type ColumnDef, type ColumnFilters, type ColumnSort } from "@/components/column-filter";
@@ -27,9 +28,6 @@ import {
 import type { Tables } from "@/integrations/supabase/types";
 
 export type ScRow = Tables<"purchase_requests">;
-const RATEIO_KEY = "__rateio__";
-/** Print da solicitação (imagem colada) é obrigatório para enviar a SC do TOTVS. */
-export const PRINT_REQUIRED = "O print da solicitação é obrigatório.";
 export const todayISO = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 
 export function useClientsList() {
@@ -85,10 +83,13 @@ export function ScTable({ rows, clientName, actions, showRequester = true, extra
   const cli = (r: ScRow) => (r.client_id ? clientName.get(r.client_id) ?? "" : "");
   type Col = ColumnDef<ScRow> & { cell: (r: ScRow, dl: ReturnType<typeof deadlineControl>) => ReactNode; className?: string };
   const cols: Col[] = [
-    { key: "number", label: "Nº da solicitação", values: (r) => [r.number], sort: (r) => r.number, className: "whitespace-nowrap font-medium",
+    // O nº da SC do TOTVS também entra na busca do filtro ("TOTVS 000037").
+    { key: "number", label: "Nº da solicitação", values: (r) => [r.number, ...(r.totvs_number && !r.number.endsWith(r.totvs_number) ? [`TOTVS ${r.totvs_number}`] : [])], sort: (r) => r.number, className: "whitespace-nowrap font-medium",
       cell: (r) => <>
         <span className={cn("mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-middle", statusDot(r.status))} title={r.status} aria-label={`Status: ${r.status}`} />
         <Link to="/compras/solicitacoes/$id" params={{ id: r.id }} search={linkFrom ? { from: linkFrom } : {}} className="text-primary hover:underline">{r.number}</Link>
+        {r.totvs_number && !r.number.endsWith(r.totvs_number) && <span className="block text-[10px] font-normal text-muted-foreground">TOTVS · SC {r.totvs_number}</span>}
+        {r.totvs_waiting && <span className="block text-[10px] font-normal text-amber-700 dark:text-amber-300">Aguardando TOTVS</span>}
       </> },
     { key: "date", label: "Data", values: (r) => [brDate(r.request_date)], sort: (r) => r.request_date, cell: (r) => brDate(r.request_date) },
     { key: "status", label: "Status", values: (r) => [r.status], className: "whitespace-nowrap",
@@ -219,23 +220,24 @@ export function ObserversField({ value, onChange, requesterId }: { value: string
 /**
  * Formulário de controle (cabeçalho da SC). Novo: cria pela função purchase_request_create (número
  * SC-NOME-001 e solicitante automáticos) e abre a página da solicitação; edição: só enquanto está com o solicitante.
- * TOTVS: o número da SC do TOTVS e o print colado (obrigatório); Enviar manda direto para o Comprador.
+ * TOTVS: Nº SC TOTVS + Buscar (atualiza e lê a planilha do TOTVS); "Criar e importar itens" cria a SC com os itens da
+ * planilha e envia (validador ou Comprador). Sem o número na planilha: "Salvar e aguardar planilha". Print opcional.
  */
 export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean; onOpenChange: (o: boolean) => void; editing?: ScRow | null }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const clients = useClientsList();
   const [f, setF] = useState<HeaderForm>(EMPTY);
-  const [totvs, setTotvs] = useState<{ number: string; file: File | null; work: string; cc: string }>({ number: "", file: null, work: RATEIO_KEY, cc: "" });
+  const [totvs, setTotvs] = useState<{ number: string; file: File | null }>({ number: "", file: null });
+  const [lookup, setLookup] = useState<TotvsLookup | null>(null);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
-  const [totvsStep, setTotvsStep] = useState(false);
   const key = open ? editing?.id ?? "new" : null;
   if (key !== loadedFor) {
     setLoadedFor(key);
     if (open) {
-      // Edição: já traz o nº do TOTVS (sem o "TOTVS-") para trocar no cabeçalho.
-      setTotvs({ number: editing?.system === "TOTVS" ? editing.number.replace(/^TOTVS-/, "") : "", file: null, work: RATEIO_KEY, cc: "" });
-      setTotvsStep(false);
+      // Edição: já traz o nº do TOTVS para trocar no cabeçalho (só antes de os itens virem da planilha).
+      setTotvs({ number: editing?.system === "TOTVS" ? editing.totvs_number ?? editing.number.replace(/^TOTVS-/, "") : "", file: null });
+      setLookup(null);
       setF(editing ? {
         system: editing.system, category: editing.category ?? "", nature: editing.nature ?? "", priority: editing.priority ?? "", client_id: editing.client_id ?? "",
         due_date: editing.due_date ?? "", delivery_kind: editing.delivery_kind as HeaderForm["delivery_kind"], delivery_place: editing.delivery_place ?? "",
@@ -244,7 +246,7 @@ export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean;
     }
   }
   const isTotvs = !editing && f.system === "TOTVS";
-  // Cabeçalho igual para planilha e TOTVS (no TOTVS, depois vem a tela do nº + foto).
+  // Cabeçalho igual para planilha e TOTVS.
   const checkHeader = () => {
     const miss = [!f.category && "categoria", !f.nature && "natureza", !f.priority && "prioridade", !f.client_id && "cliente", !f.due_date && "data prazo",
       f.delivery_kind === "outro" && !f.delivery_place.trim() && "local de entrega", !f.justification.trim() && "justificativa"].filter(Boolean);
@@ -252,38 +254,27 @@ export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean;
     if (!editing && f.due_date < todayISO()) throw new Error("A data prazo não pode ser antes de hoje.");
   };
   const clientName = useMemo(() => new Map((clients.data ?? []).map((c) => [c.id, c.name])), [clients.data]);
-  // TOTVS: centro de custo (serviço do cliente ou rateio) e CC (automático = prefixo do cliente + sufixo; dá para digitar).
   const totvsDest = useRef<string>("");
-  const totvsWorks = useQuery({
-    queryKey: ["sc-works", f.client_id],
-    enabled: isTotvs && !!f.client_id,
-    queryFn: async () => (await supabase.from("works").select("id, name, cc_suffix, active, order_number").eq("client_id", f.client_id).order("name")).data ?? [],
-  });
-  const totvsPrefix = useQuery({
-    queryKey: ["sc-client-prefix", f.client_id],
-    enabled: isTotvs && !!f.client_id,
-    queryFn: async () => (await supabase.from("clients").select("cc_prefix").eq("id", f.client_id).maybeSingle()).data?.cc_prefix ?? null,
-  });
-  const totvsCcOf = (workId: string) => {
-    const p = totvsPrefix.data;
-    if (!p) return "—";
-    if (workId === RATEIO_KEY) return `${p}999`;
-    const w = (totvsWorks.data ?? []).find((x) => x.id === workId);
-    return w?.cc_suffix ? `${p}${w.cc_suffix}` : "—";
+  // Busca do nº da SC do TOTVS: todos os itens no CC de um cliente = já sugere o cliente (pode trocar).
+  const onLookup = (r: TotvsLookup | null) => {
+    setLookup(r);
+    if (r?.kind === "found" && r.suggestClient && !f.client_id) setF((s) => ({ ...s, client_id: r.suggestClient! }));
   };
+  const totvsReady = lookup?.kind === "found" || (lookup?.kind === "missing" && lookup.synced);
   const save = useMutation({
     mutationFn: async () => {
       checkHeader();
       if (isTotvs) {
         if (!totvs.number.trim()) throw new Error("Informe o número da SC do TOTVS.");
-        if (!totvs.file) throw new Error(PRINT_REQUIRED);
-        const path = `totvs/${crypto.randomUUID()}-${totvs.file.name.replace(/[^\w.-]/g, "_")}`;
-        const up = await supabase.storage.from("purchase-photos").upload(path, totvs.file);
-        if (up.error) throw up.error;
-        const header = {
-          ...f, justification: f.justification.trim(), delivery_place: f.delivery_kind === "outro" ? f.delivery_place.trim() : "",
-          work_id: totvs.work === RATEIO_KEY ? "" : totvs.work, cc_code: totvs.cc.trim() || totvsCcOf(totvs.work).replace(/\D/g, ""),
-        };
+        if (!totvsReady || lookup?.numero !== (totvs.number.replace(/\D/g, "").replace(/^0+/, "") || "0").padStart(6, "0")) throw new Error("Clique em Buscar para ler a SC na planilha do TOTVS.");
+        // Print da solicitação: opcional.
+        let path = "";
+        if (totvs.file) {
+          path = `totvs/${crypto.randomUUID()}-${totvs.file.name.replace(/[^\w.-]/g, "_")}`;
+          const up = await supabase.storage.from("purchase-photos").upload(path, totvs.file);
+          if (up.error) throw up.error;
+        }
+        const header = { ...f, justification: f.justification.trim(), delivery_place: f.delivery_kind === "outro" ? f.delivery_place.trim() : "" };
         const { data, error } = await supabase.rpc("purchase_request_create_totvs", { _number: totvs.number, _photo: path, _observers: f.observer_ids, _p: header as never });
         if (error) throw error;
         // Envia já: passa pela Validação como a da planilha (ou vai direto ao Comprador se o solicitante não precisa de validador).
@@ -295,9 +286,9 @@ export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean;
       const payload = { ...f, justification: f.justification.trim(), delivery_place: f.delivery_kind === "outro" ? f.delivery_place.trim() : "" };
       if (editing) {
         // Planilha/TOTVS e nº do TOTVS: pela função (número único; voltar à planilha gera o próximo SC-NOME-nnn).
-        const totvsNumber = totvs.number.trim().toUpperCase().replace(/^TOTVS-/, "");
+        const totvsNumber = totvs.number.replace(/\D/g, "") ? (totvs.number.replace(/\D/g, "").replace(/^0+/, "") || "0").padStart(6, "0") : "";
         if (f.system === "TOTVS" && !totvsNumber) throw new Error("Informe o número da SC do TOTVS.");
-        if (f.system !== editing.system || (f.system === "TOTVS" && `TOTVS-${totvsNumber}` !== editing.number)) {
+        if (f.system !== editing.system || (f.system === "TOTVS" && totvsNumber !== (editing.totvs_number ?? ""))) {
           const sys = await supabase.rpc("purchase_request_set_system" as never, { _id: editing.id, _system: f.system, _totvs_number: totvsNumber } as never);
           if (sys.error) throw sys.error;
         }
@@ -318,8 +309,11 @@ export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean;
       qc.invalidateQueries({ queryKey: ["sc-request", id] });
       qc.invalidateQueries({ queryKey: ["sc-header-edits", id] });
       onOpenChange(false);
-      if (isTotvs) toast.success(totvsDest.current === "compras" ? "SC do TOTVS enviada para o Comprador" : "SC do TOTVS enviada para o validador");
-      else if (!editing) { toast.success("Solicitação criada. Agora inclua os itens."); navigate({ to: "/compras/solicitacoes/$id", params: { id }, search: { from: "solicitacoes" } }); }
+      if (isTotvs) {
+        const where = totvsDest.current === "compras" ? "o Comprador" : "o validador";
+        toast.success(lookup?.kind === "found" ? `SC do TOTVS criada com ${lookup.rows.length} item(ns) e enviada para ${where}` : `SC do TOTVS salva aguardando a planilha e enviada para ${where}`);
+        navigate({ to: "/compras/solicitacoes/$id", params: { id }, search: { from: "solicitacoes" } });
+      } else if (!editing) { toast.success("Solicitação criada. Agora inclua os itens."); navigate({ to: "/compras/solicitacoes/$id", params: { id }, search: { from: "solicitacoes" } }); }
       else toast.success("Solicitação atualizada");
     },
     onError: (e: Error) => toast.error(e.message),
@@ -336,57 +330,34 @@ export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean;
   );
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className={cn("max-h-[92vh] overflow-y-auto", isTotvs && totvsStep ? "max-w-md" : "max-w-2xl")}>
+      <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{editing ? `Editar ${editing.number}` : isTotvs && totvsStep ? "SC do TOTVS" : "Nova solicitação de compra"}</DialogTitle>
+          <DialogTitle>{editing ? `Editar ${editing.number}` : "Nova solicitação de compra"}</DialogTitle>
           <DialogDescription>
-            {editing ? "Controle da solicitação." : isTotvs && totvsStep ? "Informe o número da SC aberta no TOTVS, cole o print da solicitação e escolha o centro de custo. Ela vai para o validador (ou direto ao Comprador, se você não precisa de validador)."
+            {editing ? "Controle da solicitação." : isTotvs
+              ? "Informe o nº da SC aberta no TOTVS e clique em Buscar: o Hub atualiza a planilha do TOTVS e traz os itens. Ao criar, ela vai para o validador (ou direto ao Comprador, se você não precisa de validador)."
               : "Data, solicitante e número (SC-NOME-001) são preenchidos sozinhos. Depois de salvar, você inclui os itens."}
           </DialogDescription>
         </DialogHeader>
-        {!editing && !(isTotvs && totvsStep) && sel("Planilha ou TOTVS", "system", SC_SYSTEMS)}
+        {!editing && sel("Planilha ou TOTVS", "system", SC_SYSTEMS)}
+        {isTotvs && <TotvsLookupField value={totvs.number} onChange={(v) => setTotvs((t) => ({ ...t, number: v }))} result={lookup} onResult={onLookup} />}
         {editing && (
           <div className="grid gap-3 sm:grid-cols-2">
             {sel("Planilha ou TOTVS", "system", SC_SYSTEMS)}
-            {f.system === "TOTVS" ? (
+            {editing.totvs_imported_at ? (
+              <p className="self-end text-xs text-muted-foreground"><Lock className="mr-1 inline h-3 w-3" />SC {editing.totvs_number} do TOTVS: os itens já vieram da planilha. Para trocar, cancele e crie outra.</p>
+            ) : f.system === "TOTVS" ? (
               <div className="space-y-1">
                 <Label htmlFor="sc-edit-totvs">Nº da SC no TOTVS</Label>
                 <Input id="sc-edit-totvs" value={totvs.number} onChange={(e) => setTotvs((t) => ({ ...t, number: e.target.value }))} />
+                <p className="text-xs text-muted-foreground">Os itens entram na próxima leitura da planilha do TOTVS.</p>
               </div>
             ) : editing.system === "TOTVS" ? (
               <p className="self-end text-xs text-muted-foreground">Ao salvar, a SC volta para a planilha e ganha o próximo número SC do solicitante.</p>
             ) : null}
           </div>
         )}
-        {isTotvs && totvsStep ? (
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <Label htmlFor="sc-totvs">Nº da SC no TOTVS</Label>
-              <Input id="sc-totvs" value={totvs.number} onChange={(e) => setTotvs((t) => ({ ...t, number: e.target.value }))} />
-            </div>
-            <div className="space-y-1">
-              <Label className="block">Print da solicitação <span className="text-destructive">*</span></Label>
-              <PastePrint file={totvs.file} onPaste={(file) => setTotvs((t) => ({ ...t, file }))} />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-[1fr_8rem]">
-              <div className="space-y-1">
-                <Label>Centro de custo</Label>
-                <SearchSelect value={totvs.work} onChange={(v) => setTotvs((t) => ({ ...t, work: v, cc: "" }))} searchPlaceholder="Digite o pedido, serviço ou CC"
-                  options={[{ value: RATEIO_KEY, label: "Rateio geral do cliente" },
-                    ...(totvsWorks.data ?? []).filter((w) => w.active).map((w) => {
-                      const orders = (w.order_number ?? "").split(/[\s/;,]+/).filter(Boolean);
-                      return { value: w.id, label: orders.length ? `${orders[0]}${orders.length > 1 ? "…" : ""} - ${w.name}` : w.name, hint: [w.order_number, totvsCcOf(w.id)].filter((v) => v && v !== "—").join(" ") };
-                    })]} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="sc-totvs-cc">CC</Label>
-                <Input id="sc-totvs-cc" className="font-mono" value={totvs.cc} placeholder={totvsCcOf(totvs.work)} title="CC automático; digite para trocar"
-                  onChange={(e) => setTotvs((t) => ({ ...t, cc: e.target.value.replace(/[^\w]/g, "") }))} />
-              </div>
-            </div>
-          </div>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3 sm:grid-cols-2">
             {sel("Categoria", "category", SC_CATEGORIES)}
             {sel("Natureza da compra", "nature", SC_NATURES)}
             {sel("Prioridade", "priority", SC_PRIORITIES.map((p) => p.value), (v) => <Pill className={priorityClass(v)}>{v}</Pill>)}
@@ -425,16 +396,21 @@ export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean;
               <Label htmlFor="sc-notes">Observações</Label>
               <Textarea id="sc-notes" rows={3} value={f.notes} onChange={(e) => set("notes", e.target.value)} />
             </div>
+        </div>
+        {isTotvs && (
+          <div className="space-y-1">
+            <Label className="block">Print da solicitação (opcional)</Label>
+            <PastePrint file={totvs.file} onPaste={(file) => setTotvs((t) => ({ ...t, file }))} />
           </div>
         )}
-        {!(isTotvs && totvsStep) && <ObserversField value={f.observer_ids} onChange={(v) => set("observer_ids", v)} requesterId={editing?.requester_id} />}
+        <ObserversField value={f.observer_ids} onChange={(v) => set("observer_ids", v)} requesterId={editing?.requester_id} />
         <DialogFooter>
-          {isTotvs && totvsStep
-            ? <Button variant="outline" onClick={() => setTotvsStep(false)}>Voltar</Button>
-            : <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>}
-          {isTotvs && !totvsStep
-            ? <Button onClick={() => { try { checkHeader(); setTotvsStep(true); } catch (e) { toast.error((e as Error).message); } }}>Continuar</Button>
-            : <Button disabled={save.isPending} onClick={() => save.mutate()}>{editing ? "Salvar" : isTotvs ? <><Send className="h-4 w-4" /> Enviar</> : "Criar e incluir itens"}</Button>}
+          <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+          <Button disabled={save.isPending || (isTotvs && !totvsReady)} title={isTotvs && !totvsReady ? "Busque a SC do TOTVS primeiro" : undefined} onClick={() => save.mutate()}>
+            {editing ? "Salvar" : isTotvs
+              ? lookup?.kind === "missing" ? <><Send className="h-4 w-4" /> Salvar e aguardar planilha</> : <><Download className="h-4 w-4" /> Criar e importar itens</>
+              : "Criar e incluir itens"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -468,6 +444,7 @@ export function ScRemoveDialog({ row, onClose, onConfirm, pending }: { row: ScRo
           <AlertDialogTitle>{del ? "Apagar esta solicitação?" : "Cancelar esta solicitação?"}</AlertDialogTitle>
           <AlertDialogDescription>
             {row?.number}. {del ? "Ela ainda não foi enviada e será apagada com os itens." : "Ela já foi enviada: fica no histórico com o status CANCELADA e sai do validador e do Comprador."}
+            {row?.system === "TOTVS" && <b className="mt-2 block">Cancele também no TOTVS (SC {row.totvs_number ?? row.number}): cancelar no Hub não altera o TOTVS.</b>}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

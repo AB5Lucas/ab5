@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SC_DONE_STATUSES } from "@/lib/purchase-requests";
+import { TotvsSyncBar } from "@/components/compras/totvs";
 import { ScHeaderDialog, ScRemoveDialog, ScTable, StatusFilter, statusCounts, useClientsList, useScRemove, useScRequests, type ScRow } from "@/components/compras/sc-shared";
 
 export const Route = createFileRoute("/_authenticated/compras/solicitacoes/")({
@@ -32,10 +34,15 @@ function Page() {
   const [removing, setRemoving] = useState<ScRow | null>(null);
   const uid = user?.id ?? "00000000-0000-0000-0000-000000000000";
   const list = useScRequests(`mine-${uid}-${isAdmin}`, (q) => (isAdmin ? q : q.or(`requester_id.eq.${uid},observer_ids.cs.{${uid}}`)));
-  const [show, setShow] = useState<"abertas" | "concluidas" | "todas">("abertas");
+  const [show, setShow] = useState<"abertas" | "concluidas" | "todas" | "totvs_sem_pedido">("abertas");
   const done = (r: ScRow) => SC_DONE_STATUSES.includes(r.status);
   const all = list.data ?? [];
-  const shownAll = all.filter((r) => show === "todas" || (show === "concluidas" ? done(r) : !done(r)));
+  // SCs do TOTVS enviadas há mais de 7 dias com item ainda sem pedido (para Compras cobrar ou cancelar).
+  const noOrder = useQuery({
+    queryKey: ["sc-totvs-no-order"],
+    queryFn: async () => new Set((((await supabase.rpc("totvs_sc_without_order" as never, { _days: 7 } as never)).data ?? []) as unknown as string[])),
+  });
+  const shownAll = all.filter((r) => show === "todas" || (show === "totvs_sem_pedido" ? !!noOrder.data?.has(r.id) : show === "concluidas" ? done(r) : !done(r)));
   const mine = shownAll.filter((r) => r.requester_id === uid);
   const copied = shownAll.filter((r) => r.requester_id !== uid && (r.observer_ids ?? []).includes(uid));
   const scoped = scope === "minhas" ? mine : scope === "copia" ? copied : shownAll;
@@ -108,11 +115,12 @@ function Page() {
         <div className="space-y-1">
           <Label className="block text-xs">Mostrar</Label>
           <Select value={show} onValueChange={(v) => setShow(v as typeof show)}>
-            <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-72"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="abertas">Em aberto ({all.filter((r) => !done(r)).length})</SelectItem>
               <SelectItem value="concluidas">Compradas/encerradas ({all.filter(done).length})</SelectItem>
               <SelectItem value="todas">Todas ({all.length})</SelectItem>
+              <SelectItem value="totvs_sem_pedido">TOTVS sem pedido há mais de 7 dias ({all.filter((r) => noOrder.data?.has(r.id)).length})</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -130,6 +138,7 @@ function Page() {
         <StatusFilter value={status} onChange={setStatus} counts={statusCounts(scoped)} />
         <Button className="ml-auto" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> Nova</Button>
       </div>
+      <TotvsSyncBar canSync={canAccess("/compras/comprador") || admin} />
       {list.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
         <ScTable rows={rows} clientName={clientName} linkFrom="solicitacoes" showRequester={scope !== "minhas"} actions={(r) => r.requester_id !== uid ? (
           // Emergência: administrador (diretoria) envia e edita o rascunho de outro solicitante.
