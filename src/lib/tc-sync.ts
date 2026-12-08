@@ -9,7 +9,7 @@
 export const TC_CLIENT = "TRÊS CORAÇÕES";
 /** Primeiro mês lido: antes disso os pedidos estão só no histórico financeiro (finance_history). */
 export const TC_START = "2026-08";
-export const TC_DIR = "Serviços/SERVIÇOS EXTERNOS/3 CORAÇÕES/GESTÃO - TRÊS CORAÇÕES/03 CORAÇÕES - FATURAMENTO";
+export const TC_DIR = "Serviços/SERVIÇOS EXTERNOS/TRÊS CORAÇÕES/GESTÃO - TRÊS CORAÇÕES/03 CORAÇÕES - FATURAMENTO";
 /** O nome do arquivo muda com o ano (GM - FATURAMENTO - 2027.xlsx na virada). */
 export const tcFile = (year: number | string) => `${TC_DIR}/GM - FATURAMENTO - ${year}.xlsx`;
 /** Controle em mars_sync_items (mesmo formato da MARS, sem tabela nova): itens "3C:<pedido>", escolhas "3CP:<produto>". */
