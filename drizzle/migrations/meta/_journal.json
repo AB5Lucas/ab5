@@ -1772,6 +1772,13 @@
       "when": 1796748267162,
       "tag": "0252_totvs_sc_sync",
       "breakpoints": true
+    },
+    {
+      "idx": 253,
+      "version": "7",
+      "when": 1796752423234,
+      "tag": "0253_integration_appointments_unilever_1412_1712",
+      "breakpoints": true
     }
   ]
 }
