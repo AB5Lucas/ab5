@@ -197,3 +197,9 @@ export function menuUrlFor(pathname: string): string | null {
   if (pathname.startsWith("/compras/solicitacoes/")) return null;
   return null;
 }
+
+/**
+ * Está num dashboard (início ou visão geral de um módulo)? Só daí o clique no título de outro módulo abre o dashboard dele;
+ * de dentro de uma página, o clique só abre a lista de páginas do módulo (08/12).
+ */
+export const isDashboardPath = (path: string) => path === "/dashboard" || MENU_GROUPS.some((g) => g.overview === path);
