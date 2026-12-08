@@ -9,7 +9,7 @@ type Along = (a: number, b: number, w: number, h: number, d: number, c: string, 
 type Fill = (a: number, w: number, y: number, h: number, along: Along, dep: number, li: number) => void;
 type Api = { select: (id: string | null, fly: boolean) => void; level: (l: CdLevel, focus: boolean) => void; home: () => void; top: () => void };
 
-const HOME = { p: new THREE.Vector3(5, 11.5, 17.5), t: new THREE.Vector3(0.5, 1.8, -0.5) };
+const HOME = { p: new THREE.Vector3(4, 9, 13.5), t: new THREE.Vector3(0.5, 1.8, -0.5) };
 const LEVELS: { label: string; l: CdLevel; focus: boolean }[] = [
   { label: "Todos", l: 3, focus: false }, { label: CD_LEVEL_LABEL[1], l: 1, focus: true }, { label: CD_LEVEL_LABEL[2], l: 2, focus: true }, { label: CD_LEVEL_LABEL[3], l: 3, focus: true },
 ];
@@ -52,7 +52,7 @@ export default function CdModel3D({ selected, onSelect, className }: { selected:
     const mats = new Map<string, THREE.MeshStandardMaterial>();
     const mat = (c: string, o: THREE.MeshStandardMaterialParameters = {}) => { const k = c + JSON.stringify(o); if (!mats.has(k)) mats.set(k, track(new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, metalness: 0.05, ...o }))); return mats.get(k)!; };
     const BOX = track(new THREE.BoxGeometry(1, 1, 1));
-    const coilGeo = track(new THREE.CylinderGeometry(0.3, 0.3, 0.32, 18));
+    const coilGeo = track(new THREE.CylinderGeometry(0.3, 0.3, 0.32, 18)), galGeo = track(new THREE.CylinderGeometry(0.14, 0.14, 0.48, 14)), cableGeo = track(new THREE.TorusGeometry(0.2, 0.025, 8, 24));
     const layers: Record<CdLevel, THREE.Object3D[]> = { 1: [], 2: [], 3: [] };
     let L: CdLevel = 1; // andar em que as peças novas entram
     const add = <T extends THREE.Mesh>(m: T) => { m.castShadow = m.receiveShadow = true; root.add(m); layers[L].push(m); return m; };
@@ -126,10 +126,14 @@ export default function CdModel3D({ selected, onSelect, className }: { selected:
   
     // Bloco de andaime — térreo
     const steps = (x: number, z0: number, z1: number, y0: number, y1: number) => { const n = 13; for (let i = 0; i < n; i++) box(x, y0 + (i + 1) * (y1 - y0) / n - 0.05, z0 + (i * (z1 - z0)) / n, 1.0, 0.05, Math.abs(z1 - z0) / n * 0.9 * Math.sign(z1 - z0) || 0.2, C.deck); };
-    steps(0.2, 5.4, 1.4, 0, H1); // sobe da frente para o fundo, como a de cima
-    for (let i = 0; i < 4; i++) box(0.4, 0, 6.2 + i * 0.5, 0.3, 0.45, 0.3, C.blue, { roughness: 0.4 });
-    box(0.3, 0, 9.4, 0.25, 0.7, 0.25, C.red);
-    const tubeShelf = (x: number, z: number, w: number, d: number, ys: number[], fill: (x: number, y: number, z: number, w: number, d: number) => void) => { for (const [dx, dz] of [[0, 0], [w - 0.05, 0], [0, d - 0.05], [w - 0.05, d - 0.05]] as const) box(x + dx, ys[0]! - (ys[0]! > 1 ? ys[0]! - Math.floor(ys[0]!) : 0), z + dz, 0.05, ys[ys.length - 1]! - ys[0]! + 0.3, 0.05, C.tube); ys.forEach((y) => { box(x, y, z, w, 0.04, d, C.deck); fill(x, y + 0.04, z, w, d); }); };
+    steps(0.2, 9.6, 5.8, 0, H1); // na frente do bloco, sobe para o fundo como a de cima
+    // galões de água embaixo da escada
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) { const g = new THREE.Mesh(galGeo, mat("#6f9fcf", { transparent: true, opacity: 0.8, roughness: 0.3 })); g.position.set(0.4 + i * 0.32, 0.25, 6.1 + j * 0.32); add(g); }
+  for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) { const g = new THREE.Mesh(galGeo, mat("#6f9fcf", { transparent: true, opacity: 0.8, roughness: 0.3 })); g.position.set(0.55 + i * 0.32, 0.75, 6.25 + j * 0.32); add(g); }
+  // extensões e cabos pendurados na parede, ao lado da escada
+  box(0.02, 1.9, 2.9, 0.04, 0.04, 2.7, C.steel);
+  for (let i = 0; i < 7; i++) { const r = new THREE.Mesh(cableGeo, mat(["#e0743a", "#2b2b2d", "#d9b23a", "#4b6c9a"][i % 4]!)); r.rotation.y = Math.PI / 2; r.scale.setScalar(0.8 + (i % 3) * 0.15); r.position.set(0.08, 1.55 - (i % 2) * 0.12, 3.1 + i * 0.36); add(r); }
+      const tubeShelf = (x: number, z: number, w: number, d: number, ys: number[], fill: (x: number, y: number, z: number, w: number, d: number) => void) => { for (const [dx, dz] of [[0, 0], [w - 0.05, 0], [0, d - 0.05], [w - 0.05, d - 0.05]] as const) box(x + dx, ys[0]! - (ys[0]! > 1 ? ys[0]! - Math.floor(ys[0]!) : 0), z + dz, 0.05, ys[ys.length - 1]! - ys[0]! + 0.3, 0.05, C.tube); ys.forEach((y) => { box(x, y, z, w, 0.04, d, C.deck); fill(x, y + 0.04, z, w, d); }); };
     const mixFill = (cols: string[]) => (x: number, y: number, z: number, w: number, d: number) => { let p = 0.05; while (p < d - 0.2) { const s = 0.3 + rnd() * 0.45; box(x + 0.06, y, z + p, w - 0.12, 0.2 + rnd() * 0.3, Math.min(s, d - p - 0.05), cols[Math.floor(rnd() * cols.length)]!); p += s + 0.06; } };
     tubeShelf(1.45, 0.3, 0.8, 9.4, [0.05, 0.75, 1.45, 2.1], mixFill([C.card, C.card2, C.white, "#d9d3c4"]));
     tubeShelf(3.65, 0.9, 0.75, 8.8, [0.05, 0.6, 1.15, 1.7, 2.2], mixFill([C.white, "#cfd2d6", "#8d9aa3", C.card, "#e6dccd"]));
