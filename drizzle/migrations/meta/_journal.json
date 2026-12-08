@@ -1744,6 +1744,13 @@
       "when": 1796741175304,
       "tag": "0248_alm_item_cd_spot",
       "breakpoints": true
+    },
+    {
+      "idx": 249,
+      "version": "7",
+      "when": 1796742215704,
+      "tag": "0249_integration_appointments_unilever_cristalia",
+      "breakpoints": true
     }
   ]
 }
