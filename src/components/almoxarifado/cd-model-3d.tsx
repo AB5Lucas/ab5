@@ -146,7 +146,7 @@ export default function CdModel3D({ selectedBox = null, onSelectBox, marks = [],
     // Bancada embaixo do quadro: tampo e prateleira com 8 lugares cada.
     box(10.2, 0.85, 11.35, 3.6, 0.06, 0.55, "#4a4a4d"); box(10.2, 0.35, 11.35, 3.6, 0.05, 0.55, "#4a4a4d");
     for (const [x, z] of [[10.2, 11.35], [13.74, 11.35], [10.2, 11.84], [13.74, 11.84]] as const) box(x, 0, z, 0.06, 0.85, 0.06, "#4a4a4d");
-    I(() => { for (const [y, h] of [[0.91, 0.16], [0.4, 0.22]] as const) for (let i = 0; i < 8; i++) box(10.27 + i * 0.44, y, 11.42, 0.38, h, 0.4, i % 2 ? "#d1a62a" : C.red); }, "Lugar na bancada");
+    I(() => { for (const [y, h] of [[0.91, 0.16], [0.4, 0.22]] as const) for (let i = 0; i < 8; i++) box(10.27 + i * 0.44, y, 11.42, 0.38, h, 0.4, i % 2 ? "#c9c6c1" : "#8f9399"); }, "Lugar na bancada"); // tons da parede e do armário
   
     // Mesa do almoxarife, perto da entrada
     box(9.2, 0.72, 9.95, 0.75, 0.05, 1.5, "#e3e0da"); box(9.2, 0, 9.95, 0.7, 0.72, 0.45, "#e3e0da"); box(9.22, 0.77, 10.5, 0.05, 0.35, 0.45, C.black);
