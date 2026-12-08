@@ -1723,6 +1723,13 @@
       "when": 1796734528574,
       "tag": "0245_cancel_late_appointments_20261208",
       "breakpoints": true
+    },
+    {
+      "idx": 246,
+      "version": "7",
+      "when": 1796734717659,
+      "tag": "0246_onboarding_close_existing_integration",
+      "breakpoints": true
     }
   ]
 }
