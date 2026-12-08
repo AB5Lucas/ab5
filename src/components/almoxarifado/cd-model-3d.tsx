@@ -30,10 +30,13 @@ const isDark = () => document.documentElement.classList.contains("dark");
  * Desempenho: carregada sob demanda; peças fixas juntas por material (poucas chamadas de desenho), sombra calculada uma vez
  * e só redesenha quando algo muda (câmera, voo, pino); parada fora da tela ou com a aba escondida.
  */
-export default function CdModel3D({ selected = null, onSelect, selectedBox = null, onSelectBox, marks = [], found = [], onPickSpot, className }: {
+export default function CdModel3D({ selected = null, onSelect, selectedBox = null, onSelectBox, marks = [], found = [], onPickSpot, extendTop = 0, className }: {
   selected?: string | null; onSelect?: (id: string | null) => void; selectedBox?: string | null; onSelectBox?: (key: string | null) => void;
   marks?: CdMark[]; found?: string[]; onPickSpot?: (s: CdSpot) => void; className?: string;
+  /** Pixels a mais no topo da área: o enquadramento continua ancorado embaixo e a faixa extra só mostra mais da parte de cima da maquete. */
+  extendTop?: number;
 }) {
+  const extendRef = useRef(extendTop); extendRef.current = extendTop;
   const host = useRef<HTMLDivElement>(null);
   const tip = useRef<HTMLDivElement>(null);
   const api = useRef<Api | null>(null);
@@ -375,7 +378,14 @@ export default function CdModel3D({ selected = null, onSelect, selectedBox = nul
     // Tema, tamanho e visibilidade
     const theme = () => { const ink = isDark() ? 0xf1f1ef : 0x18181a; hlMat.color.setHex(ink); edgeMat.color.setHex(ink); dirty = true; };
     theme(); const mo = new MutationObserver(theme); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    const size = () => { const w = el.clientWidth, h = el.clientHeight || 1; renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); dirty = true; };
+    const size = () => {
+      const w = el.clientWidth || 1, h = el.clientHeight || 1; renderer.setSize(w, h, false);
+      // Faixa extra no topo: o quadro original (h0) fica embaixo e a câmera só "abre" para cima.
+      const ext = Math.min(Math.max(0, extendRef.current), h * 0.5), h0 = h - ext;
+      cam.aspect = w / h0;
+      if (ext > 0) cam.setViewOffset(w, h0, 0, -ext, w, h); else cam.clearViewOffset();
+      cam.updateProjectionMatrix(); dirty = true;
+    };
     const ro = new ResizeObserver(size); ro.observe(el); size();
     let onScreen = true; const io = new IntersectionObserver(([en]) => { onScreen = !!en?.isIntersecting; dirty = true; }); io.observe(el);
 
