@@ -602,8 +602,8 @@ function ClientsPage() {
                     {c.needs_company_transport && (
                       <Badge className="text-[10px]">Transporte da empresa</Badge>
                     )}
-                    {false && c.needs_transport_voucher && (
-                      <Badge variant="secondary" className="text-[10px]">Vale-transporte</Badge>
+                    {!c.needs_company_transport && !c.needs_transport_voucher && (
+                      <Badge variant="secondary" className="text-[10px]">Sem VT</Badge>
                     )}
                   </div>
                 </TableCell>
@@ -782,7 +782,7 @@ function ClientsPage() {
               <div>
                 <Label htmlFor="needs-company-transport">Necessita de transporte da empresa?</Label>
                 <p className="text-xs text-muted-foreground">
-                  Gera necessidade de vagas na frota. Desligado: quem for escalado recebe VT automaticamente.
+                  Gera necessidade de vagas na frota. Desligado: quem for escalado recebe VT (pode desligar abaixo).
                 </p>
               </div>
               <Switch
@@ -793,6 +793,21 @@ function ClientsPage() {
                 }
               />
             </div>
+            {!form.needs_company_transport && (
+              <div className="flex items-center justify-between gap-3 rounded-md border border-border p-3 sm:col-span-2">
+                <div>
+                  <Label htmlFor="needs-transport-voucher">Quem for escalado recebe VT?</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Desligue para clientes sem VT nem transporte da empresa (ex.: SP ENGENHARIA, obra fora com alojamento).
+                  </p>
+                </div>
+                <Switch
+                  id="needs-transport-voucher"
+                  checked={form.needs_transport_voucher}
+                  onCheckedChange={(v) => set("needs_transport_voucher", v)}
+                />
+              </div>
+            )}
             <div className="space-y-1 sm:col-span-2">
               <Label>Observações</Label>
               <Textarea rows={3} value={form.notes} onChange={(e) => set("notes", e.target.value)} />

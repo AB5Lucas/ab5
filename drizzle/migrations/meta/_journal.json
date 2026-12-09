@@ -1870,6 +1870,13 @@
       "when": 1796821024915,
       "tag": "0266_sp_engenharia_no_vt",
       "breakpoints": true
+    },
+    {
+      "idx": 267,
+      "version": "7",
+      "when": 1796821174805,
+      "tag": "0267_clients_vt_exception",
+      "breakpoints": true
     }
   ]
 }
