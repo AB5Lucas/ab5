@@ -19,18 +19,18 @@ Requisitos do PC
   3. Ficar ligado e com o usuário conectado (pode bloquear a tela). Desligado, o Hub lê a planilha como estiver.
 
 Instalação (uma vez)
-  1. Copie esta pasta para o PC (ex.: C:\AB5\totvs-sc).
-  2. No Hub, como administrador: Compras > Solicitações > "Chave do script" > Gerar chave > Copiar.
-  3. Abra config.json no Bloco de Notas e preencha:
-       token    = a chave copiada;
-       workbook = o caminho da SC TOTVS.xlsx neste PC (no Explorador de Arquivos, Shift + botão direito no
-                  arquivo > "Copiar como caminho"; troque cada \ por \\).
-  4. Teste: PowerShell nesta pasta >  powershell -ExecutionPolicy Bypass -File .\Atualizar-SC-TOTVS.ps1 -Once
-     (deve aparecer "Planilha atualizada e salva.").
-  5. Instale a tarefa:  powershell -ExecutionPolicy Bypass -File .\Instalar-Tarefa.ps1
-  6. No Hub, em Compras > Solicitações, deve aparecer "atualização automática ligada" (bolinha verde).
+  Esta pasta fica no OneDrive em Geral > 06 SOLICITAÇÕES DE COMPRAS > TOTVS > Script Hub, com a chave já no
+  config.json. O script acha sozinho a SC TOTVS.xlsx na pasta acima (TOTVS); "workbook" no config.json só precisa ser
+  preenchido se a planilha estiver em outro lugar.
+  1. No PC com o TOTVS, abra no Explorador de Arquivos a pasta do OneDrive Geral > 06 SOLICITAÇÕES DE COMPRAS >
+     TOTVS > Script Hub (se aparecer só na nuvem, clique com o botão direito > "Sempre manter neste dispositivo").
+  2. Dê dois cliques em INSTALAR.cmd. Ele atualiza a planilha uma vez (deve aparecer "Planilha atualizada e salva.")
+     e cria a tarefa que roda sempre que este usuário entra no Windows.
+  3. No Hub, em Compras > Solicitações, deve aparecer "atualização automática ligada" (bolinha verde).
+  Para atualizar na mão, a qualquer hora: dois cliques em "ATUALIZAR AGORA.cmd".
 
 Problemas
   - Veja atualizar-sc-totvs.log nesta pasta.
   - "somente leitura": alguém está com a planilha aberta no Excel; feche e tente de novo.
-  - "Chave do script inválida": gere outra chave no Hub e troque no config.json.
+  - "Chave do script inválida": gere outra chave no Hub (Compras > Solicitações > Chave do script) e troque o
+    "token" no config.json.

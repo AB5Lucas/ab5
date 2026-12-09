@@ -12,6 +12,13 @@ $ErrorActionPreference = "Stop"
 $cfg = Get-Content -LiteralPath $Config -Raw -Encoding UTF8 | ConvertFrom-Json
 $logFile = Join-Path $PSScriptRoot "atualizar-sc-totvs.log"
 
+# Planilha: "workbook" do config.json; vazio = "SC TOTVS.xlsx" na pasta acima desta (a pasta do script fica dentro de
+# Geral\06 SOLICITACOES DE COMPRAS\TOTVS no OneDrive, entao funciona em qualquer PC que sincroniza essa pasta).
+$workbook = [string]$cfg.workbook
+if (-not $workbook -or -not (Test-Path -LiteralPath $workbook)) {
+  $workbook = Join-Path (Split-Path -Parent $PSScriptRoot) "SC TOTVS.xlsx"
+}
+
 function Log([string]$msg) {
   $line = "{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $msg
   Write-Host $line
@@ -27,14 +34,14 @@ function Invoke-Hub([string]$fn, [hashtable]$body) {
 }
 
 function Update-Workbook {
-  if (-not (Test-Path -LiteralPath $cfg.workbook)) { throw "Planilha nao encontrada: $($cfg.workbook)" }
+  if (-not (Test-Path -LiteralPath $workbook)) { throw "Planilha nao encontrada: $workbook" }
   $excel = New-Object -ComObject Excel.Application
   $excel.Visible = $false
   $excel.DisplayAlerts = $false
   $excel.AskToUpdateLinks = $false
   $wb = $null
   try {
-    $wb = $excel.Workbooks.Open($cfg.workbook, 0, $false)
+    $wb = $excel.Workbooks.Open($workbook, 0, $false)
     if ($wb.ReadOnly) { throw "A planilha abriu somente leitura (alguem esta com ela aberta?)" }
     # Consulta em primeiro plano: o RefreshAll so volta quando os dados chegaram.
     foreach ($c in $wb.Connections) { try { $c.OLEDBConnection.BackgroundQuery = $false } catch { } }
@@ -65,7 +72,7 @@ function Run-Refresh([string]$why) {
 $daily = [TimeSpan]::Parse($(if ($cfg.dailyAt) { $cfg.dailyAt } else { "06:30" }))
 $poll = [int]$(if ($cfg.pollSeconds) { $cfg.pollSeconds } else { 60 })
 $lastDaily = $null
-Log "Script iniciado (diario as $daily; pergunta ao Hub a cada $poll s)."
+Log "Script iniciado no PC $env:COMPUTERNAME (planilha: $workbook; diario as $daily; pergunta ao Hub a cada $poll s)."
 if ($Once) { Run-Refresh "manual"; exit 0 }
 
 while ($true) {

@@ -2,7 +2,7 @@
   "supabaseUrl": "https://c--06401797-2bf7-4763-8f33-75808a58ca37-prod.lovable.cloud",
   "anonKey": "sb_publishable_uwP9ucVkzis246g8Ro8QuQ_Na4_Zvi0",
   "token": "COLE AQUI A CHAVE GERADA NO HUB (Compras > Solicitacoes > Chave do script)",
-  "workbook": "C:\\Users\\SEU_USUARIO\\OneDrive - AB5\\Geral\\06 SOLICITAÇÕES DE COMPRAS\\TOTVS\\SC TOTVS.xlsx",
+  "workbook": "",
   "dailyAt": "06:30",
   "pollSeconds": 60
 }
