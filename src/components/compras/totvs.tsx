@@ -100,6 +100,9 @@ export function TotvsSyncBar({ canSync }: { canSync: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <span title={s?.last_result ?? undefined}>Planilha TOTVS lida em <b className="text-foreground">{brDateTime(s?.last_read_at)}</b></span>
+      <span title="Última vez que a planilha foi atualizada pelo TOTVS e salva no OneDrive">
+        atualizada pelo TOTVS em <b className={agentOnline(s) ? "text-foreground" : "text-amber-600"}>{brDateTime(s?.file_modified_at)}</b>
+      </span>
       <span className="inline-flex items-center gap-1" title={s?.agent_seen_at ? `Script do PC visto em ${brDateTime(s.agent_seen_at)}` : "O script do PC ainda não se conectou"}>
         <span className={`inline-block h-2 w-2 rounded-full ${agentOnline(s) ? "bg-emerald-500" : "bg-zinc-400"}`} />
         {agentOnline(s) ? "atualização automática ligada" : "script do PC desligado"}
@@ -108,7 +111,14 @@ export function TotvsSyncBar({ canSync }: { canSync: boolean }) {
       {s?.last_error && <span className="inline-flex items-center gap-1 text-destructive" title={s.last_error}><AlertTriangle className="h-3.5 w-3.5" /> {s.last_error}</span>}
       {canSync && (
         <Button variant="outline" size="sm" className="h-7" disabled={refresh.busy} title="Atualiza a planilha pelo TOTVS (script do PC) e lê de novo"
-          onClick={() => void refresh.run().then((r) => (r.ok ? toast.success(r.message) : toast.error(r.message))).catch((e: Error) => toast.error(e.message))}>
+          onClick={() => void refresh.run().then((r) => {
+            if (!r.ok) { toast.error(r.message); return; }
+            if (r.refreshed) { toast.success(r.message); return; }
+            toast.warning("A planilha não foi atualizada pelo TOTVS: o script do PC está desligado", {
+              description: `O Hub leu a versão salva em ${brDateTime(st.data?.file_modified_at)}. SCs e pedidos lançados no TOTVS depois disso só entram quando a planilha for atualizada (Dados › Atualizar tudo no Excel de um PC com o TOTVS, ou o script do PC ligado).`,
+              duration: 15000,
+            });
+          }).catch((e: Error) => toast.error(e.message))}>
           <RefreshCw className={`h-3.5 w-3.5 ${refresh.busy ? "animate-spin" : ""}`} /> {refresh.busy ? "Sincronizando…" : "Sincronizar"}
         </Button>
       )}
