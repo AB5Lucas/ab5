@@ -5,7 +5,7 @@
  *   afastado, interjornada, ASO, treinamento, integração e quadros personalizados (com o título do dia);
  *   dias seguidos do mesmo quadro viram um período (fim de semana no meio não quebra).
  * - Ausências cadastradas: atestados (medical_leaves, com CID), férias (vacations) e folgas (days_off).
- *   Dia da Programação já coberto pelo cadastro do mesmo tipo não se repete. Folga com "feriado" no motivo/observação não entra.
+ *   Dia da Programação já coberto pelo cadastro do mesmo tipo não se repete. Nada com "feriado" (motivo, observação ou título do quadro, qualquer tipo) entra.
  * - Cadastro: admissão, aviso prévio, demissão, mudança de função e alteração salarial
  *   (collaborator_changes, gravado pelo gatilho; linhas de salário só chegam para quem vê salário — RLS can_see_salary).
  * Filtro de tipos com seleção múltipla (MultiFilter) e período (DateRangePicker).
@@ -74,7 +74,7 @@ const onlyWeekendBetween = (a: string, b: string) => {
   return true;
 };
 
-/** Folga com "feriado" no motivo, observação ou título (sem acento/caixa) fica fora do histórico. */
+/** Registro com "feriado" no motivo, observação ou título (sem acento/caixa), de qualquer tipo, fica fora do histórico. */
 const isHoliday = (...texts: (string | null | undefined)[]) =>
   texts.some((t) => !!t && t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes("feriado"));
 
@@ -161,7 +161,7 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange, canSeeSa
         return { id: s.id, date, type, label, notes: s.notes?.trim() ?? "" };
       })
       .filter((s) => !(covered[s.type] ?? []).some((c) => s.date >= c.start && s.date <= c.end))
-      .filter((s) => !(s.type === "folga" && isHoliday(s.notes, s.label)))
+      .filter((s) => !isHoliday(s.notes, s.label))
       .sort((a, b) => a.type.localeCompare(b.type) || a.label.localeCompare(b.label) || a.date.localeCompare(b.date));
     let cur: (Event & { label: string; notes: Set<string> }) | null = null;
     const flush = () => {
@@ -200,7 +200,7 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange, canSeeSa
     }
     if (collaborator.termination_date) out.push({ id: "term", type: "demissao", start: collaborator.termination_date, end: collaborator.termination_date, days: null, detail: "", source: "Cadastro" });
 
-    return out.sort((a, b) => b.start.localeCompare(a.start) || b.end.localeCompare(a.end));
+    return out.filter((e) => !isHoliday(e.detail)).sort((a, b) => b.start.localeCompare(a.start) || b.end.localeCompare(a.end));
   }, [data.data, collaborator, canSeeSalary]);
 
   const filtered = useMemo(
