@@ -8,9 +8,10 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { Copy, Eye, History, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
 import { CollaboratorHistoryDialog } from "@/components/colaboradores/collaborator-history-dialog";
+import { experienceInfo, inExperience } from "@/lib/experience";
 import { collaboratorNamesText, matchesPositions } from "@/lib/collaborator-list";
 import { supabase } from "@/integrations/supabase/client";
-const TYPE_OPTS = [{ v: "active", l: "Ativos" }, { v: "inactive", l: "Inativos" }, { v: "efetivo", l: "Efetivos" }, { v: "pj", l: "PJs" }, { v: "intermitente", l: "Intermitentes" }];
+const TYPE_OPTS = [{ v: "active", l: "Ativos" }, { v: "inactive", l: "Inativos" }, { v: "efetivo", l: "Efetivos" }, { v: "pj", l: "PJs" }, { v: "intermitente", l: "Intermitentes" }, { v: "experiencia", l: "Em experiência" }];
 import { PageHeader } from "@/components/page-header";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
@@ -260,7 +261,8 @@ function CollaboratorsPage() {
   const [copying, setCopying] = useState(false);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Collaborator | null>(null);
-  const [historyOf, setHistoryOf] = useState<Collaborator | null>(null);
+  // Guarda o id: o diálogo lê o colaborador da lista atualizada (renovar/dispensar muda os dados).
+  const [historyId, setHistoryId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [deleting, setDeleting] = useState<Collaborator | null>(null);
 
@@ -298,7 +300,9 @@ function CollaboratorsPage() {
     const q = search.trim().toLowerCase();
     return (collaborators.data ?? []).filter((c) => {
       const st = typeFilter.filter((t) => t === "active" || t === "inactive");
-      const ct = typeFilter.filter((t) => t !== "active" && t !== "inactive");
+      const ct = typeFilter.filter((t) => t !== "active" && t !== "inactive" && t !== "experiencia");
+      // "Em experiência": só quem está no 1º ou 2º período (lib/experience.ts).
+      if (typeFilter.includes("experiencia") && !inExperience(c)) return false;
       if (st.length && !st.includes(c.status)) return false;
       if (ct.length && !ct.includes(((c as { contract_type?: string | null }).contract_type ?? "efetivo"))) return false;
       if (!matchesPositions(c.position_id, positionFilter)) return false;
@@ -596,6 +600,15 @@ function CollaboratorsPage() {
                     <Badge variant={c.status === "active" ? "default" : "secondary"}>
                       {c.status === "active" ? "Ativo" : "Inativo"}
                     </Badge>
+                    {(() => {
+                      const e = c.status === "active" ? experienceInfo(c) : null;
+                      if (!e || (e.phase !== "first" && e.phase !== "second")) return null;
+                      return (
+                        <div className={`mt-1 text-xs ${e.overdue ? "font-medium text-destructive" : "text-amber-700 dark:text-amber-400"}`}>
+                          Experiência {e.phase === "first" ? "1º" : "2º"} período {e.overdue ? "venceu" : "até"} {e.end.split("-").reverse().join("/")}
+                        </div>
+                      );
+                    })()}
                     {c.status === "inactive" && c.termination_date && (
                       <div className="mt-1 text-xs text-muted-foreground">Demissão {c.termination_date.split("-").reverse().join("/")}</div>
                     )}
@@ -604,7 +617,7 @@ function CollaboratorsPage() {
                     <Button variant="ghost" size="sm" onClick={() => openEdit(c)} title={canWrite ? "Editar" : "Consultar"}>
                       {canWrite ? <Pencil className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setHistoryOf(c)} title="Histórico">
+                    <Button variant="ghost" size="sm" onClick={() => setHistoryId(c.id)} title="Histórico">
                       <History className="h-4 w-4" />
                     </Button>
                     {canWrite && (
@@ -620,7 +633,13 @@ function CollaboratorsPage() {
         </Table>
       </div>
 
-      <CollaboratorHistoryDialog collaborator={historyOf} canSeeSalary={canSeeSalary} onOpenChange={(o) => { if (!o) setHistoryOf(null); }} />
+      <CollaboratorHistoryDialog
+        collaborator={historyId ? (collaborators.data ?? []).find((c) => c.id === historyId) ?? null : null}
+        canSeeSalary={canSeeSalary}
+        canWrite={canWrite}
+        onChanged={() => invalidateCollaborators(queryClient)}
+        onOpenChange={(o) => { if (!o) setHistoryId(null); }}
+      />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>

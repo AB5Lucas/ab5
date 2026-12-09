@@ -8,10 +8,17 @@
  *   Dia da Programação já coberto pelo cadastro do mesmo tipo não se repete. Nada com "feriado" (motivo, observação ou título do quadro, qualquer tipo) entra.
  * - Cadastro: admissão, aviso prévio, demissão, mudança de função e alteração salarial
  *   (collaborator_changes, gravado pelo gatilho; linhas de salário só chegam para quem vê salário — RLS can_see_salary).
+ * - Experiência (migração 0269): quadro no topo com o período atual; quem edita colaboradores pode renovar
+ *   (1º → 2º período, mais 45 dias) ou dispensar (inativa com a data de demissão escolhida).
  * Filtro de tipos com seleção múltipla (MultiFilter) e período (DateRangePicker).
  */
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { experienceInfo, secondPeriodEnd, secondPeriodStart, todaySP } from "@/lib/experience";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { fetchAll } from "@/lib/fetch-all";
@@ -40,6 +47,7 @@ const TYPES = [
   { key: "personalizada", label: "Personalizada", tone: "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200" },
   { key: "funcao", label: "Mudança de função", tone: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200" },
   { key: "salario", label: "Alteração salarial", tone: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200" },
+  { key: "experiencia", label: "Experiência", tone: "bg-yellow-100 text-yellow-800 dark:bg-yellow-950 dark:text-yellow-200" },
   { key: "admissao", label: "Admissão", tone: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200" },
   { key: "aviso", label: "Aviso prévio", tone: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200" },
   { key: "demissao", label: "Demissão", tone: "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200" },
@@ -82,7 +90,12 @@ type StatusRow = { id: string; box_key: string; notes: string | null; schedule_i
 
 const money = (v: number | null) => (v == null ? "sem valor" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
 
-export function CollaboratorHistoryDialog({ collaborator, onOpenChange, canSeeSalary }: { collaborator: Collaborator | null; onOpenChange: (open: boolean) => void; canSeeSalary: boolean }) {
+export function CollaboratorHistoryDialog({
+  collaborator, onOpenChange, canSeeSalary, canWrite = false, onChanged,
+}: { collaborator: Collaborator | null; onOpenChange: (open: boolean) => void; canSeeSalary: boolean; canWrite?: boolean; onChanged?: () => void }) {
+  const qc = useQueryClient();
+  const [dismissDate, setDismissDate] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [types, setTypes] = useState<string[]>([]);
   const [range, setRange] = useState<DayRange | null>(null);
   const id = collaborator?.id ?? "";
@@ -193,6 +206,8 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange, canSeeSa
         const name = (pid: string | null, label: string | null) => (pid ? positionName.get(pid) ?? label ?? "função excluída" : label ?? "sem função");
         const detail = [`${name(c.old_position_id, c.old_position_label)} → ${name(c.new_position_id, c.new_position_label)}`, c.note].filter(Boolean).join(" · ");
         out.push({ id: `ch-${c.id}`, type: "funcao", start: c.effective_date, end: c.effective_date, days: null, detail, source: c.source === "ficha" ? "Ficha de registro" : "Cadastro" });
+      } else if (c.kind === "experiencia") {
+        out.push({ id: `ch-${c.id}`, type: "experiencia", start: c.effective_date, end: c.effective_date, days: null, detail: c.note ?? "", source: "Cadastro" });
       } else if (c.kind === "salario" && canSeeSalary) {
         const detail = [`${money(c.old_salary)} → ${money(c.new_salary)}`, c.note].filter(Boolean).join(" · ");
         out.push({ id: `ch-${c.id}`, type: "salario", start: c.effective_date, end: c.effective_date, days: null, detail, source: c.source === "ficha" ? "Ficha de registro" : "Cadastro" });
@@ -220,6 +235,32 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange, canSeeSa
     return TYPES.filter((t) => m.has(t.key)).map((t) => ({ ...t, ...m.get(t.key)! }));
   }, [filtered]);
 
+  const exp = collaborator ? experienceInfo(collaborator) : null;
+  const expActive = !!collaborator && collaborator.status === "active" && !!exp && (exp.phase === "first" || exp.phase === "second");
+
+  /** Renovar (1º → 2º período) ou dispensar (inativa com a data de demissão; o gatilho tira das escalações). */
+  const updateExperience = async (patch: Record<string, unknown>, ok: string) => {
+    if (!collaborator) return;
+    setBusy(true);
+    const { error } = await supabase.from("collaborators").update(patch as never).eq("id", collaborator.id);
+    setBusy(false);
+    if (error) { toast.error(error.message); return; }
+    toast.success(ok);
+    setDismissDate(null);
+    qc.invalidateQueries({ queryKey: ["collaborator-history", collaborator.id] });
+    onChanged?.();
+  };
+  const renew = () => {
+    if (!exp || !confirm(`Renovar a experiência por mais 45 dias (até ${br(secondPeriodEnd(exp.start))})?`)) return;
+    void updateExperience({ experience_status: "second" }, "Experiência renovada.");
+  };
+  const dismiss = () => {
+    if (!dismissDate) { toast.error("Informe a data da dispensa."); return; }
+    if (collaborator?.hire_date && dismissDate < collaborator.hire_date) { toast.error("A dispensa não pode ser antes da admissão."); return; }
+    if (!confirm(`Dispensar ${collaborator?.full_name} em ${br(dismissDate)}? O colaborador fica inativo e sai das escalações a partir dessa data.`)) return;
+    void updateExperience({ experience_status: "dismissed", status: "inactive", termination_date: dismissDate }, "Colaborador dispensado.");
+  };
+
   const present = useMemo(() => new Set(events.map((e) => e.type)), [events]);
   const options = TYPES.filter((t) => t.key !== "salario" || canSeeSalary).map((t) => ({ value: t.key, label: present.has(t.key) ? t.label : `${t.label} (sem registros)` }));
 
@@ -227,7 +268,7 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange, canSeeSa
     <Dialog
       open={!!collaborator}
       onOpenChange={(o) => {
-        if (!o) { setTypes([]); setRange(null); }
+        if (!o) { setTypes([]); setRange(null); setDismissDate(null); }
         onOpenChange(o);
       }}
     >
@@ -235,6 +276,35 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange, canSeeSa
         <DialogHeader>
           <DialogTitle>Histórico — {collaborator?.full_name}</DialogTitle>
         </DialogHeader>
+
+        {expActive && exp && (
+          <div className={`flex flex-wrap items-end gap-3 rounded-md border p-3 ${exp.overdue ? "border-destructive/50 bg-destructive/5" : "border-amber-300 bg-amber-50 dark:border-amber-800 dark:bg-amber-950/30"}`}>
+            <div className="mr-auto text-sm">
+              <div className="font-medium">Em experiência — {exp.phase === "first" ? "1º período" : "2º período (renovado)"}</div>
+              <div className="text-muted-foreground">
+                {br(exp.phase === "first" ? exp.start : secondPeriodStart(exp.start))} a {br(exp.end)}
+                {exp.overdue && <span className="ml-1 font-medium text-destructive">· venceu sem renovação</span>}
+              </div>
+            </div>
+            {canWrite && (
+              <>
+                {exp.phase === "first" && <Button variant="outline" size="sm" disabled={busy} onClick={renew}>Renovar por mais 45 dias</Button>}
+                {dismissDate === null ? (
+                  <Button variant="destructive" size="sm" disabled={busy} onClick={() => setDismissDate(exp.overdue ? todaySP() : exp.end)}>Dispensar</Button>
+                ) : (
+                  <>
+                    <div className="space-y-1">
+                      <Label htmlFor="dismiss-date" className="block">Data da dispensa</Label>
+                      <Input id="dismiss-date" type="date" className="w-40" value={dismissDate} onChange={(e) => setDismissDate(e.target.value)} />
+                    </div>
+                    <Button variant="destructive" size="sm" disabled={busy} onClick={dismiss}>Confirmar dispensa</Button>
+                    <Button variant="ghost" size="sm" disabled={busy} onClick={() => setDismissDate(null)}>Cancelar</Button>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        )}
 
         <div className="flex flex-wrap items-end gap-3">
           <MultiFilter title="Tipos" options={options} values={types} onChange={setTypes} noun="tipos" className="w-56" />

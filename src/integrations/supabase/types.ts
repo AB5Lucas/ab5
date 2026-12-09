@@ -5063,6 +5063,8 @@ export type Database = {
           driver_license_category: string | null
           driver_license_expiry: string | null
           email: string | null
+          experience_start: string | null
+          experience_status: string | null
           full_name: string
           hire_date: string | null
           id: string
@@ -5100,6 +5102,8 @@ export type Database = {
           driver_license_category?: string | null
           driver_license_expiry?: string | null
           email?: string | null
+          experience_start?: string | null
+          experience_status?: string | null
           full_name: string
           hire_date?: string | null
           id?: string
@@ -5136,6 +5140,8 @@ export type Database = {
           driver_license_category?: string | null
           driver_license_expiry?: string | null
           email?: string | null
+          experience_start?: string | null
+          experience_status?: string | null
           full_name?: string
           hire_date?: string | null
           id?: string
