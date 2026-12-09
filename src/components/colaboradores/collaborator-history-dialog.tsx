@@ -5,7 +5,7 @@
  *   afastado, interjornada, ASO, treinamento, integração e quadros personalizados (com o título do dia);
  *   dias seguidos do mesmo quadro viram um período (fim de semana no meio não quebra).
  * - Ausências cadastradas: atestados (medical_leaves, com CID), férias (vacations) e folgas (days_off).
- *   Dia da Programação já coberto pelo cadastro do mesmo tipo não se repete.
+ *   Dia da Programação já coberto pelo cadastro do mesmo tipo não se repete. Folga com "feriado" no motivo/observação não entra.
  * - Cadastro: admissão, aviso prévio, demissão, mudança de função e alteração salarial
  *   (collaborator_changes, gravado pelo gatilho; linhas de salário só chegam para quem vê salário — RLS can_see_salary).
  * Filtro de tipos com seleção múltipla (MultiFilter) e período (DateRangePicker).
@@ -74,6 +74,10 @@ const onlyWeekendBetween = (a: string, b: string) => {
   return true;
 };
 
+/** Folga com "feriado" no motivo, observação ou título (sem acento/caixa) fica fora do histórico. */
+const isHoliday = (...texts: (string | null | undefined)[]) =>
+  texts.some((t) => !!t && t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes("feriado"));
+
 type StatusRow = { id: string; box_key: string; notes: string | null; schedule_id: string; daily_schedules: { schedule_date: string } | null };
 
 const money = (v: number | null) => (v == null ? "sem valor" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
@@ -139,6 +143,8 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange, canSeeSa
     for (const d of daysOff) {
       const end = d.end_date ?? d.date;
       cov.folga.push({ start: d.date, end });
+      // Folga de feriado não entra no histórico (o dia continua coberto, para não voltar pela Programação).
+      if (isHoliday(d.reason, d.notes)) continue;
       out.push({ id: `do-${d.id}`, type: "folga", start: d.date, end, days: daysBetween(d.date, end), detail: [d.reason, d.notes].filter(Boolean).join(" · "), source: "Ausências" });
     }
 
@@ -155,6 +161,7 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange, canSeeSa
         return { id: s.id, date, type, label, notes: s.notes?.trim() ?? "" };
       })
       .filter((s) => !(covered[s.type] ?? []).some((c) => s.date >= c.start && s.date <= c.end))
+      .filter((s) => !(s.type === "folga" && isHoliday(s.notes, s.label)))
       .sort((a, b) => a.type.localeCompare(b.type) || a.label.localeCompare(b.label) || a.date.localeCompare(b.date));
     let cur: (Event & { label: string; notes: Set<string> }) | null = null;
     const flush = () => {
