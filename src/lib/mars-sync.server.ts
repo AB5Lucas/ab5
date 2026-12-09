@@ -5,7 +5,7 @@ import {
   MARS_CLIENT, MARS_CONTRACT_ORDER, attachOrder, blankNumber, carryContract, contractMonthLines, contractSheetOrder, contractWorkIds,
   findBoilerWork, findScaffoldWork, isContractPlaceholder, isQuote, isScaffoldRow, marsFile, marsSheetName, matchContractItems, matchWork,
   norm, orderOf, parseMarsSheet, planContractMonth, prevMonth, rowsToSync, sameName, type ContractItem, type MarsOrder, type MarsRow, type MarsWork,
-  isSaldoLine,
+  isSaldoLine, sameDescription, descDiff,
 } from "./mars-sync";
 import {
   SALDO_LISTS_RANGE, SALDO_LISTS_SHEET, SALDO_RESIDUAL, SALDO_SHEET, applySaldoLines, holderLine, looksAdditional, parseSaldoSheet, planSaldo, saldoLines,
@@ -214,8 +214,9 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   };
   for (const r of items) {
     const m = byKey.get(r.key);
-    if (m && m.description && norm(m.description) !== norm(r.description)) {
-      mismatch.push(`${r.quote || r.key}: gravado "${String(m.description).slice(0, 40)}", planilha "${r.description.slice(0, 40)}"`);
+    if (m && m.description && !sameDescription(m.description, r.description)) {
+      const [was, now] = descDiff(m.description, r.description);
+      mismatch.push(`${r.quote || r.key}: gravado "${was}", planilha "${now}"`);
       mismatchKeys.add(r.key);
       continue;
     }

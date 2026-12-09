@@ -33,6 +33,19 @@ export type MarsRow = {
 };
 
 export const norm = (s: unknown) => String(s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
+/** Mesma descrição de um item, sem contar a revisão do orçamento ("REV1", "REV 2", "- REV3"): a MARS troca/tira a
+ *  revisão na planilha sem mudar o item, e isso não pode travar a leitura como "Nº Orç. desencontrado". */
+export const descKey = (s: unknown) => norm(s).replace(/[\s\-–]*\bREV\.?\s*\d+\b/g, "").replace(/[\s\-–.,]+$/g, "").replace(/\s+/g, " ").trim();
+export const sameDescription = (a: unknown, b: unknown) => descKey(a) === descKey(b);
+/** Trecho onde duas descrições começam a diferir (para o aviso mostrar o que mudou, não só o começo igual). */
+export const descDiff = (a: unknown, b: unknown, width = 40): [string, string] => {
+  const x = String(a ?? "").trim(), y = String(b ?? "").trim();
+  let k = 0;
+  while (k < x.length && k < y.length && x[k] === y[k]) k++;
+  const from = Math.max(0, k - 10);
+  const cut = (t: string) => (from > 0 ? "…" : "") + t.slice(from, from + width) + (t.length > from + width ? "…" : "");
+  return [cut(x), cut(y)];
+};
 const toNum = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(/\./g, "").replace(",", ".")) || 0);
 /** Nº do pedido só quando é número (Medição, SEM, "Enviar dia 15/10" = sem pedido). */
 export const orderOf = (v: unknown) => { const s = String(v ?? "").replace(/\s/g, ""); return /^\d{6,}$/.test(s) ? s : null; };

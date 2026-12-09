@@ -243,3 +243,14 @@ describe("pedido que chega depois num serviço que já existe", () => {
     expect(attachOrder([{ number: "4800321760", value: 1456.07 }], "4800322000", 1454.92, "2026-12-02")).toHaveLength(2);
   });
 });
+
+describe("sameDescription", () => {
+  it("ignora a revisão do orçamento", async () => {
+    const { sameDescription, descDiff } = await import("./mars-sync");
+    expect(sameDescription("ANDAIME DE ACESSO PARA MANUTENÇÃO DE TANQUES - HRCI WET REV1", "Andaime de acesso para manutenção de tanques - HRCI WET")).toBe(true);
+    expect(sameDescription("MDO MANUT. PREDIAL E UTILIDADES REV5", "MDO MANUT. PREDIAL E UTILIDADES REV 6")).toBe(true);
+    expect(sameDescription("ANDAIME PRÉ CONDICIONADOR EXTRUSORA DRY - PARADA 26 REV2", "ANDAIME PRÉ CONDICIONADOR EXTRUSORA DRY - PARADA 26")).toBe(true);
+    expect(sameDescription("LIMPEZA DO SECADOR L1", "LIMPEZA DO SECADOR L4")).toBe(false);
+    expect(descDiff("ANDAIME E PAU DE CARGA PARA IÇAMENTO DE MOTORES - ROSCA", "ANDAIME E PAU DE CARGA PARA IÇAMENTO DE MOTORES NA ROSCA")[1]).toContain("NA ROSCA");
+  });
+});
