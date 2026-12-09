@@ -287,7 +287,7 @@ export function SchedulePlannerBoard({
       const { data, error } = await supabase
         .from("appointments")
         .select(
-          "id, type, collaborator_id, scheduled_time, notes, training_id, client_id, pays_transport_voucher, needs_transport, trainings(name), clients(name)",
+          "id, type, collaborator_id, scheduled_time, notes, training_id, client_id, pays_transport_voucher, trainings(name), clients(name)",
         )
         .eq("scheduled_date", date)
         .in("status", ["agendado", "realizado"]);

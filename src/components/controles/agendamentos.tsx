@@ -7,7 +7,7 @@ import { futureSameKind, replacedText } from "@/lib/appointment-replace";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarClock, Check, Copy, Minus, Plus, X } from "lucide-react";
+import { CalendarClock, Car, Check, Copy, Minus, Plus, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { PageHeader } from "@/components/page-header";
@@ -439,6 +439,27 @@ export function AppointmentsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // Integração: precisa (ou não) de transporte. O banco tira a pessoa do carro ao marcar "não" e monta ao marcar "sim".
+  const toggleTransport = useMutation({
+    mutationFn: async (row: Row) => {
+      const next = !row.needs_transport;
+      const { error } = await supabase.from("appointments").update({ needs_transport: next }).eq("id", row.id);
+      if (error) throw error;
+      if (next && row.client_id && row.status === "agendado")
+        await notifyIntegrationTransport(row.scheduled_date, row.client_id, clientById.get(row.client_id) ?? "cliente");
+      return next;
+    },
+    onSuccess: (next) => {
+      toast.success(next ? "Marcado: precisa de transporte" : "Marcado: não precisa de transporte (saiu da Transporte)");
+      invalidate();
+      qc.invalidateQueries({ queryKey: ["transport-needs"] });
+      qc.invalidateQueries({ queryKey: ["transport-builder"] });
+      qc.invalidateQueries({ queryKey: ["servicos-integ"] });
+      qc.invalidateQueries({ queryKey: ["vehicle-schedules"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   const doRemove = async (row: Row) => {
     const { error } = await supabase.from("appointments").delete().eq("id", row.id);
     if (error) throw error;
@@ -694,7 +715,24 @@ export function AppointmentsPage() {
                   <TableCell className="text-xs">{p?.full_name ?? "—"}</TableCell>
                   <TableCell className="text-xs">{p?.registration_number ?? "—"}</TableCell>
                   <TableCell className="text-xs">{APPOINTMENT_TYPE_LABEL[r.type]}</TableCell>
-                  <TableCell className="text-xs">{detailOf(r)}</TableCell>
+                  <TableCell className="text-xs">
+                    <div className="flex items-center gap-1.5">
+                      {detailOf(r)}
+                      {r.type === "integracao" && (
+                        <button
+                          type="button"
+                          disabled={!canWrite || showHistory || toggleTransport.isPending}
+                          title={r.needs_transport ? "Precisa de transporte (clique para marcar que não precisa)" : "Não precisa de transporte (clique para marcar que precisa)"}
+                          aria-label="Alternar se precisa de transporte"
+                          aria-pressed={r.needs_transport}
+                          onClick={() => toggleTransport.mutate(r)}
+                          className={`rounded p-0.5 ${r.needs_transport ? "text-foreground" : "text-muted-foreground/40 line-through"}`}
+                        >
+                          <Car className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </TableCell>
                   <TableCell className="text-xs">{validityCell(r)}</TableCell>
                   {showHistory ? (
                     <TableCell className="text-xs">
