@@ -6,7 +6,8 @@ import { TurnosPage } from "@/components/colaboradores/turnos";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { z } from "zod";
-import { Copy, Eye, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { Copy, Eye, History, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react";
+import { CollaboratorHistoryDialog } from "@/components/colaboradores/collaborator-history-dialog";
 import { collaboratorNamesText, matchesPositions } from "@/lib/collaborator-list";
 import { supabase } from "@/integrations/supabase/client";
 const TYPE_OPTS = [{ v: "active", l: "Ativos" }, { v: "inactive", l: "Inativos" }, { v: "efetivo", l: "Efetivos" }, { v: "pj", l: "PJs" }, { v: "intermitente", l: "Intermitentes" }];
@@ -255,6 +256,7 @@ function CollaboratorsPage() {
   const [copying, setCopying] = useState(false);
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Collaborator | null>(null);
+  const [historyOf, setHistoryOf] = useState<Collaborator | null>(null);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [deleting, setDeleting] = useState<Collaborator | null>(null);
 
@@ -594,6 +596,9 @@ function CollaboratorsPage() {
                     <Button variant="ghost" size="sm" onClick={() => openEdit(c)} title={canWrite ? "Editar" : "Consultar"}>
                       {canWrite ? <Pencil className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                     </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setHistoryOf(c)} title="Histórico">
+                      <History className="h-4 w-4" />
+                    </Button>
                     {canWrite && (
                       <Button variant="ghost" size="sm" onClick={() => setDeleting(c)}>
                         <Trash2 className="h-4 w-4 text-destructive" />
@@ -606,6 +611,8 @@ function CollaboratorsPage() {
           </TableBody>
         </Table>
       </div>
+
+      <CollaboratorHistoryDialog collaborator={historyOf} onOpenChange={(o) => { if (!o) setHistoryOf(null); }} />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
