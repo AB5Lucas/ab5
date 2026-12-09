@@ -716,13 +716,13 @@ export function VehicleTimeline() {
           counts[cid] = (counts[cid] ?? 0) + 1;
         });
       }
-      // Integrações presenciais agendadas também viajam para o cliente e somam na necessidade.
+      // Integrações agendadas que precisam de transporte também viajam para o cliente e somam na necessidade.
       const { data: integ } = await supabase
         .from("appointments")
         .select("collaborator_id, type, client_id")
         .eq("scheduled_date", needsDate)
         .neq("status", "cancelado")
-        .or("modality.is.null,modality.neq.online"); // integração online não viaja
+        .eq("needs_transport", true); // integração sem transporte não conta
       const seen = new Set<string>();
       (integ ?? []).forEach((a) => {
         if (!a.client_id || !String(a.type).toLowerCase().startsWith("integ")) return;

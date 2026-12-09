@@ -1107,7 +1107,7 @@ export type Database = {
       appointments: {
         Row: {
           client_booked: boolean
-          modality: string | null
+          needs_transport: boolean
           client_id: string | null
           collaborator_id: string
           completed_at: string | null
@@ -1131,7 +1131,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           client_booked?: boolean
-          modality?: string | null
+          needs_transport?: boolean
           client_id?: string | null
           collaborator_id: string
           completed_at?: string | null
@@ -1154,7 +1154,7 @@ export type Database = {
         }
         Update: {
           client_booked?: boolean
-          modality?: string | null
+          needs_transport?: boolean
           client_id?: string | null
           collaborator_id?: string
           completed_at?: string | null

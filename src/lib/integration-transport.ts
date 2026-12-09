@@ -1,8 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
 
-/** Integração presencial (viaja até o cliente) ou online (não precisa de transporte). */
-export type IntegrationModality = "presencial" | "online";
-
 export type IntegrationTransportSummary = {
   cars: { plate: string; model: string | null; auto: boolean; driver: string | null; passengers: string[] }[];
   own: string[];
@@ -12,7 +9,7 @@ export type IntegrationTransportSummary = {
 const first = (n: string | null | undefined) => String(n ?? "").trim().split(/\s+/)[0] || "—";
 
 /**
- * Monta (ou completa) o transporte das integrações presenciais do cliente no dia, na aba Transporte:
+ * Monta (ou completa) o transporte das integrações que precisam de transporte do cliente no dia, na aba Transporte:
  * lugares livres nos carros que já vão para o cliente, depois carros novos com motorista do próprio grupo
  * (o banco faz tudo em plan_integration_transport; o gatilho dos agendamentos também chama). Devolve o resumo.
  */
@@ -32,7 +29,7 @@ export function integrationTransportText(s: IntegrationTransportSummary | null, 
   return { text: parts.join(" · "), pending: s.pending };
 }
 
-/** Depois de agendar/remarcar uma integração presencial: monta o transporte e avisa o que ficou (ou quem ficou sem lugar). */
+/** Depois de agendar/remarcar uma integração que precisa de transporte: monta o transporte e avisa o que ficou (ou quem ficou sem lugar). */
 export async function notifyIntegrationTransport(date: string, clientId: string, clientName: string) {
   const { toast } = await import("sonner");
   try {

@@ -29,7 +29,7 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
     safe(readClientsCadastro(qc)),
     safe(readCadastro(qc, "collaborators:alerts", () => fetchAll<any>((a, b) => supabase.from("collaborators").select("id, full_name, status, contract_type, driver_license_expiry, vt_enabled, city, notice_end, positions(name)").order("id").range(a, b)))),
     safe(fetchAll<any>((a, b) => supabase.from("vehicle_schedules").select("driver_id, extra_driver_ids, client_id, extra_client_ids, is_maintenance, is_external, is_suzano_local, vehicles(plate, model)").eq("schedule_date", date).order("id").range(a, b))),
-    safe(fetchAll<any>((a, b) => supabase.from("appointments").select("collaborator_id, type, status, client_booked, training_id, client_id, modality, trainings(name), clients(name)").eq("scheduled_date", date).neq("status", "cancelado").order("id").range(a, b))),
+    safe(fetchAll<any>((a, b) => supabase.from("appointments").select("collaborator_id, type, status, client_booked, training_id, client_id, needs_transport, trainings(name), clients(name)").eq("scheduled_date", date).neq("status", "cancelado").order("id").range(a, b))),
     safe(fetchAll<any>((a, b) => supabase.from("appointments").select("collaborator_id, type, training_id, client_id").eq("status", "agendado").gte("scheduled_date", today).order("id").range(a, b))),
   ]);
   const sched = schedules.find((s) => s.schedule_date === date);
@@ -126,7 +126,7 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
     })),
     appointments: appts.map((a) => ({
       collaborator_id: a.collaborator_id, type: kind(a.type) === "trn" ? "treinamento" : kind(a.type) === "int" ? "integracao" : a.type, status: a.status, client_booked: !!a.client_booked,
-      client_id: a.client_id ?? null, online: a.modality === "online",
+      client_id: a.client_id ?? null, noTransport: a.type === "integracao" && a.needs_transport === false,
       label: kind(a.type) === "trn" ? `treinamento ${a.trainings?.name ?? ""}`.trim() : kind(a.type) === "int" ? `integração ${a.clients?.name ?? ""}`.trim() : "ASO",
     })),
     covered, pendingClients,

@@ -65,10 +65,10 @@ describe("avisos da programação", () => {
     const pj = new Map(d.people); pj.set("tst", { ...pj.get("tst")!, contract: "intermitente" });
     expect(keys({ ...d, people: pj })).not.toContain("l5");
   });
-  it("V13 integração presencial sem transporte", () => {
+  it("V13 integração precisando de transporte sem lugar", () => {
     const appt = [
       { collaborator_id: "p1", type: "integracao", status: "agendado", client_booked: true, label: "integração YARA", client_id: "c1" },
-      { collaborator_id: "p2", type: "integracao", status: "agendado", client_booked: true, label: "integração YARA", client_id: "c1", online: true },
+      { collaborator_id: "p2", type: "integracao", status: "agendado", client_booked: true, label: "integração YARA", client_id: "c1", noTransport: true },
     ];
     const v13 = (seated: Set<string>) => scheduleAlerts(base({ appointments: appt, seated })).find((a) => a.key === "v13");
     expect(v13(new Set())!.people).toEqual(["Beto · integração YARA"]);

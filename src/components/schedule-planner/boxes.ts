@@ -89,8 +89,8 @@ export type AppointmentRow = {
   notes?: string | null;
   trainings: { name: string } | null;
   clients: { name: string } | null;
-  /** Integração: presencial ou online. */
-  modality?: string | null;
+  /** Integração: precisa de transporte. */
+  needs_transport?: boolean | null;
 };
 
 /** Nome do cliente do agendamento de integração. */
@@ -138,7 +138,7 @@ export async function copyToClipboard(text: string) {
 export function appointmentLabel(a: AppointmentRow): string {
   if (a.type === "aso") return "Exame ASO";
   if (a.type === "treinamento") return `Treinamento - ${a.trainings?.name ?? "—"}`;
-  return `Integração - ${appointmentClientName(a)}${a.modality === "online" ? " (online)" : ""}`;
+  return `Integração - ${appointmentClientName(a)}${a.needs_transport === false ? " (sem transporte)" : ""}`;
 }
 
 /** Caixa do agendamento — integrações são separadas por cliente. */

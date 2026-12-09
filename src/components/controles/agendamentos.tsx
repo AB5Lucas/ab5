@@ -1,6 +1,6 @@
 import { TrainingDateInput } from "@/components/training-date-input";
-import { IntegrationModalityField } from "@/components/integration-modality-field";
-import { notifyIntegrationTransport, type IntegrationModality } from "@/lib/integration-transport";
+import { IntegrationTransportField } from "@/components/integration-transport-field";
+import { notifyIntegrationTransport } from "@/lib/integration-transport";
 import { LeaveNotice } from "@/components/leave-notice";
 import { findDateConflicts } from "@/lib/date-conflicts";
 import { futureSameKind, replacedText } from "@/lib/appointment-replace";
@@ -65,11 +65,11 @@ type Row = {
   /** Já agendado na plataforma do cliente; o banco volta para false quando a data ou o horário mudam. */
   client_booked: boolean;
   /** Integração: presencial (monta transporte) ou online. */
-  modality: string | null;
+  needs_transport: boolean;
 };
 
 const SELECT_COLS =
-  "id, type, collaborator_id, scheduled_date, scheduled_time, training_id, work_id, client_id, status, notes, completed_date, completed_time, original_date, original_time, reschedules, client_booked, modality";
+  "id, type, collaborator_id, scheduled_date, scheduled_time, training_id, work_id, client_id, status, notes, completed_date, completed_time, original_date, original_time, reschedules, client_booked, needs_transport";
 
 const hourLabel = (t: string | null) => {
   if (!t) return "—";
@@ -92,7 +92,7 @@ type FormState = {
   client_id: string;
   notes: string;
   pays_transport_voucher: boolean;
-  modality: IntegrationModality | "";
+  needs_transport: boolean | null;
 };
 
 const emptyForm = (): FormState => ({
@@ -104,7 +104,7 @@ const emptyForm = (): FormState => ({
   client_id: "",
   notes: "",
   pays_transport_voucher: false,
-  modality: "",
+  needs_transport: null,
 });
 
 /** Agendamentos de ASO, treinamento e integração (página própria em Documentos › Agendamentos). */
@@ -337,7 +337,7 @@ export function AppointmentsPage() {
       if (!form.scheduled_time) throw new Error("Informe o horário");
       if (form.type === "treinamento" && !form.training_id) throw new Error("Selecione a NR");
       if (form.type === "integracao" && !form.client_id) throw new Error("Selecione o cliente");
-      if (form.type === "integracao" && !form.modality) throw new Error("Informe se a integração é presencial ou online");
+      if (form.type === "integracao" && form.needs_transport === null) throw new Error("Informe se a integração precisa de transporte");
       const conflicts = await findDateConflicts(form.collaborator_id, form.scheduled_date, form.scheduled_date, undefined, form.scheduled_time,
         { type: form.type, training_id: form.type === "treinamento" ? form.training_id : null, client_id: form.type === "integracao" ? form.client_id : null });
       if (conflicts.length) throw new Error(`Não é possível agendar: ${conflicts.join("; ")}`);
@@ -353,12 +353,12 @@ export function AppointmentsPage() {
         client_id: form.type === "integracao" ? form.client_id : null,
         work_id: null,
         pays_transport_voucher: form.type === "integracao" ? form.pays_transport_voucher : false,
-        modality: form.type === "integracao" ? form.modality || null : null,
+        needs_transport: form.type === "integracao" ? form.needs_transport !== false : true,
         notes: form.notes.trim() || null,
       });
       if (error) throw error;
-      // Integração presencial: o banco já montou o transporte; mostra o resultado.
-      if (form.type === "integracao" && form.modality === "presencial")
+      // Integração com transporte: o banco já montou o transporte; mostra o resultado.
+      if (form.type === "integracao" && form.needs_transport === true)
         await notifyIntegrationTransport(form.scheduled_date, form.client_id, clientById.get(form.client_id) ?? "cliente");
       const warn = form.type === "integracao" ? await onboardingPendingWarning(form.collaborator_id, form.client_id) : null;
       return { replaced, warn };
@@ -419,7 +419,7 @@ export function AppointmentsPage() {
   const reschedule = useMutation({
     mutationFn: async ({ row, date, time }: { row: Row; date: string; time: string }) => {
       await doReschedule(row, date, time);
-      if (row.type === "integracao" && row.client_id && row.modality !== "online" && date !== row.scheduled_date)
+      if (row.type === "integracao" && row.client_id && row.needs_transport && date !== row.scheduled_date)
         await notifyIntegrationTransport(date, row.client_id, clientById.get(row.client_id) ?? "cliente");
     },
     onSuccess: () => {
@@ -486,7 +486,7 @@ export function AppointmentsPage() {
 
   const detailOf = (r: Row) => {
     if (r.type === "treinamento") return r.training_id ? trainingById.get(r.training_id)?.label ?? "—" : "—";
-    if (r.type === "integracao") return r.client_id ? `${clientById.get(r.client_id) ?? "—"}${r.modality === "online" ? " · online" : ""}` : "—";
+    if (r.type === "integracao") return r.client_id ? `${clientById.get(r.client_id) ?? "—"}${!r.needs_transport ? " · sem transporte" : ""}` : "—";
     return "Exame ASO";
   };
 
@@ -863,7 +863,7 @@ export function AppointmentsPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <IntegrationModalityField value={form.modality} onChange={(v) => set("modality", v)} />
+                <IntegrationTransportField value={form.needs_transport} onChange={(v) => set("needs_transport", v)} />
                 <OnboardingPendingNotice collaboratorId={form.collaborator_id} clientId={form.client_id} />
                 <label className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm">
                   <span>Pagar VT para a pessoa</span>
