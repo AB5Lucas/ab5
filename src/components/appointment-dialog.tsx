@@ -537,7 +537,7 @@ export function AppointmentDialog({ type, iconOnly, initialValues, open: openPro
                         {type === "treinamento"
                           ? (r.training_id ? trainingById.get(r.training_id) : null) ?? "—"
                           : type === "integracao"
-                            ? `${(r.client_id ? clientById.get(r.client_id) : null) ?? "—"}${!r.needs_transport ? " · sem transporte" : ""}`
+                            ? `${(r.client_id ? clientById.get(r.client_id) : null) ?? "—"}`
                             : "Exame ASO"}
                       </TableCell>
                       <TableCell>

@@ -507,7 +507,7 @@ export function AppointmentsPage() {
 
   const detailOf = (r: Row) => {
     if (r.type === "treinamento") return r.training_id ? trainingById.get(r.training_id)?.label ?? "—" : "—";
-    if (r.type === "integracao") return r.client_id ? `${clientById.get(r.client_id) ?? "—"}${!r.needs_transport ? " · sem transporte" : ""}` : "—";
+    if (r.type === "integracao") return r.client_id ? `${clientById.get(r.client_id) ?? "—"}` : "—";
     return "Exame ASO";
   };
 
