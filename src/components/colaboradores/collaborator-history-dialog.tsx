@@ -6,7 +6,8 @@
  *   dias seguidos do mesmo quadro viram um período (fim de semana no meio não quebra).
  * - Ausências cadastradas: atestados (medical_leaves, com CID), férias (vacations) e folgas (days_off).
  *   Dia da Programação já coberto pelo cadastro do mesmo tipo não se repete.
- * - Cadastro: admissão, aviso prévio e demissão.
+ * - Cadastro: admissão, aviso prévio, demissão, mudança de função e alteração salarial
+ *   (collaborator_changes, gravado pelo gatilho; linhas de salário só chegam para quem vê salário — RLS can_see_salary).
  * Filtro de tipos com seleção múltipla (MultiFilter) e período (DateRangePicker).
  */
 import { useMemo, useState } from "react";
@@ -37,6 +38,8 @@ const TYPES = [
   { key: "treinamento", label: "Treinamento", tone: "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200" },
   { key: "integracao", label: "Integração", tone: "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200" },
   { key: "personalizada", label: "Personalizada", tone: "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200" },
+  { key: "funcao", label: "Mudança de função", tone: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-200" },
+  { key: "salario", label: "Alteração salarial", tone: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-200" },
   { key: "admissao", label: "Admissão", tone: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-200" },
   { key: "aviso", label: "Aviso prévio", tone: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200" },
   { key: "demissao", label: "Demissão", tone: "bg-zinc-200 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200" },
@@ -73,7 +76,9 @@ const onlyWeekendBetween = (a: string, b: string) => {
 
 type StatusRow = { id: string; box_key: string; notes: string | null; schedule_id: string; daily_schedules: { schedule_date: string } | null };
 
-export function CollaboratorHistoryDialog({ collaborator, onOpenChange }: { collaborator: Collaborator | null; onOpenChange: (open: boolean) => void }) {
+const money = (v: number | null) => (v == null ? "sem valor" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
+
+export function CollaboratorHistoryDialog({ collaborator, onOpenChange, canSeeSalary }: { collaborator: Collaborator | null; onOpenChange: (open: boolean) => void; canSeeSalary: boolean }) {
   const [types, setTypes] = useState<string[]>([]);
   const [range, setRange] = useState<DayRange | null>(null);
   const id = collaborator?.id ?? "";
@@ -82,7 +87,7 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange }: { coll
     queryKey: ["collaborator-history", id],
     enabled: !!id,
     queryFn: async () => {
-      const [status, leaves, vacations, daysOff] = await Promise.all([
+      const [status, leaves, vacations, daysOff, changes, positions] = await Promise.all([
         fetchAll<StatusRow>((a, b) => supabase
           .from("daily_status_entries")
           .select("id, box_key, notes, schedule_id, daily_schedules(schedule_date)")
@@ -92,8 +97,10 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange }: { coll
         supabase.from("medical_leaves").select("id, start_date, end_date, cid, cid_description, notes").eq("collaborator_id", id),
         supabase.from("vacations").select("id, start_date, end_date, status, notes").eq("collaborator_id", id),
         supabase.from("days_off").select("id, date, end_date, reason, notes").eq("collaborator_id", id),
+        supabase.from("collaborator_changes").select("id, kind, effective_date, old_position_id, new_position_id, old_salary, new_salary, created_at").eq("collaborator_id", id),
+        supabase.from("positions").select("id, name"),
       ]);
-      for (const r of [leaves, vacations, daysOff]) if (r.error) throw r.error;
+      for (const r of [leaves, vacations, daysOff, changes, positions]) if (r.error) throw r.error;
       const scheduleIds = [...new Set(status.filter((s) => s.box_key === "personalizada").map((s) => s.schedule_id))];
       const titles = new Map<string, string>();
       for (let i = 0; i < scheduleIds.length; i += 200) {
@@ -105,13 +112,16 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange }: { coll
         if (error) throw error;
         (t ?? []).forEach((x) => titles.set(x.schedule_id, x.title));
       }
-      return { status, titles, leaves: leaves.data ?? [], vacations: vacations.data ?? [], daysOff: daysOff.data ?? [] };
+      return {
+        status, titles, leaves: leaves.data ?? [], vacations: vacations.data ?? [], daysOff: daysOff.data ?? [],
+        changes: changes.data ?? [], positionName: new Map((positions.data ?? []).map((p) => [p.id, p.name])),
+      };
     },
   });
 
   const events = useMemo<Event[]>(() => {
     if (!data.data || !collaborator) return [];
-    const { status, titles, leaves, vacations, daysOff } = data.data;
+    const { status, titles, leaves, vacations, daysOff, changes, positionName } = data.data;
     const out: Event[] = [];
 
     // Cadastros de ausência
@@ -170,10 +180,18 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange }: { coll
       const end = collaborator.notice_end ?? collaborator.notice_start;
       out.push({ id: "notice", type: "aviso", start: collaborator.notice_start, end, days: daysBetween(collaborator.notice_start, end), detail: "", source: "Cadastro" });
     }
+    for (const c of changes) {
+      if (c.kind === "funcao") {
+        const name = (pid: string | null) => (pid ? positionName.get(pid) ?? "função excluída" : "sem função");
+        out.push({ id: `ch-${c.id}`, type: "funcao", start: c.effective_date, end: c.effective_date, days: null, detail: `${name(c.old_position_id)} → ${name(c.new_position_id)}`, source: "Cadastro" });
+      } else if (c.kind === "salario" && canSeeSalary) {
+        out.push({ id: `ch-${c.id}`, type: "salario", start: c.effective_date, end: c.effective_date, days: null, detail: `${money(c.old_salary)} → ${money(c.new_salary)}`, source: "Cadastro" });
+      }
+    }
     if (collaborator.termination_date) out.push({ id: "term", type: "demissao", start: collaborator.termination_date, end: collaborator.termination_date, days: null, detail: "", source: "Cadastro" });
 
     return out.sort((a, b) => b.start.localeCompare(a.start) || b.end.localeCompare(a.end));
-  }, [data.data, collaborator]);
+  }, [data.data, collaborator, canSeeSalary]);
 
   const filtered = useMemo(
     () => events.filter((e) => (types.length === 0 || types.includes(e.type)) && (!range || (e.start <= range.to && e.end >= range.from))),
@@ -193,7 +211,7 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange }: { coll
   }, [filtered]);
 
   const present = useMemo(() => new Set(events.map((e) => e.type)), [events]);
-  const options = TYPES.map((t) => ({ value: t.key, label: present.has(t.key) ? t.label : `${t.label} (sem registros)` }));
+  const options = TYPES.filter((t) => t.key !== "salario" || canSeeSalary).map((t) => ({ value: t.key, label: present.has(t.key) ? t.label : `${t.label} (sem registros)` }));
 
   return (
     <Dialog

@@ -4951,6 +4951,46 @@ export type Database = {
           },
         ]
       }
+      collaborator_changes: {
+        Row: {
+          changed_by: string | null
+          collaborator_id: string
+          created_at: string
+          effective_date: string
+          id: string
+          kind: string
+          new_position_id: string | null
+          new_salary: number | null
+          old_position_id: string | null
+          old_salary: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          changed_by?: string | null
+          collaborator_id: string
+          created_at?: string
+          effective_date: string
+          id?: string
+          kind: string
+          new_position_id?: string | null
+          new_salary?: number | null
+          old_position_id?: string | null
+          old_salary?: number | null
+        }
+        Update: {
+          changed_by?: string | null
+          collaborator_id?: string
+          created_at?: string
+          effective_date?: string
+          id?: string
+          kind?: string
+          new_position_id?: string | null
+          new_salary?: number | null
+          old_position_id?: string | null
+          old_salary?: number | null
+        }
+        Relationships: []
+      }
       collaborator_trainings: {
         Row: {
           collaborator_id: string
@@ -5022,6 +5062,7 @@ export type Database = {
           phone: string | null
           photo_url: string | null
           position_id: string | null
+          position_since: string | null
           registration_number: string
           rg: string | null
           salary: number | null
@@ -5058,6 +5099,7 @@ export type Database = {
           phone?: string | null
           photo_url?: string | null
           position_id?: string | null
+          position_since?: string | null
           registration_number: string
           rg?: string | null
           salary?: number | null
@@ -5093,6 +5135,7 @@ export type Database = {
           phone?: string | null
           photo_url?: string | null
           position_id?: string | null
+          position_since?: string | null
           registration_number?: string
           rg?: string | null
           salary?: number | null
@@ -11029,6 +11072,7 @@ export type Database = {
         Args: { _key: string; _workforce_id: string }
         Returns: string
       }
+      can_see_salary: { Args: Record<PropertyKey, never>; Returns: boolean }
       collaborator_apply_termination: {
         Args: { _collaborator_id: string; _date: string }
         Returns: undefined

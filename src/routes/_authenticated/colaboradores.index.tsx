@@ -149,6 +149,8 @@ type FormState = {
   birth_date: string;
   hire_date: string;
   position_id: string;
+  /** Data da mudança de função (obrigatória quando a função muda; vai para o Histórico). */
+  position_since: string;
   department_id: string;
   
   status: "active" | "inactive";
@@ -178,6 +180,7 @@ const emptyForm: FormState = {
   birth_date: "",
   hire_date: "",
   position_id: NONE,
+  position_since: "",
   department_id: NONE,
   
   status: "active",
@@ -208,6 +211,7 @@ function toForm(c: Collaborator): FormState {
     birth_date: c.birth_date ?? "",
     hire_date: c.hire_date ?? "",
     position_id: c.position_id ?? NONE,
+    position_since: "",
     department_id: c.department_id ?? NONE,
     
     status: c.status,
@@ -333,6 +337,9 @@ function CollaboratorsPage() {
       if (becomingInactive && !form.termination_date) throw new Error("Informe a data de demissão para inativar o colaborador.");
       if (form.status === "inactive" && form.termination_date && form.hire_date && form.termination_date < form.hire_date)
         throw new Error("A data de demissão não pode ser antes da admissão.");
+      const positionChanged = !!editing && ref(form.position_id) !== (editing.position_id ?? null);
+      if (positionChanged && !form.position_since) throw new Error("Informe a data da mudança de função.");
+      if (positionChanged && form.hire_date && form.position_since < form.hire_date) throw new Error("A data da mudança de função não pode ser antes da admissão.");
       const payload = {
         registration_number: form.registration_number.trim(),
         full_name: form.full_name.trim(),
@@ -347,6 +354,7 @@ function CollaboratorsPage() {
         birth_date: nn(form.birth_date),
         hire_date: nn(form.hire_date),
         position_id: ref(form.position_id),
+        ...(positionChanged ? { position_since: form.position_since } : !editing ? { position_since: nn(form.hire_date) } : {}),
         department_id: ref(form.department_id),
         
         status: form.status,
@@ -612,7 +620,7 @@ function CollaboratorsPage() {
         </Table>
       </div>
 
-      <CollaboratorHistoryDialog collaborator={historyOf} onOpenChange={(o) => { if (!o) setHistoryOf(null); }} />
+      <CollaboratorHistoryDialog collaborator={historyOf} canSeeSalary={canSeeSalary} onOpenChange={(o) => { if (!o) setHistoryOf(null); }} />
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
@@ -666,6 +674,12 @@ function CollaboratorsPage() {
                 </SelectContent>
               </Select>
             </div>
+            {editing && form.position_id !== (editing.position_id ?? NONE) && (
+              <div className="space-y-2">
+                <Label htmlFor="position-since">Data da mudança de função *</Label>
+                <Input id="position-since" type="date" value={form.position_since} onChange={(e) => set("position_since", e.target.value)} />
+              </div>
+            )}
             <div className="space-y-2">
               <Label>Departamento</Label>
               <Select

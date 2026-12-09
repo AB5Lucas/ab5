@@ -1842,6 +1842,13 @@
       "when": 1796812562387,
       "tag": "0262_integration_transport_regular_car_first",
       "breakpoints": true
+    },
+    {
+      "idx": 263,
+      "version": "7",
+      "when": 1796813536853,
+      "tag": "0263_collaborator_changes",
+      "breakpoints": true
     }
   ]
 }
