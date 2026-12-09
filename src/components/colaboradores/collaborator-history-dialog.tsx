@@ -54,7 +54,7 @@ type Event = {
   /** Dias contados (Programação: dias lançados; cadastro: dias corridos). */
   days: number | null;
   detail: string;
-  source: "Programação" | "Ausências" | "Cadastro";
+  source: "Programação" | "Ausências" | "Cadastro" | "Ficha de registro";
 };
 
 const br = (d: string) => d.split("-").reverse().join("/");
@@ -97,7 +97,7 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange, canSeeSa
         supabase.from("medical_leaves").select("id, start_date, end_date, cid, cid_description, notes").eq("collaborator_id", id),
         supabase.from("vacations").select("id, start_date, end_date, status, notes").eq("collaborator_id", id),
         supabase.from("days_off").select("id, date, end_date, reason, notes").eq("collaborator_id", id),
-        supabase.from("collaborator_changes").select("id, kind, effective_date, old_position_id, new_position_id, old_salary, new_salary, created_at").eq("collaborator_id", id),
+        supabase.from("collaborator_changes").select("id, kind, effective_date, old_position_id, new_position_id, old_position_label, new_position_label, old_salary, new_salary, source, note, created_at").eq("collaborator_id", id),
         supabase.from("positions").select("id, name"),
       ]);
       for (const r of [leaves, vacations, daysOff, changes, positions]) if (r.error) throw r.error;
@@ -182,10 +182,13 @@ export function CollaboratorHistoryDialog({ collaborator, onOpenChange, canSeeSa
     }
     for (const c of changes) {
       if (c.kind === "funcao") {
-        const name = (pid: string | null) => (pid ? positionName.get(pid) ?? "função excluída" : "sem função");
-        out.push({ id: `ch-${c.id}`, type: "funcao", start: c.effective_date, end: c.effective_date, days: null, detail: `${name(c.old_position_id)} → ${name(c.new_position_id)}`, source: "Cadastro" });
+        // Cargo pelo cadastro de funções; sem vínculo (importado da ficha), o nome como está na ficha.
+        const name = (pid: string | null, label: string | null) => (pid ? positionName.get(pid) ?? label ?? "função excluída" : label ?? "sem função");
+        const detail = [`${name(c.old_position_id, c.old_position_label)} → ${name(c.new_position_id, c.new_position_label)}`, c.note].filter(Boolean).join(" · ");
+        out.push({ id: `ch-${c.id}`, type: "funcao", start: c.effective_date, end: c.effective_date, days: null, detail, source: c.source === "ficha" ? "Ficha de registro" : "Cadastro" });
       } else if (c.kind === "salario" && canSeeSalary) {
-        out.push({ id: `ch-${c.id}`, type: "salario", start: c.effective_date, end: c.effective_date, days: null, detail: `${money(c.old_salary)} → ${money(c.new_salary)}`, source: "Cadastro" });
+        const detail = [`${money(c.old_salary)} → ${money(c.new_salary)}`, c.note].filter(Boolean).join(" · ");
+        out.push({ id: `ch-${c.id}`, type: "salario", start: c.effective_date, end: c.effective_date, days: null, detail, source: c.source === "ficha" ? "Ficha de registro" : "Cadastro" });
       }
     }
     if (collaborator.termination_date) out.push({ id: "term", type: "demissao", start: collaborator.termination_date, end: collaborator.termination_date, days: null, detail: "", source: "Cadastro" });

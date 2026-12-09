@@ -1849,6 +1849,13 @@
       "when": 1796813536853,
       "tag": "0263_collaborator_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 264,
+      "version": "7",
+      "when": 1796814007144,
+      "tag": "0264_collaborator_changes_labels",
+      "breakpoints": true
     }
   ]
 }

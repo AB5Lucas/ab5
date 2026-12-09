@@ -4960,9 +4960,13 @@ export type Database = {
           id: string
           kind: string
           new_position_id: string | null
+          new_position_label: string | null
           new_salary: number | null
+          note: string | null
           old_position_id: string | null
+          old_position_label: string | null
           old_salary: number | null
+          source: string
         }
         ComputedFields: never
         Insert: {
@@ -4973,9 +4977,13 @@ export type Database = {
           id?: string
           kind: string
           new_position_id?: string | null
+          new_position_label?: string | null
           new_salary?: number | null
+          note?: string | null
           old_position_id?: string | null
+          old_position_label?: string | null
           old_salary?: number | null
+          source?: string
         }
         Update: {
           changed_by?: string | null
@@ -4985,9 +4993,13 @@ export type Database = {
           id?: string
           kind?: string
           new_position_id?: string | null
+          new_position_label?: string | null
           new_salary?: number | null
+          note?: string | null
           old_position_id?: string | null
+          old_position_label?: string | null
           old_salary?: number | null
+          source?: string
         }
         Relationships: []
       }
