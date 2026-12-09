@@ -634,7 +634,7 @@ function ClientsPage() {
             <DialogTitle>{editing ? "Editar cliente" : "Novo cliente"}</DialogTitle>
           </DialogHeader>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-3 sm:grid-cols-2">
             <div className="space-y-1 sm:col-span-2">
               <Label>Nome do cliente *</Label>
               <Input value={form.name} onChange={(e) => set("name", e.target.value)} />
@@ -657,7 +657,6 @@ function ClientsPage() {
               <Input placeholder="ou cole o link de uma foto (https://…)" value={refLink} onChange={(e) => setRefLink(e.target.value)} />
               <p className="text-[11px] text-muted-foreground">A imagem do quadro é feita a partir desta foto real (a IA só tira textos e anúncios). Sem foto aqui, o sistema procura as fotos do lugar no Google pelo nome e endereço.</p>
             </div>
-            <div className="hidden sm:block" />
             <div className="space-y-1">
               <Label>Gestor</Label>
               <Select value={form.manager_id} onValueChange={(v) => set("manager_id", v)}>
