@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Download, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/page-header";
 import { useCurrentUser } from "@/hooks/use-auth";
@@ -68,12 +68,55 @@ export function TurnosPage() {
     refresh();
   };
 
+  /** Planilha: para cada turno, o nome e os horários (um dia por linha) e, embaixo, os colaboradores ativos do turno. */
+  const exportXlsx = async () => {
+    const list = shifts.data ?? [];
+    if (!list.length) { toast.error("Nenhum turno para exportar."); return; }
+    const XLSX = await import("xlsx");
+    const rows: (string | number)[][] = [];
+    const bold: number[] = [];
+    for (const s of list) {
+      bold.push(rows.length);
+      rows.push([`${s.name}${s.is_default ? " (Padrão)" : ""}`]);
+      const days = DAYS.filter((d) => s.schedule?.[d.key]);
+      if (!days.length) rows.push(["Sem horários"]);
+      for (const d of days) {
+        const v = s.schedule[d.key]!;
+        rows.push([d.label, `${v.start} às ${v.end}`]);
+      }
+      const people = (collabs.data ?? []).filter((c) => (s.is_default ? !c.shift_id || c.shift_id === s.id : c.shift_id === s.id));
+      rows.push([]);
+      bold.push(rows.length);
+      rows.push(["Matrícula", "Nome", "Função"]);
+      if (!people.length) rows.push(["", "Nenhum colaborador"]);
+      for (const c of people) {
+        const pos = (c as { positions?: { name?: string } | null }).positions?.name ?? "";
+        rows.push([c.registration_number ?? "", c.full_name, pos]);
+      }
+      rows.push([], []);
+    }
+    const ws = XLSX.utils.aoa_to_sheet(rows);
+    ws["!cols"] = [{ wch: 14 }, { wch: 42 }, { wch: 34 }];
+    for (const r of bold) for (let c = 0; c < 3; c++) {
+      const cell = ws[XLSX.utils.encode_cell({ r, c })];
+      if (cell) cell.s = { font: { bold: true } };
+    }
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Turnos");
+    XLSX.writeFile(wb, "Turnos.xlsx");
+  };
+
   return (
     <div className="space-y-4">
       <PageHeader
         title="Turnos"
         description="Todo colaborador está no turno Padrão, a não ser que seja colocado em outro turno."
-        actions={canWrite ? <Button onClick={() => setEdit({ name: "", schedule: {} })}><Plus className="mr-1 h-4 w-4" />Novo turno</Button> : undefined}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={exportXlsx} disabled={!shifts.data?.length || collabs.isLoading}><Download className="mr-1 h-4 w-4" />Exportar planilha</Button>
+            {canWrite && <Button onClick={() => setEdit({ name: "", schedule: {} })}><Plus className="mr-1 h-4 w-4" />Novo turno</Button>}
+          </div>
+        }
       />
       <div className="rounded-md border">
         <Table>
