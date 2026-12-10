@@ -107,13 +107,13 @@ export function ResultadoPage({ embedded, ...props }: ResultadoProps & { embedde
             <Sparkles className="h-4 w-4" /> Modelo novo
           </Button>
         </div>
-        <MoneyGuard />
+        {!embedded && <MoneyGuard />}
         <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando...</div>}><ResultadoPageClassic {...props} /></Suspense>
       </div>
     );
   }
   // Valores em R$ só para coordenador; os demais veem os quadros com os valores borrados.
-  return <><MoneyGuard /><ResultadoDashboard {...props} embedded={!!embedded} onClassic={() => choose("anterior")} /></>;
+  return <>{!embedded && <MoneyGuard />}<ResultadoDashboard {...props} embedded={!!embedded} onClassic={() => choose("anterior")} /></>;
 }
 
 /** embedded: dentro de um quadro (Financeiro, Clientes › Serviços) não ocupa a tela inteira (sem FitScreen). */
