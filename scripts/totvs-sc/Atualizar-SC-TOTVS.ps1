@@ -1,8 +1,10 @@
 ﻿# Atualizar-SC-TOTVS.ps1
-# Atualiza a planilha "SC TOTVS.xlsx" (Dados > Atualizar tudo: consulta ODBC "Crystal" ao banco do TOTVS) e salva,
-# para o OneDrive mandar o arquivo novo ao AB5 Hub. Roda o tempo todo num PC da AB5 que tem o TOTVS/ODBC:
+# Atualiza a planilha "SC TOTVS.xlsx" (consulta Power Query/ODBC "Crystal" ao banco do TOTVS) e salva, para o OneDrive
+# mandar o arquivo novo ao AB5 Hub. Roda o tempo todo num PC da AB5 que tem o TOTVS/ODBC:
 #   - todo dia no horario "dailyAt" (config.json);
 #   - quando o Hub pede (alguem clicou em Buscar/Sincronizar numa SC do TOTVS): pergunta ao Hub a cada "pollSeconds".
+# Enquanto roda, nao deixa o PC entrar em suspensao (a tela pode apagar/bloquear).
+# Quando este arquivo muda no OneDrive (versao nova), o script se reinicia sozinho com a versao nova.
 # Uso: powershell -ExecutionPolicy Bypass -File Atualizar-SC-TOTVS.ps1 [-Once] [-Config caminho\config.json]
 param(
   [string]$Config = (Join-Path $PSScriptRoot "config.json"),
@@ -11,6 +13,8 @@ param(
 $ErrorActionPreference = "Stop"
 $cfg = Get-Content -LiteralPath $Config -Raw -Encoding UTF8 | ConvertFrom-Json
 $logFile = Join-Path $PSScriptRoot "atualizar-sc-totvs.log"
+$self = $MyInvocation.MyCommand.Path
+$version = "2026-12-10b"
 
 # Planilha: "workbook" do config.json; vazio = "SC TOTVS.xlsx" na pasta acima desta (a pasta do script fica dentro de
 # Geral\06 SOLICITACOES DE COMPRAS\TOTVS no OneDrive, entao funciona em qualquer PC que sincroniza essa pasta).
@@ -22,15 +26,42 @@ if (-not $workbook -or -not (Test-Path -LiteralPath $workbook)) {
 function Log([string]$msg) {
   $line = "{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $msg
   Write-Host $line
-  Add-Content -LiteralPath $logFile -Value $line -Encoding UTF8
-  # Log nao cresce sem fim: guarda as ultimas 2000 linhas.
-  if ((Get-Item -LiteralPath $logFile).Length -gt 400KB) { (Get-Content -LiteralPath $logFile -Tail 2000) | Set-Content -LiteralPath $logFile -Encoding UTF8 }
+  # O OneDrive pode estar enviando o log: nunca deixa uma falha ao gravar o log derrubar o script.
+  for ($i = 0; $i -lt 3; $i++) {
+    try {
+      Add-Content -LiteralPath $logFile -Value $line -Encoding UTF8
+      if ((Get-Item -LiteralPath $logFile).Length -gt 400KB) { (Get-Content -LiteralPath $logFile -Tail 2000) | Set-Content -LiteralPath $logFile -Encoding UTF8 }
+      return
+    } catch { Start-Sleep -Milliseconds 500 }
+  }
 }
 
 function Invoke-Hub([string]$fn, [hashtable]$body) {
   $json = [System.Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Compress))
   Invoke-RestMethod -Method Post -Uri ("{0}/rest/v1/rpc/{1}" -f $cfg.supabaseUrl.TrimEnd('/'), $fn) `
     -Headers @{ apikey = $cfg.anonKey } -ContentType "application/json; charset=utf-8" -Body $json -TimeoutSec 30
+}
+
+# Mantem o PC acordado enquanto o script roda (ES_CONTINUOUS | ES_SYSTEM_REQUIRED).
+try {
+  Add-Type -Namespace AB5 -Name Power -MemberDefinition '[DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint esFlags);'
+  [void][AB5.Power]::SetThreadExecutionState([uint32]2147483649)
+} catch { }
+
+function Get-Summary($wb) {
+  # Linhas e ultima data de emissao da tabela da consulta (para o log mostrar se vieram dados novos).
+  foreach ($ws in $wb.Worksheets) {
+    foreach ($lo in $ws.ListObjects) {
+      try {
+        $rows = $lo.ListRows.Count
+        $col = $null
+        foreach ($c in $lo.ListColumns) { if ($c.Name -eq "DATA REDUZIDA") { $col = $c } }
+        $last = if ($col -and $rows -gt 0) { [string]$wb.Application.WorksheetFunction.Max($col.DataBodyRange) } else { "?" }
+        return "$rows linhas, ultima emissao $last"
+      } catch { }
+    }
+  }
+  return "?"
 }
 
 function Update-Workbook {
@@ -43,18 +74,37 @@ function Update-Workbook {
   try {
     $wb = $excel.Workbooks.Open($workbook, 0, $false)
     if ($wb.ReadOnly) { throw "A planilha abriu somente leitura (alguem esta com ela aberta?)" }
-    # Consulta em primeiro plano: o RefreshAll so volta quando os dados chegaram.
-    foreach ($c in $wb.Connections) { try { $c.OLEDBConnection.BackgroundQuery = $false } catch { } }
-    $wb.RefreshAll()
+    $before = Get-Summary $wb
+    # Consulta em primeiro plano e uma a uma: o Refresh so volta quando os dados chegaram (o RefreshAll da consulta
+    # do Power Query roda em segundo plano e o arquivo era salvo antes de os dados chegarem).
+    $n = 0
+    foreach ($ws in $wb.Worksheets) {
+      foreach ($lo in $ws.ListObjects) {
+        $qt = $null
+        try { $qt = $lo.QueryTable } catch { }
+        if ($qt) {
+          try { $qt.BackgroundQuery = $false } catch { }
+          [void]$qt.Refresh($false)
+          $n++
+        }
+      }
+    }
+    foreach ($c in $wb.Connections) {
+      try { $c.OLEDBConnection.BackgroundQuery = $false } catch { }
+      try { $c.ODBCConnection.BackgroundQuery = $false } catch { }
+    }
+    if ($n -eq 0) { $wb.RefreshAll() }
     $excel.CalculateUntilAsyncQueriesDone()
+    $after = Get-Summary $wb
+    Log "Consulta: antes $before; depois $after ($n tabela(s) atualizada(s))."
     # O OneDrive pode estar enviando a versao anterior ("Documento nao salvo"): tenta salvar de novo algumas vezes.
     for ($try = 1; ; $try++) {
       try { $wb.Save(); break }
       catch { if ($try -ge 6) { throw }; Log "Salvar falhou (tentativa $try): $($_.Exception.Message); tentando de novo em 15 s"; Start-Sleep -Seconds 15 }
     }
   } finally {
-    if ($wb) { $wb.Close($false) | Out-Null; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($wb) }
-    $excel.Quit()
+    if ($wb) { try { $wb.Close($false) | Out-Null } catch { }; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($wb) }
+    try { $excel.Quit() } catch { }
     [void][Runtime.InteropServices.Marshal]::ReleaseComObject($excel)
     [GC]::Collect(); [GC]::WaitForPendingFinalizers()
   }
@@ -76,20 +126,40 @@ function Run-Refresh([string]$why) {
 $daily = [TimeSpan]::Parse($(if ($cfg.dailyAt) { $cfg.dailyAt } else { "06:30" }))
 $poll = [int]$(if ($cfg.pollSeconds) { $cfg.pollSeconds } else { 60 })
 $lastDaily = $null
-Log "Script iniciado no PC $env:COMPUTERNAME (planilha: $workbook; diario as $daily; pergunta ao Hub a cada $poll s)."
-if ($Once) { Run-Refresh "manual"; exit 0 }
+$stamp = (Get-Item -LiteralPath $self).LastWriteTimeUtc
+if ($Once) { Log "Script $version (manual) no PC $env:COMPUTERNAME (planilha: $workbook)."; Run-Refresh "manual"; exit 0 }
+
+# Uma copia so: a tarefa agendada tenta iniciar a cada 10 min (para religar se cair); se ja ha uma rodando, sai.
+$mutex = New-Object System.Threading.Mutex($false, "AB5HubAtualizarSCTOTVS")
+$owned = $false
+try { $owned = $mutex.WaitOne(90000) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
+if (-not $owned) { exit 0 }
+Log "Script $version iniciado no PC $env:COMPUTERNAME (planilha: $workbook; diario as $daily; pergunta ao Hub a cada $poll s)."
 
 while ($true) {
-  $now = Get-Date
-  if ($now.TimeOfDay -ge $daily -and $lastDaily -ne $now.Date) {
-    $lastDaily = $now.Date
-    Run-Refresh "atualizacao diaria"
-  }
   try {
-    $r = Invoke-Hub "totvs_agent_poll" @{ _token = $cfg.token }
-    if ($r.refresh) { Run-Refresh "pedido do Hub" }
+    $now = Get-Date
+    if ($now.TimeOfDay -ge $daily -and $lastDaily -ne $now.Date) {
+      $lastDaily = $now.Date
+      Run-Refresh "atualizacao diaria"
+    }
+    try {
+      $r = Invoke-Hub "totvs_agent_poll" @{ _token = $cfg.token }
+      if ($r.refresh) { Run-Refresh "pedido do Hub" }
+    } catch {
+      Log "Hub sem resposta: $($_.Exception.Message)"
+    }
+    # Versao nova do script no OneDrive: reinicia com ela (a tarefa agendada nao precisa ser instalada de novo).
+    $cur = (Get-Item -LiteralPath $self).LastWriteTimeUtc
+    if ($cur -ne $stamp) {
+      Start-Sleep -Seconds 10
+      Log "Versao nova do script encontrada; reiniciando."
+      $mutex.ReleaseMutex()
+      Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", "`"$self`"", "-Config", "`"$Config`"")
+      exit 0
+    }
   } catch {
-    Log "Hub sem resposta: $($_.Exception.Message)"
+    Log "Erro no ciclo: $($_.Exception.Message)"
   }
   Start-Sleep -Seconds $poll
 }

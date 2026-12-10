@@ -16,7 +16,8 @@ Requisitos do PC
   1. Windows com Excel instalado e o ODBC "Crystal" configurado (o mesmo que funciona hoje ao clicar em
      Dados > Atualizar tudo na planilha).
   2. OneDrive sincronizando a pasta Geral > 06 SOLICITAÇÕES DE COMPRAS > TOTVS.
-  3. Ficar ligado e com o usuário conectado (pode bloquear a tela). Desligado, o Hub lê a planilha como estiver.
+  3. Ficar ligado e com o usuário conectado (pode bloquear a tela). Enquanto o script roda, o PC não entra em
+     suspensão. Desligado ou sem o usuário conectado, o Hub lê a planilha como estiver.
 
 Instalação (uma vez)
   Esta pasta fica no OneDrive em Geral > 06 SOLICITAÇÕES DE COMPRAS > TOTVS > Script Hub, com a chave já no
@@ -28,6 +29,8 @@ Instalação (uma vez)
      e cria a tarefa que roda sempre que este usuário entra no Windows.
   3. No Hub, em Compras > Solicitações, deve aparecer "atualização automática ligada" (bolinha verde).
   Para atualizar na mão, a qualquer hora: dois cliques em "ATUALIZAR AGORA.cmd".
+  Versões novas do script (salvas nesta pasta) passam a valer sozinhas em até 1 minuto. Se o script cair, a tarefa o
+  religa em até 10 minutos.
 
 Problemas
   - Veja atualizar-sc-totvs.log nesta pasta.
