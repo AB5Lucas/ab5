@@ -5003,6 +5003,27 @@ export type Database = {
         }
         Relationships: []
       }
+      collaborator_client_no_vt: {
+        Row: {
+          client_id: string
+          collaborator_id: string
+          created_at: string
+          from_date: string
+        }
+        Insert: {
+          client_id: string
+          collaborator_id: string
+          created_at?: string
+          from_date: string
+        }
+        Update: {
+          client_id?: string
+          collaborator_id?: string
+          created_at?: string
+          from_date?: string
+        }
+        Relationships: []
+      }
       collaborator_trainings: {
         Row: {
           collaborator_id: string

@@ -1898,6 +1898,13 @@
       "when": 1796845183347,
       "tag": "0270_integration_moinho_cristiano_gabriel_vitor",
       "breakpoints": true
+    },
+    {
+      "idx": 271,
+      "version": "7",
+      "when": 1796898510428,
+      "tag": "0271_no_vt_mahle_pair_and_comercial",
+      "breakpoints": true
     }
   ]
 }
