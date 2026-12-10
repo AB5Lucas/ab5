@@ -175,6 +175,14 @@ export const WorkBox = memo(function WorkBox({
             <p className="text-muted-foreground">{api.nightCarry!.get(w.client_id ?? "")!.join(", ")}</p>
           </div>
         )}
+        {(api.demands?.get(w.client_id ?? "")?.length ?? 0) > 0 && (
+          <div className="mt-1 rounded border border-warning/50 bg-warning/10 px-1.5 py-1 text-[10px]">
+            <p className="flex items-center gap-1 font-medium text-foreground">
+              <AlertTriangle className="h-2.5 w-2.5 text-warning" /> Equipe pedida pelo cliente
+            </p>
+            {api.demands!.get(w.client_id ?? "")!.map((t) => <p key={t} className="text-foreground">{t}</p>)}
+          </div>
+        )}
         {isHover && blockedTarget && (
           <p className="mt-0.5 flex items-center gap-1 text-[10px] text-destructive">
             <Ban className="h-2.5 w-2.5" /> Não é possível soltar aqui

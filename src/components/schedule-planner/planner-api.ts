@@ -25,6 +25,8 @@ export type PlannerApi = {
   pendingOcc: PendingOccurrence[];
   nightToday: Set<string>;
   nightCarry: Map<string, string[]> | undefined;
+  /** Equipe pedida pelo cliente para o dia (client_team_demands), por client_id. */
+  demands: Map<string, string[]> | undefined;
   rdoOrigin: Map<string, string[]> | undefined;
   personById: Map<string, Collaborator>;
   positionById: Map<string, string>;

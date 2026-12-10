@@ -230,6 +230,24 @@ export function SchedulePlannerBoard({
     },
   });
 
+  /** Equipe pedida pelo cliente para o dia (aviso no quadro do cliente). */
+  const demands = useQuery({
+    queryKey: ["client-team-demands", date],
+    queryFn: async () => {
+      const { data } = await (supabase as any).from("client_team_demands")
+        .select("client_id, message, weekdays_only, start_date, end_date, works(name)")
+        .lte("start_date", date).gte("end_date", date);
+      const dow = new Date(`${date}T12:00:00`).getDay();
+      const m = new Map<string, string[]>();
+      for (const d of (data ?? []) as any[]) {
+        if (d.weekdays_only && (dow === 0 || dow === 6)) continue;
+        const txt = d.works?.name ? `${d.works.name}: ${d.message}` : d.message;
+        m.set(d.client_id, [...(m.get(d.client_id) ?? []), txt]);
+      }
+      return m;
+    },
+  });
+
   const pendingOcc = useQuery({
     queryKey: ["rdo-pending", date],
     queryFn: async () => {
@@ -447,8 +465,10 @@ export function SchedulePlannerBoard({
       if (cid && manual.get(cid) !== false) out.add(cid);
     });
     manual.forEach((visible, cid) => visible && out.add(cid));
+    // Cliente com equipe pedida para o dia aparece (para o aviso ser visto), salvo se escondido à mão.
+    demands.data?.forEach((_, cid) => manual.get(cid) !== false && out.add(cid));
     return out;
-  }, [visibility.data, works, rows]);
+  }, [visibility.data, works, rows, demands.data]);
 
   /** Quadros exibidos no dia: só os serviços de clientes exibidos. */
   const shownWorks = works.filter((w) => !w.client_id || visibleClients.has(w.client_id));
@@ -870,14 +890,14 @@ export function SchedulePlannerBoard({
   /** Muda quando algum dado desenhado nos quadros muda: os quadros memorizados redesenham só nessa hora. */
   const dataVersion = [
     date, editable, canClassify, roleQuery, allocations.dataUpdatedAt, statusEntries.dataUpdatedAt, ctx.dataUpdatedAt, pendingOcc.dataUpdatedAt,
-    nightToday.dataUpdatedAt, nightCarry.dataUpdatedAt, rdoOrigin.dataUpdatedAt, appointments.dataUpdatedAt, workVt.dataUpdatedAt,
+    nightToday.dataUpdatedAt, nightCarry.dataUpdatedAt, demands.dataUpdatedAt, rdoOrigin.dataUpdatedAt, appointments.dataUpdatedAt, workVt.dataUpdatedAt,
     benefits.workTravel.dataUpdatedAt, benefits.travelRules.dataUpdatedAt, benefits.lodgingStays.dataUpdatedAt, benefits.boxVt.dataUpdatedAt,
     boxTitles.dataUpdatedAt, clearRows.isPending, benefits.toggleBoxTravel.isPending,
   ].join("|");
   const apiRef = useRef<PlannerApi>(null as unknown as PlannerApi);
   apiRef.current = {
     date, rows, allocById, occByKey, ctx: c, pendingOcc: pendingOcc.data ?? [], nightToday: nightToday.data instanceof Set ? (nightToday.data as Set<string>) : new Set<string>(),
-    nightCarry: nightCarry.data, rdoOrigin: rdoOrigin.data, personById, positionById, allocByCollaborator, canClassify,
+    nightCarry: nightCarry.data, demands: demands.data, rdoOrigin: rdoOrigin.data, personById, positionById, allocByCollaborator, canClassify,
     setSelectedWork, setHoverWork, setHoverBox, setDragging, setEditingBox, setOpenEntry, setOccOpen, setClearBox,
     readPayload, startDrag, dropOnGroup, drop, dropBox, removeRow, clearRows, askRemoveEntry, copyWorks, copyPeopleCpf, buildBoxMessage,
     noticeTitle, noticeClass, lodgingOf, workPaysVt, workPaysTravel, allocVtOn, defaultAllocTravel, travelInfo,

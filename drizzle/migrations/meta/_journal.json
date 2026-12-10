@@ -1940,6 +1940,13 @@
       "when": 1796914006365,
       "tag": "0276_medical_sync_retry_downloads",
       "breakpoints": true
+    },
+    {
+      "idx": 277,
+      "version": "7",
+      "when": 1796914866724,
+      "tag": "0277_client_team_demands",
+      "breakpoints": true
     }
   ]
 }
