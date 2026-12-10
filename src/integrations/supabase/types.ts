@@ -133,6 +133,448 @@ export type Database = {
           },
         ]
       }
+      alm_items: {
+        Row: {
+          active: boolean
+          avg_cost: number
+          ca_number: string | null
+          ca_valid_until: string | null
+          category: string | null
+          cd_spot: Json | null
+          code: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          is_epi: boolean
+          kind: string
+          last_cost: number | null
+          min_qty: number | null
+          name: string
+          replace_days: number | null
+          unit: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          avg_cost?: number
+          ca_number?: string | null
+          ca_valid_until?: string | null
+          category?: string | null
+          cd_spot?: Json | null
+          code?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_epi?: boolean
+          kind?: string
+          last_cost?: number | null
+          min_qty?: number | null
+          name: string
+          replace_days?: number | null
+          unit?: string
+          updated_at?: string
+        }
+        Update: {
+          active?: boolean
+          avg_cost?: number
+          ca_number?: string | null
+          ca_valid_until?: string | null
+          category?: string | null
+          cd_spot?: Json | null
+          code?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          is_epi?: boolean
+          kind?: string
+          last_cost?: number | null
+          min_qty?: number | null
+          name?: string
+          replace_days?: number | null
+          unit?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      alm_locations: {
+        Row: {
+          aisle: string
+          bay: number
+          code: string | null
+          id: string
+          level: number
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          aisle: string
+          bay: number
+          code?: never
+          id?: string
+          level: number
+          warehouse_id: string
+        }
+        Update: {
+          aisle?: string
+          bay?: number
+          code?: never
+          id?: string
+          level?: number
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alm_locations_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "alm_warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      alm_losses: {
+        Row: {
+          client_id: string | null
+          collaborator_id: string | null
+          created_at: string
+          created_by: string | null
+          id: string
+          item_id: string
+          kind: string
+          maintenance_id: string | null
+          notes: string | null
+          occurred_on: string
+          qty: number
+          toolbox_id: string | null
+          total: number
+          unit_cost: number
+          warehouse_id: string | null
+          work_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          client_id?: string | null
+          collaborator_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          item_id: string
+          kind: string
+          maintenance_id?: string | null
+          notes?: string | null
+          occurred_on?: string
+          qty: number
+          toolbox_id?: string | null
+          total: number
+          unit_cost: number
+          warehouse_id?: string | null
+          work_id?: string | null
+        }
+        Update: {
+          client_id?: string | null
+          collaborator_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          item_id?: string
+          kind?: string
+          maintenance_id?: string | null
+          notes?: string | null
+          occurred_on?: string
+          qty?: number
+          toolbox_id?: string | null
+          total?: number
+          unit_cost?: number
+          warehouse_id?: string | null
+          work_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alm_losses_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_losses_collaborator_id_fkey"
+            columns: ["collaborator_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_losses_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "alm_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_losses_maintenance_id_fkey"
+            columns: ["maintenance_id"]
+            isOneToOne: false
+            referencedRelation: "alm_maintenance"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_losses_toolbox_id_fkey"
+            columns: ["toolbox_id"]
+            isOneToOne: false
+            referencedRelation: "alm_toolboxes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_losses_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "alm_warehouses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_losses_work_id_fkey"
+            columns: ["work_id"]
+            isOneToOne: false
+            referencedRelation: "works"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      alm_maintenance: {
+        Row: {
+          collaborator_id: string | null
+          created_at: string
+          created_by: string | null
+          expected_at: string | null
+          id: string
+          item_id: string
+          qty: number
+          reason: string
+          repair_cost: number | null
+          returned_at: string | null
+          returned_qty: number | null
+          scrapped_qty: number | null
+          status: string
+          supplier: string | null
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          collaborator_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          expected_at?: string | null
+          id?: string
+          item_id: string
+          qty: number
+          reason: string
+          repair_cost?: number | null
+          returned_at?: string | null
+          returned_qty?: number | null
+          scrapped_qty?: number | null
+          status?: string
+          supplier?: string | null
+          warehouse_id: string
+        }
+        Update: {
+          collaborator_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          expected_at?: string | null
+          id?: string
+          item_id?: string
+          qty?: number
+          reason?: string
+          repair_cost?: number | null
+          returned_at?: string | null
+          returned_qty?: number | null
+          scrapped_qty?: number | null
+          status?: string
+          supplier?: string | null
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alm_maintenance_collaborator_id_fkey"
+            columns: ["collaborator_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_maintenance_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "alm_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_maintenance_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "alm_warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      alm_movements: {
+        Row: {
+          actor_id: string | null
+          at: string
+          balance_after: number
+          client_id: string | null
+          collaborator_id: string | null
+          delta: number
+          doc: string | null
+          epi_delivery_id: string | null
+          id: string
+          item_id: string
+          kind: string
+          loss_id: string | null
+          maintenance_id: string | null
+          notes: string | null
+          origin: string
+          purchase_item_id: string | null
+          request_item_id: string | null
+          toolbox_id: string | null
+          total: number
+          transfer_id: string | null
+          unit_cost: number
+          warehouse_id: string
+          work_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          at?: string
+          balance_after: number
+          client_id?: string | null
+          collaborator_id?: string | null
+          delta: number
+          doc?: string | null
+          epi_delivery_id?: string | null
+          id?: string
+          item_id: string
+          kind: string
+          loss_id?: string | null
+          maintenance_id?: string | null
+          notes?: string | null
+          origin: string
+          purchase_item_id?: string | null
+          request_item_id?: string | null
+          toolbox_id?: string | null
+          total: number
+          transfer_id?: string | null
+          unit_cost: number
+          warehouse_id: string
+          work_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          at?: string
+          balance_after?: number
+          client_id?: string | null
+          collaborator_id?: string | null
+          delta?: number
+          doc?: string | null
+          epi_delivery_id?: string | null
+          id?: string
+          item_id?: string
+          kind?: string
+          loss_id?: string | null
+          maintenance_id?: string | null
+          notes?: string | null
+          origin?: string
+          purchase_item_id?: string | null
+          request_item_id?: string | null
+          toolbox_id?: string | null
+          total?: number
+          transfer_id?: string | null
+          unit_cost?: number
+          warehouse_id?: string
+          work_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alm_movements_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_movements_collaborator_id_fkey"
+            columns: ["collaborator_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_movements_epi_delivery_id_fkey"
+            columns: ["epi_delivery_id"]
+            isOneToOne: false
+            referencedRelation: "epi_deliveries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_movements_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "alm_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_movements_loss_id_fkey"
+            columns: ["loss_id"]
+            isOneToOne: false
+            referencedRelation: "alm_losses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_movements_maintenance_id_fkey"
+            columns: ["maintenance_id"]
+            isOneToOne: false
+            referencedRelation: "alm_maintenance"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_movements_purchase_item_id_fkey"
+            columns: ["purchase_item_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_request_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_movements_request_item_id_fkey"
+            columns: ["request_item_id"]
+            isOneToOne: false
+            referencedRelation: "alm_request_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_movements_toolbox_id_fkey"
+            columns: ["toolbox_id"]
+            isOneToOne: false
+            referencedRelation: "alm_toolboxes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_movements_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "alm_warehouses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_movements_work_id_fkey"
+            columns: ["work_id"]
+            isOneToOne: false
+            referencedRelation: "works"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       alm_req_seq: {
         Row: {
           last_number: number
@@ -157,6 +599,7 @@ export type Database = {
           created_at: string
           description: string
           id: string
+          item_id: string | null
           item_no: number
           notes: string | null
           photo_path: string | null
@@ -179,6 +622,7 @@ export type Database = {
           created_at?: string
           description: string
           id?: string
+          item_id?: string | null
           item_no: number
           notes?: string | null
           photo_path?: string | null
@@ -200,6 +644,7 @@ export type Database = {
           created_at?: string
           description?: string
           id?: string
+          item_id?: string | null
           item_no?: number
           notes?: string | null
           photo_path?: string | null
@@ -215,6 +660,13 @@ export type Database = {
           work_id?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "alm_request_items_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "alm_items"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "alm_request_items_purchase_item_id_fkey"
             columns: ["purchase_item_id"]
@@ -322,6 +774,162 @@ export type Database = {
             columns: ["warehouse_id"]
             isOneToOne: false
             referencedRelation: "alm_warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      alm_stock: {
+        Row: {
+          item_id: string
+          location_id: string | null
+          min_qty: number | null
+          qty: number
+          updated_at: string
+          warehouse_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          item_id: string
+          location_id?: string | null
+          min_qty?: number | null
+          qty?: number
+          updated_at?: string
+          warehouse_id: string
+        }
+        Update: {
+          item_id?: string
+          location_id?: string | null
+          min_qty?: number | null
+          qty?: number
+          updated_at?: string
+          warehouse_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alm_stock_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "alm_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_stock_location_id_fkey"
+            columns: ["location_id"]
+            isOneToOne: false
+            referencedRelation: "alm_locations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_stock_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "alm_warehouses"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      alm_toolbox_items: {
+        Row: {
+          item_id: string
+          qty: number
+          toolbox_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          item_id: string
+          qty?: number
+          toolbox_id: string
+        }
+        Update: {
+          item_id?: string
+          qty?: number
+          toolbox_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alm_toolbox_items_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "alm_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_toolbox_items_toolbox_id_fkey"
+            columns: ["toolbox_id"]
+            isOneToOne: false
+            referencedRelation: "alm_toolboxes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      alm_toolboxes: {
+        Row: {
+          active: boolean
+          client_id: string | null
+          closed_at: string | null
+          collaborator_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          notes: string | null
+          warehouse_id: string
+          work_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          client_id?: string | null
+          closed_at?: string | null
+          collaborator_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+          notes?: string | null
+          warehouse_id: string
+          work_id?: string | null
+        }
+        Update: {
+          active?: boolean
+          client_id?: string | null
+          closed_at?: string | null
+          collaborator_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          notes?: string | null
+          warehouse_id?: string
+          work_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alm_toolboxes_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_toolboxes_collaborator_id_fkey"
+            columns: ["collaborator_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_toolboxes_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "alm_warehouses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "alm_toolboxes_work_id_fkey"
+            columns: ["work_id"]
+            isOneToOne: false
+            referencedRelation: "works"
             referencedColumns: ["id"]
           },
         ]
@@ -1107,7 +1715,6 @@ export type Database = {
       appointments: {
         Row: {
           client_booked: boolean
-          needs_transport: boolean
           client_id: string | null
           collaborator_id: string
           completed_at: string | null
@@ -1115,6 +1722,7 @@ export type Database = {
           completed_time: string | null
           created_at: string
           id: string
+          needs_transport: boolean
           notes: string | null
           original_date: string | null
           original_time: string | null
@@ -1131,7 +1739,6 @@ export type Database = {
         ComputedFields: never
         Insert: {
           client_booked?: boolean
-          needs_transport?: boolean
           client_id?: string | null
           collaborator_id: string
           completed_at?: string | null
@@ -1139,6 +1746,7 @@ export type Database = {
           completed_time?: string | null
           created_at?: string
           id?: string
+          needs_transport?: boolean
           notes?: string | null
           original_date?: string | null
           original_time?: string | null
@@ -1154,7 +1762,6 @@ export type Database = {
         }
         Update: {
           client_booked?: boolean
-          needs_transport?: boolean
           client_id?: string | null
           collaborator_id?: string
           completed_at?: string | null
@@ -1162,6 +1769,7 @@ export type Database = {
           completed_time?: string | null
           created_at?: string
           id?: string
+          needs_transport?: boolean
           notes?: string | null
           original_date?: string | null
           original_time?: string | null
@@ -5001,7 +5609,29 @@ export type Database = {
           old_salary?: number | null
           source?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "collaborator_changes_collaborator_id_fkey"
+            columns: ["collaborator_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "collaborator_changes_new_position_id_fkey"
+            columns: ["new_position_id"]
+            isOneToOne: false
+            referencedRelation: "positions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "collaborator_changes_old_position_id_fkey"
+            columns: ["old_position_id"]
+            isOneToOne: false
+            referencedRelation: "positions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       collaborator_client_no_vt: {
         Row: {
@@ -5010,6 +5640,7 @@ export type Database = {
           created_at: string
           from_date: string
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           collaborator_id: string
@@ -5022,7 +5653,22 @@ export type Database = {
           created_at?: string
           from_date?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "collaborator_client_no_vt_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "collaborator_client_no_vt_collaborator_id_fkey"
+            columns: ["collaborator_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       collaborator_trainings: {
         Row: {
@@ -5651,6 +6297,327 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      epi_consents: {
+        Row: {
+          collaborator_id: string
+          created_at: string
+          doc_canonical: string
+          doc_hash: string
+          evidence: NonNullable<Json>
+          face_descriptor: number[]
+          face_ref_distance: number | null
+          geo: Json | null
+          id: string
+          ip: string | null
+          liveness: Json | null
+          mode: string
+          operator_id: string | null
+          revoked_at: string | null
+          revoked_by: string | null
+          revoked_reason: string | null
+          signed_at: string
+          term_text: string
+          tsa: Json | null
+          user_agent: string | null
+          verify_code: string
+          version: string
+        }
+        ComputedFields: never
+        Insert: {
+          collaborator_id: string
+          created_at?: string
+          doc_canonical: string
+          doc_hash: string
+          evidence: NonNullable<Json>
+          face_descriptor: number[]
+          face_ref_distance?: number | null
+          geo?: Json | null
+          id?: string
+          ip?: string | null
+          liveness?: Json | null
+          mode: string
+          operator_id?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          revoked_reason?: string | null
+          signed_at?: string
+          term_text: string
+          tsa?: Json | null
+          user_agent?: string | null
+          verify_code: string
+          version: string
+        }
+        Update: {
+          collaborator_id?: string
+          created_at?: string
+          doc_canonical?: string
+          doc_hash?: string
+          evidence?: NonNullable<Json>
+          face_descriptor?: number[]
+          face_ref_distance?: number | null
+          geo?: Json | null
+          id?: string
+          ip?: string | null
+          liveness?: Json | null
+          mode?: string
+          operator_id?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          revoked_reason?: string | null
+          signed_at?: string
+          term_text?: string
+          tsa?: Json | null
+          user_agent?: string | null
+          verify_code?: string
+          version?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "epi_consents_collaborator_id_fkey"
+            columns: ["collaborator_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      epi_deliveries: {
+        Row: {
+          cancel_reason: string | null
+          cancelled_at: string | null
+          cancelled_by: string | null
+          client_id: string
+          collaborator_id: string
+          consent_id: string | null
+          created_at: string
+          doc_canonical: string | null
+          doc_hash: string | null
+          evidence: Json | null
+          face_distance: number | null
+          geo: Json | null
+          id: string
+          ip: string | null
+          kind: string
+          liveness: Json | null
+          mode: string
+          notes: string | null
+          number: string
+          operator_id: string
+          reason: string
+          sign_token_hash: string | null
+          signed_at: string | null
+          status: string
+          token_expires_at: string | null
+          tsa: Json | null
+          user_agent: string | null
+          verify_code: string | null
+          warehouse_id: string | null
+          work_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          client_id: string
+          collaborator_id: string
+          consent_id?: string | null
+          created_at?: string
+          doc_canonical?: string | null
+          doc_hash?: string | null
+          evidence?: Json | null
+          face_distance?: number | null
+          geo?: Json | null
+          id?: string
+          ip?: string | null
+          kind?: string
+          liveness?: Json | null
+          mode: string
+          notes?: string | null
+          number?: string
+          operator_id: string
+          reason: string
+          sign_token_hash?: string | null
+          signed_at?: string | null
+          status?: string
+          token_expires_at?: string | null
+          tsa?: Json | null
+          user_agent?: string | null
+          verify_code?: string | null
+          warehouse_id?: string | null
+          work_id?: string | null
+        }
+        Update: {
+          cancel_reason?: string | null
+          cancelled_at?: string | null
+          cancelled_by?: string | null
+          client_id?: string
+          collaborator_id?: string
+          consent_id?: string | null
+          created_at?: string
+          doc_canonical?: string | null
+          doc_hash?: string | null
+          evidence?: Json | null
+          face_distance?: number | null
+          geo?: Json | null
+          id?: string
+          ip?: string | null
+          kind?: string
+          liveness?: Json | null
+          mode?: string
+          notes?: string | null
+          number?: string
+          operator_id?: string
+          reason?: string
+          sign_token_hash?: string | null
+          signed_at?: string | null
+          status?: string
+          token_expires_at?: string | null
+          tsa?: Json | null
+          user_agent?: string | null
+          verify_code?: string | null
+          warehouse_id?: string | null
+          work_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "epi_deliveries_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "epi_deliveries_collaborator_id_fkey"
+            columns: ["collaborator_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "epi_deliveries_consent_id_fkey"
+            columns: ["consent_id"]
+            isOneToOne: false
+            referencedRelation: "epi_consents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "epi_deliveries_warehouse_id_fkey"
+            columns: ["warehouse_id"]
+            isOneToOne: false
+            referencedRelation: "alm_warehouses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "epi_deliveries_work_id_fkey"
+            columns: ["work_id"]
+            isOneToOne: false
+            referencedRelation: "works"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      epi_delivery_items: {
+        Row: {
+          ca_number: string | null
+          ca_valid_until: string | null
+          delivery_id: string
+          id: string
+          item_id: string | null
+          name: string
+          next_replacement: string | null
+          quantity: number
+          replace_days: number | null
+          unit: string
+        }
+        ComputedFields: never
+        Insert: {
+          ca_number?: string | null
+          ca_valid_until?: string | null
+          delivery_id: string
+          id?: string
+          item_id?: string | null
+          name: string
+          next_replacement?: string | null
+          quantity: number
+          replace_days?: number | null
+          unit: string
+        }
+        Update: {
+          ca_number?: string | null
+          ca_valid_until?: string | null
+          delivery_id?: string
+          id?: string
+          item_id?: string | null
+          name?: string
+          next_replacement?: string | null
+          quantity?: number
+          replace_days?: number | null
+          unit?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "epi_delivery_items_delivery_id_fkey"
+            columns: ["delivery_id"]
+            isOneToOne: false
+            referencedRelation: "epi_deliveries"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "epi_delivery_items_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "alm_items"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      epi_events: {
+        Row: {
+          action: string
+          actor_id: string | null
+          at: string
+          consent_id: string | null
+          data: Json | null
+          delivery_id: string | null
+          id: string
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          actor_id?: string | null
+          at?: string
+          consent_id?: string | null
+          data?: Json | null
+          delivery_id?: string | null
+          id?: string
+        }
+        Update: {
+          action?: string
+          actor_id?: string | null
+          at?: string
+          consent_id?: string | null
+          data?: Json | null
+          delivery_id?: string | null
+          id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "epi_events_consent_id_fkey"
+            columns: ["consent_id"]
+            isOneToOne: false
+            referencedRelation: "epi_consents"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "epi_events_delivery_id_fkey"
+            columns: ["delivery_id"]
+            isOneToOne: false
+            referencedRelation: "epi_deliveries"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       epi_sheets: {
         Row: {
@@ -9462,6 +10429,123 @@ export type Database = {
           },
         ]
       }
+      totvs_agent_keys: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: number
+          token_hash: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: number
+          token_hash: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: number
+          token_hash?: string
+        }
+        Relationships: []
+      }
+      totvs_sc_rows: {
+        Row: {
+          cc_code: string | null
+          description: string
+          issued_on: string | null
+          item: string
+          notes: string | null
+          numero: string
+          order_item: string | null
+          order_number: string | null
+          product: string | null
+          quantity: number
+          read_at: string
+          requester_login: string | null
+          unit: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cc_code?: string | null
+          description?: string
+          issued_on?: string | null
+          item: string
+          notes?: string | null
+          numero: string
+          order_item?: string | null
+          order_number?: string | null
+          product?: string | null
+          quantity?: number
+          read_at?: string
+          requester_login?: string | null
+          unit?: string | null
+        }
+        Update: {
+          cc_code?: string | null
+          description?: string
+          issued_on?: string | null
+          item?: string
+          notes?: string | null
+          numero?: string
+          order_item?: string | null
+          order_number?: string | null
+          product?: string | null
+          quantity?: number
+          read_at?: string
+          requester_login?: string | null
+          unit?: string | null
+        }
+        Relationships: []
+      }
+      totvs_sync_state: {
+        Row: {
+          agent_error: string | null
+          agent_refreshed_at: string | null
+          agent_seen_at: string | null
+          file_modified_at: string | null
+          id: number
+          last_error: string | null
+          last_error_at: string | null
+          last_read_at: string | null
+          last_result: string | null
+          refresh_requested_at: string | null
+          refresh_requested_by: string | null
+          row_count: number | null
+        }
+        ComputedFields: never
+        Insert: {
+          agent_error?: string | null
+          agent_refreshed_at?: string | null
+          agent_seen_at?: string | null
+          file_modified_at?: string | null
+          id?: number
+          last_error?: string | null
+          last_error_at?: string | null
+          last_read_at?: string | null
+          last_result?: string | null
+          refresh_requested_at?: string | null
+          refresh_requested_by?: string | null
+          row_count?: number | null
+        }
+        Update: {
+          agent_error?: string | null
+          agent_refreshed_at?: string | null
+          agent_seen_at?: string | null
+          file_modified_at?: string | null
+          id?: number
+          last_error?: string | null
+          last_error_at?: string | null
+          last_read_at?: string | null
+          last_result?: string | null
+          refresh_requested_at?: string | null
+          refresh_requested_by?: string | null
+          row_count?: number | null
+        }
+        Relationships: []
+      }
       training_cert_data: {
         Row: {
           cert_phrase: string | null
@@ -9778,7 +10862,22 @@ export type Database = {
           trip?: number
           vehicle_schedule_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "transport_trips_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "transport_trips_vehicle_schedule_id_fkey"
+            columns: ["vehicle_schedule_id"]
+            isOneToOne: false
+            referencedRelation: "vehicle_schedules"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       transport_voucher_rules: {
         Row: {
@@ -10971,16 +12070,27 @@ export type Database = {
         Returns: undefined
       }
       alm_can_serve: { Args: { _wh: string }; Returns: boolean }
+      alm_check_work: {
+        Args: { _client: string; _work: string }
+        Returns: undefined
+      }
       alm_general: { Args: { _edit: boolean }; Returns: boolean }
       alm_generate_sc: { Args: { _req: string }; Returns: string }
       alm_is_manager: { Args: Record<PropertyKey, never>; Returns: boolean }
       alm_is_resp: { Args: { _wh: string }; Returns: boolean }
       alm_item_add: { Args: { _i: Json; _req: string }; Returns: string }
+      alm_item_delete: { Args: { _id: string }; Returns: undefined }
       alm_item_insert: {
         Args: { _i: Json; _no: number; _req: string }
         Returns: string
       }
+      alm_item_save: { Args: { _p: Json }; Returns: string }
       alm_item_set: { Args: { _id: string; _p: Json }; Returns: undefined }
+      alm_items_import: { Args: { _rows: Json }; Returns: Json }
+      alm_locations_generate: {
+        Args: { _aisles: number; _bays: number; _levels: number; _wh: string }
+        Returns: number
+      }
       alm_log: {
         Args: {
           _action: string
@@ -10991,8 +12101,32 @@ export type Database = {
         }
         Returns: undefined
       }
+      alm_loss_register: {
+        Args: { _item: string; _p: Json; _qty: number }
+        Returns: string
+      }
+      alm_maintenance_return: {
+        Args: { _id: string; _ok: number; _p: Json; _scrap: number }
+        Returns: undefined
+      }
+      alm_maintenance_send: {
+        Args: { _item: string; _p: Json; _qty: number; _wh: string }
+        Returns: string
+      }
+      alm_need_serve: { Args: { _wh: string }; Returns: undefined }
       alm_notify_deadlines: {
         Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      alm_receipts_pending: { Args: Record<PropertyKey, never>; Returns: Json }
+      alm_receive: {
+        Args: {
+          _item: string
+          _p: Json
+          _purchase_item: string
+          _qty: number
+          _unit_cost: number
+        }
         Returns: undefined
       }
       alm_req_visible: { Args: { _req: string }; Returns: boolean }
@@ -11001,6 +12135,56 @@ export type Database = {
         Returns: undefined
       }
       alm_request_create: { Args: { _items: Json; _p: Json }; Returns: string }
+      alm_stock_apply: {
+        Args: {
+          _delta: number
+          _item: string
+          _m: Json
+          _unit_cost: number
+          _wh: string
+        }
+        Returns: string
+      }
+      alm_stock_config: {
+        Args: { _item: string; _p: Json; _wh: string }
+        Returns: undefined
+      }
+      alm_stock_count: {
+        Args: { _counted: number; _item: string; _p: Json; _wh: string }
+        Returns: number
+      }
+      alm_stock_import: { Args: { _rows: Json; _wh: string }; Returns: Json }
+      alm_stock_in: {
+        Args: {
+          _item: string
+          _p: Json
+          _qty: number
+          _unit_cost: number
+          _wh: string
+        }
+        Returns: string
+      }
+      alm_stock_out: {
+        Args: { _item: string; _p: Json; _qty: number; _wh: string }
+        Returns: string
+      }
+      alm_stock_reader: { Args: Record<PropertyKey, never>; Returns: boolean }
+      alm_stock_transfer: {
+        Args: {
+          _from: string
+          _item: string
+          _p: Json
+          _qty: number
+          _to: string
+        }
+        Returns: string
+      }
+      alm_toolbox_close: { Args: { _box: string }; Returns: undefined }
+      alm_toolbox_move: {
+        Args: { _box: string; _item: string; _qty: number }
+        Returns: undefined
+      }
+      alm_toolbox_save: { Args: { _p: Json }; Returns: string }
       alm_warehouse_save: { Args: { _p: Json }; Returns: string }
       andam_adjust: {
         Args: {
@@ -11094,6 +12278,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      can_see_salary: { Args: Record<PropertyKey, never>; Returns: boolean }
       can_write: { Args: Record<PropertyKey, never>; Returns: boolean }
       candidate_sync_acquire: { Args: { p_token: string }; Returns: boolean }
       candidate_sync_claim: { Args: { p_id: string }; Returns: boolean }
@@ -11111,7 +12296,6 @@ export type Database = {
         Args: { _key: string; _workforce_id: string }
         Returns: string
       }
-      can_see_salary: { Args: Record<PropertyKey, never>; Returns: boolean }
       collaborator_apply_termination: {
         Args: { _collaborator_id: string; _date: string }
         Returns: undefined
@@ -11139,10 +12323,12 @@ export type Database = {
       driver_bonus_default: { Args: { _driver_id: string }; Returns: boolean }
       easter_date: { Args: { y: number }; Returns: string }
       ensure_schedule: { Args: { _date: string }; Returns: string }
+      epi_can_operate: { Args: Record<PropertyKey, never>; Returns: boolean }
       epi_sheet_expiry: {
         Args: { _collab: string; _delivered: string }
         Returns: string
       }
+      epi_stock_out: { Args: { _delivery: string }; Returns: number }
       epi_validity_for: { Args: { _collab: string }; Returns: number }
       fleet_expenses_replace: {
         Args: { p_file: string; p_rows: Json; p_source: string }
@@ -11206,6 +12392,10 @@ export type Database = {
         Returns: Json
       }
       industry_sync_parts: { Args: { _oid: string }; Returns: undefined }
+      integration_transport_summary: {
+        Args: { _client_id: string; _date: string }
+        Returns: Json
+      }
       is_active_user: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_admin: { Args: Record<PropertyKey, never>; Returns: boolean }
       is_cliente: { Args: Record<PropertyKey, never>; Returns: boolean }
@@ -11295,6 +12485,10 @@ export type Database = {
       }
       overview_period_data: {
         Args: { _from: string; _to: string }
+        Returns: Json
+      }
+      plan_integration_transport: {
+        Args: { _client_id: string; _date: string }
         Returns: Json
       }
       prev_business_day: { Args: { _date: string }; Returns: string }
@@ -11615,6 +12809,10 @@ export type Database = {
       rdo_sync_changed: { Args: { _pairs: Json }; Returns: undefined }
       rdo_sync_workforce: { Args: { _rdo_id: string }; Returns: undefined }
       rdo_undo_absence: { Args: { _wf_id: string }; Returns: undefined }
+      release_integration_transport: {
+        Args: { _client_id: string; _collaborator_id: string; _date: string }
+        Returns: undefined
+      }
       relocate_allocation_client: {
         Args: { _alloc_id: string; _client_id: string }
         Returns: undefined
@@ -11640,26 +12838,6 @@ export type Database = {
           user_id: string
         }[]
       }
-      transport_add_trip: {
-        Args: { _client_id: string; _vs_id: string }
-        Returns: number
-      }
-      transport_remove_trip: {
-        Args: { _client_id: string; _trip: number; _vs_id: string }
-        Returns: undefined
-      }
-      transport_set_trip_label: {
-        Args: { _client_id: string; _label: string; _trip: number; _vs_id: string }
-        Returns: undefined
-      }
-      plan_integration_transport: {
-        Args: { _client_id: string; _date: string }
-        Returns: Json
-      }
-      integration_transport_summary: {
-        Args: { _client_id: string; _date: string }
-        Returns: Json
-      }
       set_transport_passenger: {
         Args: {
           _client_id: string
@@ -11680,6 +12858,78 @@ export type Database = {
         Returns: undefined
       }
       title_case_name: { Args: { _name: string }; Returns: string }
+      totvs_agent_check: { Args: { _token: string }; Returns: boolean }
+      totvs_agent_done: {
+        Args: { _error?: string; _ok: boolean; _token: string }
+        Returns: undefined
+      }
+      totvs_agent_new_token: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      totvs_agent_poll: { Args: { _token: string }; Returns: Json }
+      totvs_apply_sync: { Args: Record<PropertyKey, never>; Returns: Json }
+      totvs_cc_info: {
+        Args: { _cc: string }
+        Returns: {
+          cc: string
+          client_id: string
+          label: string
+          work_id: string
+        }[]
+      }
+      totvs_cc_names: {
+        Args: { _ccs: string[] }
+        Returns: {
+          cc: string
+          client_id: string
+          label: string
+          work_id: string
+        }[]
+      }
+      totvs_import_items: {
+        Args: {
+          _flag?: string
+          _only?: string
+          _req: string
+          _status?: string
+          _status_at?: string
+        }
+        Returns: number
+      }
+      totvs_item_bought: {
+        Args: { _date: string; _item: string; _path: string }
+        Returns: boolean
+      }
+      totvs_norm_number: { Args: { _n: string }; Returns: string }
+      totvs_request_refresh: { Args: Record<PropertyKey, never>; Returns: Json }
+      totvs_sc_in_hub: {
+        Args: { _number: string }
+        Returns: {
+          id: string
+          number: string
+          requester_name: string
+        }[]
+      }
+      totvs_sc_without_order: { Args: { _days?: number }; Returns: string[] }
+      totvs_seen: { Args: { _req: string }; Returns: undefined }
+      transport_add_trip: {
+        Args: { _client_id: string; _vs_id: string }
+        Returns: number
+      }
+      transport_remove_trip: {
+        Args: { _client_id: string; _trip: number; _vs_id: string }
+        Returns: undefined
+      }
+      transport_set_trip_label: {
+        Args: {
+          _client_id: string
+          _label: string
+          _trip: number
+          _vs_id: string
+        }
+        Returns: undefined
+      }
       unassign_allocation_service: {
         Args: { _alloc_id: string }
         Returns: undefined
