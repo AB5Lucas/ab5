@@ -116,11 +116,13 @@ function Overview({ canCost }: { canCost: boolean }) {
     },
   });
   const year = ym.slice(0, 4);
+  const aFrom = [`${year}-01-01`, R.from].sort()[0]!, aTo = [`${year}-12-31`, R.to].sort().at(-1)!;
   const annualQ = useQuery({
-    queryKey: ["overview", "fleet-maintenance-year", year], staleTime: STATIC,
+    // Ano todo (barras) + o período do filtro, que numa semana na virada do ano passa para o outro ano.
+    queryKey: ["overview", "fleet-maintenance-year", year, aFrom, aTo], staleTime: STATIC,
     queryFn: () => fetchAll<{ schedule_date: string; maintenance_kind: string | null }>((a, b) => supabase.from("vehicle_schedules")
       .select("schedule_date, maintenance_kind").eq("is_maintenance", true)
-      .gte("schedule_date", `${year}-01-01`).lte("schedule_date", `${year}-12-31`).order("id").range(a, b)),
+      .gte("schedule_date", aFrom).lte("schedule_date", aTo).order("id").range(a, b)),
   });
   const fuelQ = useQuery({
     queryKey: ["overview", "fleet-fuel-use", R.from, R.to], staleTime: 60_000, placeholderData: keepPreviousData,
@@ -279,7 +281,7 @@ function Overview({ canCost }: { canCost: boolean }) {
           </OverviewCard>
 
           <ResultCard title={`Manutenções e revisões — ${year}`} className="min-h-48 lg:min-h-0 lg:col-start-4 lg:row-start-1">
-            {annualQ.isPending ? <ResultChartSkeleton /> : <MaintenanceYear rows={annualQ.data ?? []} year={year} />}
+            {annualQ.isPending ? <ResultChartSkeleton /> : <MaintenanceYear rows={annualQ.data ?? []} year={year} range={R} rangeLabel={pLabel} />}
           </ResultCard>
 
 
@@ -386,7 +388,8 @@ function MaintCalendar({ ym, calFrom, calTo, range, today, maintDays, suggestion
   );
 }
 
-function MaintenanceYear({ rows, year }: { rows: { schedule_date: string; maintenance_kind: string | null }[]; year: string }) {
+/** Barras = meses do ano (contexto); o resumo ao lado segue o filtro do topo (hoje, amanhã, semana, mês), ou o mês clicado. */
+function MaintenanceYear({ rows, year, range, rangeLabel }: { rows: { schedule_date: string; maintenance_kind: string | null }[]; year: string; range: { from: string; to: string }; rangeLabel: string }) {
   const [selected, setSelected] = useState<number | null>(null);
   const months = MONTHS.map((label, i) => {
     const entries = rows.filter((r) => r.schedule_date.startsWith(`${year}-${pad(i + 1)}`));
@@ -394,15 +397,17 @@ function MaintenanceYear({ rows, year }: { rows: { schedule_date: string; mainte
   });
   const max = Math.max(1, ...months.map((m) => m.total));
   const current = selected === null ? null : months[selected];
-  const total = current?.total ?? rows.length;
-  const revision = current?.revision ?? rows.filter((r) => r.maintenance_kind === "revisao").length;
+  const inRange = rows.filter((r) => r.schedule_date >= range.from && r.schedule_date <= range.to);
+  const total = current?.total ?? inRange.length;
+  const revision = current?.revision ?? inRange.filter((r) => r.maintenance_kind === "revisao").length;
+  const inMonth = (i: number) => `${year}-${pad(i + 1)}` >= range.from.slice(0, 7) && `${year}-${pad(i + 1)}` <= range.to.slice(0, 7);
   return <div className="flex h-full min-h-0 gap-3">
-    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-12 gap-1">{months.map((m, ci) => <Button variant="ghost" key={m.label} onClick={() => setSelected(selected === ci ? null : ci)} title={`${m.label}: ${m.total - m.revision} manutenções · ${m.revision} revisões`} className={cn("flex h-full min-h-0 min-w-0 flex-col gap-1 rounded-sm p-0", selected === ci && "bg-muted")}>
+    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-12 gap-1">{months.map((m, ci) => <Button variant="ghost" key={m.label} onClick={() => setSelected(selected === ci ? null : ci)} title={`${m.label}: ${m.total - m.revision} manutenções · ${m.revision} revisões`} className={cn("flex h-full min-h-0 min-w-0 flex-col gap-1 rounded-sm p-0", selected === ci ? "bg-muted" : selected === null && inMonth(ci) && "bg-muted/50")}>
       <div className="grid min-h-0 w-full flex-1 grid-rows-6 gap-1 px-0.5">{Array.from({ length: 6 }, (_, i) => { const level = 5 - i, filled = Math.ceil(m.total / max * 6); return <span key={i} className={cn("ov-grow h-full w-full rounded-[4px]", level < filled ? "bg-foreground" : "border border-dashed border-border bg-muted/40")} style={{ animationDelay: `${ci * 45 + level * 40}ms` }} />; })}</div>
       <span className="text-center text-[9px] capitalize text-muted-foreground">{m.label.slice(0, 3)}</span>
     </Button>)}</div>
     <div className="flex w-28 shrink-0 flex-col gap-2 border-l border-border pl-3">
-      <p className="text-[10px] capitalize text-muted-foreground">{current?.label ?? `Resumo ${year}`}</p>
+      <p className="text-[10px] capitalize text-muted-foreground">{current?.label ?? rangeLabel}</p>
       <p className="text-2xl font-semibold tabular-nums"><CountUp value={total} /></p>
       <p className="text-[10px] text-muted-foreground">dias por veículo</p>
       <div className="flex justify-between gap-1 text-[10px]"><span className="text-muted-foreground">Manutenção</span><CountUp value={total - revision} /></div>
