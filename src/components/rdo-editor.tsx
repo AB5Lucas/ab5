@@ -519,6 +519,7 @@ function TeamStep({ rdoId, night, work, date, rows, editable }: { rdoId: string;
   const { isCliente } = useCurrentUser();
   const [absent, setAbsent] = useState<TeamRow | null>(null);
   const [splitting, setSplitting] = useState<TeamRow | null>(null);
+  const [moving, setMoving] = useState<TeamRow | null>(null);
   // Dia dividido entre serviços do cliente: o outro trecho de cada pessoa (só para a AB5; o cliente vê só este serviço).
   const splits = useQuery({
     queryKey: ["rdo-splits", rdoId, rows.map((r) => `${r.id}:${r.split_from_id ?? ""}`).join(",")],
@@ -717,6 +718,7 @@ function TeamStep({ rdoId, night, work, date, rows, editable }: { rdoId: string;
         ))}
       </ul>
       {splitting && <SplitDayDialog row={splitting} work={work} onClose={() => setSplitting(null)} />}
+      {moving && <MoveServiceDialog row={moving} date={date} onClose={() => setMoving(null)} />}
       <RdoAbsenceDialog
         open={!!absent}
         onOpenChange={(v) => !v && setAbsent(null)}
@@ -727,6 +729,7 @@ function TeamStep({ rdoId, night, work, date, rows, editable }: { rdoId: string;
         reportedReason={absent?.reported_reason}
         reportedNote={absent?.reported_note}
         busy={patch.isPending}
+        onMoveService={absent?.present ? () => { setMoving(absent); setAbsent(null); } : undefined}
         onConfirm={async (key, note) => {
           if (!absent) return;
           // Editando uma falta já registrada: desfaz antes de registrar o novo motivo.
@@ -826,6 +829,81 @@ function SplitDayDialog({ row, work, onClose }: { row: TeamRow; work: WorkRow; o
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
           <Button disabled={!valid || save.isPending} onClick={() => save.mutate()}>Dividir</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** Troca o serviço da pessoa no dia: sai deste RDO sem falta e entra no RDO do serviço escolhido (aberto ou não). */
+function MoveServiceDialog({ row, date, onClose }: { row: TeamRow; date: string; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [q, setQ] = useState("");
+  type Target = { work_id: string; work_name: string; client_name: string | null; locked: boolean };
+  const targets = useQuery({
+    queryKey: ["rdo-move-targets", row.id],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("rdo_move_targets" as never, { _wf_id: row.id } as never);
+      if (error) throw error;
+      return (data ?? []) as unknown as Target[];
+    },
+  });
+  const move = useMutation({
+    mutationFn: async (t: Target) => {
+      const { error } = await supabase.rpc("rdo_move_worker" as never, { _wf_id: row.id, _work_id: t.work_id } as never);
+      if (error) throw error;
+      return t;
+    },
+    onSuccess: (t) => {
+      toast.success(`${row.collaborators?.full_name ?? "Colaborador"} foi para o RDO de ${t.client_name ? `${t.client_name} · ` : ""}${t.work_name}`);
+      qc.invalidateQueries({ queryKey: ["rdo-team"] });
+      qc.invalidateQueries({ queryKey: ["rdo-splits"] });
+      onClose();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const norm = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const list = (targets.data ?? []).filter((t) => !q.trim() || norm(`${t.client_name ?? ""} ${t.work_name}`).includes(norm(q.trim())));
+  const groups = new Map<string, Target[]>();
+  for (const t of list) {
+    const k = t.client_name ?? "Sem cliente";
+    groups.set(k, [...(groups.get(k) ?? []), t]);
+  }
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-h-[90vh] overflow-hidden flex flex-col">
+        <DialogHeader><DialogTitle>Trocar serviço · {row.collaborators?.full_name}</DialogTitle></DialogHeader>
+        <p className="text-xs text-muted-foreground">
+          A pessoa sai deste RDO (sem falta) e entra no RDO do serviço escolhido em {date.split("-").reverse().join("/")}, com o
+          mesmo horário e função. A Programação do dia muda junto.
+        </p>
+        <Input className="h-11" placeholder="Buscar cliente ou serviço" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="min-h-0 flex-1 overflow-y-auto space-y-3">
+          {targets.isLoading && <p className="text-sm text-muted-foreground">Carregando...</p>}
+          {targets.data && !list.length && <p className="text-sm text-muted-foreground">Nenhum serviço encontrado.</p>}
+          {[...groups].map(([client, ws]) => (
+            <div key={client}>
+              <p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">{client}</p>
+              <ul className="space-y-1">
+                {ws.map((t) => (
+                  <li key={t.work_id}>
+                    <button
+                      type="button"
+                      disabled={t.locked || move.isPending}
+                      className="w-full rounded-md border border-border p-3 text-left text-sm hover:bg-muted disabled:opacity-50"
+                      onClick={() => move.mutate(t)}
+                    >
+                      {t.work_name}
+                      {t.locked && <span className="block text-xs text-muted-foreground">RDO do dia já enviado</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancelar</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

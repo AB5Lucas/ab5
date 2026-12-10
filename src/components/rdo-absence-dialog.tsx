@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { ArrowRightLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -22,6 +23,7 @@ export function RdoAbsenceDialog({
   busy,
   onConfirm,
   onKeep,
+  onMoveService,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -34,6 +36,8 @@ export function RdoAbsenceDialog({
   busy?: boolean | undefined;
   onConfirm: (key: string, note: string) => void;
   onKeep?: (() => void) | undefined;
+  /** RDO: tira a pessoa deste RDO (sem falta) e a leva para outro serviço do dia. */
+  onMoveService?: (() => void) | undefined;
 }) {
   const [choice, setChoice] = useState<string>("");
   const [note, setNote] = useState("");
@@ -81,6 +85,11 @@ export function RdoAbsenceDialog({
             </button>
           ))}
         </div>
+        {mode === "report" && onMoveService && (
+          <Button variant="secondary" className="min-h-12 w-full" disabled={busy} onClick={onMoveService}>
+            <ArrowRightLeft className="mr-2 h-4 w-4" /> Trocar serviço
+          </Button>
+        )}
         {mode === "report" && (
           <Textarea
             placeholder={needsNote ? "Descreva o motivo (obrigatório)" : "Observação (opcional)"}
