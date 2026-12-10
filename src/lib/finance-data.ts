@@ -220,6 +220,9 @@ export async function loadFinanceRaws(batches: FinanceBatch[], shared: Shared, o
 export type FinanceLine = {
   work: any; billed: number; tax: number; mo: number; transport: number; materials: number;
   margin: number; progress: number; monthPct: number | null; total: { margin: number; pct: number | null }; full: any; raw: any;
+  /** Fluxo de caixa (09/12): receita realizada nos meses (pedido × avanço do andamento, a mesma receita do Resultados)
+   *  e o faturado por competência, para o "realizado a faturar". */
+  realized: number; compBilled: number;
   /** Horas de MO nos meses escolhidos (normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado). */
   hours: { normal: number; extra: number };
 };
@@ -241,7 +244,13 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
   const full = c.full;
   if (!full) return null;
   let mo = 0, transport = 0, materials = 0, compBilled = 0, billed = 0;
-  for (const r of full.rows) if (sel.has(r.ym)) { mo += r.labor; transport += r.transport; }
+  let realized = 0;
+  (full.rows as any[]).forEach((r, i) => {
+    if (!sel.has(r.ym)) return;
+    mo += r.labor; transport += r.transport;
+    // Receita acumulada do mês − a do mês anterior = o realizado no mês.
+    realized += Number(r.revenue ?? 0) - Number(full.rows[i - 1]?.revenue ?? 0);
+  });
   const hours = { normal: 0, extra: 0 };
   for (const [k, h] of (full.laborHoursYm ?? new Map()) as Map<string, { normal: number; extra: number }>) if (sel.has(k)) { hours.normal += h.normal; hours.extra += h.extra; }
   for (const e of raw.entries as any[]) {
@@ -266,7 +275,7 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
   }
   // Margem total usa todo o histórico até o último mês; margem do período permanece inalterada.
   const total = totalMargin(w, upto);
-  return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, compBilled), total, full, raw, hours };
+  return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, compBilled), total, full, raw, hours, realized, compBilled };
 }
 
 type FinanceGroup = { key: string; name: string; lines: FinanceLine[] };

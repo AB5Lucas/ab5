@@ -29,7 +29,7 @@ import { Trash2, Plus, Pencil, Check, X, CalendarDays, Download, Repeat2, Histor
 import { Gauge, HoverBars, MarginGauge, MarginMonths, MiniBars, RankBars, StackBar } from "@/components/overview/charts";
 import { DayMoneyTiles } from "@/components/overview/remuneracao-charts";
 import { FitScreen } from "@/components/overview/fit-screen";
-import { HoursBody, MarginBody, ResultBody, StatusBody } from "@/components/overview/finance-top-cards";
+import { CashFlowBody, HoursBody, ResultBody, StatusBody } from "@/components/overview/finance-top-cards";
 import { ExpensesBody, OrdersBody, useObraExpenses, useObraRdos } from "@/components/resultado/obra-cards";
 import { PeopleTiles } from "@/components/overview/rdo-tiles";
 import { MonthWheel } from "@/components/month-wheel";
@@ -942,7 +942,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     const margin = rev - tax - cost;
     const mo = real("mo"), transport = real("transporte");
     const ms = marginMonths.filter((m) => m.pct != null);
-    return { cost, tax, margin, pct: rev > 0 ? marginPercent(margin, rev) : null, mo, transport, materials: Math.max(0, cost - mo - transport),
+    return { rev, cost, tax, margin, pct: rev > 0 ? marginPercent(margin, rev) : null, mo, transport, materials: Math.max(0, cost - mo - transport),
       monthsN: ms.length, monthsBelow: ms.filter((m) => (m.pct ?? 0) < MARGIN_GOAL).length };
   })();
   // Horas extras: os 3 meses (ou semanas, num mês só) com mais hora extra.
@@ -1165,8 +1165,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             {loading ? <Skel dark className="h-24 w-full" /> : <ResultBody billed={vBilled} spent={top.tax + top.cost} margin={top.margin} tax={top.tax} mo={top.mo} transport={top.transport} materials={top.materials} />}
           </ResCard>
 
-          <ResCard title="Margem de contribuição" hint={`Margem ÷ receita do período (receita × (1 − imposto) − custos); margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
-            {loading ? <Skel className="h-28 w-full" /> : <MarginBody dark={false} pct={top.pct} margin={top.margin} note={`${top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`}${vBilledRevenue > 0.5 ? ` · ${brlK(vBilledRevenue)} da receita pelo faturado (sem andamento lançado)` : ""}`} />}
+          <ResCard title="Fluxo de caixa" hint={`Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − imposto) − despesas; % sobre o realizado; margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
+            {loading ? <Skel className="h-28 w-full" /> : <CashFlowBody dark={false} pct={top.pct} cash={top.margin} realized={top.rev} billed={vBilled} note={`${top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`}${vBilledRevenue > 0.5 ? ` · ${brlK(vBilledRevenue)} da receita pelo faturado (sem andamento lançado)` : ""}`} />}
           </ResCard>
 
           <ResCard title="Status gerais" hint={`Pedidos × o que já foi faturado e o andamento do serviço${editProgress ? " (clique no quadro para alterar o andamento)" : ""}. A roda escolhe os meses do período (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro.`} onClick={editProgress ?? goOrders ?? goBilling} className={fitCls} bodyClassName="flex min-h-0 items-center">

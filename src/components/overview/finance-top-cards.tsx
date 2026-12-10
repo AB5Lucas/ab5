@@ -49,6 +49,34 @@ export function MarginBody({ pct, margin, note, dark = true }: { pct: number | n
   );
 }
 
+/**
+ * Fluxo de caixa (09/12, no lugar da Margem de contribuição): receita realizada (pedido × avanço do andamento no
+ * período; mensal, contrato e serviço sem andamento = o faturado) × (1 − imposto) − despesas. Mesmo medidor da meta;
+ * embaixo, realizado × faturado e o realizado a faturar.
+ */
+export function CashFlowBody({ pct, cash, realized, billed, note, dark = true }: {
+  pct: number | null; cash: number; realized: number; billed: number; note: string; dark?: boolean;
+}) {
+  const toBill = realized - billed;
+  return (
+    <div className={cn(dark && "invert-scope", "grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-4")}>
+      <BandGauge pct={pct} />
+      <div className="min-w-0 space-y-2">
+        <div>
+          <p className={cn("font-display text-3xl font-semibold leading-none tabular-nums", (pct ?? 0) < 0 && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p>
+          <p className={cn("mt-1 text-sm font-semibold tabular-nums", cash < 0 && "text-destructive")}>{brlK(cash)}</p>
+          <p className="text-[10px] text-muted-foreground">{note}</p>
+        </div>
+        <div className="grid grid-cols-3 gap-x-2 text-[10px] leading-tight text-muted-foreground">
+          <div><p>Realizado</p><p className="font-semibold tabular-nums text-foreground">{brlK(realized)}</p></div>
+          <div><p>Faturado</p><p className="font-semibold tabular-nums text-foreground">{brlK(billed)}</p></div>
+          <div title="Realizado − faturado: o que já foi feito e ainda não virou nota (negativo = faturado antes de realizar)"><p>A faturar</p><p className={cn("font-semibold tabular-nums", toBill < 0 ? "text-muted-foreground" : "text-foreground")}>{brlK(toBill)}</p></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Status gerais: pedidos até o fim do período × faturado deles, com a roda de meses à direita. */
 export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em pedidos até o fim do período", filter, progress, progressNote, onProgress }: {
   ordered: number; billedToDate: number; wheel: React.ReactNode; orderedNote?: string;

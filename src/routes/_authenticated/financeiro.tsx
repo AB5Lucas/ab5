@@ -13,12 +13,12 @@ import { CountUp } from "@/components/count-up";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { MultiFilter } from "@/components/multi-filter";
 import { MonthWheel } from "@/components/month-wheel";
-import { HoursBody, MarginBody, ResultBody, StatusBody } from "@/components/overview/finance-top-cards";
+import { CashFlowBody, HoursBody, ResultBody, StatusBody } from "@/components/overview/finance-top-cards";
 import { MarginPercent } from "@/components/margin-percent";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { loadResultShared, monthEnd } from "@/lib/results-engine";
-import { buildFinanceGroupsAsync, financeBatches, financeList, loadFinanceActive, loadFinanceRaws, type FinanceLine } from "@/lib/finance-data";
+import { buildFinanceGroupsAsync, FIN_TAX, financeBatches, financeList, loadFinanceActive, loadFinanceRaws, type FinanceLine } from "@/lib/finance-data";
 import { MARGIN_GOAL } from "@/lib/director-overview";
 import { marginPercent } from "@/lib/result-labor";
 import { cn } from "@/lib/utils";
@@ -111,7 +111,7 @@ function Overview() {
   const [computing, setComputing] = useState(false);
   const [groupsKey, setGroupsKey] = useState("");
   // Último cálculo guardado por pessoa e seleção de meses (finance_dash_cache): abre na hora e refaz por trás.
-  const cacheKey = `v1:${yms.join(",")}`;
+  const cacheKey = `v2:${yms.join(",")}`; // v2 (09/12): linhas com realized/compBilled do fluxo de caixa
   const cached = useQuery({
     queryKey: ["fin-dash-cache", cacheKey], staleTime: Infinity,
     queryFn: async () => {
@@ -151,7 +151,15 @@ function Overview() {
     const comp = lines.reduce((a, l) => a + (l.monthPct != null && l.margin ? l.margin / (l.monthPct / 100) : 0), 0);
     const pct = marginPercent(margin, comp);
     const below = lines.filter((l) => l.monthPct != null && l.monthPct < MARGIN_GOAL).length;
-    return { lines, billed, tax, mo, transport, materials, margin, spent: tax + mo + transport + materials, ordered, billedToDate, open: ordered - billedToDate, hN, hE, heByClient, pct, below };
+    // Fluxo de caixa: receita realizada (avanço) × (1 − imposto) − as mesmas despesas da margem.
+    const realized = s((l) => l.realized ?? 0), compBilled = s((l) => l.compBilled ?? 0);
+    const cashOf = (l: FinanceLine) => (l.realized ?? 0) * (1 - FIN_TAX) - l.mo - l.transport - l.materials;
+    const cash = s(cashOf);
+    const cashPct = realized > 0 ? marginPercent(cash, realized) : null;
+    const cashLines = lines.filter((l) => (l.realized ?? 0) > 0.5);
+    const cashBelow = cashLines.filter((l) => (marginPercent(cashOf(l), l.realized) ?? 0) < MARGIN_GOAL).length;
+    return { lines, billed, tax, mo, transport, materials, margin, spent: tax + mo + transport + materials, ordered, billedToDate, open: ordered - billedToDate, hN, hE, heByClient, pct, below,
+      realized, compBilled, cash, cashPct, cashBelow, cashN: cashLines.length };
   }, [shown, end]);
 
   const years = Array.from({ length: 5 }, (_, i) => String(now.getFullYear() - 3 + i));
@@ -194,8 +202,8 @@ function Overview() {
               <ResultBody billed={d.billed} spent={d.spent} margin={d.margin} tax={d.tax} mo={d.mo} transport={d.transport} materials={d.materials} />
             </OverviewCard>
 
-            <OverviewCard dark title="Margem de contribuição" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`Margem ÷ faturado por competência; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
-              <MarginBody pct={d.pct} margin={d.margin} note={`${d.below} de ${d.lines.length} abaixo da meta`} />
+            <OverviewCard dark title="Fluxo de caixa" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − 18,5%) − despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
+              <CashFlowBody pct={d.cashPct} cash={d.cash} realized={d.realized} billed={d.compBilled} note={`${d.cashBelow} de ${d.cashN} abaixo da meta`} />
             </OverviewCard>
 
             <OverviewCard arrowOnly title="Status gerais" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
