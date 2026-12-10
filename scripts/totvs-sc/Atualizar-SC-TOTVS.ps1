@@ -14,7 +14,7 @@ $ErrorActionPreference = "Stop"
 $cfg = Get-Content -LiteralPath $Config -Raw -Encoding UTF8 | ConvertFrom-Json
 $logFile = Join-Path $PSScriptRoot "atualizar-sc-totvs.log"
 $self = $MyInvocation.MyCommand.Path
-$version = "2026-12-10b"
+$version = "2026-12-10c"
 
 # Planilha: "workbook" do config.json; vazio = "SC TOTVS.xlsx" na pasta acima desta (a pasta do script fica dentro de
 # Geral\06 SOLICITACOES DE COMPRAS\TOTVS no OneDrive, entao funciona em qualquer PC que sincroniza essa pasta).
@@ -36,6 +36,19 @@ function Log([string]$msg) {
   }
 }
 
+# "computer" no config.json: o unico PC que atualiza a planilha. Em qualquer outro, o script tira a propria tarefa
+# agendada e para (assim a troca de PC e feita so pelo config.json, sem ir ao PC antigo).
+if ($cfg.computer -and $env:COMPUTERNAME -ne [string]$cfg.computer) {
+  $msg = "Este PC ($env:COMPUTERNAME) nao e o PC configurado ($($cfg.computer))"
+  try {
+    Unregister-ScheduledTask -TaskName "AB5 Hub - Atualizar SC TOTVS" -Confirm:$false -ErrorAction Stop
+    Log "$msg`: tarefa agendada removida; script encerrado."
+  } catch {
+    Log "$msg`: script encerrado (tarefa agendada nao encontrada ou nao removida: $($_.Exception.Message))."
+  }
+  exit 0
+}
+
 function Invoke-Hub([string]$fn, [hashtable]$body) {
   $json = [System.Text.Encoding]::UTF8.GetBytes(($body | ConvertTo-Json -Compress))
   Invoke-RestMethod -Method Post -Uri ("{0}/rest/v1/rpc/{1}" -f $cfg.supabaseUrl.TrimEnd('/'), $fn) `
@@ -49,15 +62,17 @@ try {
 } catch { }
 
 function Get-Summary($wb) {
-  # Linhas e ultima data de emissao da tabela da consulta (para o log mostrar se vieram dados novos).
+  # Linhas, ultima SC e ultima emissao da tabela da consulta (para o log mostrar se vieram dados novos).
   foreach ($ws in $wb.Worksheets) {
     foreach ($lo in $ws.ListObjects) {
       try {
         $rows = $lo.ListRows.Count
-        $col = $null
-        foreach ($c in $lo.ListColumns) { if ($c.Name -eq "DATA REDUZIDA") { $col = $c } }
-        $last = if ($col -and $rows -gt 0) { [string]$wb.Application.WorksheetFunction.Max($col.DataBodyRange) } else { "?" }
-        return "$rows linhas, ultima emissao $last"
+        $num = ""; $dt = ""
+        foreach ($c in $lo.ListColumns) {
+          if ($c.Name -eq "NUMERO" -and $rows -gt 0) { foreach ($v in $c.DataBodyRange.Value2) { if ([string]$v -gt $num) { $num = [string]$v } } }
+          if ($c.Name -eq "DATA REDUZIDA" -and $rows -gt 0) { foreach ($v in $c.DataBodyRange.Value2) { if ([string]$v -gt $dt) { $dt = [string]$v } } }
+        }
+        return "$rows linhas, ultima SC $num, ultima emissao $dt"
       } catch { }
     }
   }

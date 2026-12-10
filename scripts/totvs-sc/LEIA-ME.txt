@@ -29,6 +29,8 @@ Instalação (uma vez)
      e cria a tarefa que roda sempre que este usuário entra no Windows.
   3. No Hub, em Compras > Solicitações, deve aparecer "atualização automática ligada" (bolinha verde).
   Para atualizar na mão, a qualquer hora: dois cliques em "ATUALIZAR AGORA.cmd".
+  Só um PC atualiza a planilha: o de nome igual a "computer" no config.json (hoje AB5-DSK-VIT, da Vitória). Em
+  outro PC o script tira a própria tarefa e para. Para trocar de PC: mude "computer" e rode INSTALAR.cmd no PC novo.
   Versões novas do script (salvas nesta pasta) passam a valer sozinhas em até 1 minuto. Se o script cair, a tarefa o
   religa em até 10 minutos.
 
