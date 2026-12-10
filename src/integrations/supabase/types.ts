@@ -9721,6 +9721,7 @@ export type Database = {
           reported_note: string | null
           reported_reason: string | null
           split_from_id: string | null
+          split_restore: Json | null
           updated_at: string
           work_id: string
           worked_hours: number | null
@@ -9746,6 +9747,7 @@ export type Database = {
           reported_note?: string | null
           reported_reason?: string | null
           split_from_id?: string | null
+          split_restore?: Json | null
           updated_at?: string
           work_id: string
           worked_hours?: never
@@ -9770,6 +9772,7 @@ export type Database = {
           reported_note?: string | null
           reported_reason?: string | null
           split_from_id?: string | null
+          split_restore?: Json | null
           updated_at?: string
           work_id?: string
           worked_hours?: never

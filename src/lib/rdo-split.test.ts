@@ -18,6 +18,15 @@ describe("dia dividido entre serviços (RDO)", () => {
     expect(splitShare(r, new Set(["B"]))).toBeCloseTo(4 / 9);
     expect(splitShare(r, new Set(["A", "B"]))).toBe(1);
   });
+  it("faixa no meio do dia: o principal mantém entrada e saída, o dia todo vem dele", () => {
+    const a = row("A", "07:00:00", "17:00:00", 7);
+    const b = row("B", "09:00:00", "11:00:00", 2, "rowA");
+    const r = rdoByPersonDay([a, b]).get("p|2026-12-10");
+    expect(resultHours(r, true)).toBe(9);
+    expect(r.entry_time).toBe("07:00:00");
+    expect(r.exit_time).toBe("17:00:00");
+    expect(splitShare(r, new Set(["B"]))).toBeCloseTo(2 / 9);
+  });
   it("sem divisão continua valendo a última linha", () => {
     const m = rdoByPersonDay([row("A", "07:00:00", "17:00:00", 9), row("B", "07:00:00", "17:00:00", 8)]);
     const r = m.get("p|2026-12-10");

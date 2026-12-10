@@ -689,15 +689,16 @@ function TeamStep({ rdoId, night, work, date, rows, editable }: { rdoId: string;
               const sp = splits.data?.get(r.id);
               const hm = (t: string | null | undefined) => t?.slice(0, 5) ?? "--:--";
               if (sp) {
-                const dayStart = sp.kind === "next" ? r.entry_time : sp.other.entry_time;
-                const dayEnd = sp.kind === "next" ? sp.other.exit_time : r.exit_time;
+                const ts = [r.entry_time, r.exit_time, sp.other.entry_time, sp.other.exit_time].filter((t): t is string => !!t).sort();
+                const dayStart = ts[0];
+                const dayEnd = ts[ts.length - 1];
                 return (
                   <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
                     <Scissors className="h-3.5 w-3.5 shrink-0" />
                     <span className="min-w-0 flex-1">
                       {sp.kind === "next"
-                        ? <>Seguiu em <b>{sp.other.works?.name ?? "outro serviço"}</b> das {hm(sp.other.entry_time)} às {hm(sp.other.exit_time)}</>
-                        : <>Veio de <b>{sp.other.works?.name ?? "outro serviço"}</b> ({hm(sp.other.entry_time)} às {hm(sp.other.exit_time)})</>}
+                        ? <>Das {hm(sp.other.entry_time)} às {hm(sp.other.exit_time)} em <b>{sp.other.works?.name ?? "outro serviço"}</b></>
+                        : <>Restante do dia em <b>{sp.other.works?.name ?? "outro serviço"}</b> (serviço principal)</>}
                       {" · "}dia todo {hm(dayStart)} às {hm(dayEnd)} <span className="text-muted-foreground">(só a AB5 vê)</span>
                     </span>
                     {editable && (
@@ -759,8 +760,13 @@ function TeamStep({ rdoId, night, work, date, rows, editable }: { rdoId: string;
 function SplitDayDialog({ row, work, onClose }: { row: TeamRow; work: WorkRow; onClose: () => void }) {
   const qc = useQueryClient();
   const [target, setTarget] = useState("");
-  const [until, setUntil] = useState("12:00");
-  const [resume, setResume] = useState("13:00");
+  const entry = row.entry_time?.slice(0, 5) ?? "";
+  const exit = row.exit_time?.slice(0, 5) ?? "";
+  const toMin = (t: string) => { const [h = 0, m = 0] = t.split(":").map(Number); return h * 60 + m; };
+  const fromMin = (n: number) => `${String(Math.floor(n / 60)).padStart(2, "0")}:${String(n % 60).padStart(2, "0")}`;
+  // Padrão: as 2 últimas horas do dia no outro serviço.
+  const [from, setFrom] = useState(exit ? fromMin(Math.max(toMin(entry || "00:00"), toMin(exit) - 120)) : "15:00");
+  const [to, setTo] = useState(exit || "17:00");
   const works = useQuery({
     queryKey: ["rdo-split-works", work.client_id],
     enabled: !!work.client_id,
@@ -770,29 +776,31 @@ function SplitDayDialog({ row, work, onClose }: { row: TeamRow; work: WorkRow; o
   });
   const save = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.rpc("rdo_split_worker" as never, { _wf_id: row.id, _work_id: target, _until: until, _resume: resume } as never);
+      const { error } = await supabase.rpc("rdo_split_worker" as never, { _wf_id: row.id, _work_id: target, _from: from, _to: to } as never);
       if (error) throw error;
     },
     onSuccess: () => {
       const name = works.data?.find((w) => w.id === target)?.name ?? "o outro serviço";
-      toast.success(`Dia dividido: a partir das ${resume} a pessoa entra no RDO de ${name}`);
+      toast.success(`Dia dividido: das ${from} às ${to} a pessoa entra no RDO de ${name}`);
       qc.invalidateQueries({ queryKey: ["rdo-team"] });
       qc.invalidateQueries({ queryKey: ["rdo-splits"] });
       onClose();
     },
     onError: (e: Error) => toast.error(e.message),
   });
-  const entry = row.entry_time?.slice(0, 5) ?? "";
-  const exit = row.exit_time?.slice(0, 5) ?? "";
-  const valid = !!target && until > entry && resume >= until && resume < exit;
+  const otherH = Math.max(0, toMin(to) - toMin(from)) / 60;
+  const mainH = Math.max(0, workedHours(entry, exit, row.break_minutes) - otherH);
+  const valid = !!target && !!entry && !!exit && from >= entry && to <= exit && from < to && !(from === entry && to === exit) && mainH > 0;
+  const fmtH = (h: number) => h.toFixed(2).replace(".", ",");
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
       <DialogContent>
         <DialogHeader><DialogTitle>Dividir dia · {row.collaborators?.full_name}</DialogTitle></DialogHeader>
         <div className="space-y-3 text-sm">
           <p className="text-xs text-muted-foreground">
-            Hoje: {entry || "--:--"} às {exit || "--:--"}. Fica neste serviço até o horário abaixo e segue no outro serviço até a saída.
-            O RH vê o dia inteiro; o cliente vê só o trecho de cada serviço. O custo do dia é rateado pelas horas.
+            Hoje: {entry || "--:--"} às {exit || "--:--"}. Informe a faixa de horário que a pessoa ficou no outro serviço (no início,
+            no meio ou no fim do dia); o restante continua neste serviço. O RH vê o dia inteiro; o cliente vê só o trecho de cada
+            serviço. O custo do dia é rateado pelas horas.
           </p>
           <div>
             <Label className="text-xs">Seguiu para o serviço</Label>
@@ -806,15 +814,18 @@ function SplitDayDialog({ row, work, onClose }: { row: TeamRow; work: WorkRow; o
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <Label className="text-xs">Saiu deste serviço às</Label>
-              <Input type="time" className="h-11" value={until} onChange={(e) => setUntil(e.target.value)} />
+              <Label className="text-xs">No outro serviço das</Label>
+              <Input type="time" className="h-11" value={from} onChange={(e) => setFrom(e.target.value)} />
             </div>
             <div>
-              <Label className="text-xs">Começou no outro às</Label>
-              <Input type="time" className="h-11" value={resume} onChange={(e) => setResume(e.target.value)} />
+              <Label className="text-xs">às</Label>
+              <Input type="time" className="h-11" value={to} onChange={(e) => setTo(e.target.value)} />
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">Intervalo entre os dois horários conta como almoço. Sem intervalo, o almoço fica neste serviço.</p>
+          <p className="text-xs">
+            Outro serviço: <b>{fmtH(otherH)} h</b> · Este serviço: <b>{fmtH(mainH)} h</b>
+          </p>
+          {from === entry && to === exit && <p className="text-xs text-destructive">Essa faixa é o dia inteiro: troque a pessoa de serviço na Programação.</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
