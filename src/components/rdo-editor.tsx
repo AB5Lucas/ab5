@@ -14,6 +14,7 @@ import {
   Lock,
   Pencil,
   Plus,
+  Scissors,
   Trash2,
   Undo2,
   Video,
@@ -379,6 +380,7 @@ type TeamRow = {
   collaborators: { full_name: string; registration_number: string } | null;
   position_id: string | null;
   positions: { name: string } | null;
+  split_from_id?: string | null;
 };
 
 function AddWorker({ rdoId, night, work, date, existing }: { rdoId: string; night?: boolean; work: WorkRow; date: string; existing: string[] }) {
@@ -518,7 +520,43 @@ function AddWorker({ rdoId, night, work, date, existing }: { rdoId: string; nigh
 
 function TeamStep({ rdoId, night, work, date, rows, editable }: { rdoId: string; night?: boolean; work: WorkRow; date: string; rows: TeamRow[]; editable: boolean }) {
   const qc = useQueryClient();
+  const { isCliente } = useCurrentUser();
   const [absent, setAbsent] = useState<TeamRow | null>(null);
+  const [splitting, setSplitting] = useState<TeamRow | null>(null);
+  // Dia dividido entre serviços do cliente: o outro trecho de cada pessoa (só para a AB5; o cliente vê só este serviço).
+  const splits = useQuery({
+    queryKey: ["rdo-splits", rdoId, rows.map((r) => `${r.id}:${r.split_from_id ?? ""}`).join(",")],
+    enabled: !isCliente && rows.length > 0,
+    queryFn: async () => {
+      const ids = rows.map((r) => r.id);
+      const parents = rows.map((r) => r.split_from_id).filter((x): x is string => !!x);
+      const sel = "id, split_from_id, entry_time, exit_time, works(name)";
+      const [{ data: kids }, { data: pars }] = await Promise.all([
+        supabase.from("rdo_workforce").select(sel as never).in("split_from_id" as never, ids),
+        parents.length ? supabase.from("rdo_workforce").select(sel as never).in("id", parents) : Promise.resolve({ data: [] }),
+      ]);
+      type Part = { id: string; split_from_id: string | null; entry_time: string | null; exit_time: string | null; works: { name: string } | null };
+      const m = new Map<string, { other: Part; kind: "next" | "prev" }>();
+      for (const k of (kids ?? []) as unknown as Part[]) if (k.split_from_id) m.set(k.split_from_id, { other: k, kind: "next" });
+      for (const r of rows) {
+        const p = ((pars ?? []) as unknown as Part[]).find((x) => x.id === r.split_from_id);
+        if (p) m.set(r.id, { other: p, kind: "prev" });
+      }
+      return m;
+    },
+  });
+  const unsplit = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase.rpc("rdo_unsplit_worker" as never, { _wf_id: id } as never);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast.success("Divisão desfeita: o dia voltou inteiro para o serviço de origem");
+      qc.invalidateQueries({ queryKey: ["rdo-team"] });
+      qc.invalidateQueries({ queryKey: ["rdo-splits"] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
 
   const patch = useMutation({
     mutationFn: async ({ id, data }: { id: string; data: Record<string, unknown> }) => {
@@ -647,9 +685,41 @@ function TeamStep({ rdoId, night, work, date, rows, editable }: { rdoId: string;
                 </div>
               </div>
             )}
+            {!isCliente && r.present && (() => {
+              const sp = splits.data?.get(r.id);
+              const hm = (t: string | null | undefined) => t?.slice(0, 5) ?? "--:--";
+              if (sp) {
+                const dayStart = sp.kind === "next" ? r.entry_time : sp.other.entry_time;
+                const dayEnd = sp.kind === "next" ? sp.other.exit_time : r.exit_time;
+                return (
+                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-xs">
+                    <Scissors className="h-3.5 w-3.5 shrink-0" />
+                    <span className="min-w-0 flex-1">
+                      {sp.kind === "next"
+                        ? <>Seguiu em <b>{sp.other.works?.name ?? "outro serviço"}</b> das {hm(sp.other.entry_time)} às {hm(sp.other.exit_time)}</>
+                        : <>Veio de <b>{sp.other.works?.name ?? "outro serviço"}</b> ({hm(sp.other.entry_time)} às {hm(sp.other.exit_time)})</>}
+                      {" · "}dia todo {hm(dayStart)} às {hm(dayEnd)} <span className="text-muted-foreground">(só a AB5 vê)</span>
+                    </span>
+                    {editable && (
+                      <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={unsplit.isPending}
+                        onClick={() => confirm("Desfazer a divisão? O dia volta inteiro para o serviço de origem.") && unsplit.mutate(r.id)}>
+                        <Undo2 className="h-3.5 w-3.5" /> Desfazer
+                      </Button>
+                    )}
+                  </div>
+                );
+              }
+              if (!editable || night || work.rdo_general || splits.isLoading) return null;
+              return (
+                <Button variant="ghost" size="sm" className="mt-1 h-8 px-2 text-xs text-muted-foreground" onClick={() => setSplitting(r)}>
+                  <Scissors className="h-3.5 w-3.5" /> Dividir dia com outro serviço
+                </Button>
+              );
+            })()}
           </li>
         ))}
       </ul>
+      {splitting && <SplitDayDialog row={splitting} work={work} onClose={() => setSplitting(null)} />}
       <RdoAbsenceDialog
         open={!!absent}
         onOpenChange={(v) => !v && setAbsent(null)}
@@ -682,6 +752,76 @@ function TeamStep({ rdoId, night, work, date, rows, editable }: { rdoId: string;
         }}
       />
     </div>
+  );
+}
+
+/** Divide o dia da pessoa: fica neste serviço até um horário e segue em outro serviço do mesmo cliente. */
+function SplitDayDialog({ row, work, onClose }: { row: TeamRow; work: WorkRow; onClose: () => void }) {
+  const qc = useQueryClient();
+  const [target, setTarget] = useState("");
+  const [until, setUntil] = useState("12:00");
+  const [resume, setResume] = useState("13:00");
+  const works = useQuery({
+    queryKey: ["rdo-split-works", work.client_id],
+    enabled: !!work.client_id,
+    queryFn: async () =>
+      ((await supabase.from("works").select("id, name, rdo_general").eq("client_id", work.client_id!).eq("active", true).order("name")).data ?? [])
+        .filter((w) => w.id !== work.id && !w.rdo_general),
+  });
+  const save = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase.rpc("rdo_split_worker" as never, { _wf_id: row.id, _work_id: target, _until: until, _resume: resume } as never);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      const name = works.data?.find((w) => w.id === target)?.name ?? "o outro serviço";
+      toast.success(`Dia dividido: a partir das ${resume} a pessoa entra no RDO de ${name}`);
+      qc.invalidateQueries({ queryKey: ["rdo-team"] });
+      qc.invalidateQueries({ queryKey: ["rdo-splits"] });
+      onClose();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const entry = row.entry_time?.slice(0, 5) ?? "";
+  const exit = row.exit_time?.slice(0, 5) ?? "";
+  const valid = !!target && until > entry && resume >= until && resume < exit;
+  return (
+    <Dialog open onOpenChange={(v) => !v && onClose()}>
+      <DialogContent>
+        <DialogHeader><DialogTitle>Dividir dia · {row.collaborators?.full_name}</DialogTitle></DialogHeader>
+        <div className="space-y-3 text-sm">
+          <p className="text-xs text-muted-foreground">
+            Hoje: {entry || "--:--"} às {exit || "--:--"}. Fica neste serviço até o horário abaixo e segue no outro serviço até a saída.
+            O RH vê o dia inteiro; o cliente vê só o trecho de cada serviço. O custo do dia é rateado pelas horas.
+          </p>
+          <div>
+            <Label className="text-xs">Seguiu para o serviço</Label>
+            <Select value={target} onValueChange={setTarget}>
+              <SelectTrigger className="h-11"><SelectValue placeholder={works.isLoading ? "Carregando..." : "Escolha o serviço"} /></SelectTrigger>
+              <SelectContent>
+                {(works.data ?? []).map((w) => <SelectItem key={w.id} value={w.id}>{w.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            {works.data && !works.data.length && <p className="mt-1 text-xs text-muted-foreground">Este cliente não tem outro serviço ativo.</p>}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Label className="text-xs">Saiu deste serviço às</Label>
+              <Input type="time" className="h-11" value={until} onChange={(e) => setUntil(e.target.value)} />
+            </div>
+            <div>
+              <Label className="text-xs">Começou no outro às</Label>
+              <Input type="time" className="h-11" value={resume} onChange={(e) => setResume(e.target.value)} />
+            </div>
+          </div>
+          <p className="text-xs text-muted-foreground">Intervalo entre os dois horários conta como almoço. Sem intervalo, o almoço fica neste serviço.</p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose}>Cancelar</Button>
+          <Button disabled={!valid || save.isPending} onClick={() => save.mutate()}>Dividir</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

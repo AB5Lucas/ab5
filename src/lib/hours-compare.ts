@@ -119,7 +119,7 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
     fetchAll<any>((a, b) => supabase.from("collaborators").select("id, full_name, registration_number, contract_type, positions(name)").order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("daily_allocations").select("id, work_id, collaborator_id, daily_schedules!inner(schedule_date)")
       .gte("daily_schedules.schedule_date", from).lte("daily_schedules.schedule_date", to).order("id").range(a, b)),
-    fetchAll<any>((a, b) => supabase.from("rdo_workforce").select("id, work_id, collaborator_id, report_date, present, worked_hours")
+    fetchAll<any>((a, b) => supabase.from("rdo_workforce").select("id, work_id, collaborator_id, report_date, present, worked_hours, split_from_id")
       .gte("report_date", from).lte("report_date", to).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("days_off").select("collaborator_id, date, end_date").lte("date", to).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("vacations").select("collaborator_id, start_date, end_date").lte("start_date", to).order("id").range(a, b)),
@@ -167,6 +167,8 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
     if (rows) {
       const hs = rows.map((r) => (r.present ? Math.max(0, Number(r.worked_hours ?? std)) : 0));
       const sum = hs.reduce((s, h) => s + h, 0);
+      // Dia dividido entre serviços (Dividir dia no RDO): os trechos se somam. Outros RDOs duplicados: o maior.
+      if (rows.some((r) => r.split_from_id)) return sum;
       return hs.length > 1 && sum > std ? Math.max(...hs) : sum;
     }
     // Escalado e fora de RDO (a obra não fez RDO, ou fez sem ele): conta a jornada. Só zera com ausência marcada.

@@ -109,3 +109,52 @@ export function supportShare(weights: Map<string, Map<string, number>>, date: st
   if (!total) return selected.has(sourceWork) ? 1 : 0;
   return [...(m?.entries() ?? [])].reduce((s, [wid, h]) => s + (selected.has(wid) ? h : 0), 0) / total;
 }
+/**
+ * Linha do RDO por pessoa/dia (`colaborador|data`). Sem divisão: a última linha, como sempre foi. Dia dividido entre
+ * serviços do cliente (alguma linha com split_from_id): uma linha só com as horas somadas, entrada do primeiro trecho,
+ * saída do último e `parts` = horas por serviço (base do rateio do custo do dia).
+ */
+export function rdoByPersonDay(rows: any[]): Map<string, any> {
+  const groups = new Map<string, any[]>();
+  for (const r of rows) {
+    if (!r?.collaborator_id) continue;
+    const k = `${r.collaborator_id}|${r.report_date}`;
+    const list = groups.get(k);
+    if (list) list.push(r); else groups.set(k, [r]);
+  }
+  const out = new Map<string, any>();
+  for (const [k, list] of groups) {
+    const last = list[list.length - 1];
+    if (list.length < 2 || !list.some((r) => r.split_from_id)) { out.set(k, last); continue; }
+    // Uma linha por serviço (a mesma linha pode vir do RDO do serviço e dos RDOs do cliente).
+    const byWork = new Map<string, any>();
+    for (const r of list) byWork.set(r.work_id, r);
+    const parts = [...byWork.values()];
+    if (parts.length < 2) { out.set(k, last); continue; }
+    const present = parts.filter((r) => r.present);
+    const hours = new Map<string, number>(parts.map((r) => [r.work_id, r.present ? Math.max(0, Number(r.worked_hours ?? 0)) : 0]));
+    const t = (x: any) => String(x ?? "");
+    const byEntry = [...present].sort((a, b) => t(a.entry_time).localeCompare(t(b.entry_time)));
+    const first = byEntry[0] ?? parts[0];
+    const exit = present.map((r) => t(r.exit_time)).sort().pop() || first.exit_time;
+    out.set(k, {
+      ...first,
+      present: present.length > 0,
+      worked_hours: [...hours.values()].reduce((s, h) => s + h, 0),
+      entry_time: first.entry_time,
+      exit_time: exit,
+      parts: hours,
+    });
+  }
+  return out;
+}
+
+/** Fração do dia dividido que cabe aos serviços `ids` (horas deles / horas do dia). null = dia não dividido. */
+export function splitShare(row: any, ids: Set<string>): number | null {
+  const parts: Map<string, number> | undefined = row?.parts;
+  if (!parts) return null;
+  let total = 0;
+  let mine = 0;
+  for (const [w, h] of parts) { total += h; if (ids.has(w)) mine += h; }
+  return total > 0 ? mine / total : 0;
+}

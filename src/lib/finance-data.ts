@@ -99,7 +99,7 @@ export async function loadFinanceRaws(batches: FinanceBatch[], shared: Shared, o
   const anySuzano = clientIds.some((id) => isSuzanoName(clientById.get(id)?.name));
   const [allocs, rdoWf, progress, entries, vs, workVt, workTravel, integAppts, integBoxes, rdos, support, integChoices, rdoAfter] = await Promise.all([
     byWorks<any>(scope, (ids, a, b) => upTo(supabase.from("daily_allocations").select(allocCols).in("work_id", ids), "daily_schedules.schedule_date").order("id").range(a, b)),
-    byWorks<any>(scope, (ids, a, b) => upTo(supabase.from("rdo_workforce").select("id, work_id, collaborator_id, report_date, present, worked_hours, entry_time, exit_time, break_minutes, position_id, collaborators(position_id), rdos(shift)").in("work_id", ids), "report_date").order("id").range(a, b)),
+    byWorks<any>(scope, (ids, a, b) => upTo(supabase.from("rdo_workforce").select("id, work_id, collaborator_id, report_date, present, worked_hours, entry_time, exit_time, break_minutes, split_from_id, position_id, collaborators(position_id), rdos(shift)").in("work_id", ids), "report_date").order("id").range(a, b)),
     supabase.from("work_progress").select("*").in("work_id", allIds).order("month"),
     byWorks<any>(allIds, (ids, a, b) => {
       const q = supabase.from("work_entries").select("*").eq("sync_cancelled", false).in("work_id", ids);

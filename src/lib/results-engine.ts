@@ -1,4 +1,4 @@
-import { resultHours, resultAbsenceCheck, marginPercent, supportDailyWeights, supportShare, supportWeightsFor } from "./result-labor";
+import { resultHours, resultAbsenceCheck, marginPercent, supportDailyWeights, supportShare, supportWeightsFor, rdoByPersonDay, splitShare } from "./result-labor";
 import { withIntegrationTravel } from "@/lib/integration-travel";
 import { integrationTravelOn } from "@/lib/schedule-box-benefits";
 import { isResultMonth } from "./result-period";
@@ -166,7 +166,7 @@ export async function loadWorkData(work: any, workIds: string[], canWrite: boole
         allocUpTo(supabase.from("daily_allocations").select(allocCols("work_id, collaborator_id, schedule_id, driver, vt_override, travel_bonus_override, daily_schedules(schedule_date)")).in("work_id", workIds)).order("id").range(a, b),
       );
       const rdoWfP = fetchAll<any>((a, b) =>
-        upTo(supabase.from("rdo_workforce").select("work_id, collaborator_id, report_date, present, worked_hours, entry_time, exit_time, break_minutes, position_id, collaborators(position_id), rdos(shift)").in("work_id", workIds), "report_date").order("id").range(a, b),
+        upTo(supabase.from("rdo_workforce").select("work_id, collaborator_id, report_date, present, worked_hours, entry_time, exit_time, break_minutes, split_from_id, position_id, collaborators(position_id), rdos(shift)").in("work_id", workIds), "report_date").order("id").range(a, b),
       );
       const progressP: Promise<any> = Promise.resolve(supabase.from("work_progress").select("*").in("work_id", workIds).order("month"));
       // Faturamento sempre inteiro (corte do contrato); os demais lançamentos só até o fim do período.
@@ -225,7 +225,7 @@ export async function loadWorkData(work: any, workIds: string[], canWrite: boole
         : ([] as any[]));
       const sibRdoP = sibIdsP.then((sibIds) => sibIds.length
         ? fetchAll<any>((a, b) =>
-            upTo(supabase.from("rdo_workforce").select("work_id, collaborator_id, report_date, present, worked_hours, entry_time, exit_time, break_minutes, rdos(shift)").in("work_id", sibIds), "report_date").order("id").range(a, b),
+            upTo(supabase.from("rdo_workforce").select("work_id, collaborator_id, report_date, present, worked_hours, entry_time, exit_time, break_minutes, split_from_id, rdos(shift)").in("work_id", sibIds), "report_date").order("id").range(a, b),
           )
         : ([] as any[]));
       const integApptsP = w.client_id
@@ -386,7 +386,7 @@ function clientContext(raw: any): ClientCtx | null {
     }
     ctx = {
       deps, tripleCount, pairCount,
-      rdoKey: new Map<string, any>(sibRdo.filter((r: any) => r.collaborator_id).map((r: any) => [`${r.collaborator_id}|${r.report_date}`, r])),
+      rdoKey: rdoByPersonDay(sibRdo),
       workRdoDays: new Set<string>([...(raw.clientRdos ?? []), ...sibRdo].map((r: any) => `${r.work_id}|${String(r.report_date).slice(0, 10)}`)),
       elsewhere: new Set<string>((raw.otherClientRdos ?? []).map((r: any) => `${r.collaborator_id}|${r.report_date}`)),
       absent: absenceFor(raw),
@@ -496,9 +496,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const enc = (id: string) => (pj.has(id) ? 1 : ENCARGOS);
     // Horas vêm do RDO de qualquer serviço do cliente (um RDO pode cobrir a equipe toda)
     const ctx = clientContext(raw);
-    const rdoKey = ctx?.rdoKey ?? new Map<string, any>(
-      [...(raw.sibRdo ?? []), ...raw.rdoWf].filter((r: any) => r.collaborator_id).map((r: any) => [`${r.collaborator_id}|${r.report_date}`, r]),
-    );
+    const rdoKey = ctx?.rdoKey ?? rdoByPersonDay([...(raw.sibRdo ?? []), ...raw.rdoWf]);
     const workRdoDays = ctx?.workRdoDays ?? new Set<string>([...(raw.clientRdos ?? []), ...(raw.sibRdo ?? []), ...raw.rdoWf].map((r: any) => `${r.work_id}|${String(r.report_date).slice(0, 10)}`));
     const elsewhere = ctx?.elsewhere ?? new Set<string>((raw.otherClientRdos ?? []).map((r: any) => `${r.collaborator_id}|${r.report_date}`));
     const absent = ctx?.absent ?? resultAbsenceCheck(raw);
@@ -602,7 +600,15 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       addLabor(id, hours, cost, frac);
       bump(date.slice(0, 7), "labor", cost * frac);
     };
-    for (const a of sourceAllocs) {
+    // Dia dividido entre serviços do cliente (RDO): a MO do dia é rateada pelas horas de cada trecho, inclusive para o
+    // serviço que recebeu a pessoa sem ela estar escalada nele.
+    const splitIn = (raw.sibAllocs ?? []).filter((a: any) => {
+      const dt = a.daily_schedules?.schedule_date;
+      if (!dt || idSet.has(a.work_id) || supportIds.has(a.collaborator_id) || !okDate(dt)) return false;
+      return (splitShare(rdoKey.get(`${a.collaborator_id}|${dt}`), idSet) ?? 0) > 0;
+    });
+    const laborFrac = (a: any, dt: string) => supportIds.has(a.collaborator_id) ? fraction(a, dt) : splitShare(rdoKey.get(`${a.collaborator_id}|${dt}`), idSet) ?? 1;
+    for (const a of [...sourceAllocs, ...splitIn]) {
       const date = a.daily_schedules?.schedule_date as string | undefined;
       if (!date || absent(a.collaborator_id, date) || (!supportIds.has(a.collaborator_id) && unsplit(date))) continue;
       const key = `${a.collaborator_id}|${date}`;
@@ -614,7 +620,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       seen.add(key);
       if (supportIds.has(a.collaborator_id) && !supportWeightsFor(weights, date)?.size && idSet.has(a.work_id)) supportNoActivity.push({ id: a.collaborator_id, date, workId: a.work_id });
       const hours = hoursOf(key, a.work_id);
-      if (hours > 0) charge(a.collaborator_id, date, hours, fraction(a, date));
+      if (hours > 0) charge(a.collaborator_id, date, hours, laborFrac(a, date));
     }
     // Pessoa presente no RDO sem escalação em nenhum serviço do cliente: não gera MO em serviço algum
     void allocAny;
