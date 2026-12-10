@@ -1961,6 +1961,13 @@
       "when": 1796921702832,
       "tag": "0279_rdo_move_worker",
       "breakpoints": true
+    },
+    {
+      "idx": 280,
+      "version": "7",
+      "when": 1796932706379,
+      "tag": "0280_vehicle_alugado_generico",
+      "breakpoints": true
     }
   ]
 }
