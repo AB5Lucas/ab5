@@ -44,7 +44,7 @@ function fileBlock(f: ClaudeFile): Anthropic.Beta.BetaContentBlockParam {
  * Uma pergunta ao Claude: o arquivo (foto ou PDF) vai antes do texto. Devolve o texto da resposta.
  * Erros da API viram mensagens em português; recusa vira ClaudeRefusalError.
  */
-export async function askClaude(prompt: string, opts: { file?: ClaudeFile | null; maxTokens?: number; timeoutMs?: number } = {}): Promise<string> {
+export async function askClaude(prompt: string, opts: { file?: ClaudeFile | null; maxTokens?: number; timeoutMs?: number; effort?: "low" | "medium" | "high" } = {}): Promise<string> {
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];
   if (opts.file) content.push(fileBlock(opts.file));
   content.push({ type: "text", text: prompt });
@@ -54,7 +54,7 @@ export async function askClaude(prompt: string, opts: { file?: ClaudeFile | null
       {
         model: CLAUDE_MODEL,
         max_tokens: opts.maxTokens ?? 16000,
-        output_config: { effort: "medium" },
+        output_config: { effort: opts.effort ?? "medium" },
         // Se o modelo recusar por engano, a API tenta de novo em outro modelo na mesma chamada.
         betas: ["server-side-fallback-2026-07-01"],
         fallbacks: "default",

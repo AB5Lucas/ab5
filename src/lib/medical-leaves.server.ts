@@ -18,7 +18,7 @@ const RefusalError = ClaudeRefusalError;
 async function aiRead(bytes: Uint8Array, name: string, ym: string) {
   const mime = /\.pdf$/i.test(name) ? "application/pdf" : /\.png$/i.test(name) ? "image/png" : "image/jpeg";
   const prompt = `Leia este atestado médico/declaração. Pasta de ${ym.slice(5)}/${ym.slice(0,4)}; arquivo: ${JSON.stringify(name)}. A data inicial normalmente está neste mês ou no anterior. Não invente anos: considere a competência da pasta e o DD.MM do arquivo conferido pelo RH. Devolva SOMENTE JSON: {"nome":"paciente", "data_inicio":"AAAA-MM-DD", "dias":1, "is_hours":false, "cid":"códigos CID como escritos, ou SEM CID", "descricao":"diagnóstico/descrição exata em português, ou vazio"}. Para vários CIDs separe descrições por " / " na mesma ordem. Declaração de horas/comparecimento = dias 1, is_hours true. Campo ilegível = null.`;
-  const text = await askClaude(prompt, { file: { bytes, mime }, maxTokens: 4000 });
+  const text = await askClaude(prompt, { file: { bytes, mime }, maxTokens: 4000, effort: "low", timeoutMs: 60000 });
   const json = text.match(/\{[\s\S]*\}/)?.[0];
   if (!json) throw new RefusalError("IA sem resposta legível; conferir antes de repetir");
   return aiSchema.parse(JSON.parse(json));
@@ -55,6 +55,8 @@ export async function startMedicalLeaveSync(k: Keys, months = syncMonths(new Dat
     // Botão "Sincronizar" = alguém pediu para tentar de novo: tira a pausa deixada por recusa/limite/crédito da IA.
     // O job diário não tira (continua pausado até alguém conferir).
     if (opts.resume) check(await db.from("medical_leave_sync_state").update({ paused_reason: null }).eq("lease_token", token));
+    // Com o lease na mão, nenhuma outra execução roda: as que o servidor encerrou no meio ficavam "em andamento" para sempre: fecha antes de começar.
+    check(await db.from("medical_leave_sync_runs").update({ finished_at: new Date().toISOString(), errors: [{ file: "—", error: "Execução interrompida pelo servidor; os arquivos que faltaram entram nesta" }] }).is("finished_at", null));
     const runs = await db.from("medical_leave_sync_runs").insert(months.map(ym => ({ folder: atestadoFolder(ym) }))).select("id, folder"); check(runs);
     const runIds = (runs.data ?? []).map(r => r.id);
     const task = processRuns(k, months, (runs.data ?? []).flatMap(r => r.folder ? [{ id:r.id, folder:r.folder }] : []), token);

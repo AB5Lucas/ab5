@@ -88,7 +88,10 @@ export function MedicalLeavesManager() {
     mutationFn: () => sync(),
     onSuccess: (res) => {
       setSyncIds(res.runIds);
-      toast.success(res.started ? "Sincronização iniciada em segundo plano." : "Já existe uma sincronização em andamento.");
+      if (!res.started) toast.info("Já existe uma sincronização em andamento.");
+      else if (res.failed) toast.error("A sincronização falhou; veja o histórico de execuções.");
+      else toast.success(`Sincronização concluída: ${res.processed} lido(s), ${res.created} lançado(s), ${res.renamed} renomeado(s)${res.pending ? `, ${res.pending} para a próxima` : ""}.`);
+      qc.invalidateQueries({ queryKey: ["medical_leaves"] });
       qc.invalidateQueries({ queryKey: ["medical-leave-sync-runs"] });
     },
     onError: (e: Error) => { toast.error(e.message); qc.invalidateQueries({ queryKey: ["medical-leave-sync-runs"] }); },
