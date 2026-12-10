@@ -784,8 +784,17 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       const rIn = (r: any, km: number) => km >= Number(r.minimum_distance ?? 0) && km <= (r.maximum_distance === null ? Infinity : Number(r.maximum_distance));
       const distF = buildDistanceLookup(d.cityDist ?? []);
       const vtCost = vtDay(false);
+      // Desde 26/11/2026: integração no dia em que a pessoa já tem horas por escala num serviço do cliente (ex.: lançada
+      // no RDO) não é cobrada de novo pelo rateio da integração.
+      const laborDay = new Set<string>();
+      for (const a of raw.sibAllocs ?? []) {
+        const dt = a.daily_schedules?.schedule_date as string | undefined;
+        if (!dt || dt < APPT_DAYS_FROM || absent(a.collaborator_id, dt)) continue;
+        const k = `${a.collaborator_id}|${dt}`;
+        if (rdoKey.get(k)?.present) laborDay.add(k);
+      }
       for (const { id, date, paysVt, travel } of days.values()) {
-        if (absent(id, date)) continue;
+        if (absent(id, date) || laborDay.has(`${id}|${date}`)) continue;
         const wd = new Date(`${date}T12:00:00`).getDay();
         const hours = wd >= 1 && wd <= 4 ? 9 : 8;
         const chosenWork = integChoice.get(`${id}|${date}`);

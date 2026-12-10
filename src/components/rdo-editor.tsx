@@ -385,15 +385,11 @@ type TeamRow = {
 
 function AddWorker({ rdoId, night, work, date, existing }: { rdoId: string; night?: boolean; work: WorkRow; date: string; existing: string[] }) {
   const qc = useQueryClient();
-  const { canWrite } = useCurrentUser();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const wd = new Date(date + "T12:00:00").getDay();
-  const holiday = useQuery({
-    queryKey: ["holiday", date],
-    queryFn: async () => ((await supabase.from("holidays").select("id").eq("date", date)).data ?? []).length > 0,
-  });
-  const allowed = canWrite || wd === 0 || wd === 6 || !!holiday.data;
+  // Encarregado também adiciona em qualquer dia (como na Programação → Serviços), pedido do usuário em 10/12/2026.
+  const allowed = true;
   const people = useQuery({
     queryKey: ["rdo-add-people"],
     enabled: open,
