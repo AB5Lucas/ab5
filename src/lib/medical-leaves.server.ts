@@ -47,11 +47,14 @@ async function rename(id: string, name: string, k: Keys): Promise<string | null>
 const check = (result: { error: { message: string } | null }) => { if (result.error) throw new Error(result.error.message); };
 
 /** Persiste os runs antes de devolver ao botão; o lease também cobre o job diário. */
-export async function startMedicalLeaveSync(k: Keys, months = syncMonths(new Date())) {
+export async function startMedicalLeaveSync(k: Keys, months = syncMonths(new Date()), opts: { resume?: boolean } = {}) {
   const token = crypto.randomUUID();
   const acquired = await db.rpc("medical_sync_acquire", { p_token: token }); check(acquired);
   if (!acquired.data) return { started: false, runIds: [] as string[], task: Promise.resolve([] as MedicalSyncResult[]) };
   try {
+    // Botão "Sincronizar" = alguém pediu para tentar de novo: tira a pausa deixada por recusa/limite/crédito da IA.
+    // O job diário não tira (continua pausado até alguém conferir).
+    if (opts.resume) check(await db.from("medical_leave_sync_state").update({ paused_reason: null }).eq("lease_token", token));
     const runs = await db.from("medical_leave_sync_runs").insert(months.map(ym => ({ folder: atestadoFolder(ym) }))).select("id, folder"); check(runs);
     const runIds = (runs.data ?? []).map(r => r.id);
     const task = processRuns(k, months, (runs.data ?? []).flatMap(r => r.folder ? [{ id:r.id, folder:r.folder }] : []), token);

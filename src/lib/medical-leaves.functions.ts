@@ -9,7 +9,7 @@ export const syncMedicalLeaves = createServerFn({ method: "POST" }).middleware([
     if (!lovableKey || !excelKey) throw new Error("Conexão com o servidor de arquivos indisponível");
     const { startMedicalLeaveSync } = await import("./medical-leaves.server");
     const { deferBilling } = await import("./billing-background.server");
-    const { started,runIds,task } = await startMedicalLeaveSync({ lovableKey,excelKey,onedriveKey:process.env["MICROSOFT_ONEDRIVE_API_KEY"] });
+    const { started,runIds,task } = await startMedicalLeaveSync({ lovableKey,excelKey,onedriveKey:process.env["MICROSOFT_ONEDRIVE_API_KEY"] }, undefined, { resume: true });
     const background = task.catch(e => console.error("Medical leaves sync failed",e));
     // Preview Node keeps the promise alive; published requests use waitUntil.
     deferBilling(background);
