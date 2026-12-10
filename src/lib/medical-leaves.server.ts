@@ -83,6 +83,10 @@ async function processRuns(k: Keys, months: string[], runs: { id: string; folder
         const done = new Set(known.map(x => x.drive_item_id));
         const tracked = await fetchAll((a,b) => db.from("medical_leave_sync_files").select("*").eq("folder",run.folder).order("drive_item_id").range(a,b));
         const previous = new Map(tracked.map(x => [x.drive_item_id,x]));
+        // Arquivo que saiu da pasta (renomeado/movido à mão) e não foi importado: deixa de aparecer como aviso.
+        const present = new Set(files.map(f => f.id));
+        const gone = tracked.filter(t => t.status !== "done" && !present.has(t.drive_item_id)).map(t => t.drive_item_id);
+        if (gone.length) check(await db.from("medical_leave_sync_files").delete().in("drive_item_id", gone));
         if (files.length) check(await db.from("medical_leave_sync_files").upsert(files.map(f => ({ drive_item_id:f.id,name:f.name,folder:run.folder })), { onConflict:"drive_item_id",ignoreDuplicates:true }));
         const alreadyDone = files.filter(f => done.has(f.id)).map(f => f.id);
         if (alreadyDone.length) check(await db.from("medical_leave_sync_files").update({status:"done"}).in("drive_item_id",alreadyDone));
