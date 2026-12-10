@@ -56,7 +56,7 @@ const RESPLIT_AT = new Map<string, number>();
 
 /** Query-scoped shared inputs: no singleton cache across users or requests. */
 export async function loadResultShared() {
-  const [people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce, daysOff, vacations, lodgingStays, industryIds] = await Promise.all([
+  const [people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce, daysOff, vacations, lodgingStays, industryIds, apptDays] = await Promise.all([
     fetchAll<any>((a, b) => supabase.from("collaborators").select(PEOPLE_COLS).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("daily_status_entries").select("schedule_id, collaborator_id, daily_schedules(schedule_date)").in("box_key", ["folga", "ferias", "afastado", "falta", "atestado", "medico", "interjornada", "licenca", "abono"]).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("medical_leaves").select("collaborator_id, start_date, end_date").order("id").range(a, b)),
@@ -69,9 +69,19 @@ export async function loadResultShared() {
     fetchAll<any>((a, b) => supabase.from("vacations").select("collaborator_id, start_date, end_date").order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("lodging_stays").select("collaborator_id, lodging, start_date, end_date").order("id").range(a, b)).catch(() => [] as any[]),
     loadIndustryIds(),
+    loadApptDays(),
   ]);
   for (const result of [vtRules, dbRules, tbRules, cityDist]) if (result.error) throw result.error;
-  return { people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce, daysOff, vacations, lodgingStays, industryIds };
+  return { people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce, daysOff, vacations, lodgingStays, industryIds, apptDays };
+}
+
+/** A partir do ciclo de 26/11/2026: dia com ASO, treinamento ou integração agendado não conta como dia no serviço da escala. */
+export const APPT_DAYS_FROM = "2026-11-26";
+/** Dias (colaborador|data) com ASO, treinamento ou integração (não cancelados), como os quadros da Programação. */
+export async function loadApptDays(): Promise<string[]> {
+  const rows = await fetchAll<any>((a, b) => supabase.from("appointments").select("collaborator_id, scheduled_date, status")
+    .in("type", ["aso", "treinamento", "integracao"]).gte("scheduled_date", APPT_DAYS_FROM).order("id").range(a, b));
+  return rows.filter((r) => r.collaborator_id && r.scheduled_date && r.status !== "cancelado").map((r) => `${r.collaborator_id}|${String(r.scheduled_date).slice(0, 10)}`);
 }
 
 const PEOPLE_COLS = "id, salary, full_name, contract_type, no_overtime_premium, city, vt_enabled, vt_always_full, travel_bonus_enabled, positions(name)";
@@ -118,7 +128,7 @@ export function sliceResultRaw(raw: any, workId: string) {
  * em cache entre serviços; o RDO das pessoas em outros clientes continua lido só para quem aparece no serviço. */
 export type ResultSharedInput = Omit<Awaited<ReturnType<typeof loadResultShared>>, "allRdoWorkforce"> & { allRdoWorkforce?: any[] | null };
 export async function loadResultSharedLite(): Promise<ResultSharedInput> {
-  const [people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, daysOff, vacations, lodgingStays, industryIds] = await Promise.all([
+  const [people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, daysOff, vacations, lodgingStays, industryIds, apptDays] = await Promise.all([
     fetchAll<any>((a, b) => supabase.from("collaborators").select(PEOPLE_COLS).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("daily_status_entries").select("schedule_id, collaborator_id, daily_schedules(schedule_date)").in("box_key", ["folga", "ferias", "afastado", "falta", "atestado", "medico", "interjornada", "licenca", "abono"]).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("medical_leaves").select("collaborator_id, start_date, end_date").order("id").range(a, b)),
@@ -130,9 +140,10 @@ export async function loadResultSharedLite(): Promise<ResultSharedInput> {
     fetchAll<any>((a, b) => supabase.from("vacations").select("collaborator_id, start_date, end_date").order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("lodging_stays").select("collaborator_id, lodging, start_date, end_date").order("id").range(a, b)).catch(() => [] as any[]),
     loadIndustryIds(),
+    loadApptDays(),
   ]);
   for (const result of [vtRules, dbRules, tbRules, cityDist]) if (result.error) throw result.error;
-  return { people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce: null, daysOff, vacations, lodgingStays, industryIds };
+  return { people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce: null, daysOff, vacations, lodgingStays, industryIds, apptDays };
 }
 
 /** Carrega os dados brutos de um serviço (ou de vários, em "Todos os serviços"). */
@@ -269,17 +280,19 @@ export async function loadWorkData(work: any, workIds: string[], canWrite: boole
         workVt, workTravelRows, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, daysOff, vacations,
         vs, driverVs, passengers, industryIds, rdoAfter,
         sibAllocs, sibRdo, integAppts, integBoxes, clientRdos, supportRows, otherRdo, integChoices,
-        clientHolidays, lodgingStays, sibIds,
+        clientHolidays, lodgingStays, sibIds, apptDays,
       ] = await Promise.all([
         allocsP, rdoWfP, progressP, entriesP, peopleP, siblingsP, clientP,
         workVtP, workTravelRowsP, noVtRowsP, leavesP, vtRulesP, dbRulesP, tbRulesP, cityDistP, daysOffP, vacationsP,
         vsP, driverVsP, passengersP, industryIdsP, rdoAfterP,
         sibAllocsP, sibRdoP, integApptsP, integBoxesP, clientRdosP, supportRowsP, otherRdoP, integChoicesP,
         clientHolidaysP, lodgingStaysP, sibIdsP,
+        sharedP ? sharedP.then((s: any) => s.apptDays ?? loadApptDays()) : loadApptDays(),
       ]);
       const supportResult = supportRows as { data: { collaborator_id: string }[] | null; error?: unknown };
       if (supportResult.error) throw supportResult.error;
       return {
+        apptDays,
         clientHolidays,
         clientRdos, otherClientRdos: ((own) => otherRdo.filter((r: any) => !own.has(r.work_id)))(new Set<string>([...workIds, ...sibIds])), supportIds: (supportResult.data ?? []).map((r) => r.collaborator_id),
         allocs,
@@ -500,9 +513,11 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const workRdoDays = ctx?.workRdoDays ?? new Set<string>([...(raw.clientRdos ?? []), ...(raw.sibRdo ?? []), ...raw.rdoWf].map((r: any) => `${r.work_id}|${String(r.report_date).slice(0, 10)}`));
     const elsewhere = ctx?.elsewhere ?? new Set<string>((raw.otherClientRdos ?? []).map((r: any) => `${r.collaborator_id}|${r.report_date}`));
     const absent = ctx?.absent ?? resultAbsenceCheck(raw);
+    // Dia com ASO, treinamento ou integração (quadro na Programação) e fora de RDO: não é dia no serviço da escala.
+    const apptDay = new Set<string>(raw.apptDays ?? []);
     const hoursOf = (key: string, workId: string) => {
       const [id = "", date = ""] = key.split("|");
-      return resultHours(rdoKey.get(key), workRdoDays.has(`${workId}|${date}`), elsewhere.has(key), absent(id, date));
+      return resultHours(rdoKey.get(key), workRdoDays.has(`${workId}|${date}`) || apptDay.has(key), elsewhere.has(key), absent(id, date));
     };
     const supportIds = new Set<string>(raw.supportIds ?? []);
     const weights = ctx
@@ -612,7 +627,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       const date = a.daily_schedules?.schedule_date as string | undefined;
       if (!date || absent(a.collaborator_id, date) || (!supportIds.has(a.collaborator_id) && unsplit(date))) continue;
       const key = `${a.collaborator_id}|${date}`;
-      if (!rdoKey.has(key) && !elsewhere.has(key) && workRdoDays.has(`${a.work_id}|${date}`) && idSet.has(a.work_id) && !missingSeen.has(key)) {
+      if (!rdoKey.has(key) && !elsewhere.has(key) && !apptDay.has(key) && workRdoDays.has(`${a.work_id}|${date}`) && idSet.has(a.work_id) && !missingSeen.has(key)) {
         missingSeen.add(key);
         missingRdo.push({ id: a.collaborator_id, workId: a.work_id, date, name: person.get(a.collaborator_id)?.full_name ?? "—", hours: 0, removedHours: DEFAULT_HOURS, removedCost: laborCost(DEFAULT_HOURS, rate.get(a.collaborator_id) ?? 0, pj.has(a.collaborator_id), date, hol, 0, noPrem.has(a.collaborator_id)) });
       }

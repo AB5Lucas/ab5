@@ -203,6 +203,7 @@ export async function loadFinanceRaws(batches: FinanceBatch[], shared: Shared, o
       noVtRows: shared.noVtRows,
       leaves: shared.leaves,
       daysOff: shared.daysOff,
+      apptDays: (shared as any).apptDays ?? [],
       vacations: shared.vacations,
       lodgingStays: shared.lodgingStays,
       clientHolidays: w.client_id ? clientHolBy.get(w.client_id) ?? [] : [],

@@ -30,6 +30,8 @@ export function ServiceDaysCalendar({ workIds, names, multi }: { workIds: string
     queryFn: async () => {
       const shared = await loadResultShared();
       const absent = resultAbsenceCheck(shared);
+      // ASO, treinamento ou integração no dia: a pessoa está no quadro da Programação, não no serviço.
+      const appt = new Set<string>(shared.apptDays ?? []);
       const out: { work_id: string; collaborator_id: string; daily_schedules: { schedule_date: string } | null }[] = [];
       for (let f = 0; ; f += 1000) {
         const { data, error } = await supabase
@@ -45,7 +47,7 @@ export function ServiceDaysCalendar({ workIds, names, multi }: { workIds: string
       const byDay = new Map<string, Set<string>>();
       for (const r of out) {
         const d = r.daily_schedules?.schedule_date;
-        if (!d || absent(r.collaborator_id, d)) continue;
+        if (!d || absent(r.collaborator_id, d) || appt.has(`${r.collaborator_id}|${d}`)) continue;
         const works = byDay.get(d) ?? new Set<string>();
         works.add(r.work_id);
         byDay.set(d, works);
@@ -83,10 +85,13 @@ export function ServiceDaysCalendar({ workIds, names, multi }: { workIds: string
       ]);
       const shared = await loadResultShared();
       const absent = resultAbsenceCheck(shared);
-      const all = ((allocs.data ?? []) as any[]).filter((a) => !absent(a.collaborator_id, picked ?? ""));
-      const mine = all.filter((a) => ids.has(a.work_id));
       const hrs = new Map<string, number>();
       for (const r of (wf.data ?? []) as any[]) if (r.present) hrs.set(`${r.work_id}|${r.collaborator_id}`, Number(r.worked_hours ?? 0));
+      // ASO, treinamento ou integração no dia (quadro da Programação) e fora do RDO: não conta no serviço.
+      const appt = new Set<string>(shared.apptDays ?? []);
+      const all = ((allocs.data ?? []) as any[]).filter((a) => !absent(a.collaborator_id, picked ?? "")
+        && (!appt.has(`${a.collaborator_id}|${picked}`) || hrs.has(`${a.work_id}|${a.collaborator_id}`)));
+      const mine = all.filter((a) => ids.has(a.work_id));
       const { data: hd } = await supabase.from("holidays").select("date").eq("date", picked!);
       const hol = new Set<string>((hd ?? []).map((x) => x.date as string));
       let mo = 0;
