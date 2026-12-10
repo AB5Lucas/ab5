@@ -4,6 +4,7 @@ import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { askClaude, ClaudeApiError, ClaudeRefusalError } from "./claude-ai.server";
 import JSZip from "jszip";
 import { z } from "zod";
+import { downloadDriveItem, renameDriveItem } from "./drive-files.server";
 import { fetchAll } from "./fetch-all";
 import { normName } from "./medical-leaves";
 import { CV_EXT, CV_FOLDER, CV_IGNORE, candidateFileName, canonicalFamily, familiesFrom, findCandidate, phonesOf, receivedDate, titleCase, type CandidateLite } from "./candidates";
@@ -57,14 +58,7 @@ async function listRoot(k: Keys): Promise<Item[]> {
   }
   return out;
 }
-async function rename(id: string, name: string, k: Keys): Promise<string | null> {
-  const denied = `a conexão Microsoft OneDrive do HUB não tem permissão de gravação na biblioteca do RH — arquivo não renomeado (nome sugerido: ${name})`;
-  if (!k.onedriveKey) return denied;
-  const res = await fetch(`${GW}/microsoft_onedrive${DRIVE}/items/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ name }), headers: { Authorization: `Bearer ${k.lovableKey}`, "X-Connection-Api-Key": k.onedriveKey, "Content-Type": "application/json" } });
-  if (res.ok) return null;
-  const body = await res.text(); console.error(`OneDrive PATCH [${res.status}]: ${body.slice(0, 300)}`);
-  return res.status === 403 || /accessDenied/i.test(body) ? denied : `erro ${res.status} ao renomear: ${body.slice(0, 200)} (nome sugerido: ${name})`;
-}
+const rename = renameDriveItem;
 const fileDate = (f: Item) => [f.fileSystemInfo?.createdDateTime, f.fileSystemInfo?.lastModifiedDateTime, f.createdDateTime].filter((x): x is string => !!x).sort()[0] ?? null;
 const uniqueIn = (want: string, taken: Set<string>) => { if (!taken.has(want.toLowerCase())) return want; const dot = want.lastIndexOf("."); for (let i = 2; ; i++) { const n = `${want.slice(0, dot)} (${i})${want.slice(dot)}`; if (!taken.has(n.toLowerCase())) return n; } };
 
@@ -130,9 +124,7 @@ async function processRun(k: Keys, runId: string, token: string): Promise<Candid
           const cached = prev.get(f.id)?.ai_raw;
           let ai = cached ? aiSchema.parse(cached) : null;
           if (!ai) {
-            const res = await fetch(`${GW}/microsoft_excel${DRIVE}/items/${encodeURIComponent(f.id)}/content`, { headers: { Authorization: `Bearer ${k.lovableKey}`, "X-Connection-Api-Key": k.excelKey } });
-            if (!res.ok) throw new Error(`erro ${res.status} ao baixar: ${(await res.text()).slice(0, 200)}`);
-            ai = await aiRead(new Uint8Array(await res.arrayBuffer()), f.name, families);
+            ai = await aiRead(await downloadDriveItem(f.id, k), f.name, families);
             check(await db.from("candidate_sync_files").update({ ai_raw: ai }).eq("drive_item_id", f.id));
           }
           const nome = titleCase(ai.nome ?? "");

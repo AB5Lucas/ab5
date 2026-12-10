@@ -1,6 +1,7 @@
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { askClaude, ClaudeApiError, ClaudeRefusalError } from "./claude-ai.server";
 import { z } from "zod";
+import { downloadDriveItem, renameDriveItem } from "./drive-files.server";
 import { fetchAll } from "./fetch-all";
 import { addDays, atestadoFileName, atestadoFolder, cidDescription, fileRegistration, matchCollaborator, normCid, formatCid, syncMonths, uniqueName, validateMedicalDate } from "./medical-leaves";
 
@@ -36,14 +37,7 @@ async function listFolder(folder: string, k: Keys): Promise<Item[] | null> {
   }
   return out;
 }
-async function rename(id: string, name: string, k: Keys): Promise<string | null> {
-  const denied = `a conexão Microsoft OneDrive do HUB não tem permissão de gravação na biblioteca do RH — arquivo não renomeado (nome sugerido: ${name})`;
-  if (!k.onedriveKey) return denied;
-  const res = await fetch(`${GW}/microsoft_onedrive${DRIVE}/items/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ name }), headers: { Authorization: `Bearer ${k.lovableKey}`, "X-Connection-Api-Key": k.onedriveKey, "Content-Type": "application/json" } });
-  if (res.ok) return null;
-  const body = await res.text(); console.error(`OneDrive PATCH [${res.status}]: ${body.slice(0,300)}`);
-  return res.status === 403 || /accessDenied/i.test(body) ? denied : `erro ${res.status} ao renomear: ${body.slice(0,200)} (nome sugerido: ${name})`;
-}
+const rename = renameDriveItem;
 const check = (result: { error: { message: string } | null }) => { if (result.error) throw new Error(result.error.message); };
 
 /** Persiste os runs antes de devolver ao botão; o lease também cobre o job diário. */
@@ -115,10 +109,9 @@ async function processRuns(k: Keys, months: string[], runs: { id: string; folder
             try {
               let ai = previous.get(f.id)?.ai_raw ? aiSchema.parse(previous.get(f.id)?.ai_raw) : null;
               if (!ai) {
-                const res = await fetch(`${GW}/microsoft_excel${DRIVE}/items/${encodeURIComponent(f.id)}/content`,{headers:{Authorization:`Bearer ${k.lovableKey}`,"X-Connection-Api-Key":k.excelKey}});
-                if (!res.ok) throw new Error(`erro ${res.status} ao baixar: ${(await res.text()).slice(0,200)}`);
+                const bytes = await downloadDriveItem(f.id,k);
                 check(await db.from("medical_leave_sync_files").update({needs_review:true,last_error:"Leitura de IA iniciada; se interrompida, conferir antes de repetir"}).eq("drive_item_id",f.id));
-                ai = await aiRead(new Uint8Array(await res.arrayBuffer()),f.name,ym);
+                ai = await aiRead(bytes,f.name,ym);
                 check(await db.from("medical_leave_sync_files").update({ai_raw:ai,needs_review:false}).eq("drive_item_id",f.id));
               }
               const start = validateMedicalDate(ai.data_inicio,f.name,ym);
