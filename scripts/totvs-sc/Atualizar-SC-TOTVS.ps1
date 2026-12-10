@@ -47,7 +47,11 @@ function Update-Workbook {
     foreach ($c in $wb.Connections) { try { $c.OLEDBConnection.BackgroundQuery = $false } catch { } }
     $wb.RefreshAll()
     $excel.CalculateUntilAsyncQueriesDone()
-    $wb.Save()
+    # O OneDrive pode estar enviando a versao anterior ("Documento nao salvo"): tenta salvar de novo algumas vezes.
+    for ($try = 1; ; $try++) {
+      try { $wb.Save(); break }
+      catch { if ($try -ge 6) { throw }; Log "Salvar falhou (tentativa $try): $($_.Exception.Message); tentando de novo em 15 s"; Start-Sleep -Seconds 15 }
+    }
   } finally {
     if ($wb) { $wb.Close($false) | Out-Null; [void][Runtime.InteropServices.Marshal]::ReleaseComObject($wb) }
     $excel.Quit()
