@@ -1947,6 +1947,13 @@
       "when": 1796914866724,
       "tag": "0277_client_team_demands",
       "breakpoints": true
+    },
+    {
+      "idx": 278,
+      "version": "7",
+      "when": 1796918431527,
+      "tag": "0278_rh_files_renamed_by_claude",
+      "breakpoints": true
     }
   ]
 }

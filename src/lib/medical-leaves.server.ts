@@ -100,7 +100,7 @@ async function processRuns(k: Keys, months: string[], runs: { id: string; folder
           if (warn) { renameDenied = warn.includes("permissão de gravação"); continue; }
           if (f.name !== target) { r.renamed++; f.name = target; }
           check(await db.from("medical_leave_sync_files").update({ name: target, last_error: null, suggested_name: null, updated_at: new Date().toISOString() }).eq("drive_item_id", f.id));
-          check(await db.from("medical_leaves").update({ file_path: `${run.folder}/${target}` }).eq("drive_item_id", f.id));
+          check(await db.from("medical_leaves").update({ file_path: `${run.folder}/${target}`, ...(f.webUrl ? { document_url: f.webUrl } : {}) }).eq("drive_item_id", f.id));
         }
         const queue = files.filter(f => !done.has(f.id) && previous.get(f.id)?.status !== "done");
         r.pending = queue.length; await save();

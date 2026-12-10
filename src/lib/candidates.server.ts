@@ -111,6 +111,13 @@ async function processRun(k: Keys, runId: string, token: string): Promise<Candid
     const tracked = await fetchAll((a, b) => db.from("candidate_sync_files").select("*").order("drive_item_id").range(a, b));
     const prev = new Map(tracked.map(x => [x.drive_item_id, x]));
     for (let i = 0; i < files.length; i += 500) check(await db.from("candidate_sync_files").upsert(files.slice(i, i + 500).map(f => ({ drive_item_id: f.id, name: f.name })), { onConflict: "drive_item_id", ignoreDuplicates: true }));
+    // Arquivo renomeado fora do HUB (à mão ou pelo Claude) para o nome sugerido: limpa o aviso e atualiza o candidato.
+    for (const t of tracked.filter(t => t.status === "done" && t.suggested_name)) {
+      const f = files.find(x => x.id === t.drive_item_id);
+      if (!f || f.name !== t.suggested_name) continue;
+      check(await db.from("candidate_sync_files").update({ name: f.name, last_error: null, suggested_name: null, updated_at: new Date().toISOString() }).eq("drive_item_id", f.id));
+      check(await db.from("candidates").update({ file_name: f.name, file_url: f.webUrl ?? null, suggested_name: null }).eq("drive_item_id", f.id));
+    }
     // 3 tentativas no total: depois fica como erro e sai da fila (não prende o ciclo).
     const queue = files.filter(f => !done.has(f.id) && !["done", "skipped"].includes(prev.get(f.id)?.status ?? "") && (prev.get(f.id)?.attempts ?? 0) < 3);
     r.pending = queue.length; await save();
