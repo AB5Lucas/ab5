@@ -191,47 +191,47 @@ function Overview() {
       <div className={cn("flex flex-col gap-3 transition-opacity duration-300 lg:h-full", stale && "opacity-70")}>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex items-baseline gap-3">
-            <h1 className="font-display text-xl font-semibold tracking-tight">Financeiro</h1>
+            <h1 className="font-display text-xl font-medium">Financeiro</h1>
             <p className="hidden text-xs text-muted-foreground md:block">{when} · mesma conta do Fechamento (imposto 18,5%)</p>
           </div>
         </div>
 
         {loading || !yms.length ? (yms.length ? <DashboardSkeleton /> : <p className="text-sm text-muted-foreground">Selecione ao menos um mês.</p>) : (
           <div key={`${year}|${yms.join(",")}|${hidden.join(",")}`} className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)]">
-            <OverviewCard dark title="Resultado do período" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Faturado, todas as despesas e a margem; os % são sobre o faturado" className="min-h-0">
+            <OverviewCard quiet dark title="Resultado do período" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Faturado, todas as despesas e a margem; os % são sobre o faturado" className="min-h-0">
               <ResultBody billed={d.billed} spent={d.spent} margin={d.margin} tax={d.tax} mo={d.mo} transport={d.transport} materials={d.materials} />
             </OverviewCard>
 
-            <OverviewCard dark title="Fluxo de caixa" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − 18,5%) − despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
+            <OverviewCard quiet dark title="Fluxo de caixa" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − 18,5%) − despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
               <CashFlowBody pct={d.cashPct} cash={d.cash} realized={d.realized} billed={d.compBilled} note={`${d.cashBelow} de ${d.cashN} abaixo da meta`} />
             </OverviewCard>
 
-            <OverviewCard arrowOnly title="Status gerais" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
+            <OverviewCard quiet arrowOnly title="Status gerais" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
               <StatusBody ordered={d.ordered} billedToDate={d.billedToDate} wheel={wheel} filter={clientFilter} />
             </OverviewCard>
 
-            <OverviewCard title="Horas normais × extras" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Horas de MO dos serviços exibidos: normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado" className="min-h-0">
+            <OverviewCard quiet title="Horas normais × extras" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Horas de MO dos serviços exibidos: normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado" className="min-h-0">
               <HoursBody n={d.hN} e={d.hE} top={d.heByClient} topLabel="Clientes com mais hora extra" />
             </OverviewCard>
 
             {/* Resumo das obras: colunas com largura fixa, números alinhados à direita, cliente com subtotal (sempre aberto). */}
             <div className="ov-card flex min-h-0 flex-col rounded-2xl border bg-card md:col-span-2 lg:col-span-4">
-              <div className="flex items-center justify-between px-5 pt-3 text-sm">
+              <div className="flex items-center justify-between px-4 pt-3 text-sm">
                 <p className="font-medium text-muted-foreground">Resumo das obras · {shown.length} clientes · {d.lines.length} serviços</p>
                 <p className="text-muted-foreground">Clique no cliente para o resultado geral, no serviço para o detalhe</p>
               </div>
-              <div className="min-h-0 flex-1 overflow-auto px-3 pb-2">
-                <table className="w-full table-fixed text-base">
+              <div className="min-h-0 flex-1 overflow-auto px-1 pb-2">
+                <table className="w-full table-fixed text-sm">
                   <colgroup>
                     <col className="w-[24rem]" /><col /><col /><col /><col className="w-[12rem]" /><col /><col /><col /><col />
                   </colgroup>
-                  <thead className="sticky top-0 z-10 bg-card text-[13px] uppercase tracking-wide text-muted-foreground">
-                    <tr className="border-b">
-                      <th className="px-3 py-2 text-left font-medium">Cliente / serviço</th>
+                  <thead className="sticky top-0 z-10 bg-card text-[13px] text-muted-foreground">
+                    <tr className="h-10 border-b">
+                      <th className="px-3 text-left font-medium">Cliente / serviço</th>
                       <th className="px-3 text-right font-medium">Faturado</th>
                       <th className="px-3 text-left font-medium" title="Quanto dos pedidos (até o fim do período) já foi faturado">Porcentagem faturada</th>
                       <th className="px-3 text-right font-medium">Despesas</th>
-                      <th className="px-3 text-left font-medium normal-case tracking-normal">
+                      <th className="px-3 text-left font-medium">
                         <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px]">{COST_PARTS.map((x) => <span key={x.key} className="flex items-center gap-1"><span className={cn("h-2.5 w-2.5 rounded-[2px]", x.cls)} />{x.label}</span>)}</div>
                       </th>
                       <th className="px-3 text-right font-medium">Margem</th>
@@ -249,27 +249,27 @@ function Overview() {
                       const tog = () => setClosed((s) => { const n = new Set(s); n.has(g.key) ? n.delete(g.key) : n.add(g.key); return n; });
                       return (
                         <Fragment key={g.key}>
-                          <tr className="cursor-pointer border-t bg-muted/40 hover:bg-muted/70" onClick={() => setDetail({ line: g.lines[0]!, client: true })}>
-                            <td className="px-3 py-2">
+                          <tr className="h-10 cursor-pointer border-t bg-muted/40 transition-colors hover:bg-muted/70" onClick={() => setDetail({ line: g.lines[0]!, client: true })}>
+                            <td className="px-3">
                               <span className="flex items-center gap-1.5">
                                 <button type="button" aria-label={isOpen ? "Recolher" : "Abrir"} onClick={(e) => { e.stopPropagation(); tog(); }} className="rounded p-0.5 text-muted-foreground/60 hover:text-foreground">
-                                  <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", !isOpen && "-rotate-90")} />
+                                  <ChevronDown className={cn("h-4 w-4 transition-transform duration-150", !isOpen && "-rotate-90")} />
                                 </button>
-                                <span className="truncate font-display font-semibold uppercase tracking-wide">{g.name}</span>
-                                <span className="text-[13px] text-muted-foreground">{g.lines.length} {g.lines.length === 1 ? "serviço" : "serviços"}</span>
+                                <span className="truncate font-medium">{g.name}</span>
+                                <span className="shrink-0 text-[13px] text-muted-foreground">{g.lines.length} {g.lines.length === 1 ? "serviço" : "serviços"}</span>
                               </span>
                             </td>
-                            <td className="px-3 text-right font-semibold tabular-nums">{brl(gb)}</td>
+                            <td className="px-3 text-right font-medium tabular-nums">{brl(gb)}</td>
                             <td className="px-3"><OrderBar o={ordersOf(g.lines, end)} /></td>
                             <td className="px-3 text-right tabular-nums text-muted-foreground">{brl(gc)}</td>
                             <td className="px-3"><CostBar lines={g.lines} total={gc} /></td>
-                            <td className={cn("px-3 text-right font-semibold tabular-nums", gm < 0 && "text-destructive")}>{brl(gm)}</td>
+                            <td className={cn("px-3 text-right font-medium tabular-nums", gm < 0 && "text-destructive")}>{brl(gm)}</td>
                             <td className="px-3 text-center"><Chip pct={marginPercent(gm, gComp)} margin={gm} /></td>
                             <td /><td />
                           </tr>
                           {isOpen && g.lines.map((l) => (
-                            <tr key={l.work.id} className="cursor-pointer border-t border-border/40 text-[15px] hover:bg-muted/30" onClick={() => setDetail({ line: l, client: false })}>
-                              <td className="truncate py-1.5 pl-9 pr-3 text-muted-foreground hover:text-foreground" title={l.work.name}>{l.work.name}</td>
+                            <tr key={l.work.id} className="h-9 cursor-pointer border-t border-border/40 transition-colors hover:bg-muted/30" onClick={() => setDetail({ line: l, client: false })}>
+                              <td className="truncate pl-9 pr-3 text-muted-foreground hover:text-foreground" title={l.work.name}>{l.work.name}</td>
                               <td className="px-3 text-right tabular-nums">{brl(l.billed)}</td>
                               <td className="px-3"><OrderBar o={orderOf(l, end)} /></td>
                               <td className="px-3 text-right tabular-nums text-muted-foreground">{brl(cost(l))}</td>
@@ -277,7 +277,7 @@ function Overview() {
                               <td className={cn("px-3 text-right tabular-nums", l.margin < 0 && "text-destructive")}>{brl(l.margin)}</td>
                               <td className="px-3 text-center"><Chip pct={l.monthPct} margin={l.margin} /></td>
                               <td className="px-3"><div className="flex items-center gap-2"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full bg-foreground/70" style={{ width: `${Math.min(100, Math.max(0, l.progress))}%` }} /></div><span className="w-11 text-right text-[13px] tabular-nums text-muted-foreground">{Math.round(l.progress)}%</span></div></td>
-                              <td className="px-3 text-right text-[14px] tabular-nums" title={`Margem acumulada: ${brl(l.total.margin)}`}><MarginPercent value={l.total.pct} margin={l.total.margin} /></td>
+                              <td className="px-3 text-right tabular-nums" title={`Margem acumulada: ${brl(l.total.margin)}`}><MarginPercent value={l.total.pct} margin={l.total.margin} /></td>
                             </tr>
                           ))}
                         </Fragment>

@@ -20,9 +20,9 @@ export function ResultBody({ billed, spent, margin, tax, mo, transport, material
   return (
     <div className="invert-scope">
       <div className="grid grid-cols-3 gap-2">
-        <div><p className="text-[11px] text-muted-foreground">Faturado</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brlK(billed)} /></p></div>
-        <div><p className="text-[11px] text-muted-foreground">Despesas</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brlK(spent)} /></p></div>
-        <div><p className="text-[11px] text-muted-foreground">Margem</p><p className={cn("font-display text-lg font-semibold tabular-nums", margin < 0 && "text-destructive")}><CountUp value={brlK(margin)} /></p></div>
+        <div><p className="text-[11px] text-muted-foreground">Faturado</p><p className="text-lg font-medium tabular-nums"><CountUp value={brlK(billed)} /></p></div>
+        <div><p className="text-[11px] text-muted-foreground">Despesas</p><p className="text-lg font-medium tabular-nums"><CountUp value={brlK(spent)} /></p></div>
+        <div><p className="text-[11px] text-muted-foreground">Margem</p><p className={cn("text-lg font-medium tabular-nums", margin < 0 && "text-destructive")}><CountUp value={brlK(margin)} /></p></div>
       </div>
       <div className="mt-3"><StackBar format={brlK} base={billed} parts={[
         { label: "Impostos", value: tax, className: "bg-foreground/25" },
@@ -40,9 +40,9 @@ export function MarginBody({ pct, margin, note, dark = true }: { pct: number | n
     <div className={cn(dark && "invert-scope", "grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-4")}>
       <BandGauge pct={pct} />
       <div className="min-w-0 space-y-2">
-        <div><p className={cn("font-display text-3xl font-semibold leading-none tabular-nums", (pct ?? 0) < 0 && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p><p className="mt-1 text-sm font-semibold tabular-nums">{brlK(margin)}</p><p className="text-[10px] text-muted-foreground">{note}</p></div>
-        <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[9.5px] text-muted-foreground">
-          {GAUGE_BANDS.map((x) => <div key={x.label} className="flex items-center gap-1.5"><span className={cn("h-1.5 w-4 rounded-full", x.cls)} />{x.label}</div>)}
+        <div><p className={cn("text-3xl font-medium leading-none tabular-nums", (pct ?? 0) < 0 && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p><p className="mt-1 text-sm font-medium tabular-nums">{brlK(margin)}</p><p className="text-[11px] text-muted-foreground">{note}</p></div>
+        <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+          {GAUGE_BANDS.map((x) => <div key={x.label} className="flex items-center gap-1.5"><span className={cn("h-1.5 w-4 rounded-full", pct != null && bandOf(pct) === x ? "bg-signal" : x.cls)} />{x.label}</div>)}
         </div>
       </div>
     </div>
@@ -61,16 +61,17 @@ export function CashFlowBody({ pct, cash, realized, billed, note, dark = true }:
   return (
     <div className={cn(dark && "invert-scope", "grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-4")}>
       <BandGauge pct={pct} />
-      <div className="min-w-0 space-y-2">
+      <div className="min-w-0 space-y-1.5">
         <div>
-          <p className={cn("font-display text-3xl font-semibold leading-none tabular-nums", (pct ?? 0) < 0 && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p>
-          <p className={cn("mt-1 text-sm font-semibold tabular-nums", cash < 0 && "text-destructive")}>{brlK(cash)}</p>
-          <p className="text-[10px] text-muted-foreground">{note}</p>
+          <p className={cn("text-3xl font-medium leading-none tabular-nums", (pct ?? 0) < 0 && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p>
+          <p className={cn("mt-1 text-sm font-medium tabular-nums", cash < 0 && "text-destructive")}>{brlK(cash)}</p>
+          <p className="text-[11px] text-muted-foreground">{note}</p>
         </div>
-        <div className="grid grid-cols-3 gap-x-2 text-[10px] leading-tight text-muted-foreground">
-          <div><p>Realizado</p><p className="font-semibold tabular-nums text-foreground">{brlK(realized)}</p></div>
-          <div><p>Faturado</p><p className="font-semibold tabular-nums text-foreground">{brlK(billed)}</p></div>
-          <div title="Realizado − faturado: o que já foi feito e ainda não virou nota (negativo = faturado antes de realizar)"><p>A faturar</p><p className={cn("font-semibold tabular-nums", toBill < 0 ? "text-muted-foreground" : "text-foreground")}>{brlK(toBill)}</p></div>
+        {/* Uma linha por valor (rótulo à esquerda, valor à direita): cabe sem quebrar com a Barlow normal. */}
+        <div className="max-w-56 space-y-0.5 text-[11px] leading-4 text-muted-foreground">
+          <p className="flex justify-between gap-3"><span>Realizado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(realized)}</span></p>
+          <p className="flex justify-between gap-3"><span>Faturado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(billed)}</span></p>
+          <p className="flex justify-between gap-3" title="Realizado − faturado: o que já foi feito e ainda não virou nota (negativo = faturado antes de realizar)"><span>A faturar</span><span className={cn("whitespace-nowrap font-medium tabular-nums", toBill < 0 ? "text-muted-foreground" : "text-foreground")}>{brlK(toBill)}</span></p>
         </div>
       </div>
     </div>
@@ -94,7 +95,7 @@ export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em ped
     <div className="space-y-1">
       <p className="flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground">
         <span>Andamento{progressNote ? ` · ${progressNote}` : ""}</span>
-        <b className="font-display text-sm font-semibold tabular-nums text-foreground"><CountUp value={`${Math.round(pr)}%`} /></b>
+        <b className="text-sm font-medium tabular-nums text-foreground"><CountUp value={`${Math.round(pr)}%`} /></b>
       </p>
       <div className="h-1.5 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-foreground" style={{ width: `${pr}%` }} /></div>
     </div>
@@ -102,10 +103,10 @@ export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em ped
   return (
     <div className="grid h-full w-full grid-cols-2 items-center gap-3">
       <div className={cn("min-w-0 space-y-1.5", (filter || pr != null) && "-mt-3")}>
-        <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={brlK(ordered)} /></p><p className="text-[11px] text-muted-foreground">{orderedNote} · {ordered ? `${Math.round((billedToDate / ordered) * 100)}% faturado` : "—"}</p></div>
+        <div><p className="text-2xl font-medium tabular-nums"><CountUp value={brlK(ordered)} /></p><p className="text-[11px] text-muted-foreground">{orderedNote} · {ordered ? `${Math.round((billedToDate / ordered) * 100)}% faturado` : "—"}</p></div>
         <div className="flex gap-4">
-          <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(billedToDate)} /></p><p className="text-[11px] text-muted-foreground">faturado deles</p></div>
-          <div><p className="font-display text-base font-semibold tabular-nums"><CountUp value={brlK(ordered - billedToDate)} /></p><p className="text-[11px] text-muted-foreground">em aberto</p></div>
+          <div><p className="text-base font-medium tabular-nums"><CountUp value={brlK(billedToDate)} /></p><p className="text-[11px] text-muted-foreground">faturado deles</p></div>
+          <div><p className="text-base font-medium tabular-nums"><CountUp value={brlK(ordered - billedToDate)} /></p><p className="text-[11px] text-muted-foreground">em aberto</p></div>
         </div>
         {progressLine && (onProgress
           ? <button type="button" onClick={onProgress} title="Clique para alterar o andamento do serviço" className="block w-full rounded-md pt-1 text-left outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring">{progressLine}</button>
@@ -128,21 +129,21 @@ export function HoursBody({ n, e, top, topLabel, fill }: { n: number; e: number;
     <div className={fill ? "flex min-h-0 flex-1 flex-col gap-3" : "space-y-2.5"}>
       <div>
         <div className="flex items-end justify-between">
-          <div><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={n + e ? `${Math.round((e / (n + e)) * 100)}%` : "—"} /></p><p className="text-[11px] text-muted-foreground">das horas são extras</p></div>
+          <div><p className="text-2xl font-medium tabular-nums"><CountUp value={n + e ? `${Math.round((e / (n + e)) * 100)}%` : "—"} /></p><p className="text-[11px] text-muted-foreground">das horas são extras</p></div>
           <div className="flex gap-4 text-right text-[11px]">
-            <div><p className="font-semibold tabular-nums text-foreground">{hrs(n)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground/25" />normais</p></div>
-            <div><p className="font-semibold tabular-nums text-foreground">{hrs(e)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground" />extras</p></div>
+            <div><p className="font-medium tabular-nums text-foreground">{hrs(n)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground/25" />normais</p></div>
+            <div><p className="font-medium tabular-nums text-foreground">{hrs(e)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground" />extras</p></div>
           </div>
         </div>
         <HourBar n={n} e={e} className={cn("mt-2", fill ? "h-3.5" : "h-2.5")} />
       </div>
       <div className={cn(fill && "flex min-h-0 flex-1 flex-col")}>
-        <p className="mb-1.5 text-[10px] uppercase tracking-wide text-muted-foreground">{topLabel}</p>
+        <p className="mb-1.5 text-[11px] text-muted-foreground">{topLabel}</p>
         <div className={cn("grid grid-cols-3 gap-2", fill && "min-h-0 flex-1 auto-rows-fr")}>
           {shown.map((c, i) => (
             <div key={c.name} className={cn("min-w-0 rounded-lg bg-muted/50 px-2 py-1.5", fill && "flex flex-col justify-center px-3 py-2")} title={`${c.name}: ${hrs(c.e)} extras de ${hrs(c.n + c.e)}`}>
-              <p className="truncate text-[10px] font-medium">{c.name}</p>
-              <p className={cn("font-display font-semibold tabular-nums", fill ? "text-lg" : "text-sm")}>{hrs(c.e)} <span className="text-[9px] font-normal text-muted-foreground">{Math.round((c.e / Math.max(1, c.n + c.e)) * 100)}%</span></p>
+              <p className="truncate text-[11px] font-medium">{c.name}</p>
+              <p className={cn("font-medium tabular-nums", fill ? "text-lg" : "text-sm")}>{hrs(c.e)} <span className="text-[11px] font-normal text-muted-foreground">{Math.round((c.e / Math.max(1, c.n + c.e)) * 100)}%</span></p>
               <HourBar n={c.n} e={c.e} className={cn("mt-1", fill ? "h-1.5" : "h-1")} delay={i * 90} />
             </div>
           ))}
@@ -172,21 +173,24 @@ const GAUGE_BANDS = [
   { from: MARGIN_GOAL, to: 35, label: `Na meta · ${MARGIN_GOAL}–35%`, cls: "bg-foreground/75", stroke: "stroke-foreground/75" },
   { from: 35, to: GAUGE_MAX, label: "Ótima · > 35%", cls: "bg-foreground", stroke: "stroke-foreground" },
 ];
+/** Faixa do medidor onde o valor cai (abaixo de 0 = Crítica; acima do máximo = Ótima). */
+const bandOf = (pct: number) => GAUGE_BANDS.find((b) => pct < b.to) ?? GAUGE_BANDS[GAUGE_BANDS.length - 1]!;
 /** Medidor de ponteiro moderno (gauge do Excel repaginado): faixas arredondadas com respiro, agulha fina e valor no centro. */
 export function BandGauge({ pct }: { pct: number | null }) {
   const cx = 80, cy = 78, r = 60;
   const pt = (v: number, rr: number) => { const a = Math.PI * (1 - Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX); return [cx + rr * Math.cos(a), cy - rr * Math.sin(a)] as const; };
   const arc = (a: number, b: number) => { const [x1, y1] = pt(a, r), [x2, y2] = pt(b, r); return `M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}`; };
   const v = pct ?? 0;
+  const on = pct == null ? null : bandOf(pct);
   const ang = -90 + (Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX) * 180;
   return (
     <div className="relative">
       <svg viewBox="0 0 160 92" className="h-[8.75rem] w-auto overflow-visible">
-        {GAUGE_BANDS.map((b, i) => <path key={b.label} d={arc(b.from + 1.6, b.to - 1.6)} pathLength={1} fill="none" strokeWidth="11" strokeLinecap="round" className={cn("ov-draw", b.stroke)} style={{ animationDelay: `${i * 140}ms` }} />)}
+        {GAUGE_BANDS.map((b, i) => <path key={b.label} d={arc(b.from + 1.6, b.to - 1.6)} pathLength={1} fill="none" strokeWidth="11" strokeLinecap="round" className={cn("ov-draw", b === on ? "stroke-signal" : b.stroke)} style={{ animationDelay: `${i * 140}ms` }} />)}
         {Array.from({ length: 26 }, (_, i) => i * 2).map((t) => { const [x1, y1] = pt(t, r - 11), [x2, y2] = pt(t, r - (t % 10 ? 14 : 17)); return <line key={t} x1={x1} y1={y1} x2={x2} y2={y2} className="stroke-foreground/30" strokeWidth={t % 10 ? 0.6 : 1} />; })}
         {[0, 10, MARGIN_GOAL, 35, GAUGE_MAX].map((t) => { const [x, y] = pt(t, r + 12); return <text key={t} x={x} y={y + 2} textAnchor="middle" className="fill-muted-foreground text-[6.5px]">{t}%</text>; })}
         <g className="gauge-needle" style={{ transform: `rotate(${ang}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
-          <line x1={cx} y1={cy} x2={cx} y2={cy - r + 6} className="stroke-foreground" strokeWidth="2" strokeLinecap="round" />
+          <line x1={cx} y1={cy} x2={cx} y2={cy - r + 6} className={pct == null ? "stroke-foreground" : "stroke-signal"} strokeWidth="2" strokeLinecap="round" />
         </g>
         <circle cx={cx} cy={cy} r="5.5" className="fill-background stroke-foreground" strokeWidth="2" />
       </svg>
