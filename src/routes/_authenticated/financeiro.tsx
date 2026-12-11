@@ -223,7 +223,8 @@ function Overview() {
               <div className="min-h-0 flex-1 overflow-auto px-1 pb-2">
                 <table className="w-full table-fixed text-sm">
                   <colgroup>
-                    <col className="w-[24rem]" /><col /><col /><col /><col className="w-[12rem]" /><col /><col /><col /><col />
+                    {/* As três colunas de barra (Porcentagem faturada, composição das despesas, Andamento) têm sempre a mesma largura. */}
+                    <col className="w-[20%]" /><col /><col className="w-[13%]" /><col /><col className="w-[13%]" /><col /><col /><col className="w-[13%]" /><col />
                   </colgroup>
                   <thead className="sticky top-0 z-10 bg-card text-[13px] text-muted-foreground">
                     <tr className="h-10 border-b">
