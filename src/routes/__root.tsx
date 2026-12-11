@@ -4,17 +4,19 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { THEME_BOOT_SCRIPT } from "@/components/nav/theme-toggle";
+import splashSvg from "@/assets/ab5-hub-splash.svg?raw";
 import { createPreloadRecoveryHandler } from "@/lib/route-preload-recovery";
 import { deferAuthRefresh } from "@/lib/login-request";
 
@@ -94,7 +96,6 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
     meta: [
-      { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       // O sistema é em português: sem isso o Chrome achava que era inglês e o tradutor automático alterava o texto
       // da página por baixo do React, quebrando telas ("This page didn't load"), sobretudo no Chrome.
@@ -116,10 +117,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         rel: "stylesheet",
         href: "https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap",
       },
-      { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
+      { rel: "icon", type: "image/svg+xml", href: "/favicon.svg?v=hub1" },
       // App instalável (necessário para notificação push no iPhone: Compartilhar › Adicionar à Tela de Início).
       { rel: "manifest", href: "/manifest.webmanifest" },
-      { rel: "apple-touch-icon", href: "/icon-180.png" },
+      { rel: "apple-touch-icon", href: "/icon-180.png?v=hub1" },
     ],
   }),
 
@@ -129,14 +130,61 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
+/* Estilo crítico da abertura: vem antes do CSS do app, então a primeira pintura já é a abertura no tema certo
+ * (nunca tela branca). Enquanto a abertura está na tela, html/body usam o fundo dela; quando ela sai,
+ * <html data-booted> devolve o fundo ao CSS do app (--background). */
+const SPLASH_CSS = `:root{--splash-bg:#f6f6f4;--splash-ink:#141414;--splash-red:#f5121f}:root.dark{--splash-bg:#0a0a0a;--splash-ink:#ededed;--splash-red:#f5121f}html:not([data-booted]),html:not([data-booted]) body{background:var(--splash-bg)}#ab5-splash{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:var(--splash-bg);transition:opacity 300ms cubic-bezier(0.22,1,0.36,1)}#ab5-splash svg{width:min(56vw,420px);height:min(56vw,420px)}#ab5-splash.leaving{opacity:0;pointer-events:none}`;
+
+/* Com movimento reduzido, a abertura já nasce no quadro final (roda antes do JS do app). */
+const SPLASH_REDUCED = `<script>try{if(matchMedia("(prefers-reduced-motion: reduce)").matches){var s=document.currentScript.previousElementSibling;s.pauseAnimations();s.setCurrentTime(10)}}catch(e){}</script>`;
+
+/** Abertura AB5 → HUB: só no carregamento completo da página (a navegação pelo menu não a mostra de novo).
+ *  Sai quando a animação terminou (3,1 s desde o início da página) e a rota está pronta; no máximo 10 s. */
+function SplashOverlay() {
+  const ready = useRouterState({ select: (s) => s.status === "idle" && !s.isLoading });
+  const [phase, setPhase] = useState<"visible" | "leaving" | "gone">("visible");
+  const [minDone, setMinDone] = useState(false);
+
+  useEffect(() => {
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    const svg = document.querySelector<SVGSVGElement>("#ab5-splash svg");
+    if (reduce && svg) { svg.pauseAnimations(); svg.setCurrentTime(10); }
+    // Relógio do próprio SVG: ele começa quando o HTML chega (não na navegação), então a saída nunca corta o fim.
+    const elapsed = Math.min(performance.now(), svg ? svg.getCurrentTime() * 1000 : Infinity);
+    const min = setTimeout(() => setMinDone(true), reduce ? 600 : Math.max(0, 3100 - elapsed));
+    const safety = setTimeout(() => setPhase((p) => (p === "visible" ? "leaving" : p)), 10000);
+    return () => { clearTimeout(min); clearTimeout(safety); };
+  }, []);
+
+  useEffect(() => {
+    if (minDone && ready) setPhase((p) => (p === "visible" ? "leaving" : p));
+  }, [minDone, ready]);
+
+  useEffect(() => {
+    if (phase !== "leaving") return;
+    document.documentElement.setAttribute("data-booted", "");
+    const t = setTimeout(() => setPhase("gone"), 300);
+    return () => clearTimeout(t);
+  }, [phase]);
+
+  if (phase === "gone") return null;
+  return (
+    <div id="ab5-splash" aria-hidden="true" className={phase === "leaving" ? "leaving" : undefined}
+      dangerouslySetInnerHTML={{ __html: splashSvg + SPLASH_REDUCED }} />
+  );
+}
+
 function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR" translate="no" suppressHydrationWarning>
       <head>
-        <HeadContent />
+        <meta charSet="utf-8" />
         <script dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }} />
+        <style dangerouslySetInnerHTML={{ __html: SPLASH_CSS }} />
+        <HeadContent />
       </head>
       <body>
+        <SplashOverlay />
         {children}
         <Scripts />
       </body>
