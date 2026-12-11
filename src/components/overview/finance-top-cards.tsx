@@ -42,7 +42,7 @@ export function MarginBody({ pct, margin, note, dark = true }: { pct: number | n
       <div className="min-w-0 space-y-2">
         <div><p className={cn("text-3xl font-medium leading-none tabular-nums", (pct ?? 0) < 0 && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p><p className="mt-1 text-sm font-medium tabular-nums">{brlK(margin)}</p><p className="text-[11px] text-muted-foreground">{note}</p></div>
         <div className="grid grid-cols-2 gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
-          {GAUGE_BANDS.map((x) => <div key={x.label} className="flex items-center gap-1.5"><span className={cn("h-1.5 w-4 rounded-full", pct != null && bandOf(pct) === x ? "bg-signal" : x.cls)} />{x.label}</div>)}
+          {GAUGE_BANDS.map((x) => <div key={x.label} className="flex items-center gap-1.5"><span className={cn("h-1.5 w-4 rounded-full", x.cls)} />{x.label}</div>)}
         </div>
       </div>
     </div>
@@ -173,24 +173,21 @@ const GAUGE_BANDS = [
   { from: MARGIN_GOAL, to: 35, label: `Na meta · ${MARGIN_GOAL}–35%`, cls: "bg-foreground/75", stroke: "stroke-foreground/75" },
   { from: 35, to: GAUGE_MAX, label: "Ótima · > 35%", cls: "bg-foreground", stroke: "stroke-foreground" },
 ];
-/** Faixa do medidor onde o valor cai (abaixo de 0 = Crítica; acima do máximo = Ótima). */
-const bandOf = (pct: number) => GAUGE_BANDS.find((b) => pct < b.to) ?? GAUGE_BANDS[GAUGE_BANDS.length - 1]!;
 /** Medidor de ponteiro moderno (gauge do Excel repaginado): faixas arredondadas com respiro, agulha fina e valor no centro. */
 export function BandGauge({ pct }: { pct: number | null }) {
   const cx = 80, cy = 78, r = 60;
   const pt = (v: number, rr: number) => { const a = Math.PI * (1 - Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX); return [cx + rr * Math.cos(a), cy - rr * Math.sin(a)] as const; };
   const arc = (a: number, b: number) => { const [x1, y1] = pt(a, r), [x2, y2] = pt(b, r); return `M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}`; };
   const v = pct ?? 0;
-  const on = pct == null ? null : bandOf(pct);
   const ang = -90 + (Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX) * 180;
   return (
     <div className="relative">
       <svg viewBox="0 0 160 92" className="h-[8.75rem] w-auto overflow-visible">
-        {GAUGE_BANDS.map((b, i) => <path key={b.label} d={arc(b.from + 1.6, b.to - 1.6)} pathLength={1} fill="none" strokeWidth="11" strokeLinecap="round" className={cn("ov-draw", b === on ? "stroke-signal" : b.stroke)} style={{ animationDelay: `${i * 140}ms` }} />)}
+        {GAUGE_BANDS.map((b, i) => <path key={b.label} d={arc(b.from + 1.6, b.to - 1.6)} pathLength={1} fill="none" strokeWidth="11" strokeLinecap="round" className={cn("ov-draw", b.stroke)} style={{ animationDelay: `${i * 140}ms` }} />)}
         {Array.from({ length: 26 }, (_, i) => i * 2).map((t) => { const [x1, y1] = pt(t, r - 11), [x2, y2] = pt(t, r - (t % 10 ? 14 : 17)); return <line key={t} x1={x1} y1={y1} x2={x2} y2={y2} className="stroke-foreground/30" strokeWidth={t % 10 ? 0.6 : 1} />; })}
         {[0, 10, MARGIN_GOAL, 35, GAUGE_MAX].map((t) => { const [x, y] = pt(t, r + 12); return <text key={t} x={x} y={y + 2} textAnchor="middle" className="fill-muted-foreground text-[6.5px]">{t}%</text>; })}
         <g className="gauge-needle" style={{ transform: `rotate(${ang}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
-          <line x1={cx} y1={cy} x2={cx} y2={cy - r + 6} className={pct == null ? "stroke-foreground" : "stroke-signal"} strokeWidth="2" strokeLinecap="round" />
+          <line x1={cx} y1={cy} x2={cx} y2={cy - r + 6} className="stroke-foreground" strokeWidth="2" strokeLinecap="round" />
         </g>
         <circle cx={cx} cy={cy} r="5.5" className="fill-background stroke-foreground" strokeWidth="2" />
       </svg>

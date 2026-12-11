@@ -34,7 +34,6 @@
   --color-info: var(--info);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
-  --color-signal: var(--signal);
   --color-warning-foreground: var(--warning-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
@@ -407,8 +406,6 @@
 
 /* Inverte as cores do tema dentro de um quadro escuro (ex.: mosaico da Equipe no dashboard de Funcionários). */
 :root { --ink: var(--foreground); --paper: var(--background); }
-/* Amarelo de sinalização: foco (no máximo ~10% da tela); nunca como cor de texto sobre fundo claro. */
-:root { --signal: oklch(0.84 0.16 88); }
 .invert-scope {
   --foreground: var(--paper); --background: var(--ink); --card: var(--ink); --popover: var(--ink); --popover-foreground: var(--paper);
   --muted: color-mix(in oklab, var(--paper) 12%, var(--ink));
