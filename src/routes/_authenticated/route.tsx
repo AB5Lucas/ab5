@@ -1,6 +1,6 @@
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
-import { memo, useEffect, useRef, type ReactNode } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, User2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -92,6 +92,32 @@ function AuthenticatedLayout() {
     if (first) navigate({ to: (first.to ?? first.url) as never, replace: true });
   }, [isMobile, accessLoading, pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Menu superior: em telas menores o cabeçalho inteiro (nome do sistema, menu, usuário) encolhe na mesma proporção,
+  // em vez de cortar ou esconder partes. Mede o que cada parte precisa em tamanho normal e aplica CSS zoom.
+  const headerRef = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    const h = headerRef.current;
+    if (!h) return;
+    if (!top || isMobile) { h.style.zoom = ""; return; }
+    let raf = 0;
+    const fit = () => {
+      h.style.zoom = "";
+      const [left, , right] = [...h.children] as HTMLElement[];
+      const natural = (el: HTMLElement | undefined) => { if (!el) return 0; const w = el.style.width; el.style.width = "max-content"; const n = el.offsetWidth; el.style.width = w; return n; };
+      const menu = h.querySelector<HTMLElement>('[role="menubar"]')?.scrollWidth ?? 0;
+      // Menu centralizado: as duas laterais ocupam o tamanho da maior; + espaços entre as colunas e margens.
+      const need = 2 * Math.max(natural(left), natural(right)) + menu + 2 * 12 + 2 * 12 + 8;
+      const z = Math.min(1, h.clientWidth / need);
+      if (z < 0.995) h.style.zoom = String(Math.max(0.5, z));
+    };
+    const later = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(fit); };
+    fit();
+    window.addEventListener("resize", later);
+    const bar = h.querySelector<HTMLElement>('[role="menubar"]');
+    const ro = new ResizeObserver(later); if (bar) ro.observe(bar);
+    return () => { cancelAnimationFrame(raf); window.removeEventListener("resize", later); ro.disconnect(); };
+  }, [top, isMobile, accessLoading]);
+
   async function handleSignOut() {
     await queryClient.cancelQueries();
     queryClient.clear();
@@ -124,13 +150,13 @@ function AuthenticatedLayout() {
         <MenuSearchM />
         <div className={`flex min-w-0 flex-1 flex-col ${rail ? "pb-20 md:pb-0" : ""}`}>
           {/* Cabeçalho de vidro (mesmo liquid glass do menu) na largura toda; a página rola por baixo. */}
-          <header className={`liquid-glass liquid-glass-bar sticky top-0 z-30 flex h-14 items-center gap-3 px-3 ${rail && !top ? "md:pl-20" : ""} ${top ? "md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]" : ""}`}>
+          <header ref={headerRef} className={`liquid-glass liquid-glass-bar sticky top-0 z-30 flex h-14 items-center gap-3 px-3 ${rail && !top ? "md:pl-20" : ""} ${top ? "md:grid md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]" : ""}`}>
             <div className="flex min-w-0 items-center gap-3">
             {!rail && <SidebarTrigger />}
             {isForeman ? (
               <span className="font-display text-sm uppercase tracking-widest">Relatório Diário</span>
             ) : (
-              <Link to="/programacao/diaria" className="font-display text-sm uppercase tracking-widest">
+              <Link to="/programacao/diaria" className="whitespace-nowrap font-display text-sm uppercase tracking-widest">
                 Programação Operacional
               </Link>
             )}

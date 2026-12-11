@@ -4,10 +4,11 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 const REF_H = 997;
 const MIN_W = 1280;
 const CHROME_H = 104; // cabeçalho + margens (6,5rem), como antes
+const BOTTOM = 24; // margem de baixo da página (p-6)
 
 /**
- * Mostra o dashboard sempre com o mesmo desenho da tela de referência,
- * aumentando ou diminuindo tudo para caber na tela sem rolar.
+ * Mostra o dashboard sempre com o mesmo desenho da tela de referência, só que maior ou menor:
+ * tudo (quadros, letras, gráficos) muda na mesma proporção da tela, sem rolar e sem cortar conteúdo.
  * Em telas pequenas (< 1024 px) volta ao layout normal empilhado.
  */
 export function FitScreen({ children }: { children: ReactNode }) {
@@ -21,17 +22,12 @@ export function FitScreen({ children }: { children: ReactNode }) {
       if (window.innerWidth < 1024) return setFit(null);
       const availW = el.clientWidth;
       const h = REF_H - CHROME_H;
-      const availH = window.innerHeight - CHROME_H;
-      // Altura manda (sem rolar); a largura sempre preenche a tela toda.
-      // Largura mínima virtual de 1280 px: em telas estreitas tudo encolhe em vez de espremer as colunas.
-      const raw = Math.max(0.5, Math.min(1.6, availH / h, availW / MIN_W));
-      // Telas menores (ex.: 1366 × 768) encolhem menos que a proporção pura, para a letra não ficar miúda:
-      // a escala sobe (raiz 0,55) e o desenho ganha uma altura virtual menor, que os quadros dividem entre si.
-      // Na tela de referência (escala ~1) quase nada muda.
-      const scale = raw < 1 ? Math.min(1, raw ** 0.55) : raw;
-      const vh = raw < 1 ? Math.min(h, availH / scale) : h;
-      const w = availW / scale;
-      setFit({ scale, w, h: vh, ml: 0 });
+      // Espaço real abaixo do cabeçalho (que também encolhe com a tela) menos a margem de baixo da página.
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      const availH = window.innerHeight - (top > 0 ? top + BOTTOM : CHROME_H);
+      // Proporcional: a altura manda (sem rolar); largura mínima virtual de 1280 px para as colunas não espremerem.
+      const scale = Math.max(0.4, Math.min(1.6, availH / h, availW / MIN_W));
+      setFit({ scale, w: availW / scale, h: Math.max(h, availH / scale), ml: 0 });
     };
     update();
     const ro = new ResizeObserver(update);

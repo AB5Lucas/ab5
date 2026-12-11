@@ -74,10 +74,12 @@ export function TopMenu() {
     const root = rootRef.current, panel = panelRef.current;
     if (!btn || !root || !panel) return;
     const r = root.getBoundingClientRect(), br = btn.getBoundingClientRect();
-    const w = panel.offsetWidth;
+    // Cabeçalho com zoom (telas menores): medidas da tela ÷ zoom = medidas do layout.
+    const z = root.offsetWidth ? r.width / root.offsetWidth : 1;
+    const w = panel.offsetWidth * z;
     let x = br.left + br.width / 2 - w / 2;
     x = Math.max(8, Math.min(x, window.innerWidth - w - 8));
-    setPanelX(x - r.left);
+    setPanelX((x - r.left) / z);
   }, [shown?.label]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (isMobile) return null;
