@@ -44,7 +44,8 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
     try {
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array", cellDates: true });
       const raw = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]!]!, { defval: "" });
-      const parsed = raw.map(catalogRowFromSheet).filter((r) => r.name);
+      // Categoria não vem da planilha: mantém a do item já cadastrado (pelo código) para a importação não apagá-la.
+      const parsed = raw.map(catalogRowFromSheet).filter((r) => r.name).map((r) => ({ ...r, category: (r.code && (items.data ?? []).find((i) => i.code === r.code)?.category) || "" }));
       const bad = parsed.filter((r) => r.is_epi && !r.ca_number);
       if (!parsed.length) throw new Error("Nenhuma linha com Nome/Descrição");
       const { data, error } = await sb.rpc("alm_items_import", { _rows: parsed.filter((r) => !(r.is_epi && !r.ca_number)) });
@@ -54,8 +55,8 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
     } catch (e) { toast.error((e as Error).message); } finally { if (file.current) file.current.value = ""; }
   }
   function template() {
-    const ws = XLSX.utils.aoa_to_sheet([["Código", "Descrição", "Unidade", "Categoria", "Tipo", "CA", "Validade CA", "Troca (dias)", "Estoque mínimo", "Custo unitário"],
-      ["EPI-001", "Luva nitrílica", "PAR", "Proteção das mãos", "EPI", "12345", "31/12/2027", 30, 20, 4.5], ["FER-001", "Furadeira de impacto", "UN", "Elétricas", "Ferramenta", "", "", "", 2, 350]]);
+    const ws = XLSX.utils.aoa_to_sheet([["Código", "Descrição", "Unidade", "Tipo", "CA", "Validade CA", "Troca (dias)", "Estoque mínimo", "Custo unitário"],
+      ["EPI-001", "Luva nitrílica", "PAR", "EPI", "12345", "31/12/2027", 30, 20, 4.5], ["FER-001", "Furadeira de impacto", "UN", "Ferramenta", "", "", "", 2, 350]]);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Itens"); XLSX.writeFile(wb, "modelo-catalogo-almoxarifado.xlsx");
   }
 

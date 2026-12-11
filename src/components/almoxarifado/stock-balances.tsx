@@ -81,11 +81,13 @@ function ConfigDialog({ wh, item, onClose }: { wh: string; item: string; onClose
 
 function ImportDialog({ onClose }: { onClose: () => void }) {
   const [wh, setWh] = useState(""); const file = useRef<HTMLInputElement>(null);
-  const act = useStockAction();
+  const act = useStockAction(); const items = useAlmItems();
   async function load(f: File) {
     try {
       const wb = XLSX.read(await f.arrayBuffer(), { type: "array" });
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]!]!, { defval: "" }).map(stockRowFromSheet).filter((r) => r.code || r.name);
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(wb.Sheets[wb.SheetNames[0]!]!, { defval: "" }).map(stockRowFromSheet).filter((r) => r.code || r.name)
+        // Sem custo na planilha = custo médio cadastrado no item (senão a entrada entraria a R$ 0 e derrubaria o médio).
+        .map((r) => r.unit_cost != null ? r : { ...r, unit_cost: Number((items.data ?? []).find((i) => (r.code && i.code === r.code) || (!r.code && i.name.toLowerCase() === r.name.toLowerCase()))?.avg_cost ?? 0) });
       if (!rows.length) throw new Error("Nenhuma linha com Código ou Descrição");
       const res = await act.mutateAsync({ fn: "alm_stock_import", args: { _wh: wh, _rows: rows } }) as { ok: number; missing: string[] };
       toast.success(`${res.ok} linha(s) importada(s)`);
@@ -94,11 +96,11 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
     } catch (e) { toast.error((e as Error).message); } finally { if (file.current) file.current.value = ""; }
   }
   function template() {
-    const ws = XLSX.utils.aoa_to_sheet([["Código", "Descrição", "Quantidade", "Custo unitário", "Mínimo", "Localização"], ["EPI-001", "Luva nitrílica", 100, 4.5, 20, "A-01-1"]]);
+    const ws = XLSX.utils.aoa_to_sheet([["Código", "Quantidade"], ["EPI-001", 100]]);
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Saldo"); XLSX.writeFile(wb, "modelo-saldo-inicial.xlsx");
   }
   return <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent className="max-w-md">
-    <DialogHeader><DialogTitle>Importar saldo inicial</DialogTitle><DialogDescription>Planilha com Código ou Descrição (do catálogo), Quantidade, Custo unitário, Mínimo e Localização. Cada linha vira uma entrada no histórico.</DialogDescription></DialogHeader>
+    <DialogHeader><DialogTitle>Importar saldo inicial</DialogTitle><DialogDescription>Planilha com Código e Quantidade (a mesma do Exportar). O custo vem do cadastro do item; Custo unitário, Mínimo e Localização são opcionais. Cada linha vira uma entrada no histórico.</DialogDescription></DialogHeader>
     <WarehousePick value={wh} onChange={setWh} />
     <input ref={file} type="file" accept=".xlsx,.xls,.csv" hidden onChange={(e) => e.target.files?.[0] && load(e.target.files[0])} />
     <DialogFooter className="gap-2"><Button variant="ghost" onClick={template}><Download className="h-4 w-4" />Modelo</Button>
@@ -120,9 +122,13 @@ export function BalancesTab() {
       && (!onlyLow || isBelowMin(s, it)) && matches(`${it.code ?? ""} ${it.name} ${it.category ?? ""} ${locCode.get(s.location_id ?? "") ?? ""}`, text);
   }).sort((a, b) => (whName.get(a.warehouse_id) ?? "").localeCompare(whName.get(b.warehouse_id) ?? "") || (itemMap.get(a.item_id)?.name ?? "").localeCompare(itemMap.get(b.item_id)?.name ?? ""));
   const total = rows.reduce((s, r) => s + Number(r.qty) * Number(itemMap.get(r.item_id)?.avg_cost ?? 0), 0);
+  // Só Código e Quantidade: é o que basta para dar entrada ou saída (o custo vem do cadastro do item). Cabeçalho sempre sai, mesmo sem saldo.
   function exportXlsx() {
-    const ws = XLSX.utils.json_to_sheet(rows.map((s) => { const it = itemMap.get(s.item_id)!; return { Almoxarifado: whName.get(s.warehouse_id), "Código": it.code ?? "", Item: it.name, Tipo: KIND_LABEL[it.kind as ItemKind], Unidade: it.unit,
-      Saldo: Number(s.qty), "Mínimo": effectiveMin(s, it) || "", "Custo médio": Number(it.avg_cost), Valor: Number(s.qty) * Number(it.avg_cost), "Localização": locCode.get(s.location_id ?? "") ?? "" }; }));
+    // Sem saldo no filtro: sai o catálogo (itens ativos com código) com a quantidade em branco, para preencher.
+    const body = rows.length ? rows.map((s) => [itemMap.get(s.item_id)?.code ?? "", Number(s.qty)])
+      : (items.data ?? []).filter((i) => i.active && i.code && (!kindF.length || kindF.includes(i.kind)) && matches(`${i.code} ${i.name} ${i.category ?? ""}`, text)).map((i) => [i.code!, ""]);
+    const ws = XLSX.utils.aoa_to_sheet([["Código", "Quantidade"], ...body]);
+    ws["!cols"] = [{ wch: 16 }, { wch: 12 }];
     const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, "Saldos"); XLSX.writeFile(wb, "saldos-almoxarifado.xlsx");
   }
   return <div className="space-y-3">

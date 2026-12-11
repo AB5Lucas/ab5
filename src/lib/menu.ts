@@ -142,7 +142,6 @@ const RAW_GROUPS: MenuGroup[] = [
       { title: "Requisições", url: "/almoxarifado/requisicoes", icon: ClipboardList },
       { title: "Estoque", url: "/almoxarifado/estoque", icon: Warehouse },
       { title: "Itens", url: "/almoxarifado/itens", icon: PackageSearch },
-      { title: "Ferramentas", url: "/almoxarifado/ferramentas", icon: Wrench },
       { title: "Entrega de EPI", url: "/almoxarifado/entrega-epi", icon: HardHat },
       { title: "Cadastros", url: "/almoxarifado/cadastros", icon: Settings },
     ],

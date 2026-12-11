@@ -111,7 +111,7 @@ export function catalogRowFromSheet(row: Record<string, unknown>) {
     code: str(get("codigo", "cod", "sku")),
     name: str(get("nome", "descricao", "item", "produto")),
     unit: str(get("unidade", "un", "und")).toUpperCase() || "UN",
-    category: str(get("categoria", "grupo")),
+    category: "", // a planilha não traz mais Categoria (pedido do usuário)
     is_epi: ["s", "sim", "x", "epi", "true", "1"].includes(epi) || !!ca,
     ca_number: ca,
     ca_valid_until,
