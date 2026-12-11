@@ -117,5 +117,5 @@ export function totvsRequesterMatches(login: string | null | undefined, fullName
 export const brDateTime = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
 
-/** Data (aaaa-mm-dd) de um instante em Brasília (data do PDF do pedido). */
+/** Data (aaaa-mm-dd) de um instante em Brasília. */
 export const spDate = (iso: string) => new Date(new Date(iso).getTime() - 3 * 3600_000).toISOString().slice(0, 10);

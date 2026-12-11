@@ -23,7 +23,7 @@ async function saveState(patch: Record<string, unknown>) {
 
 export type TotvsSyncResult = {
   ok: boolean; message: string; rows?: number | undefined; read_at?: string; file_modified_at?: string | null;
-  applied?: { imported: number; new: number; changed: number; orders: number; removed: number } | undefined; bought?: number;
+  applied?: { imported: number; new: number; changed: number; orders: number; removed: number; bought?: number } | undefined; bought?: number;
 };
 
 /**
@@ -74,7 +74,7 @@ export async function executeTotvsSync(c: Credentials, opts: { onlyIfChanged?: b
   const parts = [
     `${parsed.rows.length} linhas lidas`,
     a?.imported ? `${a.imported} SC(s) importada(s)` : "", a?.new ? `${a.new} item(ns) novo(s)` : "", a?.changed ? `${a.changed} alterado(s)` : "",
-    a?.orders ? `${a.orders} pedido(s)` : "", a?.removed ? `${a.removed} removido(s)` : "", bought ? `${bought} comprado(s) pelo PDF` : "",
+    a?.orders ? `${a.orders} pedido(s)` : "", a?.removed ? `${a.removed} removido(s)` : "", a?.bought ? `${a.bought} comprado(s)` : "", bought ? `${bought} PDF(s) de pedido anexado(s)` : "",
   ].filter(Boolean);
   const message = parts.join(" · ");
   await saveState({ last_read_at: readAt, file_modified_at: info.modified, row_count: parsed.rows.length, last_result: message, last_error: null, last_error_at: null });
@@ -122,15 +122,16 @@ async function orderFiles(year: number, c: Credentials, cache: Map<number, Drive
 }
 
 /**
- * Itens do TOTVS com pedido e ainda não COMPRADO (SC em Compras): procura o PDF do pedido na pasta de pedidos de
- * compras (ano atual e anterior) e, achando, marca COMPRADO com a data do PDF (criação do arquivo, em Brasília).
+ * Itens do TOTVS com pedido e sem PDF anexado (SC em Compras): procura o PDF do pedido na pasta de pedidos de
+ * compras (ano atual e anterior) e anexa ao item. A data da compra não vem do PDF: o item vira COMPRADO na data em que
+ * o pedido apareceu no relatório (totvs_apply_sync, migração 0282).
  */
 export async function markBoughtByPdf(c: Credentials): Promise<number> {
   const { data: items } = await db.from("purchase_request_items")
     .select("id, order_number, status, order_file_path, purchase_requests!inner(stage)")
     .not("totvs_item", "is", null).not("order_number", "is", null)
     .eq("purchase_requests.stage", "compras")
-    .or("status.not.in.(COMPRADO,ALMOXARIFADO,CANCELADO,RECUSADO),order_file_path.is.null")
+    .is("order_file_path", null)
     .limit(300);
   if (!items?.length) return 0;
   const year = Number(spDate(new Date().toISOString()).slice(0, 4));
