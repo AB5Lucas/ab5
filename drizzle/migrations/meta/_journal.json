@@ -1982,6 +1982,13 @@
       "when": 1796994478336,
       "tag": "0282_totvs_bought_by_report_date",
       "breakpoints": true
+    },
+    {
+      "idx": 283,
+      "version": "7",
+      "when": 1796998207839,
+      "tag": "0283_billing_saldo_work",
+      "breakpoints": true
     }
   ]
 }
