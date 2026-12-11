@@ -258,7 +258,7 @@ export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], total
       </div>
       <div className={cn("flex w-full flex-col border-t pt-3 md:border-l md:border-t-0 md:pt-0", large ? "gap-3 text-sm md:w-64 md:pl-6" : "gap-2 text-xs md:w-44 md:pl-4")}>
         <div>
-          <p className={cn("font-medium uppercase tracking-wider text-muted-foreground", large ? "text-xs" : "text-[10px]")}>{d0 ? d0.label : totalLabel}</p>
+          <p className={cn("font-medium text-muted-foreground", large ? "text-xs" : "text-[10px]")}>{d0 ? d0.label : totalLabel}</p>
           <p className={cn("font-display font-semibold tabular-nums", large ? "text-4xl" : "text-xl")}><CountUp value={format(vt + prize)} /></p>
         </div>
         <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className={cn("rounded-[3px] bg-foreground", large ? "h-3.5 w-3.5" : "h-2.5 w-2.5")} />{labels[0]}</span><b className={cn("tabular-nums", large && "font-display text-lg")}>{format(vt)}</b></p>

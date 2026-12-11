@@ -240,7 +240,7 @@ function FuelNotes() {
                   <TableCell className="whitespace-nowrap">{r.nf_number ?? "—"}{r.itemCount > 1 && <div className="text-muted-foreground" title="Mesmo XML, outro combustível">item {r.item_no} de {r.itemCount}</div>}</TableCell>
                   <TableCell className="whitespace-nowrap">
                     {r.plateShown ?? <span className="text-destructive">sem placa</span>}{r.plate_fix ? " *" : ""}
-                    {r.warnings.map((w) => <div key={w} className="max-w-48 whitespace-normal text-amber-600 dark:text-amber-400">⚠ {w}</div>)}
+                    {r.warnings.map((w) => <div key={w} className="max-w-48 whitespace-normal text-orange-600 dark:text-orange-400">{w}</div>)}
                   </TableCell>
                   <TableCell title={r.driver && titleCase(r.driver) !== r.driverShown ? `Na nota: ${r.driver}` : undefined}>{r.driverShown ?? "—"}{r.driver && r.driverShown && titleCase(r.driver) !== r.driverShown && <div className="text-muted-foreground">nota: {r.driver}</div>}</TableCell>
                   <TableCell>{r.vehicleLabel ?? (r.plateShown ? <span className="text-destructive">não cadastrado</span> : "—")}</TableCell>

@@ -209,7 +209,7 @@ function PhotoField({ ro, photos, status, onChange }: { ro: boolean; photos: Pho
               <a href={urls.data?.[p.path]} target="_blank" rel="noreferrer">
                 {urls.data?.[p.path] ? <img src={urls.data[p.path]} alt="Foto do andaime" className="h-20 w-full rounded-md border object-cover" /> : <div className="h-20 rounded-md border bg-muted" />}
               </a>
-              <div className="mt-0.5 text-[10px] leading-tight text-muted-foreground">{STRUCT_STATUS[p.status] ?? p.status} · {new Date(p.at).toLocaleDateString("pt-BR")}</div>
+              <div className="mt-0.5 text-[11px] leading-tight text-muted-foreground">{STRUCT_STATUS[p.status] ?? p.status} · {new Date(p.at).toLocaleDateString("pt-BR")}</div>
               {!ro && <button type="button" title="Remover" className="absolute right-1 top-1 rounded-full bg-background/80 p-0.5" onClick={() => onChange(photos.filter((x) => x.path !== p.path))}><X className="h-3 w-3" /></button>}
             </div>
           ))}

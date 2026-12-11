@@ -91,7 +91,7 @@ export function AlcadasPanel() {
                 className={cn("flex items-center gap-1.5 rounded-md border border-border bg-background px-2 py-1.5 text-sm", editor && "cursor-grab active:cursor-grabbing hover:bg-muted")}>
                 {editor && <GripVertical className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
                 <span className="min-w-0 flex-1 truncate">{u.full_name}</span>
-                {(blocksOf.get(u.id) ?? 0) > 0 && <span className="rounded bg-muted px-1.5 text-[10px] text-muted-foreground" title="Blocos em que a pessoa está">{blocksOf.get(u.id)}</span>}
+                {(blocksOf.get(u.id) ?? 0) > 0 && <span className="rounded bg-muted px-1.5 text-[11px] text-muted-foreground" title="Blocos em que a pessoa está">{blocksOf.get(u.id)}</span>}
               </div>
             ))}
             {!people.length && <p className="p-2 text-xs text-muted-foreground">Ninguém encontrado.</p>}

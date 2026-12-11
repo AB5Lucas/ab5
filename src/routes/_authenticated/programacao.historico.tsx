@@ -112,7 +112,7 @@ function Page() {
                   onClick={() => setOpen(isOpen ? null : s.id)}
                 >
                   <div>
-                    <p className="font-display text-sm font-semibold uppercase">{formatBR(s.schedule_date)}</p>
+                    <p className="font-display text-sm font-semibold">{formatBR(s.schedule_date)}</p>
                     <p className="text-xs text-muted-foreground">
                       {allocs.length} alocações · {byWork.size} obras
                     </p>

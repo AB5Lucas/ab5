@@ -312,7 +312,7 @@ function VehiclesTab() {
         </Table>
       </div>
       <section className="space-y-2">
-        <h2 className="font-display text-sm font-semibold uppercase tracking-wide">Restrições de circulação</h2>
+        <h2 className="font-display text-sm font-semibold">Restrições de circulação</h2>
         <div className="overflow-x-auto rounded-md border border-border">
           <Table className="text-xs">
             <TableHeader><TableRow><TableHead>Cidade</TableHead><TableHead>Dia</TableHead><TableHead>Finais de placa</TableHead><TableHead>Horários</TableHead></TableRow></TableHeader>

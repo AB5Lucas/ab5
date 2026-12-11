@@ -127,7 +127,7 @@ export function MultiFilter({
     <Popover onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <button type="button" disabled={disabled} aria-label={title} title={`${title}: ${known.map((o) => o.label).join(", ")}`}
-          className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-1 py-0.5 text-[9px] text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", className)}>
+          className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-1 py-0.5 text-[11px] text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", className)}>
           <Filter className="h-2.5 w-2.5 shrink-0" />
           <span className="tabular-nums">{mode === "show" ? `${known.length} de ${total}` : filtered ? `${known.length} de ${total}` : allLabel}{noun ? ` ${noun}` : ""}</span>
         </button>

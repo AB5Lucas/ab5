@@ -294,7 +294,7 @@ export function FleetMaintenancePage() {
           <TableBody>
             {rows.map((r) => (
               <TableRow key={r.id}>
-                <TableCell className="whitespace-nowrap font-medium">{r.label}{r.ownership === "alugado" && <Badge variant="secondary" className="ml-2 px-1.5 py-0 text-[10px]">Alugado</Badge>}</TableCell>
+                <TableCell className="whitespace-nowrap font-medium">{r.label}{r.ownership === "alugado" && <Badge variant="secondary" className="ml-2 px-1.5 py-0 text-[11px]">Alugado</Badge>}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.km ? r.km.toLocaleString("pt-BR", { maximumFractionDigits: 0 }) : "—"}</TableCell>
                 <TableCell className="text-right tabular-nums text-muted-foreground">{r.kmCost ? brl(r.kmCost) : "—"}</TableCell>
                 <TableCell className="text-right tabular-nums">{r.budget ? brl(r.budget) : "—"}</TableCell>

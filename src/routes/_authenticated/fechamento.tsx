@@ -461,7 +461,7 @@ function ManualSection({ r, kind, month, canWrite, auto }: { r: ClosingRow; kind
   return (
     <div className="space-y-3 border-t border-border pt-3">
       <div className="flex items-center justify-between">
-        <p className="font-display text-sm font-semibold uppercase tracking-wide">{isGeneral ? "Prêmios lançados" : "Lançamentos manuais"}</p>
+        <p className="font-display text-sm font-semibold">{isGeneral ? "Prêmios lançados" : "Lançamentos manuais"}</p>
         {canWrite && <Button size="sm" onClick={() => setEdit({ entry_date: isGeneral ? entryDateFor(month) : start, amount: 0, ...(isGeneral ? { description: "Prêmio geral" } : {}) })}><Plus className="h-4 w-4" /> Adicionar {label}</Button>}
       </div>
       {items.length > 0 && (

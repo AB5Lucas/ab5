@@ -55,7 +55,7 @@ function Page() {
 
       <div className="panel space-y-4 p-4">
         <div>
-          <h2 className="font-display text-lg uppercase tracking-wide">Feriados</h2>
+          <h2 className="font-display text-lg">Feriados</h2>
           <p className="text-sm text-muted-foreground">
             Feriado vale para todos (destacado na Programação, fora do Fechamento e com hora 100% no custo); exceções por cliente ajustam só aquele cliente.
           </p>
@@ -72,7 +72,7 @@ function Page() {
 function Stat({ label, value }: { label: string; value: number }) {
   return (
     <div className="panel p-4">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
       <p className="font-display text-3xl font-semibold"><CountUp value={value} /></p>
     </div>
   );

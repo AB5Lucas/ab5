@@ -346,7 +346,7 @@ function MaintCalendar({ ym, calFrom, calTo, range, today, maintDays, suggestion
                       <Button variant="ghost" key={dt} style={{ animationDelay: `${days.indexOf(dt) * 18}ms` }} aria-label={`Selecionar dia ${brDay(dt)}`} aria-pressed={selected === dt} onClick={() => onSelect(dt)} title={ev.length ? ev.map((e) => `${e.plate} · ${e.kind === "rev" ? "Revisão" : "Manutenção"}`).join("\n") : brDay(dt)}
                         className={cn("tile-snap h-full w-full min-w-0 items-stretch justify-start whitespace-normal flex min-h-0 flex-col gap-0.5 overflow-hidden rounded-md px-1 py-0.5 text-foreground hover:bg-foreground/10", selected === dt && "ring-2 ring-foreground bg-foreground/10", inMonth ? (sug.length ? "bg-foreground/[0.09] dark:bg-white/[0.11]" : "bg-muted/50") : "opacity-35",
                           inRange && "outline outline-1 outline-border", dt === today && "bg-foreground/10")}>
-                        <span className={cn("text-[10px] tabular-nums", dt === today ? "font-bold" : "text-muted-foreground")}>{Number(dt.slice(8, 10))}</span>
+                        <span className={cn("text-[10px] tabular-nums", dt === today ? "font-semibold" : "text-muted-foreground")}>{Number(dt.slice(8, 10))}</span>
                         {ev.slice(0, 2).map((e, i) => (
                           <span key={i} className={cn("truncate rounded px-1 text-[9px] font-semibold leading-tight", e.kind === "rev" ? "bg-foreground text-background" : "bg-foreground/20 text-foreground")}>{e.plate}</span>
                         ))}
@@ -445,7 +445,7 @@ function FuelConsumption({ rows }: { rows: any[] }) {
   return (
     <div className="flex h-full min-h-0 gap-6">
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="mb-2 grid grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_5rem] gap-4 border-b pb-1.5 pr-2 text-[10px] font-medium uppercase tracking-wide text-muted-foreground"><span>Placa</span><span>Consumo no período</span><span className="text-center">Litros</span><span className="text-center">Média km/L</span></div>
+        <div className="mb-2 grid grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_5rem] gap-4 border-b pb-1.5 pr-2 text-[10px] font-medium text-muted-foreground"><span>Placa</span><span>Consumo no período</span><span className="text-center">Litros</span><span className="text-center">Média km/L</span></div>
         <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-2">
           {vehicles.map((v, i) => (
             <div key={v.plate} className="ov-fade grid grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_5rem] items-center gap-4 text-xs" style={{ animationDelay: `${i * 50}ms` }}>
@@ -458,7 +458,7 @@ function FuelConsumption({ rows }: { rows: any[] }) {
         </div>
       </div>
       <div className="flex w-44 shrink-0 flex-col gap-3 border-l pl-4">
-        <div><p className="text-[10px] uppercase tracking-wide text-muted-foreground">Total</p><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={`${n(total)} L`} /></p></div>
+        <div><p className="text-[10px] text-muted-foreground">Total</p><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={`${n(total)} L`} /></p></div>
         {FUEL_KINDS.map((k, i) => { const v = kinds.get(k.key) ?? 0; return (
           <div key={k.key} className="text-xs">
             <div className="flex justify-between"><span>{k.key}</span><span className="font-semibold tabular-nums">{n(v)} L</span></div>

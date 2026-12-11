@@ -32,7 +32,7 @@ export function NotificationSettingsPanel({ canEdit }: { canEdit: boolean }) {
   return (
     <div className="panel space-y-3 p-4">
       <div>
-        <h2 className="font-display text-lg uppercase tracking-wide">Notificações de prazo das SCs</h2>
+        <h2 className="font-display text-lg">Notificações de prazo das SCs</h2>
         <p className="text-sm text-muted-foreground">
           Validador e compradores recebem um aviso por nível, uma vez por SC: Antecedência (faltando até X dias), Urgente (até Y dias, inclusive no dia do prazo) e Atrasado (prazo vencido). Para quando a SC sai da etapa, é comprada ou cancelada.
         </p>

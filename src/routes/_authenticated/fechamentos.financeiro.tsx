@@ -159,7 +159,7 @@ function FinanceiroPage() {
             {months.length > 0 && shown.map((g) => (
               <Fragment key={g.name}>
                 <TableRow className="bg-muted/40">
-                  <TableCell colSpan={10} className="font-display font-semibold uppercase tracking-wide">{g.name}</TableCell>
+                  <TableCell colSpan={10} className="font-display font-semibold">{g.name}</TableCell>
                 </TableRow>
                 {g.lines.map((l) => (
                   <TableRow key={l.work.id} className="cursor-pointer hover:bg-muted/30" onClick={() => setDetail(l)}>

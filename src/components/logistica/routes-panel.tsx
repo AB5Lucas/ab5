@@ -249,7 +249,7 @@ export function RoutesPanel() {
               <div className="flex items-center gap-2">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: r.color }} />
                 <span className="min-w-0 flex-1 truncate font-medium">{r.label}</span>
-                <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] text-muted-foreground">{r.sub}</span>
+                <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">{r.sub}</span>
               </div>
               <p className="mt-1 truncate text-muted-foreground">{[r.originName, ...r.stops.map((s) => s.name)].join(" → ")}{r.driver ? ` · ${r.driver.split(" ").slice(0, 2).join(" ")}` : ""}</p>
               <p className="mt-1 tabular-nums">

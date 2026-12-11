@@ -45,8 +45,8 @@ function Home() {
       <main className="mx-auto flex w-full max-w-5xl flex-1 items-center px-6 pb-20">
         <section className="panel w-full p-10 md:p-16">
           <img src={ab5Logo.url} alt="AB5" className="h-20 w-20 object-contain" />
-          <p className="mt-8 text-xs font-semibold uppercase tracking-[0.3em] text-primary">Plataforma Integrada de Gestão</p>
-          <h1 className="mt-3 font-display text-5xl font-semibold uppercase leading-tight tracking-wide md:text-7xl">
+          <p className="mt-8 text-xs font-semibold text-primary">Plataforma Integrada de Gestão</p>
+          <h1 className="mt-3 font-display text-5xl font-semibold leading-tight md:text-7xl">
             AB5 Hub
           </h1>
           <p className="mt-5 max-w-xl text-lg text-muted-foreground">

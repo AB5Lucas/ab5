@@ -85,7 +85,7 @@ export function DeliveryDetail({ id, onClose }: { id: string; onClose: () => voi
           <tbody>{x.items.map((i: any) => <tr key={i.id} className="border-t"><td className="p-2">{i.name}</td><td className="p-2">{i.quantity} {i.unit}</td><td className="p-2">{i.ca_number ?? "—"}</td><td className="p-2">{d(i.ca_valid_until)}</td><td className="p-2">{d(i.next_replacement)}</td></tr>)}</tbody></table></div>
 
         {x.del.status === "assinada" && <>
-          <div className="flex flex-wrap gap-2">{imgs.map((i) => <figure key={i.url} className="space-y-1"><img src={i.url} alt={i.kind} className={`h-24 rounded border object-cover ${i.kind === "assinatura" ? "w-48 bg-white" : "w-32"}`} /><figcaption className="text-[10px] text-muted-foreground">{i.kind === "assinatura" ? "Assinatura" : i.kind === "selfie_termo" ? "Prova de vida (termo)" : "Prova de vida"}</figcaption></figure>)}</div>
+          <div className="flex flex-wrap gap-2">{imgs.map((i) => <figure key={i.url} className="space-y-1"><img src={i.url} alt={i.kind} className={`h-24 rounded border object-cover ${i.kind === "assinatura" ? "w-48 bg-white" : "w-32"}`} /><figcaption className="text-[11px] text-muted-foreground">{i.kind === "assinatura" ? "Assinatura" : i.kind === "selfie_termo" ? "Prova de vida (termo)" : "Prova de vida"}</figcaption></figure>)}</div>
           <div className="space-y-1 rounded-md border bg-muted/30 p-3 font-mono text-[11px] leading-relaxed">
             <p>Prova de vida: {(x.del.liveness?.challenges ?? []).join(", ")} · distância facial {x.del.face_distance}</p>
             <p className="break-all">SHA-256: {x.del.doc_hash}</p>

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, BadgeCheck, Check, ChevronsLeft, ChevronsRight, Columns3, Eye, FileText, Info, Link2, Loader2, Paperclip, Send, Sparkles, Undo2 } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Check, ChevronsLeft, ChevronsRight, Columns3, Eye, FileText, Info, Link2, Loader2, Paperclip, Send, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useAccess } from "@/hooks/use-access";
@@ -408,7 +408,7 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
         {!embedded && <>
           {onBack && <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="h-4 w-4" /> Voltar</Button>}
           <span className={`inline-block h-3 w-3 rounded-full ${statusDot(r.status)}`} title={r.status} />
-          <h2 className="font-display text-xl font-semibold uppercase tracking-wide">{r.number}</h2>
+          <h2 className="font-display text-xl font-semibold uppercase">{r.number}</h2>
         </>}
         <div className="ml-auto flex flex-wrap gap-2">
           {(mode === "aprovacao" ? mayAct : editable) && (
@@ -421,9 +421,9 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
           )}
           {mode === "aprovacao" && (
             <Button variant="outline" size="sm" disabled={aiSummary.isPending} title="Resumo geral da SC feito pela IA"
-              className="border-violet-400/50 text-violet-700 hover:bg-violet-500/10 dark:text-violet-300"
+              
               onClick={() => aiSummary.mutate(aiContext())}>
-              {aiSummary.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} Resumo IA ✨
+              {aiSummary.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} Resumo IA
             </Button>
           )}
           {editable && <Button variant="outline" size="sm" onClick={() => setAttach(true)}><Paperclip className="h-4 w-4" /> Cotações</Button>}
@@ -615,13 +615,13 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
       <Dialog open={aiText != null} onOpenChange={(o) => { if (!o) setAiText(null); }}>
         <DialogContent className="max-w-xl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2"><Sparkles className="h-4 w-4 text-violet-500" /> Resumo da IA · {r.number}</DialogTitle>
+            <DialogTitle className="flex items-center gap-2"><FileText className="h-4 w-4 text-muted-foreground" /> Resumo da IA · {r.number}</DialogTitle>
             <DialogDescription>Resumo geral da solicitação e da recomendação. Confira os valores na tabela antes de decidir.</DialogDescription>
           </DialogHeader>
           <div className="max-h-[60vh] overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-sm leading-relaxed">{aiText}</div>
           <DialogFooter>
             <Button variant="outline" disabled={aiSummary.isPending} onClick={() => aiSummary.mutate(aiContext())}>
-              {aiSummary.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />} Gerar de novo
+              {aiSummary.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />} Gerar de novo
             </Button>
             <Button onClick={() => setAiText(null)}>Fechar</Button>
           </DialogFooter>
@@ -696,7 +696,7 @@ function FaBanner({ r, userName, rule }: { r: RecData["req"]; userName: Map<stri
     const ok = r.fa_state === "aprovada";
     const part = ok && r.status === "APROVADA PARCIALMENTE";
     return (
-      <div className={cn("rounded-md border p-3 text-sm", part ? "border-indigo-500/40 bg-indigo-500/10" : ok ? "border-emerald-500/40 bg-emerald-500/10" : "border-red-500/40 bg-red-500/10")}>
+      <div className={cn("rounded-md border p-3 text-sm", part ? "border-orange-500/40 bg-orange-500/10" : ok ? "border-emerald-500/40 bg-emerald-500/10" : "border-red-500/40 bg-red-500/10")}>
         <b>{part ? "Aprovada parcialmente" : ok ? "Aprovada" : "Recusada"}</b>{r.fa_decided_by ? ` por ${userName.get(r.fa_decided_by) ?? "—"}` : ""} em {when(r.fa_decided_at)}
         {part ? " · comprar só os itens aprovados." : ok ? " · comprar com os fornecedores escolhidos." : " · refaça a recomendação e envie de novo."}
         {r.fa_decision_notes && <div className="mt-1 text-xs"><b>{ok ? "Observação" : "Motivo"}:</b> {r.fa_decision_notes}</div>}
@@ -829,7 +829,7 @@ function PaymentTermsInput({ quoteId, terms, days, onSaved }: { quoteId: string;
       <Input className="h-7 w-28 text-xs tabular-nums" placeholder={terms && !parseInstallments(terms) ? terms : "3x ou 30, 60, 90"} value={txt}
         onChange={(e) => setTxt(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
         aria-label="Parcelas do pagamento (dias)" title={`Parcelas: "3x" (30/60/90) ou os dias de cada parcela ("30, 45, 60, 75"); 0 = à vista${terms ? `. Na cotação: ${terms}` : ""}${days != null ? ` · média ${days} d` : ""}`} />
-      {parts && parts.length > 1 && <span className="text-[10px] text-muted-foreground">{parts.length}x</span>}
+      {parts && parts.length > 1 && <span className="text-[11px] text-muted-foreground">{parts.length}x</span>}
     </div>
   );
 }
@@ -852,7 +852,7 @@ function FreightInput({ quoteId, value, onSaved }: { quoteId: string; value: num
       <Input className="h-7 w-24 text-xs tabular-nums" inputMode="decimal" placeholder="R$ (0 = grátis)" value={txt}
         onChange={(e) => setTxt(e.target.value)} onBlur={() => void save()} onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
         aria-label="Valor do frete" title="Valor do frete desta cotação (0 = frete grátis)" />
-      {txt.trim() !== "" && Number(txt.replace(/\./g, "").replace(",", ".")) === 0 && <span className="text-[10px] font-medium text-orange-500">grátis</span>}
+      {txt.trim() !== "" && Number(txt.replace(/\./g, "").replace(",", ".")) === 0 && <span className="text-[11px] font-medium text-orange-500">grátis</span>}
     </div>
   );
 }

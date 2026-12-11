@@ -638,7 +638,7 @@ function MiniStat({ label, value }: { label: string; value: string }) {
 function SummaryCard({ label, value }: { label: string; value: number }) {
   return (
     <div className="panel p-4">
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xs text-muted-foreground">{label}</p>
       <p className="font-display text-3xl font-semibold">{value}</p>
     </div>
   );

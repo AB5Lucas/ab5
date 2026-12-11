@@ -25,7 +25,7 @@ import { workedHours, positionLabel } from "@/lib/rdo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Trash2, Plus, Pencil, Check, X, CalendarDays, Download, Repeat2, History, Sparkles, ArrowUpRight } from "lucide-react";
+import { Trash2, Plus, Pencil, Check, X, CalendarDays, Download, Repeat2, History, LayoutDashboard, ArrowUpRight } from "lucide-react";
 import { Gauge, HoverBars, MarginGauge, MarginMonths, MiniBars, RankBars, StackBar } from "@/components/overview/charts";
 import { DayMoneyTiles } from "@/components/overview/remuneracao-charts";
 import { FitScreen } from "@/components/overview/fit-screen";
@@ -104,7 +104,7 @@ export function ResultadoPage({ embedded, ...props }: ResultadoProps & { embedde
       <div className="space-y-2">
         <div className="flex justify-end">
           <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => choose("novo")} title="Abrir o dashboard novo dos Resultados">
-            <Sparkles className="h-4 w-4" /> Modelo novo
+            <LayoutDashboard className="h-4 w-4" /> Modelo novo
           </Button>
         </div>
         {!embedded && <MoneyGuard />}
@@ -1080,7 +1080,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           )}
           {w && !aggMode && (
             <p className="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-muted-foreground" title={`${w.clients?.name ?? w.client ?? ""} — ${w.name}`}>
-              <span className="truncate"><span className="font-medium text-foreground">{w.clients?.name ?? w.client ?? "—"}</span> · <span className="uppercase">{w.name}</span></span>
+              <span className="truncate"><span className="font-medium text-foreground">{w.clients?.name ?? w.client ?? "—"}</span> · <span className="">{w.name}</span></span>
               {modes.map((m) => <span key={m} className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium">{m}</span>)}
             </p>
           )}
@@ -1304,7 +1304,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                         <TableCell className="text-right">{brl(l.cost)}</TableCell>
                       </TableRow>
                     ))}
-                    <TableRow className="font-bold">
+                    <TableRow className="font-semibold">
                       <TableCell colSpan={4}>Total calculado</TableCell>
                       <TableCell className="text-right">{brl(calc.tot.labor)}</TableCell>
                     </TableRow>
@@ -1341,7 +1341,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                         <TableCell className="text-right">{brl(t.share)}</TableCell>
                       </TableRow>
                     ))}
-                    <TableRow className="font-bold">
+                    <TableRow className="font-semibold">
                       <TableCell colSpan={7}>Total veículos</TableCell>
                       <TableCell className="text-right">{brl(calc.tot.transport - calc.vtTotal - calc.driverTotal - calc.travelTotal)}</TableCell>
                     </TableRow>
@@ -1364,7 +1364,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                         <TableCell className="text-right">{brl(r.cost)}</TableCell>
                       </TableRow>
                     ))}
-                    <TableRow className="font-bold">
+                    <TableRow className="font-semibold">
                       <TableCell colSpan={2}>Total VT</TableCell>
                       <TableCell className="text-right">{brl(calc.vtTotal)}</TableCell>
                     </TableRow>
@@ -1393,7 +1393,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                         <TableCell className="text-right">{brl(r.share)}</TableCell>
                       </TableRow>
                     ))}
-                    <TableRow className="font-bold">
+                    <TableRow className="font-semibold">
                       <TableCell colSpan={5}>Total Prêmio Motorista</TableCell>
                       <TableCell className="text-right">{brl(calc.driverTotal)}</TableCell>
                     </TableRow>
@@ -1416,11 +1416,11 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                         <TableCell className="text-right">{brl(r.cost)}</TableCell>
                       </TableRow>
                     ))}
-                    <TableRow className="font-bold">
+                    <TableRow className="font-semibold">
                       <TableCell colSpan={2}>Total Prêmio Viagem</TableCell>
                       <TableCell className="text-right">{brl(calc.travelTotal)}</TableCell>
                     </TableRow>
-                    <TableRow className="font-bold">
+                    <TableRow className="font-semibold">
                       <TableCell colSpan={2}>Total transporte (veículos + VT + prêmios)</TableCell>
                       <TableCell className="text-right">{brl(calc.tot.transport)}</TableCell>
                     </TableRow>
@@ -1799,14 +1799,14 @@ function ResCard({ title, hint, dark, onClick, className, bodyClassName, extra, 
 }) {
   if (arrowOnly) return (
     <div title={hint}
-      className={cn("ov-card group relative flex min-h-[13.25rem] flex-col rounded-2xl border p-4 transition-all duration-300",
+      className={cn("ov-card group relative flex min-h-[13.25rem] flex-col rounded-2xl border p-4 transition-colors duration-150",
         dark ? "border-transparent bg-foreground text-background" : "border-border bg-card", className)}>
       <div className="flex items-start justify-between gap-2">
         <p className={cn("text-xs font-medium", dark ? "text-background/70" : "text-muted-foreground")}>{title}</p>
         <div className="flex shrink-0 items-center gap-1.5">
           {extra}
           {onClick && (
-            <button type="button" onClick={onClick} aria-label={`Abrir ${title}`} className={cn("relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-transform duration-300 hover:rotate-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            <button type="button" onClick={onClick} aria-label={`Abrir ${title}`} className={cn("relative z-10 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors duration-150 hover:bg-foreground/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               dark ? "border-background/25" : "border-border")}><ArrowUpRight className="h-3.5 w-3.5" /></button>
           )}
         </div>
@@ -1817,15 +1817,15 @@ function ResCard({ title, hint, dark, onClick, className, bodyClassName, extra, 
   return (
     <div title={hint} onClick={onClick} role={onClick ? "button" : undefined} tabIndex={onClick ? 0 : undefined}
       onKeyDown={onClick ? (e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onClick(); } } : undefined}
-      className={cn("ov-card group relative flex min-h-[13.25rem] flex-col rounded-2xl border p-4 transition-all duration-300",
-        onClick && "cursor-pointer hover:-translate-y-0.5 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+      className={cn("ov-card group relative flex min-h-[13.25rem] flex-col rounded-2xl border p-4 transition-colors duration-150",
+        onClick && cn("cursor-pointer focus-visible:outline-none", dark ? "hover:border-background/30" : "hover:border-foreground/25"), onClick && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         dark ? "border-transparent bg-foreground text-background" : "border-border bg-card", className)}>
       <div className="flex items-start justify-between gap-2">
         <p className={cn("text-xs font-medium", dark ? "text-background/70" : "text-muted-foreground")}>{title}</p>
         <div className="flex shrink-0 items-center gap-1.5">
           {extra}
           {onClick && (
-            <span aria-hidden className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-transform duration-300 group-hover:rotate-45",
+            <span aria-hidden className={cn("flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-transform duration-300 ",
               dark ? "border-background/25" : "border-border")}><ArrowUpRight className="h-3.5 w-3.5" /></span>
           )}
         </div>
@@ -1880,7 +1880,7 @@ function EntryList({ entries }: { entries: any[] }) {
               <TableCell className="text-right">{brl(Number(e.amount))}</TableCell>
             </TableRow>
           ))}
-          <TableRow className="font-bold">
+          <TableRow className="font-semibold">
             <TableCell colSpan={3}>Total</TableCell>
             <TableCell className="text-right">{brl(total)}</TableCell>
           </TableRow>

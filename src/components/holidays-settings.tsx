@@ -255,7 +255,7 @@ function CityCatalog({ canWrite, year, rows, cities }: { canWrite: boolean; year
                     <li key={r.id} className="flex items-center gap-2 text-xs">
                       <span className="w-24 shrink-0 tabular-nums">{d ? br(d) : "—"}</span>
                       <span className="flex-1">{r.name}{r.easter_offset != null ? ` · Páscoa+${r.easter_offset}` : ""}{r.from_year ? ` · desde ${r.from_year}` : ""}</span>
-                      {r.auto && <Badge variant="secondary" className="text-[10px]">automático</Badge>}
+                      {r.auto && <Badge variant="secondary" className="text-[11px]">automático</Badge>}
                       {canWrite && <button type="button" className="text-muted-foreground hover:text-destructive" title="Remover" onClick={() => remove.mutate(r.id)}><Trash2 className="h-3.5 w-3.5" /></button>}
                     </li>
                   );

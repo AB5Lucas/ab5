@@ -139,7 +139,7 @@ function AuthPage() {
         <div className="mb-6 flex items-center gap-3">
           <img src={ab5Logo.url} alt="AB5" className="h-10 w-10 object-contain" />
           <div>
-            <h1 className="font-display text-xl font-semibold uppercase tracking-wide">
+            <h1 className="font-display text-xl font-semibold">
               AB5 Hub
             </h1>
             <p className="text-xs text-muted-foreground">Acesso restrito à equipe</p>

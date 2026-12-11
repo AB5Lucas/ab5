@@ -77,11 +77,11 @@ export function VehicleHandover() {
       <PopoverTrigger asChild>
         <Button variant="outline" size="sm">
           <KeyRound className="h-4 w-4" /> Trocas
-          {list.length > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] text-primary-foreground">{list.length}</span>}
+          {list.length > 0 && <span className="rounded-full bg-primary px-1.5 text-[11px] text-primary-foreground">{list.length}</span>}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-96 p-3 text-xs">
-      <p className="mb-1 flex items-center gap-1 font-display font-semibold uppercase tracking-wide">
+      <p className="mb-1 flex items-center gap-1 font-display font-semibold">
         <KeyRound className="h-3.5 w-3.5" /> Troca de carros
       </p>
       {q.isLoading ? (

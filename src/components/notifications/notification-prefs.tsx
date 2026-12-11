@@ -93,7 +93,7 @@ export function NotificationPrefsForm() {
     <div className="space-y-4">
       <div className="panel space-y-3 p-4">
         <div>
-          <h2 className="font-display text-lg uppercase tracking-wide">Canais</h2>
+          <h2 className="font-display text-lg">Canais</h2>
           <p className="text-sm text-muted-foreground">Você só recebe o que depende de você (SCs para validar, comprar, devolvidas, prazos). Escolha pelo menos um canal além do aplicativo.</p>
         </div>
         <ChannelRow icon={BellRing} title="No aplicativo (sino)" desc="Sempre ligado." checked disabled locked />
@@ -120,7 +120,7 @@ export function NotificationPrefsForm() {
       <div className="panel space-y-3 p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="font-display text-lg uppercase tracking-wide">Resumo diário pelo WhatsApp</h2>
+            <h2 className="font-display text-lg">Resumo diário pelo WhatsApp</h2>
             <p className="text-sm text-muted-foreground">Uma mensagem curta com as SCs que esperam por você, as próximas do vencimento e as atrasadas. Não é enviado quando não há nada. Independe do canal WhatsApp acima.</p>
           </div>
           <Switch checked={v.digest_enabled} onCheckedChange={(c) => set("digest_enabled", c)} aria-label="Resumo diário" />

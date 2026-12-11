@@ -582,7 +582,7 @@ function Page() {
           <ArrowLeft className="h-4 w-4" /> Voltar
         </Button>
         <span className={`inline-block h-3 w-3 rounded-full ${statusDot(r.status)}`} title={r.status} aria-label={`Status: ${r.status}`} />
-        <h1 className="font-display text-xl font-semibold uppercase tracking-wide">{r.number}</h1>
+        <h1 className="font-display text-xl font-semibold uppercase">{r.number}</h1>
         {r.totvs_number && <Pill className="bg-muted text-foreground" title="Número da SC no TOTVS">TOTVS · SC {r.totvs_number}</Pill>}
         {r.totvs_waiting && <Pill className="bg-amber-200 text-amber-950 dark:bg-amber-900/60 dark:text-amber-100" title="O número ainda não apareceu na planilha do TOTVS; os itens entram sozinhos na próxima leitura em que aparecer">Aguardando TOTVS</Pill>}
         <div className="ml-auto flex gap-2">
@@ -621,14 +621,14 @@ function Page() {
         <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-border pb-2">
           <span className="text-sm font-semibold">Ab5 Indústria e Comércio LTDA</span>
           <span className="flex items-center gap-2">
-            <span className="font-display text-sm uppercase tracking-wide">Solicitação de compras</span>
+            <span className="font-display text-sm">Solicitação de compras</span>
             {(r.stage === "compras" || !!r.totvs_number) && <EditHistory edits={headerEdits.data ?? []} userName={userName} />}
           </span>
         </div>
         <div className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-border">
           {headCols.map((col, i) => (
             <dl key={i} className="space-y-2 lg:pl-4 lg:first:pl-0">
-              {col.map(([k, v]) => <div key={k}><dt className="text-[11px] uppercase text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>)}
+              {col.map(([k, v]) => <div key={k}><dt className="text-[11px] text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>)}
             </dl>
           ))}
         </div>
@@ -693,7 +693,7 @@ function Page() {
                     {flag === "novo" && <Pill className="ml-1 bg-primary text-primary-foreground no-underline">novo</Pill>}
                     {flag === "alterado" && <Pill className="ml-1 bg-yellow-300 text-yellow-950">alterado no TOTVS</Pill>}
                     {flag === "removido" && <Pill className="ml-1 bg-zinc-800 text-white">removido no TOTVS</Pill>}
-                    {tv?.totvs_product && <span className="block font-mono text-[10px] text-muted-foreground no-underline">{tv.totvs_product}</span>}
+                    {tv?.totvs_product && <span className="block font-mono text-[11px] text-muted-foreground no-underline">{tv.totvs_product}</span>}
                   </TableCell>
                   <TableCell>{ed ? <Input className="h-8 min-w-14 text-sm" inputMode="decimal" value={x.quantity} onChange={(e) => change(i, { quantity: e.target.value })} /> : x.quantity}</TableCell>
                   <TableCell>

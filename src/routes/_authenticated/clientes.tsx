@@ -506,10 +506,10 @@ function ClientsPage() {
             const img = c.image_path && c.image_origin ? supabase.storage.from("client-images").getPublicUrl(c.image_path).data.publicUrl : null;
             const busy = genIds.has(c.id);
             return (
-              <div key={c.id} className="ov-card group overflow-hidden rounded-2xl border bg-card transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg" style={{ animationDelay: `${Math.min(k, 12) * 40}ms` }}>
+              <div key={c.id} className="ov-card group overflow-hidden rounded-2xl border bg-card transition-colors duration-150 hover:border-foreground/25" style={{ animationDelay: `${Math.min(k, 12) * 40}ms` }}>
                 <div className="relative aspect-[16/9] overflow-hidden bg-muted">
                   {img ? (
-                    <img src={img} alt={`Fachada ${c.name}`} loading="lazy" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                    <img src={img} alt={`Fachada ${c.name}`} loading="lazy" className="h-full w-full object-cover" />
                   ) : (
                     <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-muted-foreground">
                       <Building2 className="h-8 w-8" />
@@ -524,8 +524,8 @@ function ClientsPage() {
                   <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-3 pb-2 pt-8 text-white">
                     <p className="font-display text-lg font-semibold leading-tight drop-shadow">{c.name}</p>
                   </div>
-                  {c.cc_prefix && <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 font-mono text-[10px] text-white">CC {c.cc_prefix}</span>}
-                  {img && c.image_origin && <span className="absolute bottom-2 right-2 rounded-full bg-black/45 px-2 py-0.5 text-[9px] text-white/85">{ORIGIN_LABEL[c.image_origin as ImageOrigin] ?? ""}</span>}
+                  {c.cc_prefix && <span className="absolute left-2 top-2 rounded-full bg-black/55 px-2 py-0.5 font-mono text-[11px] text-white">CC {c.cc_prefix}</span>}
+                  {img && c.image_origin && <span className="absolute bottom-2 right-2 rounded-full bg-black/45 px-2 py-0.5 text-[11px] text-white/85">{ORIGIN_LABEL[c.image_origin as ImageOrigin] ?? ""}</span>}
                   {canWrite && (
                     <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                       {img && <Button size="icon" variant="secondary" className="h-7 w-7" disabled={busy || !!bulk} onClick={() => void runGen(c.id)} title="Gerar outra imagem"><RefreshCw className="h-3.5 w-3.5" /></Button>}
@@ -539,8 +539,8 @@ function ClientsPage() {
                     <span>{[c.address, c.number, c.neighborhood].filter(Boolean).join(", ") || "Endereço não cadastrado"}<br />{[c.city, c.state].filter(Boolean).join("/")}{c.distance_km != null ? ` · ${c.distance_km} km` : ""}</span>
                   </p>
                   <div className="flex flex-wrap items-center gap-1">
-                    <Badge variant={c.requires_integration ? "outline" : "secondary"} className="text-[10px]">{c.requires_integration ? "Exige integração" : "Não exige integração"}</Badge>
-                    {c.needs_company_transport && <Badge className="text-[10px]">Transporte da empresa</Badge>}
+                    <Badge variant={c.requires_integration ? "outline" : "secondary"} className="text-[11px]">{c.requires_integration ? "Exige integração" : "Não exige integração"}</Badge>
+                    {c.needs_company_transport && <Badge className="text-[11px]">Transporte da empresa</Badge>}
                     {c.manager_id && <span className="ml-auto text-[11px] text-muted-foreground">Gestor: {nameById.get(c.manager_id) ?? "—"}</span>}
                   </div>
                 </div>
@@ -596,14 +596,14 @@ function ClientsPage() {
                 <TableCell className="hidden xl:table-cell">{c.manager_id ? (nameById.get(c.manager_id) ?? "—") : "—"}</TableCell>
                 <TableCell>
                   <div className="flex flex-wrap gap-1">
-                    <Badge variant={c.requires_integration ? "outline" : "secondary"} className="text-[10px]">
+                    <Badge variant={c.requires_integration ? "outline" : "secondary"} className="text-[11px]">
                       {c.requires_integration ? "Exige integração" : "Não exige"}
                     </Badge>
                     {c.needs_company_transport && (
-                      <Badge className="text-[10px]">Transporte da empresa</Badge>
+                      <Badge className="text-[11px]">Transporte da empresa</Badge>
                     )}
                     {!c.needs_company_transport && !c.needs_transport_voucher && (
-                      <Badge variant="secondary" className="text-[10px]">Sem VT</Badge>
+                      <Badge variant="secondary" className="text-[11px]">Sem VT</Badge>
                     )}
                   </div>
                 </TableCell>

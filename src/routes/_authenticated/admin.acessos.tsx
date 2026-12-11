@@ -158,7 +158,7 @@ function AccessPage() {
             <>
               <div>
                 <div className="text-xs text-muted-foreground">Pessoa</div>
-                <div className="font-display text-lg font-semibold uppercase">{person.full_name || person.email}</div>
+                <div className="font-display text-lg font-semibold">{person.full_name || person.email}</div>
                 <div className="text-xs text-muted-foreground">Alcance: {ROLE_LABEL[person.role]} (perfil em Usuários)</div>
               </div>
               {(person.role === "encarregado" || person.role === "coordenador" || person.role === "cliente") && (

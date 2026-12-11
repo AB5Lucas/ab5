@@ -97,7 +97,7 @@ export function RdoPhotosBody({ data, loading, teamDays, from, to }: {
           })}
         </div>
       )}
-      <p className="mb-1.5 mt-3 text-[10px] uppercase tracking-wide text-muted-foreground">Fotos recentes</p>
+      <p className="mb-1.5 mt-3 text-[10px] text-muted-foreground">Fotos recentes</p>
       <div className="min-h-0 flex-1 overflow-hidden">
         {loading ? <div className="grid grid-cols-3 gap-1.5">{Array.from({ length: 6 }, (_, i) => <span key={i} className="aspect-square animate-pulse rounded-lg bg-muted" />)}</div>
           : data?.photos.length ? (

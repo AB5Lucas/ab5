@@ -52,7 +52,7 @@ function ControlsPage() {
             <SubTabsTrigger key={t.v} value={t.v} className="gap-1.5">
               {t.l}
               {b && (
-                <span className={`min-w-4 rounded-full px-1 text-center text-[10px] font-semibold leading-4 tabular-nums ${b.tone === "red" ? "bg-destructive/85 text-destructive-foreground" : "bg-warning/85 text-warning-foreground"}`}>
+                <span className={`min-w-4 rounded-full px-1 text-center text-[11px] font-semibold leading-4 tabular-nums ${b.tone === "red" ? "bg-destructive/85 text-destructive-foreground" : "bg-warning/85 text-warning-foreground"}`}>
                   {b.count > 99 ? "99+" : b.count}
                 </span>
               )}

@@ -303,7 +303,7 @@ export function TransportBuilderDialog({
         </div>
         {isWeekend && (
           <div className="flex flex-wrap items-center gap-2 rounded-md border border-border p-2">
-            <span className="text-xs font-semibold uppercase">Adicionar veículo</span>
+            <span className="text-xs font-semibold">Adicionar veículo</span>
             <Select value={newVeh} onValueChange={setNewVeh}>
               <SelectTrigger className="h-8 w-64 text-xs"><SelectValue placeholder="Veículo" /></SelectTrigger>
               <SelectContent>
@@ -333,7 +333,7 @@ export function TransportBuilderDialog({
           <div className="grid content-start gap-2 sm:grid-cols-2 xl:grid-cols-3">
             <section {...zone(OWN)} className={cn("panel flex h-64 flex-col overflow-hidden", hover === OWN && "ring-2 ring-emerald-500")}>
               <header className="flex items-center gap-1.5 border-b border-border bg-secondary/60 px-2 py-1.5">
-                <h3 className="font-display flex-1 text-[11px] font-semibold uppercase">Próprio (recebe VT)</h3>
+                <h3 className="font-display flex-1 text-[11px] font-semibold">Próprio (recebe VT)</h3>
                 <Badge variant="outline" className="px-1 py-0 text-[10px]"><Users className="mr-0.5 h-2.5 w-2.5" />{inBox(OWN).length}</Badge>
               </header>
               <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">{inBox(OWN).map(row)}</ul>
@@ -425,7 +425,7 @@ export function TransportBuilderDialog({
           </div>
           <aside {...zone(POOL)} className={cn("panel flex max-h-[60vh] flex-col overflow-hidden", hover === POOL && "ring-2 ring-emerald-500")}>
             <header className="border-b border-border bg-secondary/60 px-3 py-2">
-              <p className="font-display text-xs font-semibold uppercase">Sem transporte</p>
+              <p className="font-display text-xs font-semibold">Sem transporte</p>
               <p className="text-[11px] text-muted-foreground">{pool.length} colaborador(es)</p>
             </header>
             <ul className="min-h-0 flex-1 divide-y divide-border overflow-y-auto">{pool.map(row)}</ul>

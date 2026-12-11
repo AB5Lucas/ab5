@@ -699,7 +699,7 @@ function AttendanceTab() {
                     <label key={p.collabId} className="flex items-center gap-2 rounded px-1 py-0.5 text-sm hover:bg-accent">
                       <Checkbox checked={!off[pk(g.trainingId, p.collabId)]} onCheckedChange={(v) => setOff((s) => ({ ...s, [pk(g.trainingId, p.collabId)]: !v }))} />
                       <span className="truncate">{p.name}</span>
-                      {p.hasCert && <Badge variant="outline" className="ml-auto px-1 py-0 text-[10px]">certificado</Badge>}
+                      {p.hasCert && <Badge variant="outline" className="ml-auto px-1 py-0 text-[11px]">certificado</Badge>}
                     </label>
                   ))}
                 </div>

@@ -300,7 +300,7 @@ export function AgendaTab({ dashboardDate }: { dashboardDate?: string } = {}) {
             </div>
             {cols.some((c) => untimed(c).length) && (
               <div className="flex border-b border-border bg-muted/30">
-                <div className="w-16 shrink-0 px-1 py-1 text-right text-[10px] text-muted-foreground">sem horário</div>
+                <div className="w-16 shrink-0 px-1 py-1 text-right text-[11px] text-muted-foreground">sem horário</div>
                 {cols.map((c) => (
                   <div key={c.key} className="min-w-0 flex-1 space-y-0.5 border-l border-border p-1">
                     {untimed(c).map((d) => (
@@ -370,7 +370,7 @@ export function AgendaTab({ dashboardDate }: { dashboardDate?: string } = {}) {
 
       {!dashboardDate && <div className="space-y-4">
         <section className="rounded-md border border-border bg-card p-3">
-          <h2 className="mb-1 font-display text-sm font-semibold uppercase tracking-wide">Fila para programar ({queue.length})</h2>
+          <h2 className="mb-1 font-display text-sm font-semibold">Fila para programar ({queue.length})</h2>
           <p className="mb-2 text-[11px] text-muted-foreground">Arraste para a agenda.</p>
           {!queue.length && <p className="text-xs text-muted-foreground">Nenhuma demanda na fila.</p>}
           <ul className="max-h-72 space-y-1.5 overflow-y-auto">
@@ -388,7 +388,7 @@ export function AgendaTab({ dashboardDate }: { dashboardDate?: string } = {}) {
           </ul>
         </section>
         <section className="rounded-md border border-border bg-card p-3">
-          <h2 className="mb-2 font-display text-sm font-semibold uppercase tracking-wide">Alertas</h2>
+          <h2 className="mb-2 font-display text-sm font-semibold">Alertas</h2>
           {!rangeAlerts.length && <p className="text-xs text-emerald-600">Nenhum alerta no período.</p>}
           <ul className="max-h-96 space-y-2 overflow-y-auto text-xs">
             {rangeAlerts.map((d) => (

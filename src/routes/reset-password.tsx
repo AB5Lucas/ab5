@@ -57,7 +57,7 @@ function ResetPasswordPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-secondary px-4">
       <form onSubmit={handleSubmit} className="panel w-full max-w-md space-y-4 p-6">
-        <h1 className="font-display text-xl font-semibold uppercase tracking-wide">Redefinir senha</h1>
+        <h1 className="font-display text-xl font-semibold">Redefinir senha</h1>
         <div className="space-y-2">
           <Label htmlFor="new-password">Nova senha</Label>
           <Input id="new-password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="new-password" />

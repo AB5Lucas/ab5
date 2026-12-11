@@ -793,7 +793,7 @@ function ServicesPage() {
             className={cn("panel flex max-h-[75vh] flex-col overflow-hidden", hover === POOL && "ring-2 ring-emerald-500")}
           >
             <header className="space-y-1.5 border-b border-border bg-secondary/60 px-3 py-2">
-              <p className="font-display text-xs font-semibold uppercase tracking-wide">Adicionar colaborador</p>
+              <p className="font-display text-xs font-semibold">Adicionar colaborador</p>
               <p className="text-[11px] text-muted-foreground">Arraste para um serviço. Bloqueados mostram o motivo.</p>
               <div className="relative">
                 <Search className="absolute left-2 top-2 h-3.5 w-3.5 text-muted-foreground" />

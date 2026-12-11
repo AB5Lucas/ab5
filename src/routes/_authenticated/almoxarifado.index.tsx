@@ -94,7 +94,7 @@ function MapView({ whId, whName, itemMap, stock }: { whId: string; whName: strin
           <ol className="space-y-1">{top.map(([id, n], k) => { const it = itemMap.get(id)!; const spot = spots.get(id);
             return <li key={id}><button type="button" disabled={!spot} aria-pressed={item === id} onClick={() => openItem(id)}
               className={cn("flex w-full items-center gap-2 rounded-md border border-border px-2 py-1.5 text-left enabled:hover:bg-muted", item === id && "border-foreground")}>
-              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-muted text-[10px] font-semibold tabular-nums">{k + 1}</span>
+              <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-muted text-[11px] font-semibold tabular-nums">{k + 1}</span>
               <span className="min-w-0 flex-1"><span className="block truncate font-medium">{it.name}</span>
                 <span className="block truncate text-xs text-muted-foreground">{spot ? cdSpotLabel(spot) : "Local não marcado no cadastro"}</span></span>
               <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground" title="Vezes que foi aberto pela busca">{n}×</span>

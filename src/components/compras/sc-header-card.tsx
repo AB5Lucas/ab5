@@ -21,12 +21,12 @@ export function ScHeaderCard({ r, clientName }: { r: ScRow; clientName: Map<stri
     <div className="panel p-4">
       <div className="mb-3 flex items-baseline justify-between gap-2 border-b border-border pb-2">
         <span className="text-sm font-semibold">Ab5 Indústria e Comércio LTDA</span>
-        <span className="font-display text-sm uppercase tracking-wide">Solicitação de compras</span>
+        <span className="font-display text-sm">Solicitação de compras</span>
       </div>
       <div className="grid gap-4 text-sm sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-border">
         {cols.map((col, i) => (
           <dl key={i} className="space-y-2 lg:pl-4 lg:first:pl-0">
-            {col.map(([k, v]) => <div key={k}><dt className="text-[11px] uppercase text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>)}
+            {col.map(([k, v]) => <div key={k}><dt className="text-[11px] text-muted-foreground">{k}</dt><dd className="font-medium">{v}</dd></div>)}
           </dl>
         ))}
       </div>

@@ -131,7 +131,7 @@ function Row({ s, name, done, exp }: { s: St; name: string; done?: string | null
 function Section({ title, children, empty }: { title: string; children: React.ReactNode; empty: boolean }) {
   return (
     <Card className="p-4">
-      <div className="mb-2 flex items-center gap-3 text-xs font-semibold uppercase text-muted-foreground">
+      <div className="mb-2 flex items-center gap-3 text-xs font-semibold text-muted-foreground">
         <span className="w-3" /><span className="flex-1">{title}</span><span className="w-28">Realização</span><span className="w-28">Vencimento</span>
       </div>
       {empty ? <p className="py-2 text-sm text-muted-foreground">Nenhum registro.</p> : children}
@@ -252,7 +252,7 @@ function ByClient() {
       </Card>
       {clientId && (
         <Card className="p-4">
-          <div className="mb-2 flex items-center gap-3 text-xs font-semibold uppercase text-muted-foreground">
+          <div className="mb-2 flex items-center gap-3 text-xs font-semibold text-muted-foreground">
             <span className="w-3" /><span className="flex-1">Colaborador</span><span className="w-28">Integração</span><span className="w-28">Vencimento</span><span className="w-32">ASO</span>
           </div>
           {shown.length === 0 ? <p className="py-2 text-sm text-muted-foreground">Nenhum colaborador.</p> : shown.map((r) => (

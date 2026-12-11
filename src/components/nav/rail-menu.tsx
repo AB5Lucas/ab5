@@ -71,7 +71,7 @@ export function RailMenu() {
               <span><RailButton label={g.label} active={open ? open === g.label : g.label === currentMod} dot={tone}><g.icon className="h-4 w-4" /></RailButton></span>
             </PopoverTrigger>
             <PopoverContent side="top" align="center" sideOffset={14} className={cn("rail-pop max-h-[var(--radix-popover-content-available-height)] w-60 overflow-y-auto rounded-2xl p-1.5", GLASS_POP)}>
-              <p className="px-2.5 pb-1.5 pt-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">{g.label}</p>
+              <p className="px-2.5 pb-1.5 pt-1 text-[11px] font-semibold text-muted-foreground">{g.label}</p>
               <div className="grid gap-px">
                 {g.items.map((i) => {
                   const b = badges[i.url];
@@ -101,7 +101,7 @@ export function RailMenu() {
           </div>
           {adminItems.length > 0 && (
             <>
-              <p className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Administração</p>
+              <p className="px-2.5 pb-1 text-[11px] font-semibold text-muted-foreground">Administração</p>
               {adminItems.map(({ item, group }) => {
                 const Icon = item.icon ?? group.icon;
                 return (
@@ -174,7 +174,7 @@ function DesktopRail({ modules, adminItems, current, currentMod, badges }: {
           <span className="flex h-10 w-10 shrink-0 items-center justify-center"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-white to-neutral-200 text-[11px] font-semibold text-neutral-700 shadow-sm dark:from-neutral-700 dark:to-neutral-800 dark:text-white">HUB</span></span>
           <span className={cn(fade, "min-w-0 leading-tight", !expanded && "hidden")}>
             <span className="block truncate font-display text-sm font-semibold uppercase tracking-wide">AB5 HUB</span>
-            <span className="block truncate text-[10.5px] text-muted-foreground">Sistema de Gestão Corporativo</span>
+            <span className="block truncate text-[11px] text-muted-foreground">Sistema de Gestão Corporativo</span>
           </span>
         </div>
         {/* Busca */}
@@ -182,7 +182,7 @@ function DesktopRail({ modules, adminItems, current, currentMod, badges }: {
           className={cn("mb-1 flex h-10 items-center rounded-full text-sm transition-[background-color,width,padding] duration-300", expanded ? "w-full gap-2 bg-white/60 pl-3 pr-2 text-muted-foreground shadow-inner dark:bg-white/10" : "mx-auto w-10 justify-center text-foreground/70 hover:bg-white/50")}>
           <Search className="h-4 w-4 shrink-0" />
           {expanded && <span className={cn(fade, "flex-1 text-left text-[13px]")}>Buscar página…</span>}
-          {expanded && <kbd className={cn(fade, "rounded-md border border-foreground/10 bg-white/70 px-1.5 text-[10px] text-muted-foreground dark:bg-white/10")}>Ctrl K</kbd>}
+          {expanded && <kbd className={cn(fade, "rounded-md border border-foreground/10 bg-white/70 px-1.5 text-[11px] text-muted-foreground dark:bg-white/10")}>Ctrl K</kbd>}
         </button>
 
         {/* Módulos (rolam; a lista some suavemente embaixo) */}
@@ -200,7 +200,7 @@ function DesktopRail({ modules, adminItems, current, currentMod, badges }: {
                     className={cn(rowBase, active ? "bg-foreground/[0.09] font-semibold text-foreground dark:bg-white/15" : "text-foreground/80 hover:bg-white/70 hover:shadow-sm dark:hover:bg-white/10")}>
                     <span className={iconWrap(active)}><g.icon className="h-4 w-4" /></span>
                     <span className={cn(fade, expanded && "flex-1", "truncate text-left font-medium")}>{g.label}</span>
-                    {info && <span className={cn(fade, "text-[10.5px]", active ? "text-foreground/60" : "text-muted-foreground")}>{info}</span>}
+                    {info && <span className={cn(fade, "text-[11px]", active ? "text-foreground/60" : "text-muted-foreground")}>{info}</span>}
                     {expanded && <ChevronDown className={cn(fade, "h-3.5 w-3.5 shrink-0 opacity-60 transition-transform duration-300", isOpen && "rotate-180")} />}
                     {tone && !expanded && <span className={cn("absolute right-1.5 top-1.5 h-2 w-2 rounded-full ring-2 ring-white/80", dotClass(tone))} />}
                   </button>
@@ -214,7 +214,7 @@ function DesktopRail({ modules, adminItems, current, currentMod, badges }: {
                               className={cn("flex items-center gap-2 rounded-full px-3 py-1.5 text-sm transition-colors duration-300", current === i.url ? "bg-white/90 font-semibold text-foreground shadow-sm dark:bg-white/15" : "text-foreground/70 hover:bg-white/60 hover:text-foreground dark:hover:bg-white/10")}>
                               <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", b ? dotClass(b.tone) : "bg-foreground/25")} />
                               <span className="truncate">{i.title}</span>
-                              {b && <span className="ml-auto text-[10.5px] text-muted-foreground">{b.label ?? b.count}</span>}
+                              {b && <span className="ml-auto text-[11px] text-muted-foreground">{b.label ?? b.count}</span>}
                             </Link>
                           );
                         })}
@@ -237,7 +237,7 @@ function DesktopRail({ modules, adminItems, current, currentMod, badges }: {
               </span>
               <span className={cn(fade, expanded && "flex-1", "min-w-0 text-left leading-tight")}>
                 <span className="block truncate text-[13px] font-medium">{profile?.full_name || profile?.email}</span>
-                <span className="block truncate text-[10.5px] text-muted-foreground">{companyRole || ROLE_LABEL[role]}</span>
+                <span className="block truncate text-[11px] text-muted-foreground">{companyRole || ROLE_LABEL[role]}</span>
               </span>
             </button>
           </PopoverTrigger>
@@ -248,7 +248,7 @@ function DesktopRail({ modules, adminItems, current, currentMod, badges }: {
             </div>
             {adminItems.length > 0 && (
               <>
-                <p className="px-2.5 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-muted-foreground">Administração</p>
+                <p className="px-2.5 pb-1 text-[11px] font-semibold text-muted-foreground">Administração</p>
                 {adminItems.map(({ item, group }) => {
                   const Icon = item.icon ?? group.icon;
                   return (

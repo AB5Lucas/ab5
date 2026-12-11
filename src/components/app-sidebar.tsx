@@ -120,7 +120,7 @@ export function AppSidebar() {
       <DropdownMenuContent side={collapsed ? "right" : "top"} align="start" className="w-56">
         {adminItems.length > 0 && (
           <>
-            <DropdownMenuLabel className="text-xs uppercase tracking-wide text-muted-foreground">Administração</DropdownMenuLabel>
+            <DropdownMenuLabel className="text-xs text-muted-foreground">Administração</DropdownMenuLabel>
             {adminItems.map(({ item, group }) => {
               const Icon = item.icon ?? group.icon;
               return (
@@ -199,7 +199,7 @@ export function AppSidebar() {
                     </PopoverTrigger>
                     <PopoverContent side="right" align="start" sideOffset={10}
                       className="w-56 border-sidebar-border bg-sidebar p-1.5 text-sidebar-foreground">
-                      <p className="flex items-center gap-1.5 px-2 pb-1.5 pt-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-sidebar-foreground/75">
+                      <p className="flex items-center gap-1.5 px-2 pb-1.5 pt-1 text-[11px] font-semibold text-sidebar-foreground/75">
                         <g.icon className="h-3 w-3" /> {g.label}
                       </p>
                       <div className="grid gap-px">
@@ -224,7 +224,7 @@ export function AppSidebar() {
           <>
             {favItems.length > 0 && (
               <div className="mb-2 border-b border-sidebar-border pb-2">
-                <p className="flex items-center gap-1.5 px-2 pb-1 pt-1 text-[10.5px] font-semibold uppercase tracking-[0.12em] text-sidebar-foreground/75">
+                <p className="flex items-center gap-1.5 px-2 pb-1 pt-1 text-[11px] font-semibold text-sidebar-foreground/75">
                   <Star className="h-3 w-3" /> Fixados
                 </p>
                 <SidebarMenu className="gap-0.5">{favItems.map(({ item, group }) => pageRow(item, group, { icon: true, key: "fav-", fav: true }))}</SidebarMenu>

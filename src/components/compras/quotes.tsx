@@ -401,10 +401,10 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
         </DialogHeader>
         {cur && (
           <div className="grid gap-2 rounded-md border border-border bg-muted/40 p-3 text-sm sm:grid-cols-[auto_auto_1fr_auto]">
-            <div><div className="text-[11px] uppercase text-muted-foreground">Item</div><div className="font-medium">{cur.item_no}</div></div>
-            <div><div className="text-[11px] uppercase text-muted-foreground">Quantidade</div><div className="font-medium">{cur.quantity} {cur.unit}</div></div>
-            <div><div className="text-[11px] uppercase text-muted-foreground">Produto</div><div className="font-medium">{cur.description}</div></div>
-            <div><div className="text-[11px] uppercase text-muted-foreground">Verba</div><div className="font-medium">{brl(cur.budget)}</div></div>
+            <div><div className="text-[11px] text-muted-foreground">Item</div><div className="font-medium">{cur.item_no}</div></div>
+            <div><div className="text-[11px] text-muted-foreground">Quantidade</div><div className="font-medium">{cur.quantity} {cur.unit}</div></div>
+            <div><div className="text-[11px] text-muted-foreground">Produto</div><div className="font-medium">{cur.description}</div></div>
+            <div><div className="text-[11px] text-muted-foreground">Verba</div><div className="font-medium">{brl(cur.budget)}</div></div>
           </div>
         )}
         {cur && lines.some((l) => !ed(l.id).discarded && ed(l.id).request_item_id !== cur.id) && (
@@ -477,7 +477,7 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
                         <div className="flex items-center gap-1 whitespace-nowrap">
                           <Input className={`h-7 w-28 text-xs ${bad ? "border-destructive" : ""}`} placeholder="3x ou 30, 60, 90" value={v} onChange={(ev) => setQ(q.id, { payment: ev.target.value })}
                             aria-label="Parcelas do pagamento" title={`Parcelas: "3x" (30/60/90) ou os dias de cada parcela ("30, 45, 60, 75"); 0 = à vista${q.payment_terms ? `. Na cotação: ${q.payment_terms}` : ""}`} />
-                          {p && <span className="text-[10px] text-muted-foreground">{p.length > 1 ? `${p.length}x · ${installmentsAvg(p)} d` : p[0] === 0 ? "à vista" : `${p[0]} d`}</span>}
+                          {p && <span className="text-[11px] text-muted-foreground">{p.length > 1 ? `${p.length}x · ${installmentsAvg(p)} d` : p[0] === 0 ? "à vista" : `${p[0]} d`}</span>}
                         </div>
                       );
                     })()}</TableCell>

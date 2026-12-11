@@ -891,7 +891,7 @@ export function VehicleTimeline() {
                   key={d}
                   className={`w-24 min-w-24 border-b border-r border-border px-1 py-0.5 text-center text-[10px] font-medium leading-tight ${isWeekend(d) ? "bg-muted/60" : "bg-card"}`}
                 >
-                  {d.slice(8)}/{d.slice(5, 7)} <span className="uppercase text-muted-foreground">{weekdayOf(d)}</span>
+                  {d.slice(8)}/{d.slice(5, 7)} <span className="text-muted-foreground">{weekdayOf(d)}</span>
                 </th>
               ))}
             </tr>
@@ -967,7 +967,7 @@ export function VehicleTimeline() {
 
       <div className="panel space-y-3 p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-sm font-semibold uppercase tracking-wide">Necessidades de Transporte</h3>
+          <h3 className="font-display text-sm font-semibold">Necessidades de Transporte</h3>
           <Input type="date" value={needsDate} onChange={(e) => changeNeedsDate(e.target.value)} className="w-44" />
         </div>
         {needsRows.length === 0 ? (
@@ -987,7 +987,7 @@ export function VehicleTimeline() {
                     {r.vehicles} veículo(s) escalado(s) · {r.seats} vagas disponíveis
                   </p>
                   <Badge variant={ok ? "default" : "destructive"} className="mt-1">
-                    {ok ? "✅ Transporte atendido" : `⚠️ Faltam ${r.people - r.seats} vagas`}
+                    {ok ? "Transporte atendido" : `Faltam ${r.people - r.seats} vagas`}
                   </Badge>
                 </div>
               );

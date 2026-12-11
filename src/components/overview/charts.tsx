@@ -8,11 +8,11 @@ import { ArrowUpRight } from "lucide-react";
 import { CountUp } from "@/components/count-up";
 import { cn } from "@/lib/utils";
 
-export function OverviewCard({ title, to, linkLabel, dark, className, bodyClassName, children, hint, arrowOnly, quiet }: {
+export function OverviewCard({ title, to, linkLabel, dark, className, bodyClassName, children, hint, arrowOnly, quiet = true }: {
   title: string; to: string; linkLabel: string; dark?: boolean; className?: string; bodyClassName?: string; children: ReactNode; hint?: string;
   /** Só a seta abre a página (o corpo tem botões/filtros próprios). */
   arrowOnly?: boolean;
-  /** Discreto (Financeiro): no mouse só a borda muda; o quadro não sobe, não ganha sombra e a seta não gira. */
+  /** Discreto (padrão em todos os dashboards desde 11/12): no mouse só a borda muda; o quadro não sobe, não ganha sombra e a seta não gira. */
   quiet?: boolean;
 }) {
   const move = quiet ? cn("transition-colors duration-150", dark ? "hover:border-background/30" : "hover:border-foreground/25") : "transition-all duration-300";

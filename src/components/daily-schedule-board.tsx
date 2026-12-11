@@ -445,7 +445,7 @@ export function DailyScheduleBoard({
             <section key={w.id} className="panel overflow-hidden">
               <header className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary/60 px-4 py-3">
                 <div>
-                  <h2 className="font-display text-sm font-semibold uppercase tracking-wide">
+                  <h2 className="font-display text-sm font-semibold">
                     {w.clients?.name ? `${w.clients.name} - ${w.name}` : w.name}
                   </h2>
                   <p className="text-xs text-muted-foreground">
@@ -511,7 +511,7 @@ export function DailyScheduleBoard({
       {/* Indisponíveis do dia */}
       {c && c.absences.size > 0 && (
         <div className="panel p-4">
-          <h3 className="font-display text-sm uppercase tracking-wide">Indisponíveis nesta data</h3>
+          <h3 className="font-display text-sm">Indisponíveis nesta data</h3>
           <div className="mt-2 flex flex-wrap gap-2">
             {[...c.absences.entries()].map(([id, reason]) => (
               <Badge key={id} variant="secondary">

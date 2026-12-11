@@ -105,15 +105,15 @@ export function DriversPage() {
 
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="panel p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">Motoristas</p>
+          <p className="text-xs text-muted-foreground">Motoristas</p>
           <p className="font-display text-2xl font-semibold"><CountUp value={counts.total} /></p>
         </div>
         <div className="panel p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">CNH a vencer (30 dias)</p>
+          <p className="text-xs text-muted-foreground">CNH a vencer (30 dias)</p>
           <p className="font-display text-2xl font-semibold"><CountUp value={counts.expiring} /></p>
         </div>
         <div className="panel p-4">
-          <p className="text-xs uppercase tracking-wide text-muted-foreground">CNH vencida</p>
+          <p className="text-xs text-muted-foreground">CNH vencida</p>
           <p className="font-display text-2xl font-semibold text-destructive"><CountUp value={counts.expired} /></p>
         </div>
       </div>

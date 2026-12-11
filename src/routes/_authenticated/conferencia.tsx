@@ -549,7 +549,7 @@ function ConferencePage() {
                   <TableCell className="text-xs">
                     <div className="flex flex-col">
                       <span>{docLabel(i)}</span>
-                      <span className="text-[10px] text-muted-foreground">
+                      <span className="text-[11px] text-muted-foreground">
                         {APPOINTMENT_TYPE_LABEL[i.type]}
                       </span>
                     </div>

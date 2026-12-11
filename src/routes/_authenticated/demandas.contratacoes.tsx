@@ -413,7 +413,7 @@ function Detail({ req, isRh, onClose, cName, wName }: { req: Req; isRh: boolean;
 
         {isRh && !closed && (
           <div className="panel space-y-3 p-3">
-            <p className="font-display text-sm uppercase tracking-wide">Atualizar (RH)</p>
+            <p className="font-display text-sm">Atualizar (RH)</p>
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1"><Label>Status</Label>
                 <Select value={status} onValueChange={setStatus}>
@@ -434,7 +434,7 @@ function Detail({ req, isRh, onClose, cName, wName }: { req: Req; isRh: boolean;
         {isRh && <LinkCollaborator req={req} cName={cName} />}
 
         <div className="space-y-2">
-          <p className="font-display text-sm uppercase tracking-wide">Histórico</p>
+          <p className="font-display text-sm">Histórico</p>
           {(events.data ?? []).map((e) => (
             <div key={e.id} className="border-l-2 border-border pl-3 text-sm">
               <p className="text-xs text-muted-foreground">{dt(e.created_at)} · {e.user_name ?? "—"}</p>
@@ -446,7 +446,7 @@ function Detail({ req, isRh, onClose, cName, wName }: { req: Req; isRh: boolean;
 
         <div className="space-y-2">
           <div className="flex items-center justify-between">
-            <p className="font-display text-sm uppercase tracking-wide">E-mails</p>
+            <p className="font-display text-sm">E-mails</p>
             <Button size="sm" variant="outline" onClick={() => setMailOpen(true)}>Enviar e-mail</Button>
           </div>
           {mailOpen && <MailPreview reqs={[req]} cName={cName} wName={wName} onClose={() => setMailOpen(false)} />}
@@ -550,7 +550,7 @@ function LinkCollaborator({ req, cName }: { req: Req; cName: (id: string) => str
   });
   return (
     <div className="panel space-y-3 p-3">
-      <p className="font-display text-sm uppercase tracking-wide">Colaborador contratado (RH)</p>
+      <p className="font-display text-sm">Colaborador contratado (RH)</p>
       <div className="space-y-1">
         <Label className="block">Colaborador</Label>
         <SearchSelect value={personId} onChange={setPersonId} options={options} placeholder="Selecione o colaborador" searchPlaceholder="Nome ou matrícula" />

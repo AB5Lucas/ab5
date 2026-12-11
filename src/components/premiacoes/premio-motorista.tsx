@@ -178,11 +178,11 @@ export function DriverBonusPage() {
               <Input id="mes-pm" type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
             </div>
             <div className="panel px-4 py-2">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">Total de prêmios</p>
+              <p className="text-xs text-muted-foreground">Total de prêmios</p>
               <p className="font-display text-xl font-semibold"><CountUp value={money(total)} /></p>
             </div>
             <div className="panel px-4 py-2">
-              <p className="text-xs uppercase tracking-wide text-muted-foreground">Total de pedágio</p>
+              <p className="text-xs text-muted-foreground">Total de pedágio</p>
               <p className="font-display text-xl font-semibold"><CountUp value={money(totalToll)} /></p>
             </div>
           </div>

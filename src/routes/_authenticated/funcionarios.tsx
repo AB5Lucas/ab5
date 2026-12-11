@@ -429,7 +429,7 @@ function TrainingTiles({ rows, from, to, today, dark }: { rows: any[]; from: str
       </div>
       <div className={cn("flex w-full flex-col gap-3 border-t pt-3 md:w-52 md:border-l md:border-t-0 md:pl-5 md:pt-0", K.line)}>
         <div>
-          <p className={cn("text-[10px] font-medium uppercase tracking-wider", K.mut)}>{c0 ? c0.title : "Resumo do mês"}</p>
+          <p className={cn("text-[10px] font-medium ", K.mut)}>{c0 ? c0.title : "Resumo do mês"}</p>
           <p className="font-display text-3xl font-semibold leading-tight tabular-nums"><CountUp value={list.length} /></p>
           <p className={cn("text-[11px]", K.mut)}>treinamentos · {new Set(list.map((r) => r.collaborator_id)).size} pessoas</p>
         </div>

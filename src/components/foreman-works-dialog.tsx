@@ -94,7 +94,7 @@ export function ForemanWorksButton({ userId, name, perWork = false }: { userId: 
           <div className="max-h-96 space-y-1 overflow-y-auto">
             {perWork && list.map((c) => (
               <div key={c.id} className="py-1">
-                <p className="px-2 text-xs font-semibold uppercase text-muted-foreground">{c.name}</p>
+                <p className="px-2 text-xs font-semibold text-muted-foreground">{c.name}</p>
                 {c.works.map((w) => (
                   <label key={w.id} className="flex cursor-pointer items-center gap-2 rounded px-4 py-1.5 text-sm hover:bg-muted">
                     <Checkbox checked={!!linked.data?.has(w.id)} onCheckedChange={(v) => toggle.mutate({ workIds: [w.id], on: !!v })} />

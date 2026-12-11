@@ -51,7 +51,7 @@ export function PatioCalendar({ days, unit, total, workforce, dark, compact, big
             <div key={d.key} title={`${d.title}: ${d.value} ${d.value === 1 ? "pessoa" : "pessoas"}${d.names?.length ? " · clique para ver" : ""}`}
               role={d.names?.length ? "button" : undefined} tabIndex={d.names?.length ? 0 : undefined}
               onClick={d.names?.length ? (e) => { e.preventDefault(); e.stopPropagation(); setPickKey((k) => (k === d.key ? null : d.key)); } : undefined}
-              className={cn("ov-grow mx-auto flex aspect-square w-full flex-col items-center justify-center rounded-full", compact ? "max-w-[1.2rem] text-[9px]" : big ? "max-w-[2.9rem] text-sm" : "max-w-7 text-[11px]", " font-semibold tabular-nums transition-transform hover:scale-110", tone(d.value, max, dark),
+              className={cn("ov-grow mx-auto flex aspect-square w-full flex-col items-center justify-center rounded-full", compact ? "max-w-[1.2rem] text-[9px]" : big ? "max-w-[2.9rem] text-sm" : "max-w-7 text-[11px]", " font-semibold tabular-nums transition-[transform,box-shadow] duration-150", tone(d.value, max, dark),
                 d.names?.length && "cursor-pointer", pickKey === d.key && (dark ? "scale-110 ring-2 ring-background ring-offset-2 ring-offset-foreground" : "scale-110 ring-2 ring-foreground ring-offset-2"))}
               style={{ animationDelay: `${i * 18}ms` }}>
               {d.value || d.label}
@@ -69,7 +69,7 @@ export function PatioCalendar({ days, unit, total, workforce, dark, compact, big
         <div className={cn("relative w-full border-t border-background/20 pt-3 md:border-l md:border-t-0 md:pl-5 md:pt-0", compact ? "md:w-48" : big ? "md:w-64" : "md:w-48")}>
         <div className={cn("flex h-full w-full flex-col transition-all duration-500 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]", compact ? "gap-2" : big ? "justify-center gap-4" : "gap-3", pick ? "pointer-events-none -translate-x-4 opacity-0" : "translate-x-0 opacity-100")}>
           <div>
-            <p className="text-[10px] font-medium uppercase tracking-wider text-background/60">{unit === "day" ? "No mês" : "No período"}</p>
+            <p className="text-[10px] font-medium text-background/60">{unit === "day" ? "No mês" : "No período"}</p>
             <p className={cn("font-display font-semibold leading-tight tabular-nums", compact ? "text-2xl" : big ? "text-5xl" : "text-3xl")}>{total}</p>
             <p className={cn("text-background/60", big ? "text-sm" : "text-[11px]")}>pessoas diferentes no Pátio</p>
           </div>
@@ -84,7 +84,7 @@ export function PatioCalendar({ days, unit, total, workforce, dark, compact, big
           {/* Pessoas do dia escolhido: entram no lugar do resumo. */}
           <div className={cn("absolute inset-0 flex flex-col pt-3 transition-all duration-500 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)] md:left-5 md:pt-0", pick ? "translate-x-0 opacity-100" : "pointer-events-none translate-x-6 opacity-0")}>
             <div key={view?.key ?? "none"} className="patio-swap flex min-h-0 flex-1 flex-col" style={{ ["--swap-from" as string]: `${dir.current * 32}px` }}>
-            <p className="text-[10px] font-medium uppercase tracking-wider text-background/60">{view?.title}</p>
+            <p className="text-[10px] font-medium text-background/60">{view?.title}</p>
             <p className="font-display text-2xl font-semibold leading-tight tabular-nums">{view?.value ?? 0} <span className="text-sm font-normal text-background/60">{view?.value === 1 ? "pessoa no Pátio" : "pessoas no Pátio"}</span></p>
             <ul className="scroll-on-dark mt-2 min-h-0 flex-1 space-y-1 overflow-y-auto pr-1 text-xs">
               {(view?.names ?? []).map((n, i) => (
@@ -121,7 +121,7 @@ export function SummaryPanel({ children }: { children: React.ReactNode }) {
 export function SummaryHead({ label, value, sub }: { label: string; value: React.ReactNode; sub: string }) {
   return (
     <div>
-      <p className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">{label}</p>
+      <p className="text-[10px] font-medium text-muted-foreground">{label}</p>
       <p className="font-display text-3xl font-semibold leading-tight tabular-nums">{value}</p>
       <p className="text-[11px] text-muted-foreground">{sub}</p>
     </div>

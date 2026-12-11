@@ -88,8 +88,8 @@ export function ScTable({ rows, clientName, actions, showRequester = true, extra
       cell: (r) => <>
         <span className={cn("mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-middle", statusDot(r.status))} title={r.status} aria-label={`Status: ${r.status}`} />
         <Link to="/compras/solicitacoes/$id" params={{ id: r.id }} search={linkFrom ? { from: linkFrom } : {}} className="text-primary hover:underline">{r.number}</Link>
-        {r.totvs_number && !r.number.endsWith(r.totvs_number) && <span className="block text-[10px] font-normal text-muted-foreground">TOTVS · SC {r.totvs_number}</span>}
-        {r.totvs_waiting && <span className="block text-[10px] font-normal text-amber-700 dark:text-amber-300">Aguardando TOTVS</span>}
+        {r.totvs_number && !r.number.endsWith(r.totvs_number) && <span className="block text-[11px] font-normal text-muted-foreground">TOTVS · SC {r.totvs_number}</span>}
+        {r.totvs_waiting && <span className="block text-[11px] font-normal text-amber-700 dark:text-amber-300">Aguardando TOTVS</span>}
       </> },
     { key: "date", label: "Data", values: (r) => [brDate(r.request_date)], sort: (r) => r.request_date, cell: (r) => brDate(r.request_date) },
     { key: "status", label: "Status", values: (r) => [r.status], className: "whitespace-nowrap",

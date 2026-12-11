@@ -173,7 +173,7 @@ export function TeamMosaic({ people, title, dark }: { people: TeamPerson[]; titl
       <div ref={ref} className="relative min-h-0 flex-1" onMouseLeave={() => want(null)}>
         {L && L.heads.map((h) => (
           <button key={`${mode}:${h.key}`} type="button" onClick={(e) => { stop(e); setSel(sel === h.key ? null : h.key); }}
-            className={cn("absolute flex items-baseline truncate text-left text-[10.5px] font-semibold uppercase tracking-wide transition-[transform,opacity] duration-700 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]",
+            className={cn("absolute flex items-baseline truncate text-left text-[10.5px] font-semibold transition-[transform,opacity] duration-700 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]",
               sel && sel !== h.key ? "opacity-30" : "opacity-100")}
             style={{ transform: `translate(${h.x}px, ${h.y}px)`, width: h.w, height: HEAD - 4, left: 0, top: 0 }}>
             <span className="ov-fade flex min-w-0 items-baseline gap-1.5" style={{ animationDelay: "350ms" }}><span className="truncate">{h.label}</span><span className="shrink-0 font-normal tabular-nums text-muted-foreground">{h.n}</span></span>

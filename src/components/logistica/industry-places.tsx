@@ -54,7 +54,7 @@ export function IndustryPlaces() {
   const list = (q.data ?? []).filter((p) => p.active !== false);
   return (
     <section className="space-y-2">
-      <h2 className="font-display text-sm font-semibold uppercase tracking-wide">Clientes da Indústria (fretes da Transporte)</h2>
+      <h2 className="font-display text-sm font-semibold">Clientes da Indústria (fretes da Transporte)</h2>
       <p className="text-xs text-muted-foreground">Locais escolhidos para o caminhão na Transporte (Indústria). Informe o endereço e clique em Localizar para o trajeto aparecer no mapa dos Fretes do dia.</p>
       <div className="overflow-x-auto rounded-md border border-border">
         <Table className="text-xs">

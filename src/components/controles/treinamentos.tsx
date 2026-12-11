@@ -500,11 +500,11 @@ export function TrainingsPage() {
                             title="Outros treinamentos vencem logo depois deste"
                             aria-label="Ver treinamentos que vencem logo depois"
                             onClick={() => setBatchFor({ personId: r.collaborator_id, anchor: r.training_id, items: alongside.get(r.id)! })}
-                            className="mr-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[11px] font-bold leading-none text-destructive-foreground align-middle"
+                            className="mr-1.5 inline-flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[11px] font-semibold leading-none text-destructive-foreground align-middle"
                           >
                             !
                           </button>
-                        )}{nameById.get(r.collaborator_id) ?? "—"}{scheduled.has(`${r.collaborator_id}|${r.training_id}`) && <Badge title={scheduled.get(`${r.collaborator_id}|${r.training_id}`)} variant="destructive" className="ml-2 px-1.5 py-0 text-[10px] cursor-help">Agendado</Badge>}{inConf.has(`${r.collaborator_id}|${r.training_id}`) && <Badge variant="destructive" className="ml-2 px-1.5 py-0 text-[10px]">Conferência</Badge>}</TableCell>
+                        )}{nameById.get(r.collaborator_id) ?? "—"}{scheduled.has(`${r.collaborator_id}|${r.training_id}`) && <Badge title={scheduled.get(`${r.collaborator_id}|${r.training_id}`)} variant="destructive" className="ml-2 px-1.5 py-0 text-[11px] cursor-help">Agendado</Badge>}{inConf.has(`${r.collaborator_id}|${r.training_id}`) && <Badge variant="destructive" className="ml-2 px-1.5 py-0 text-[11px]">Conferência</Badge>}</TableCell>
                         <TableCell>{nameById.get(r.training_id) ?? "—"}</TableCell>
                         <TableCell className="hidden md:table-cell">{formatDateBR(r.completed_at)}</TableCell>
                         <TableCell className="hidden md:table-cell">

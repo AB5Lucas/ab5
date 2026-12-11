@@ -252,7 +252,7 @@ export function RdoEditor({ work, date }: { work: WorkRow; date: string }) {
   if (!r) {
     return (
       <div className="panel space-y-3 p-5 text-center">
-        <p className="font-display text-lg uppercase">Nenhum RDO para este dia</p>
+        <p className="font-display text-lg">Nenhum RDO para este dia</p>
         <p className="text-sm text-muted-foreground">
           Programação do dia: <b>{planned.data?.allocs.length ?? 0}</b> colaborador(es) escalado(s) nesta obra.
         </p>
@@ -582,7 +582,7 @@ function TeamStep({ rdoId, night, work, date, rows, editable }: { rdoId: string;
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 className="font-display text-base uppercase">Efetivo</h2>
+        <h2 className="font-display text-base">Efetivo</h2>
         <p className="text-xs text-muted-foreground">
           {present.length} presentes de {rows.length} previstos · {total.toFixed(2).replace(".", ",")} h · intervalo 1h
         </p>
@@ -883,7 +883,7 @@ function MoveServiceDialog({ row, date, onClose }: { row: TeamRow; date: string;
           {targets.data && !list.length && <p className="text-sm text-muted-foreground">Nenhum serviço encontrado.</p>}
           {[...groups].map(([client, ws]) => (
             <div key={client}>
-              <p className="mb-1 text-xs font-semibold uppercase text-muted-foreground">{client}</p>
+              <p className="mb-1 text-xs font-semibold text-muted-foreground">{client}</p>
               <ul className="space-y-1">
                 {ws.map((t) => (
                   <li key={t.work_id}>
@@ -917,7 +917,7 @@ function TextStep({ label, value, placeholder, editable, onSave }: { label: stri
   useEffect(() => setV(value), [value]);
   return (
     <div className="space-y-2">
-      <h2 className="font-display text-base uppercase">{label}</h2>
+      <h2 className="font-display text-base">{label}</h2>
       <Textarea rows={8} value={v} placeholder={placeholder} disabled={!editable} onChange={(e) => setV(e.target.value)} onBlur={() => v !== value && onSave(v)} />
       <p className="text-xs text-muted-foreground">Salvo automaticamente ao sair do campo.</p>
     </div>
@@ -954,7 +954,7 @@ function ServicesStep({ rdoId, editable, onlyScaffolds = false }: { rdoId: strin
   const block = (title: string, onAdd: () => void, addLabel: string, children: React.ReactNode) => (
     <div className="rounded-md border border-border">
       <div className="flex items-center justify-between border-b border-border bg-secondary/50 px-3 py-2">
-        <h3 className="font-display text-sm uppercase">{title}</h3>
+        <h3 className="font-display text-sm">{title}</h3>
         {editable && (
           <Button size="sm" variant="outline" onClick={onAdd}>
             <Plus className="h-4 w-4" /> {addLabel}
@@ -989,7 +989,7 @@ function ServicesStep({ rdoId, editable, onlyScaffolds = false }: { rdoId: strin
 
   return (
     <div className="space-y-3">
-      {!onlyScaffolds && <h2 className="font-display text-base uppercase">Serviços / apontamentos</h2>}
+      {!onlyScaffolds && <h2 className="font-display text-base">Serviços / apontamentos</h2>}
       {!onlyScaffolds && block("Civil", () => setSvcDialog("civil"), "Adicionar", svcList("civil"))}
       {block(
         "Andaimes",
@@ -1249,7 +1249,7 @@ function MediaStep({ rdoId, editable }: { rdoId: string; editable: boolean }) {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-base uppercase">Fotos e vídeos</h2>
+        <h2 className="font-display text-base">Fotos e vídeos</h2>
         <Button type="button" size="icon" variant="outline" aria-label="Inverter ordem" title="Inverter ordem" onClick={() => setReversed((r) => !r)}>
           <ArrowUpDown className="h-4 w-4" />
         </Button>
@@ -1307,7 +1307,7 @@ function SignaturesStep({ rdoId, editable }: { rdoId: string; editable: boolean 
   });
   return (
     <div className="space-y-4">
-      <h2 className="font-display text-base uppercase">Assinaturas</h2>
+      <h2 className="font-display text-base">Assinaturas</h2>
       <div className="grid gap-4 md:grid-cols-2">
         <SignatureBox rdoId={rdoId} kind="ab5" title="Responsável AB5" existing={sigs.data?.find((s) => s.kind === "ab5")} editable={editable} />
         <SignatureBox rdoId={rdoId} kind="client" title="Responsável cliente" existing={sigs.data?.find((s) => s.kind === "client")} editable={editable || isCliente} />
@@ -1370,7 +1370,7 @@ function SignatureBox({ rdoId, kind, title, existing, editable }: { rdoId: strin
   });
   return (
     <div className="space-y-2 rounded-md border border-border p-3">
-      <h3 className="font-display text-sm uppercase">{title}</h3>
+      <h3 className="font-display text-sm">{title}</h3>
       {existing ? (
         <>
           <img src={existing.signature_data} alt={`Assinatura de ${existing.signer_name}`} className="h-32 w-full rounded bg-white object-contain" />
@@ -1407,7 +1407,7 @@ function FinalizeStep({ status, canReopen, onFinalize, onReopen }: { status: str
   const [confirm, setConfirm] = useState(false);
   return (
     <div className="space-y-3 text-center">
-      <h2 className="font-display text-base uppercase">Finalizar RDO</h2>
+      <h2 className="font-display text-base">Finalizar RDO</h2>
       {status === "draft" ? (
         <Button size="lg" className="w-full" onClick={() => setConfirm(true)}>
           <Check className="h-5 w-5" /> Finalizar RDO

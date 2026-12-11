@@ -1177,7 +1177,7 @@ export function SchedulePlannerBoard({
           )}
         >
           <div className="space-y-1.5">
-            <h3 className="font-display text-[11px] font-semibold uppercase tracking-wide">Colaboradores</h3>
+            <h3 className="font-display text-[11px] font-semibold">Colaboradores</h3>
             {selectedWork && (
               <p className="text-[10px] text-muted-foreground">
                 {showAll ? "Mostrando todos para" : "Aptos para"}{" "}
