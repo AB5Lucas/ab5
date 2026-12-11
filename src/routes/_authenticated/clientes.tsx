@@ -42,6 +42,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import { ImportDialog, type ImportColumn, type ImportRow } from "@/components/import-dialog";
 import { MultiFilter } from "@/components/multi-filter";
 import { emptyToNull, insertSequentially, parseBool, parseNum, titleCase, titleCaseOrNull } from "@/lib/import-helpers";
+import { NEW_CLIENT_TRANSPORT } from "@/lib/client-transport";
 
 type Client = Tables<"clients">;
 
@@ -114,8 +115,7 @@ const emptyForm: FormState = {
   distance_km: "",
   notes: "",
   requires_integration: true,
-  needs_company_transport: false,
-  needs_transport_voucher: false,
+  ...NEW_CLIENT_TRANSPORT,
   has_toll: false,
   toll_amount: "",
   trips_per_day: "1",
