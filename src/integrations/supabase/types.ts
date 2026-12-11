@@ -5366,6 +5366,58 @@ export type Database = {
           },
         ]
       }
+      client_team_demands: {
+        Row: {
+          client_id: string
+          created_at: string
+          created_by: string | null
+          end_date: string
+          id: string
+          message: string
+          start_date: string
+          weekdays_only: boolean
+          work_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          created_at?: string
+          created_by?: string | null
+          end_date: string
+          id?: string
+          message: string
+          start_date: string
+          weekdays_only?: boolean
+          work_id?: string | null
+        }
+        Update: {
+          client_id?: string
+          created_at?: string
+          created_by?: string | null
+          end_date?: string
+          id?: string
+          message?: string
+          start_date?: string
+          weekdays_only?: boolean
+          work_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_team_demands_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "client_team_demands_work_id_fkey"
+            columns: ["work_id"]
+            isOneToOne: false
+            referencedRelation: "works"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       clients: {
         Row: {
           active: boolean
@@ -9807,6 +9859,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "rdo_workforce_split_from_id_fkey"
+            columns: ["split_from_id"]
+            isOneToOne: false
+            referencedRelation: "rdo_workforce"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "rdo_workforce_work_id_fkey"
             columns: ["work_id"]
             isOneToOne: false
@@ -10454,6 +10513,28 @@ export type Database = {
           created_by?: string | null
           id?: number
           token_hash?: string
+        }
+        Relationships: []
+      }
+      totvs_order_seen: {
+        Row: {
+          item: string
+          numero: string
+          order_number: string
+          seen_on: string
+        }
+        ComputedFields: never
+        Insert: {
+          item: string
+          numero: string
+          order_number: string
+          seen_on: string
+        }
+        Update: {
+          item?: string
+          numero?: string
+          order_number?: string
+          seen_on?: string
         }
         Relationships: []
       }
@@ -11922,8 +12003,8 @@ export type Database = {
           hh_enabled: boolean
           hh_rates: NonNullable<Json>
           id: string
-          is_stock: boolean
           is_billing_saldo: boolean
+          is_stock: boolean
           latitude: number | null
           longitude: number | null
           monthly_enabled: boolean
@@ -11968,8 +12049,8 @@ export type Database = {
           hh_enabled?: boolean
           hh_rates?: NonNullable<Json>
           id?: string
-          is_stock?: boolean
           is_billing_saldo?: boolean
+          is_stock?: boolean
           latitude?: number | null
           longitude?: number | null
           monthly_enabled?: boolean
@@ -12013,8 +12094,8 @@ export type Database = {
           hh_enabled?: boolean
           hh_rates?: NonNullable<Json>
           id?: string
-          is_stock?: boolean
           is_billing_saldo?: boolean
+          is_stock?: boolean
           latitude?: number | null
           longitude?: number | null
           monthly_enabled?: boolean
@@ -12264,6 +12345,16 @@ export type Database = {
         Returns: Json
       }
       billing_quote_key: { Args: { v: string }; Returns: string }
+      billing_saldo_work: { Args: { p_client: string }; Returns: string }
+      billing_same_as_services: {
+        Args: {
+          p_cents: number
+          p_invoice: string
+          p_issued: string
+          p_order: string
+        }
+        Returns: boolean
+      }
       billing_sem_nf_supersede: {
         Args: { p_note: string; p_run: string }
         Returns: boolean
@@ -12811,13 +12902,31 @@ export type Database = {
         Returns: undefined
       }
       rdo_general_work: { Args: { _client_id: string }; Returns: string }
+      rdo_move_targets: {
+        Args: { _wf_id: string }
+        Returns: {
+          client_name: string
+          locked: boolean
+          work_id: string
+          work_name: string
+        }[]
+      }
+      rdo_move_worker: {
+        Args: { _wf_id: string; _work_id: string }
+        Returns: string
+      }
       rdo_report_absence: {
         Args: { _note: string; _reason: string; _wf_id: string }
         Returns: undefined
       }
+      rdo_split_worker: {
+        Args: { _from: string; _to: string; _wf_id: string; _work_id: string }
+        Returns: string
+      }
       rdo_sync_changed: { Args: { _pairs: Json }; Returns: undefined }
       rdo_sync_workforce: { Args: { _rdo_id: string }; Returns: undefined }
       rdo_undo_absence: { Args: { _wf_id: string }; Returns: undefined }
+      rdo_unsplit_worker: { Args: { _wf_id: string }; Returns: undefined }
       release_integration_transport: {
         Args: { _client_id: string; _collaborator_id: string; _date: string }
         Returns: undefined
