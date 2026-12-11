@@ -156,8 +156,8 @@ function WorksPage() {
     queryKey: ["works", role, user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
-      // O Almoxarifado do cliente (is_stock, fictício e temporário) não aparece na aba Serviços.
-      const { data, error } = await supabase.from("works").select("*").eq("is_stock", false).order("name");
+      // O Almoxarifado do cliente (is_stock) e o Faturamento em saldo (is_billing_saldo), fictícios, não aparecem na aba Serviços.
+      const { data, error } = await supabase.from("works").select("*").eq("is_stock", false).eq("is_billing_saldo", false).order("name");
       if (error) throw error;
       if (role === "coordenador" || role === "encarregado") {
         const { data: mine } = await supabase.from("foreman_works").select("work_id").eq("user_id", user!.id);

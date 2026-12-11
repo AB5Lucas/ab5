@@ -11923,6 +11923,7 @@ export type Database = {
           hh_rates: NonNullable<Json>
           id: string
           is_stock: boolean
+          is_billing_saldo: boolean
           latitude: number | null
           longitude: number | null
           monthly_enabled: boolean
@@ -11968,6 +11969,7 @@ export type Database = {
           hh_rates?: NonNullable<Json>
           id?: string
           is_stock?: boolean
+          is_billing_saldo?: boolean
           latitude?: number | null
           longitude?: number | null
           monthly_enabled?: boolean
@@ -12012,6 +12014,7 @@ export type Database = {
           hh_rates?: NonNullable<Json>
           id?: string
           is_stock?: boolean
+          is_billing_saldo?: boolean
           latitude?: number | null
           longitude?: number | null
           monthly_enabled?: boolean
