@@ -1,6 +1,6 @@
 /**
  * Quadro de RDOs em quadradinhos (Atividades): cada coluna = dia (ou mês); a altura é o nº de clientes com equipe
- * escalada no mês e cada quadradinho preenchido é um cliente com RDO (vermelho = finalizado, escuro = rascunho).
+ * escalada no mês e cada quadradinho preenchido é um cliente com RDO (escuro = finalizado, vermelho = rascunho).
  * Clicar numa coluna mostra o resumo ao lado.
  */
 import { useEffect, useRef, useState } from "react";
@@ -41,8 +41,8 @@ export function RdoTiles({ cols, unit, fill, per: perProp, noun = ["cliente", "c
                 {Array.from({ length: rows }, (_, r) => {
                   const fromBottom = rows - 1 - r;
                   const cls = fromBottom >= cap ? "bg-transparent"
-                    : fromBottom < f ? "bg-destructive"
-                    : fromBottom < f + dr ? "bg-foreground"
+                    : fromBottom < f ? "bg-foreground"
+                    : fromBottom < f + dr ? "bg-destructive"
                     : "border border-dashed border-border bg-muted/40";
                   return <span key={r} className={cn("ov-grow w-full rounded-[4px]", fill ? "aspect-square max-h-6" : "h-5", cls)} style={{ animationDelay: `${ci * 25 + fromBottom * 15}ms` }} />;
                 })}
@@ -56,12 +56,12 @@ export function RdoTiles({ cols, unit, fill, per: perProp, noun = ["cliente", "c
         <SummaryPanel>
           <SummaryHead label={c.title} value={fin + draft} sub={`RDOs de ${exp} esperados`} />
           <div className="flex h-2 overflow-hidden rounded-full bg-muted">
-            <div className="h-full bg-destructive transition-[width] duration-700" style={{ width: exp ? `${(fin / exp) * 100}%` : 0 }} />
-            <div className="h-full bg-foreground transition-[width] duration-700" style={{ width: exp ? `${(draft / exp) * 100}%` : 0 }} />
+            <div className="h-full bg-foreground transition-[width] duration-700" style={{ width: exp ? `${(fin / exp) * 100}%` : 0 }} />
+            <div className="h-full bg-destructive transition-[width] duration-700" style={{ width: exp ? `${(draft / exp) * 100}%` : 0 }} />
           </div>
           <div className="space-y-0.5">
-            <SummaryRow dot="bg-destructive" label="Finalizados" value={fin} sub={pct(fin)} />
-            <SummaryRow dot="bg-foreground" label="Rascunho" value={draft} sub={pct(draft)} />
+            <SummaryRow dot="bg-foreground" label="Finalizados" value={fin} sub={pct(fin)} />
+            <SummaryRow dot="bg-destructive" label="Rascunho" value={draft} sub={pct(draft)} />
             <SummaryRow dot="border border-dashed border-border bg-muted/40" label="Sem RDO" value={Math.max(0, exp - fin - draft)} sub={pct(Math.max(0, exp - fin - draft))} />
           </div>
           <p className="mt-auto text-[11px] leading-relaxed text-muted-foreground">{c0 ? `${c.max} ${c.max === 1 ? noun[0] : noun[1]} com equipe no mês` : `Clique num ${unit === "day" ? "dia" : "mês"} para ver só ele`}<br />1 quadradinho = {per} {per === 1 ? noun[0] : noun[1]}{unit === "month" ? " (média por dia)" : ""}</p>
