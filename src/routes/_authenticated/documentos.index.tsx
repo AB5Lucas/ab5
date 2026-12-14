@@ -18,6 +18,7 @@ import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { latestByKey, docStatus } from "@/lib/doc-status";
 import { cn } from "@/lib/utils";
 
+const MONTHS_PT = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 export const Route = createFileRoute("/_authenticated/documentos/")({
   pendingComponent: DashboardSkeleton,
   head: () => ({ meta: [{ title: "Documentos | AB5 Hub" }, { name: "description", content: "Visão geral dos documentos: agendamentos, vencimentos, conferência e certificados." }, { property: "og:title", content: "Documentos | AB5 Hub" }, { property: "og:description", content: "Visão geral dos documentos: agendamentos, vencimentos, conferência e certificados." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary_large_image" }] }),
@@ -129,7 +130,10 @@ function Overview() {
     const status = { aso: { ok: 0, soon: 0, late: 0 }, integracao: { ok: 0, soon: 0, late: 0 }, treinamento: { ok: 0, soon: 0, late: 0 } };
     // Nomes por tipo e situação (dica ao passar o mouse em "a vencer" / "vencidos").
     const statusNames = { aso: { soon: [] as string[], late: [] as string[] }, integracao: { soon: [] as string[], late: [] as string[] }, treinamento: { soon: [] as string[], late: [] as string[] } };
-    const weeks = Array.from({ length: 12 }, (_, i) => ({ label: brDay(addDays(today, i * 7)), value: 0, tip: `${brDay(addDays(today, i * 7))} a ${brDay(addDays(today, i * 7 + 6))}` }));
+    // Vencimentos por dia: todos os dias do mês atual (o dia de hoje fica em destaque).
+    const monthDays = Array.from({ length: new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0).getDate() }, (_, i) => `${today.slice(0, 7)}-${String(i + 1).padStart(2, "0")}`);
+    const weeks = monthDays.map((x) => ({ date: x, label: brDay(x), value: 0, tip: brDay(x) }));
+    const dayIdx = new Map(monthDays.map((x, i) => [x, i]));
     const add = (kind: RadarDoc["kind"], list: any[], key: (x: any) => string, doc: (x: any) => string) => {
       for (const x of latestByKey(list.filter((y) => active.has(y.collaborator_id)), key).values()) {
         const st = docStatus(x.expires_at, today);
@@ -145,7 +149,7 @@ function Overview() {
         pieNames[st === "valid" ? "ok" : st === "expiring" ? "soon" : "late"].push(`${shortPersonName(active.get(x.collaborator_id) ?? "—")} · ${doc(x)}`);
         if (!x.expires_at || x.expires_at > limit) continue;
         const days = diffDays(today, x.expires_at);
-        if (days >= 0 && days < 84) weeks[Math.floor(days / 7)]!.value++;
+        const wi = dayIdx.get(x.expires_at.slice(0, 10)); if (wi != null) weeks[wi]!.value++;
         // Marcados "Documentação" também ficam fora do radar (pedido 30/11).
         if (!x.documentation) radar.push({ id: `${kind}:${x.id}`, kind, person: active.get(x.collaborator_id) ?? "—", doc: doc(x), days, expires: x.expires_at });
       }
@@ -292,9 +296,9 @@ function Overview() {
             </div>
           </OverviewCard>
 
-          <OverviewCard dark title="Vencimentos por semana — próximas 12 semanas" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem em cada semana a partir de hoje" className="min-h-0 lg:col-span-2 lg:col-start-1 lg:row-start-2" bodyClassName="flex min-h-0 flex-col">
-            <div className="mb-3 flex items-baseline gap-2"><Big dark value={d.weeks.reduce((s, w) => s + w.value, 0)} /><span className="text-xs text-background/60">documentos a vencer</span></div>
-            <div className="min-h-0 flex-1"><HoverBars dark startFirst data={d.weeks} format={(v) => `${v} ${v === 1 ? "documento" : "documentos"}`} height="h-32 xl:h-36" /></div>
+          <OverviewCard dark title={`Vencimentos por dia — ${MONTHS_PT[Number(today.slice(5, 7)) - 1]}`} to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem em cada dia do mês atual" className="min-h-0 lg:col-span-2 lg:col-start-1 lg:row-start-2" bodyClassName="flex min-h-0 flex-col">
+            <div className="mb-3 flex items-baseline gap-2"><Big dark value={d.weeks.reduce((s, w) => s + w.value, 0)} /><span className="text-xs text-background/60">documentos vencem no mês</span></div>
+            <div className="min-h-0 flex-1"><HoverBars dark data={d.weeks} format={(v) => `${v} ${v === 1 ? "documento" : "documentos"}`} height="h-32 xl:h-36" /></div>
           </OverviewCard>
 
           <OverviewCard title="Radar — 90 dias" to="/agendamentos" linkLabel="Abrir Documentação" hint="ASO, integrações e treinamentos dos colaboradores ativos: distância do centro = dias até vencer" className="min-h-0 lg:col-span-2 lg:col-start-3 lg:row-start-1 lg:row-span-2" bodyClassName="flex min-h-0 gap-4">

@@ -324,3 +324,4 @@
   - Status gerais (`MonthWheel`): os meses em preto com texto claro e o mês selecionado em vermelho.
   - Resultado do período: Despesas em vermelho e Faturado na cor do texto (branco no quadro escuro).
   - Fluxo de caixa: o % e a agulha do medidor ficam vermelhos abaixo da meta de 23% (`MARGIN_GOAL`; `BandGauge alert`).
+- 2026-12-14 — Documentos: o quadro "Vencimentos por semana" (12 semanas) passou a "Vencimentos por dia — <mês>", com todos os dias do mês atual no padrão das barras verticais e o dia de hoje em vermelho ao abrir. O total conta os documentos que vencem no mês, incluindo os dias que já passaram. O componente continua usando a variável `weeks`.
