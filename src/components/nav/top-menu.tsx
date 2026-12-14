@@ -107,9 +107,12 @@ export function TopMenu() {
                   // Dentro de uma página do próprio módulo só abre a lista; de qualquer outro lugar, abre o dashboard.
                   if (opensModuleDashboard(g, current)) { keepOpen.current = true; navigate({ to: g.overview as never }); }
                 }}
-                className={cn("relative z-10 flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium outline-none [-webkit-tap-highlight-color:transparent] transition-colors duration-300 focus-visible:ring-2 focus-visible:ring-foreground/30",
-                  active ? "text-background" : hover === g.label ? "text-foreground" : "text-foreground/65 hover:text-foreground")}>
-                {g.label}
+                className={cn("relative z-10 flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[13px] font-medium outline-none [-webkit-tap-highlight-color:transparent] focus-visible:ring-2 focus-visible:ring-foreground/30",
+                  hover === g.label ? "text-foreground" : "text-foreground/65 hover:text-foreground")}>
+                {/* Ativo = texto claro por cima, trocado por opacidade (roda no compositor). Com transição de cor, a troca
+                    parava no meio enquanto o dashboard carregava (preto no preto no módulo novo, apagado no antigo). */}
+                <span className={cn("transition-opacity duration-300", active && "opacity-0")}>{g.label}</span>
+                <span aria-hidden className={cn("pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-background transition-opacity duration-300", active ? "opacity-100" : "opacity-0")}>{g.label}</span>
                 {tone && <span className={cn("h-1.5 w-1.5 rounded-full", tone === "red" ? "bg-destructive" : "bg-warning")} />}
               </button>
             );

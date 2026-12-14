@@ -95,14 +95,17 @@ function Overview() {
   const holidays = useQuery({ queryKey: ["holidays-dates"], queryFn: async () => ((await supabase.from("holidays").select("date")).data ?? []).map((h) => h.date as string) });
   // O ano inteiro é lido uma vez; trocar meses ou clientes só refaz a conta na tela (instantâneo).
   const yStart = `${year}-01-01`, yEnd = `${year}-12-31`;
-  const active = useQuery({ queryKey: ["fin-active", yStart, yEnd], staleTime: 10 * 60_000, placeholderData: (prev) => prev, queryFn: () => loadFinanceActive(yStart, yEnd) });
+  // meta.background: com o último cálculo guardado na tela, estas releituras são de fundo e não seguram as animações
+  // (motion-gate); sem nada guardado o esqueleto aparece e segura do mesmo jeito.
+  const BG = { background: true };
+  const active = useQuery({ queryKey: ["fin-active", yStart, yEnd], meta: BG, staleTime: 10 * 60_000, placeholderData: (prev) => prev, queryFn: () => loadFinanceActive(yStart, yEnd) });
   const scope = useWorkScope();
   const list = useMemo(() => financeList(works.data ?? [], active.data, yStart, yEnd).filter((w: any) => scope.allowLinkedWork(w)), [works.data, active.data, yStart, yEnd, scope.allowLinkedWork]); // eslint-disable-line react-hooks/exhaustive-deps
-  const shared = useQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared });
+  const shared = useQuery({ queryKey: ["fin-shared"], meta: BG, staleTime: 10 * 60_000, queryFn: loadResultShared });
   const batches = useMemo(() => financeBatches(list), [list]);
   const batchKey = useMemo(() => batches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [batches]);
   const raws = useQuery({
-    queryKey: ["fin-client-raw", batchKey, yEnd], staleTime: 10 * 60_000, placeholderData: (prev) => prev,
+    queryKey: ["fin-client-raw", batchKey, yEnd], meta: BG, staleTime: 10 * 60_000, placeholderData: (prev) => prev,
     enabled: !!shared.data && !!active.data && !active.isPlaceholderData && !works.isPlaceholderData,
     queryFn: () => loadFinanceRaws(batches, shared.data!, { until: yEnd }),
   });

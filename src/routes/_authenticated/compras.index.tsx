@@ -61,14 +61,17 @@ function Overview({ reportOk }: { reportOk: boolean }) {
       ]);
       // Valor de cada item comprado = melhor escolha da Recomendação da SC (mesma conta das listas).
       const bought = new Set(items.filter((i) => i.status === "COMPRADO" || i.status === "ALMOXARIFADO").map((i) => i.request_id));
+      // Agrupados uma vez por SC/cotação (antes cada SC percorria as listas inteiras: SC × linhas, travava a tela).
+      const group = <T, K>(xs: T[], key: (x: T) => K) => { const m = new Map<K, T[]>(); for (const x of xs) { const k = key(x); const l = m.get(k); if (l) l.push(x); else m.set(k, [x]); } return m; };
+      const itemsBySc = group(items, (i) => i.request_id), quotesOfSc = group(quotes, (q) => q.request_id), qItemsByQuote = group(qItems, (x) => x.quote_id);
+      const qOrder = new Map(qItems.map((x, i) => [x, i] as const)); // mantém a ordem original (empates da recomendação)
       const chosen = new Map<string, number>();
       for (const sc of scs) {
         if (!bought.has(sc.id)) continue;
-        const its = items.filter((i) => i.request_id === sc.id);
-        const qs = quotes.filter((q) => q.request_id === sc.id);
+        const its = itemsBySc.get(sc.id) ?? [];
+        const qs = quotesOfSc.get(sc.id) ?? [];
         if (!qs.length) continue;
-        const qIds = new Set(qs.map((q) => q.id));
-        const rec = recommendation(its, qs, qItems.filter((x) => qIds.has(x.quote_id)), (sc.rec_criteria ?? ["valor"]) as Criterion[]);
+        const rec = recommendation(its, qs, qs.flatMap((q) => qItemsByQuote.get(q.id) ?? []).sort((a, b) => qOrder.get(a)! - qOrder.get(b)!), (sc.rec_criteria ?? ["valor"]) as Criterion[]);
         for (const row of rec.rows) if (row.chosen) chosen.set(row.item.id, row.chosen.total);
       }
       const quotesBySc = new Map<string, number>();
@@ -99,17 +102,20 @@ function Overview({ reportOk }: { reportOk: boolean }) {
     staleTime: 5 * 60_000,
     queryFn: async () => {
       const ids = report.data!.lines.filter((l) => months.includes(l.ref_month)).map((l) => l.id);
-      const out: { work_id: string; amount: number }[] = [];
-      for (let i = 0; i < ids.length; i += 200) {
-        const chunk = ids.slice(i, i + 200);
+      // Blocos de 200 linhas buscados ao mesmo tempo (antes um depois do outro).
+      const chunks: string[][] = [];
+      for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
+      const parts = await Promise.all(chunks.map(async (chunk) => {
+        const got: { work_id: string; amount: number }[] = [];
         for (let page = 0; ; page++) {
           const { data, error } = await supabase.from("work_entries").select("work_id, amount").in("purchase_cc_id", chunk).order("id").range(page * 1000, page * 1000 + 999);
           if (error) throw error;
-          out.push(...(data ?? []));
+          got.push(...(data ?? []));
           if (!data || data.length < 1000) break;
         }
-      }
-      return out;
+        return got;
+      }));
+      return parts.flat();
     },
   });
 

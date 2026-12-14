@@ -118,7 +118,7 @@ export function ResultadoPage({ embedded, ...props }: ResultadoProps & { embedde
 
 /** embedded: dentro de um quadro (Financeiro, Clientes › Serviços) não ocupa a tela inteira (sem FitScreen). */
 function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAll, onClassic, embedded = false }: ResultadoProps & { onClassic?: () => void; embedded?: boolean }) {
-  const { canWrite, role, user } = useCurrentUser();
+  const { canWrite, role, user, loading: userLoading } = useCurrentUser();
   const qc = useQueryClient();
   const [workId, setWorkId] = useState<string>("");
   const [clientKey, setClientKey] = useState<string>("");
@@ -170,7 +170,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
 
   const works = useQuery({
     queryKey: ["works-result", role, user?.id, "client-scope"],
-    enabled: !!user?.id,
+    // Espera o perfil: antes buscava a lista inteira com o perfil provisório "viewer" e de novo com o perfil real.
+    enabled: !!user?.id && !userLoading,
     queryFn: async () => {
       const { data, error } = await supabase.from("works").select("*, clients(name)").order("name");
       if (error) throw error;

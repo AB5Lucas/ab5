@@ -54,7 +54,9 @@ export function FitScreen({ children }: { children: ReactNode }) {
       const availH = window.innerHeight - (top > 0 ? top + BOTTOM : CHROME_H);
       // Proporcional: a altura manda (sem rolar); largura mínima virtual de 1280 px para as colunas não espremerem.
       const scale = Math.max(0.4, Math.min(1.6, availH / h, availW / MIN_W));
-      setFit({ scale, w: availW / scale, h: Math.max(h, availH / scale), ml: 0 });
+      const next = { scale, w: availW / scale, h: Math.max(h, availH / scale), ml: 0 };
+      // Só troca o estado quando a medida muda: cada setFit com objeto novo redesenhava o dashboard inteiro.
+      setFit((cur) => (cur && cur.scale === next.scale && cur.w === next.w && cur.h === next.h ? cur : next));
     };
     update();
     const ro = new ResizeObserver(update);
@@ -66,11 +68,10 @@ export function FitScreen({ children }: { children: ReactNode }) {
   return (
     <div ref={ref} className={ready ? "w-full" : "ov-hold w-full"} style={fit ? { height: fit.h * fit.scale } : undefined}>
       <MotionReadyProvider value={ready}>
-        {fit ? (
-          <div style={{ width: fit.w, height: fit.h, transform: fit.scale === 1 ? undefined : `scale(${fit.scale})`, transformOrigin: "top left", marginLeft: fit.ml }}>
-            {children}
-          </div>
-        ) : children}
+        {/* A caixa existe sempre (antes, trocar de "sem caixa" para "com caixa" desmontava e montava o dashboard de novo). */}
+        <div className={fit ? undefined : "contents"} style={fit ? { width: fit.w, height: fit.h, transform: fit.scale === 1 ? undefined : `scale(${fit.scale})`, transformOrigin: "top left", marginLeft: fit.ml } : undefined}>
+          {children}
+        </div>
       </MotionReadyProvider>
     </div>
   );

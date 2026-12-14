@@ -4,12 +4,15 @@
  * os quadros; animando ao mesmo tempo, perdia quadros (travava no primeiro acesso). Agora os quadros entram, os
  * gráficos esperam no ponto de partida e, com tudo carregado e o navegador livre, animam juntos e fluidos.
  *
- * "Carregado" = nenhuma consulta do React Query em andamento e nenhum esqueleto de carregamento no dashboard,
- * por 200 ms seguidos, e depois um momento ocioso do navegador. Teto de 6 s.
+ * "Carregado" = nenhuma consulta do React Query buscando pela primeira vez (sem dado ainda) e nenhum esqueleto de
+ * carregamento no dashboard, por 200 ms seguidos, e depois um momento ocioso do navegador. Teto de 6 s.
+ * Releitura por trás de consulta que já tem dado (2ª visita, cache) não segura a animação, nem consulta marcada com
+ * meta.background (recálculo por trás de um valor guardado já na tela, ex.: Financeiro com finance_dash_cache):
+ * antes a espera ia até o teto de 6 s e os números ficavam em zero esse tempo todo.
  * Fora de um dashboard (sem FitScreen), useMotionReady() é sempre true.
  */
 import { createContext, useContext, useEffect, useRef, useState, type RefObject } from "react";
-import { useIsFetching } from "@tanstack/react-query";
+import { useIsFetching, type Query } from "@tanstack/react-query";
 
 const MotionReady = createContext(true);
 export const MotionReadyProvider = MotionReady.Provider;
@@ -23,8 +26,11 @@ const MAX_MS = 6000;
 
 type IdleWin = Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
 
+/** Só conta consulta que ainda não tem nada para mostrar (a primeira busca), fora as marcadas como de fundo. */
+const firstLoad = (q: Query) => q.state.data === undefined && !(q.meta as { background?: boolean } | undefined)?.background;
+
 export function useMotionGate(ref: RefObject<HTMLElement | null>) {
-  const fetching = useIsFetching();
+  const fetching = useIsFetching({ predicate: firstLoad });
   const fetchingRef = useRef(fetching);
   const checkRef = useRef<() => void>(() => {});
   const [ready, setReady] = useState(false);

@@ -10,7 +10,9 @@ import { fmtQty, isBelowMin, matches, type ItemRow, type StockRow } from "@/lib/
 import { cn } from "@/lib/utils";
 import { cdSpotKey, cdSpotLabel, parseCdSpot, type CdSpot } from "@/lib/almoxarifado-cd-zones";
 
-const CdModel3D = lazy(() => import("@/components/almoxarifado/cd-model-3d"));
+// Código da maquete (three.js) começa a baixar junto com a página, não depois da checagem de acesso e dos dados.
+const loadModel = () => import("@/components/almoxarifado/cd-model-3d");
+const CdModel3D = lazy(loadModel);
 
 export const Route = createFileRoute("/_authenticated/almoxarifado/")({
   head: () => ({ meta: [{ title: "Almoxarifado | AB5 Hub" }, { name: "description", content: "Maquete 3D do CD com busca de itens e caixas abaixo do mínimo." }] }),
@@ -19,6 +21,10 @@ export const Route = createFileRoute("/_authenticated/almoxarifado/")({
 
 function Page() {
   const reader = useStockReader();
+  // Em paralelo com a checagem de acesso: dados (mesmas chaves do Overview; a RLS decide o que volta) e o código 3D.
+  // Antes era em fila: acesso → dados → código da maquete.
+  useWarehouses(); useAlmItems(); useStock();
+  useEffect(() => { void loadModel(); }, []);
   if (reader.isLoading) return null;
   if (!reader.data) return <div className="panel flex items-center gap-2 p-6 text-sm text-muted-foreground"><Lock className="h-4 w-4" />Sem acesso ao estoque do almoxarifado. Peça liberação ao gestor do almoxarifado.</div>;
   return <Overview />;

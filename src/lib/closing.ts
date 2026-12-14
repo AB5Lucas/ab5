@@ -125,6 +125,16 @@ export async function loadClosing(month: string): Promise<ClosingRow[]> {
   const ids = (schedules ?? []).map((s) => s.id);
   const dateById = new Map((schedules ?? []).map((s) => [s.id, s.schedule_date]));
   const empty = <T,>() => Promise.resolve({ data: [] as T[], error: null });
+  // Leituras que não dependem do Promise.all abaixo: começam junto com ele (antes iam uma depois da outra, depois dele).
+  const sideP = Promise.all([
+    supabase.from("city_distances").select("city_a, city_b, km"),
+    supabase.from("clients").select("name, city, distance_km"),
+    supabase.from("lodging_stays").select("collaborator_id, lodging, start_date, end_date").lt("start_date", end).or(`end_date.is.null,end_date.gte.${start}`),
+    loadBuiltTransport(start, end),
+    ids.length ? supabase.from("schedule_work_travel").select("schedule_id, work_id, pays_bonus").in("schedule_id", ids) : empty<any>(),
+    supabase.from("client_holidays").select("client_id, date, is_holiday, name").gte("date", start).lt("date", end),
+  ]);
+  sideP.catch(() => undefined); // o erro aparece no await abaixo
 
   const [allocs, entries, workVt, boxVtR, personVtR, holidays, daysOff, vacations, leaves, rdoWf, vtRules, tbRules, adjs] = await Promise.all([
     ids.length ? all<any>((f, t) => supabase.from("daily_allocations")
@@ -146,21 +156,16 @@ export async function loadClosing(month: string): Promise<ClosingRow[]> {
     supabase.from("travel_bonus_rules").select("*").eq("active", true),
     supabase.from("closing_adjustments").select("*").gte("entry_date", start).lt("entry_date", end).order("entry_date"),
   ]);
-  const { data: cityDist } = await supabase.from("city_distances").select("city_a, city_b, km");
-  const { data: clientsR } = await supabase.from("clients").select("name, city, distance_km");
+  const [{ data: cityDist }, { data: clientsR }, { data: staysR }, transport, { data: trW }, { data: clientHol }] = await sideP;
   const clientByName = new Map((clientsR ?? []).map((c: any) => [String(c.name).trim().toLowerCase(), c]));
   const distFor = buildDistanceLookup(cityDist ?? []);
   // Alojamentos no mês (Americana: sem VT/prêmio na Suzano; Mogi Guaçu: como morador de Mogi Guaçu).
-  const { data: staysR } = await supabase.from("lodging_stays").select("collaborator_id, lodging, start_date, end_date").lt("start_date", end).or(`end_date.is.null,end_date.gte.${start}`);
   const lodgingAt = lodgingIndex((staysR ?? []) as LodgingStay[]);
-  const transport = await loadBuiltTransport(start, end);
-  const { data: trW } = ids.length ? await supabase.from("schedule_work_travel").select("schedule_id, work_id, pays_bonus").in("schedule_id", ids) : { data: [] as any[] };
   const travelWork = new Map((trW ?? []).map((v: any) => [`${v.schedule_id}|${v.work_id}`, v.pays_bonus]));
 
 
   const holiday = new Map((holidays.data ?? []).map((h) => [h.date, h.name]));
   // Exceções por cliente (Configurações › Feriados): feriado só do cliente ou feriado geral trabalhado no cliente.
-  const { data: clientHol } = await supabase.from("client_holidays").select("client_id, date, is_holiday, name").gte("date", start).lt("date", end);
   const clientHolBy = new Map((clientHol ?? []).map((h) => [`${h.client_id}|${h.date}`, h]));
   const holidayName = (date: string, clientId: string | null | undefined): string | null => {
     const o = clientId ? clientHolBy.get(`${clientId}|${date}`) : undefined;
@@ -296,10 +301,11 @@ export async function loadClosing(month: string): Promise<ClosingRow[]> {
   }
   const ctype = new Map<string, string>();
   const rowIds = [...rows.keys()];
-  for (let i = 0; i < rowIds.length; i += 200) {
-    const { data } = await supabase.from("collaborators").select("id, contract_type").in("id", rowIds.slice(i, i + 200));
+  const idChunks: string[][] = [];
+  for (let i = 0; i < rowIds.length; i += 200) idChunks.push(rowIds.slice(i, i + 200));
+  // Blocos ao mesmo tempo (antes um por vez).
+  for (const { data } of await Promise.all(idChunks.map((c) => supabase.from("collaborators").select("id, contract_type").in("id", c))))
     for (const c of data ?? []) ctype.set(c.id, c.contract_type ?? "efetivo");
-  }
   return [...rows.values()].map(({ seen: _s, driver, ...r }) => {
     r.contract = ctype.get(r.id) ?? "efetivo";
     r.days.sort((a, b) => a.date.localeCompare(b.date));

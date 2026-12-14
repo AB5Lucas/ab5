@@ -46,7 +46,7 @@ const LOADING = '[role="status"], .result-skeleton, .animate-pulse';
 export function saveDashLayout(root: HTMLElement, path: string): boolean {
   try {
     if (root.querySelector(LOADING)) return false;
-    const all = [...root.querySelectorAll<HTMLElement>(".ov-card, .cargo-box")];
+    const all = [...root.querySelectorAll<HTMLElement>(".ov-card")];
     // Só os quadros de fora (um quadro dentro de outro não vira caixa própria).
     const cards = all.filter((c) => !all.some((o) => o !== c && o.contains(c)));
     const rects = cards.map((c) => c.getBoundingClientRect()).filter((r) => r.width > 8 && r.height > 8);

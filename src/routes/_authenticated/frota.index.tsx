@@ -1,5 +1,5 @@
 import { FitScreen } from "@/components/overview/fit-screen";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,7 +14,6 @@ import { closestPlate, currentKm, isoDay, maintenanceState, nextService, type Ma
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { ResultCard, ResultChartSkeleton } from "@/components/result-dashboard-shell";
-import { CraneContainer } from "@/components/overview/crane-container";
 import { useDashboardBudget } from "@/components/frota/use-dashboard-budget";
 import { fleetDashboardCosts } from "@/lib/fleet-dashboard-costs";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
@@ -69,12 +68,6 @@ type Suggestion = { vehicleId: string; plate: string; due: string; week: string;
 function Overview({ canCost }: { canCost: boolean }) {
   const today = todayIso();
   const [selectedDay, setSelectedDay] = useState(today);
-  // Guindaste do contêiner (consumo de combustível): só na entrada da página, não ao trocar o período.
-  const craneOnce = useRef(true);
-  // Enquanto o guindaste desce, os dois quadros de cima (por onde passa a lança) ficam escondidos; ao terminar, entram com efeito.
-  const [topCards, setTopCards] = useState<"hidden" | "enter" | "static">("hidden");
-  useEffect(() => { if (topCards !== "enter") return; const t = setTimeout(() => setTopCards("static"), 1200); return () => clearTimeout(t); }, [topCards]);
-  const topCls = (i: number) => topCards === "hidden" ? "invisible" : topCards === "enter" ? cn("crane-reveal", i && "crane-reveal-2") : undefined;
   const [period, setPeriod] = useState<Period>("mes");
   const R = rangeOf(period, today);
   const single = R.from === R.to;
@@ -168,6 +161,7 @@ function Overview({ canCost }: { canCost: boolean }) {
     }
     const states: { v: Vehicle; state: MaintenanceState }[] = [];
     const suggestions: Suggestion[] = [];
+    const dueOf = new Map<string, string>(); // vencimento previsto de cada veículo (km médio por dia ou data da regra)
     for (const v of vehicles) {
       const plan = (maintQ.data.plans as any[]).find((p) => p.vehicle_id === v.id) ?? null;
       const prev = (maintQ.data.recs as any[]).find((r) => r.vehicle_id === v.id && r.kind === "preventiva");
@@ -185,6 +179,7 @@ function Overview({ canCost }: { canCost: boolean }) {
       const byKm = state.kmLeft != null && perDay > 0 ? addDays(today, Math.max(0, Math.floor(state.kmLeft / perDay))) : null;
       const due = state.status === "vencida" ? today : [byKm, state.nextDate].filter(Boolean).sort()[0] as string | undefined;
       if (!due) continue;
+      dueOf.set(v.id, due);
       // Sugere marcar na semana anterior ao vencimento (nunca antes desta semana).
       const week = [monday(addDays(due, -7)), monday(today)].sort().at(-1)!;
       const svc = nextService(planX)?.service;
@@ -193,7 +188,14 @@ function Overview({ canCost }: { canCost: boolean }) {
       suggestions.push({ vehicleId: v.id, plate: v.plate, due, week, reason, overdue: state.status === "vencida" });
     }
     const counts = { vencida: 0, perto: 0, "em-dia": 0, "sem-regra": 0 } as Record<MaintenanceState["status"], number>;
-    for (const s of states) counts[s.state.status]++;
+    // Pelo período do filtro (pedido do usuário, 14/12: o quadro não mudava com o filtro): vencidas hoje, que vencem
+    // até o fim do período ("perto"), em dia depois dele e sem regra.
+    for (const s of states) {
+      const st = s.state.status;
+      if (st === "sem-regra" || st === "vencida") { counts[st]++; continue; }
+      const due = dueOf.get(s.v.id);
+      counts[due && due <= R.to ? "perto" : "em-dia"]++;
+    }
     // Manutenções/revisões programadas na Transporte (calendário).
     const maintDays = new Map<string, { plate: string; kind: "man" | "rev" }[]>();
     for (const s of schedQ.data) {
@@ -234,14 +236,14 @@ function Overview({ canCost }: { canCost: boolean }) {
       ) : (
         <div key={`${R.from}|${R.to}`} className="fleet-dashboard-layout grid min-h-0 flex-1 gap-3 md:grid-cols-2 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]">
 
-          <OverviewCard dark title={`Km rodados — ${pLabel}`} to="/veiculos/transporte" linkLabel="Abrir Transporte" hint="Km da escala da Transporte (ida e volta × viagens + obras adicionais)" className={cn("min-h-0", topCls(0))} bodyClassName="flex min-h-0 flex-col">
+          <OverviewCard dark title={`Km rodados — ${pLabel}`} to="/veiculos/transporte" linkLabel="Abrir Transporte" hint="Km da escala da Transporte (ida e volta × viagens + obras adicionais)" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
             <Big dark value={Math.round(d.km).toLocaleString("pt-BR")} />
             <p className="text-xs text-background/60">{d.ran} de {d.fleet} veículos rodaram{single ? ` · barras do mês` : ""}</p>
             <div className="mt-auto pt-2"><HoverBars dark data={d.series} format={(v) => `${v.toLocaleString("pt-BR")} km`} height="h-16" /></div>
           </OverviewCard>
 
           {canCost ? (
-            <OverviewCard title={`Custo da frota — ${pLabel}`} to="/frota/custos" linkLabel="Ver custos detalhados" hint="Combustível (planilha do posto) + manutenção (planilha do Romildo) + pedágio + locação proporcional aos dias" className={cn("min-h-0", topCls(1))} bodyClassName="flex min-h-0 flex-col">
+            <OverviewCard title={`Custo da frota — ${pLabel}`} to="/frota/custos" linkLabel="Ver custos detalhados" hint="Combustível (planilha do posto) + manutenção (planilha do Romildo) + pedágio + locação proporcional aos dias" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
               <Big value={brl(d.cost.total)} />
               <p className="text-xs text-muted-foreground">{d.km ? `${(d.cost.total / d.km).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} por km` : "sem km no período"}</p>
               <div className="mt-auto">
@@ -256,21 +258,21 @@ function Overview({ canCost }: { canCost: boolean }) {
               </div>
             </OverviewCard>
           ) : (
-            <OverviewCard title={`Manutenções na escala — ${pLabel}`} to="/veiculos/transporte" linkLabel="Abrir Transporte" hint="Dias de manutenção/revisão lançados na Transporte" className={cn("min-h-0", topCls(1))}>
+            <OverviewCard title={`Manutenções na escala — ${pLabel}`} to="/veiculos/transporte" linkLabel="Abrir Transporte" hint="Dias de manutenção/revisão lançados na Transporte" className="min-h-0">
               <Big value={d.maintInRange} />
               <p className="text-xs text-muted-foreground">dias de veículo em manutenção ou revisão</p>
             </OverviewCard>
           )}
 
-          <OverviewCard title="Manutenção preventiva" to="/frota/manutencao" linkLabel="Abrir Manutenção" hint="Situação de cada veículo pela regra de revisão (km e/ou meses) e o km da última nota do posto" className="min-h-0">
+          <OverviewCard title="Manutenção preventiva" to="/frota/manutencao" linkLabel="Abrir Manutenção" hint="Pela regra de revisão (km e/ou meses) e o km médio das notas do posto: vencidas, que vencem no período do filtro, em dia e sem regra" className="min-h-0">
             {(() => {
               const withRule = d.fleet - d.counts["sem-regra"];
               return (
                 <div className="grid grid-cols-2 items-center gap-3">
                   <div className="min-w-0 space-y-1 text-[11px]">
                     <Big value={d.counts.vencida + d.counts.perto} />
-                    <p className="text-xs text-muted-foreground">vencidas ou perto</p>
-                    {([["vencida", "Vencidas"], ["perto", "Perto"], ["em-dia", "Em dia"], ["sem-regra", "Sem regra"]] as const).map(([k, l], i) => (
+                    <p className="text-xs text-muted-foreground">vencidas ou vencem {pLabel}</p>
+                    {([["vencida", "Vencidas"], ["perto", `Vencem ${pLabel}`], ["em-dia", "Em dia"], ["sem-regra", "Sem regra"]] as const).map(([k, l], i) => (
                       <div key={k} className="flex items-center gap-1.5"><span className={cn("h-2 w-2 rounded-sm", TONES[i])} /><span className="flex-1">{l}</span><b className="tabular-nums"><CountUp value={d.counts[k]} /></b></div>
                     ))}
                   </div>
@@ -288,9 +290,12 @@ function Overview({ canCost }: { canCost: boolean }) {
           <ResultCard title={`Manutenções e revisões — ${MONTHS[Number(ym.slice(5, 7)) - 1]}`} className="min-h-[22rem] lg:min-h-0 lg:col-start-3 lg:col-span-2 lg:row-start-2 lg:row-span-2">
             <MaintCalendar ym={ym} calFrom={calFrom} calTo={calTo} range={R} today={today} maintDays={d.maintDays} suggestions={d.suggestions} selected={selectedDay} onSelect={setSelectedDay} />
           </ResultCard>
-          <CraneContainer title={`Consumo de combustível — ${when}`} animate={craneOnce.current} onDone={() => { craneOnce.current = false; setTopCards((s) => (s === "hidden" ? "enter" : s)); }} className="min-h-64 lg:min-h-0 lg:col-start-1 lg:col-span-2 lg:row-start-2">
+          {/* Quadro preto padrão, no lugar desde a entrada como os outros (14/12: saiu o contêiner trazido pelo guindaste);
+              a animação é por dentro: barras por placa e o tanque enchendo por combustível, junto com o resto do dashboard. */}
+          <OverviewCard dark arrowOnly title={`Consumo de combustível — ${when}`} to="/frota/notas" linkLabel="Abrir Abastecimento" hint="Notas do posto no período: litros e km/L por veículo, litros por combustível"
+            className="min-h-64 lg:min-h-0 lg:col-start-1 lg:col-span-2 lg:row-start-2" bodyClassName="invert-scope flex min-h-0 flex-col">
             {fuelQ.isPending ? <ResultChartSkeleton /> : <FuelConsumption rows={fuelQ.data ?? []} />}
-          </CraneContainer>
+          </OverviewCard>
           <ResultCard title={single ? `Orçado × gasto por veículo — ${when}` : `Orçado × gasto por dia — ${when}`} className="min-h-64 lg:min-h-0 lg:col-start-1 lg:col-span-2 lg:row-start-3">
             {canCost ? budget.error || expQ.error ? <p className="text-sm text-muted-foreground">Não foi possível carregar os custos.</p> : !budget.data || expQ.isPending ? <ResultChartSkeleton /> : (
               <div className="flex h-full min-h-0 flex-col">
@@ -391,6 +396,8 @@ function MaintCalendar({ ym, calFrom, calTo, range, today, maintDays, suggestion
 /** Barras = meses do ano (contexto); o resumo ao lado segue o filtro do topo (hoje, amanhã, semana, mês), ou o mês clicado. */
 function MaintenanceYear({ rows, year, range, rangeLabel }: { rows: { schedule_date: string; maintenance_kind: string | null }[]; year: string; range: { from: string; to: string }; rangeLabel: string }) {
   const [selected, setSelected] = useState<number | null>(null);
+  // Mês clicado vale até trocar o filtro (antes ficava por cima do período para sempre e o quadro "não mudava").
+  useEffect(() => { setSelected(null); }, [range.from, range.to]);
   const months = MONTHS.map((label, i) => {
     const entries = rows.filter((r) => r.schedule_date.startsWith(`${year}-${pad(i + 1)}`));
     return { label, total: entries.length, revision: entries.filter((r) => r.maintenance_kind === "revisao").length };
@@ -445,7 +452,7 @@ function FuelConsumption({ rows }: { rows: any[] }) {
   return (
     <div className="flex h-full min-h-0 gap-6">
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="mb-2 grid grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_5rem] gap-4 border-b pb-1.5 pr-2 text-[10px] font-medium text-muted-foreground"><span>Placa</span><span>Consumo no período</span><span className="text-center">Litros</span><span className="text-center">Média km/L</span></div>
+        <div className="mb-2 grid grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_5rem] gap-4 border-b pb-1.5 pr-2 text-[11px] font-medium text-muted-foreground"><span>Placa</span><span>Consumo no período</span><span className="text-center">Litros</span><span className="text-center">Média km/L</span></div>
         <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto pr-2">
           {vehicles.map((v, i) => (
             <div key={v.plate} className="ov-fade grid grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_5rem] items-center gap-4 text-xs" style={{ animationDelay: `${i * 50}ms` }}>
@@ -457,14 +464,22 @@ function FuelConsumption({ rows }: { rows: any[] }) {
           ))}
         </div>
       </div>
-      <div className="flex w-44 shrink-0 flex-col gap-3 border-l pl-4">
-        <div><p className="text-[10px] text-muted-foreground">Total</p><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={`${n(total)} L`} /></p></div>
-        {FUEL_KINDS.map((k, i) => { const v = kinds.get(k.key) ?? 0; return (
-          <div key={k.key} className="text-xs">
-            <div className="flex justify-between"><span>{k.key}</span><span className="font-semibold tabular-nums">{n(v)} L</span></div>
-            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className={cn("ov-widen h-full rounded-full", TONES[i])} style={{ width: `${total ? (v / total) * 100 : 0}%` }} /></div>
+      <div className="flex w-56 shrink-0 flex-col gap-3 border-l pl-4">
+        <div><p className="text-[11px] text-muted-foreground">Total</p><p className="font-display text-2xl font-semibold tabular-nums"><CountUp value={`${n(total)} L`} /></p></div>
+        <div className="flex min-h-0 flex-1 gap-3">
+          {/* Tanque: enche de baixo para cima (ov-rise, mesma espera das outras animações), em camadas por combustível. */}
+          <div className="relative w-12 shrink-0 overflow-hidden rounded-lg border border-border" aria-hidden>
+            <div className="ov-rise absolute inset-x-0 bottom-0 top-[10%] flex origin-bottom flex-col-reverse">
+              {FUEL_KINDS.map((k, i) => { const v = kinds.get(k.key) ?? 0; return v > 0 ? <span key={k.key} className={TONES[i]} style={{ height: `${(v / Math.max(1, total)) * 100}%` }} /> : null; })}
+            </div>
+            {[25, 50, 75].map((y) => <span key={y} className="absolute left-0 w-2 border-t border-muted-foreground/50" style={{ bottom: `${y}%` }} />)}
           </div>
-        ); })}
+          <div className="flex min-w-0 flex-1 flex-col justify-end gap-2 text-xs">
+            {FUEL_KINDS.map((k, i) => { const v = kinds.get(k.key) ?? 0; return (
+              <div key={k.key} className="flex items-center gap-1.5"><span className={cn("h-2 w-2 shrink-0 rounded-sm", TONES[i])} /><span className="flex-1 truncate">{k.key}</span><span className="font-semibold tabular-nums">{n(v)} L</span></div>
+            ); })}
+          </div>
+        </div>
       </div>
     </div>
   );
