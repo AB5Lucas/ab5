@@ -42,14 +42,17 @@ export function useDashboardBudget(from: string, to: string, enabled: boolean) {
   }, [cache.data, months, thisYm]);
   const compute = enabled && !!stale && stale.length > 0;
 
-  const works = useQuery({ queryKey: ["fin-works"], enabled: compute, queryFn: () => fetchAll<any>((a, b) => supabase.from("works").select("*, clients(name)").order("id").range(a, b)) });
-  const holidays = useQuery({ queryKey: ["holidays-dates"], enabled: compute, queryFn: async () => ((await supabase.from("holidays").select("date")).data ?? []).map((h) => h.date) });
-  const active = useQuery({ queryKey: ["fin-active", from, to], enabled: compute, queryFn: () => loadFinanceActive(from, to) });
-  const shared = useQuery({ queryKey: ["fin-shared"], enabled: compute, staleTime: 60_000, queryFn: loadResultShared });
+  // meta.background: recálculo por trás do orçado guardado; não segura as animações do dashboard (motion-gate).
+  // Sem nada guardado o quadro mostra o esqueleto, que segura do mesmo jeito.
+  const BG = { background: true };
+  const works = useQuery({ queryKey: ["fin-works"], meta: BG, enabled: compute, queryFn: () => fetchAll<any>((a, b) => supabase.from("works").select("*, clients(name)").order("id").range(a, b)) });
+  const holidays = useQuery({ queryKey: ["holidays-dates"], meta: BG, enabled: compute, queryFn: async () => ((await supabase.from("holidays").select("date")).data ?? []).map((h) => h.date) });
+  const active = useQuery({ queryKey: ["fin-active", from, to], meta: BG, enabled: compute, queryFn: () => loadFinanceActive(from, to) });
+  const shared = useQuery({ queryKey: ["fin-shared"], meta: BG, enabled: compute, staleTime: 60_000, queryFn: loadResultShared });
   const list = useMemo(() => financeList(works.data ?? [], active.data, from, to), [works.data, active.data, from, to]);
   const batches = useMemo(() => financeBatches(list), [list]);
   const batchKey = batches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|");
-  const raws = useQuery({ queryKey: ["fin-client-raw", batchKey, to], enabled: compute && !!shared.data && !!active.data && !!works.data, staleTime: 60_000, queryFn: () => shared.data ? loadFinanceRaws(batches, shared.data, { until: to }) : Promise.resolve(new Map()) });
+  const raws = useQuery({ queryKey: ["fin-client-raw", batchKey, to], meta: BG, enabled: compute && !!shared.data && !!active.data && !!works.data, staleTime: 60_000, queryFn: () => shared.data ? loadFinanceRaws(batches, shared.data, { until: to }) : Promise.resolve(new Map()) });
   const computed = useMemo(() => {
     if (!compute || !raws.data || !works.data || !holidays.data) return null;
     return new Map(months.map((m) => [m, list.reduce((sum, w) => {
