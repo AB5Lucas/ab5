@@ -2024,6 +2024,13 @@
       "when": 1797249420550,
       "tag": "0288_trainings_mars_jean_dez07",
       "breakpoints": true
+    },
+    {
+      "idx": 289,
+      "version": "7",
+      "when": 1797260392913,
+      "tag": "0289_suzano_sem_nf_4502503659_rateio",
+      "breakpoints": true
     }
   ]
 }
