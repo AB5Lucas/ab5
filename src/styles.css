@@ -217,6 +217,10 @@
 .ov-gauge { animation: ov-gauge 1.1s cubic-bezier(.2,.8,.2,1) both; }
 .ov-fade { animation: ov-fade 0.9s ease-out both; }
 .ov-card { animation: page-enter 0.45s ease-out both; }
+/* Dashboards carregando (FitScreen + motion-gate.tsx): as animações dos gráficos ficam paradas no ponto de partida
+   até tudo carregar e então rodam juntas, sem disputar o navegador com a montagem dos quadros. Os quadros entram
+   normalmente (ov-card/page-enter só usam opacity/transform, fluidos mesmo com a página ocupada) e os esqueletos pulsam. */
+.ov-hold :not(.ov-card, .page-enter, .result-skeleton, .animate-pulse, .animate-spin) { animation-play-state: paused !important; }
 .result-page { letter-spacing: 0; }
 .result-client-dark .text-muted-foreground { color: color-mix(in oklab, var(--background) 70%, transparent); }
 .result-dashboard .result-card:nth-child(2) { animation-delay: 45ms; }

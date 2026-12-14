@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { MotionReadyProvider, useMotionGate } from "@/components/overview/motion-gate";
 
 /** Tela de referência dos dashboards (área de conteúdo do monitor do Lucas). */
 const REF_H = 997;
@@ -10,10 +11,12 @@ const BOTTOM = 24; // margem de baixo da página (p-6)
  * Mostra o dashboard sempre com o mesmo desenho da tela de referência, só que maior ou menor:
  * tudo (quadros, letras, gráficos) muda na mesma proporção da tela, sem rolar e sem cortar conteúdo.
  * Em telas pequenas (< 1024 px) volta ao layout normal empilhado.
+ * Também segura as animações dos gráficos até o dashboard terminar de carregar (motion-gate.tsx; classe ov-hold).
  */
 export function FitScreen({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ scale: number; w: number; h: number; ml: number } | null>(null);
+  const ready = useMotionGate(ref);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -37,12 +40,14 @@ export function FitScreen({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div ref={ref} className="w-full" style={fit ? { height: fit.h * fit.scale } : undefined}>
-      {fit ? (
-        <div style={{ width: fit.w, height: fit.h, transform: fit.scale === 1 ? undefined : `scale(${fit.scale})`, transformOrigin: "top left", marginLeft: fit.ml }}>
-          {children}
-        </div>
-      ) : children}
+    <div ref={ref} className={ready ? "w-full" : "ov-hold w-full"} style={fit ? { height: fit.h * fit.scale } : undefined}>
+      <MotionReadyProvider value={ready}>
+        {fit ? (
+          <div style={{ width: fit.w, height: fit.h, transform: fit.scale === 1 ? undefined : `scale(${fit.scale})`, transformOrigin: "top left", marginLeft: fit.ml }}>
+            {children}
+          </div>
+        ) : children}
+      </MotionReadyProvider>
     </div>
   );
 }

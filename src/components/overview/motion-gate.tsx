@@ -1,0 +1,63 @@
+/**
+ * Espera dos dashboards: as animações dos gráficos (barras, linhas, medidores, números, guindaste, mapa) só
+ * começam depois que o dashboard terminou de carregar. Enquanto os dados chegam, o navegador está ocupado montando
+ * os quadros; animando ao mesmo tempo, perdia quadros (travava no primeiro acesso). Agora os quadros entram, os
+ * gráficos esperam no ponto de partida e, com tudo carregado e o navegador livre, animam juntos e fluidos.
+ *
+ * "Carregado" = nenhuma consulta do React Query em andamento e nenhum esqueleto de carregamento no dashboard,
+ * por 200 ms seguidos, e depois um momento ocioso do navegador. Teto de 6 s.
+ * Fora de um dashboard (sem FitScreen), useMotionReady() é sempre true.
+ */
+import { createContext, useContext, useEffect, useRef, useState, type RefObject } from "react";
+import { useIsFetching } from "@tanstack/react-query";
+
+const MotionReady = createContext(true);
+export const MotionReadyProvider = MotionReady.Provider;
+/** true quando as animações do dashboard podem começar. */
+export const useMotionReady = () => useContext(MotionReady);
+
+/** Sinais de que ainda está carregando (esqueletos do HUB). */
+const LOADING = '[role="status"], .result-skeleton, .animate-pulse';
+const QUIET_MS = 200;
+const MAX_MS = 6000;
+
+type IdleWin = Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
+
+export function useMotionGate(ref: RefObject<HTMLElement | null>) {
+  const fetching = useIsFetching();
+  const fetchingRef = useRef(fetching);
+  const checkRef = useRef<() => void>(() => {});
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) { setReady(true); return; }
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) { setReady(true); return; }
+    const w = window as IdleWin;
+    let timer = 0, idle = 0, raf = 0, done = false;
+    const stopWaiting = () => {
+      clearTimeout(timer); cancelAnimationFrame(raf);
+      if (idle) { if (w.cancelIdleCallback) w.cancelIdleCallback(idle); else clearTimeout(idle); idle = 0; }
+    };
+    const finish = () => { if (done) return; done = true; stopWaiting(); mo.disconnect(); setReady(true); };
+    const check = () => {
+      if (done) return;
+      stopWaiting();
+      if (fetchingRef.current > 0 || el.querySelector(LOADING)) return;
+      timer = window.setTimeout(() => {
+        const go = () => { raf = requestAnimationFrame(finish); };
+        idle = w.requestIdleCallback ? w.requestIdleCallback(go, { timeout: 600 }) : window.setTimeout(go, 60);
+      }, QUIET_MS);
+    };
+    checkRef.current = check;
+    const mo = new MutationObserver(check);
+    mo.observe(el, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "role"] });
+    check();
+    const cap = window.setTimeout(finish, MAX_MS);
+    return () => { done = true; stopWaiting(); clearTimeout(cap); mo.disconnect(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { fetchingRef.current = fetching; checkRef.current(); }, [fetching]);
+
+  return ready;
+}

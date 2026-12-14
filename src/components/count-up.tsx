@@ -3,8 +3,10 @@
  * Aceita número ou texto já formatado em pt-BR ("R$ 12.345,67", "87%", "1.234 km"): anima só a parte numérica,
  * mantendo prefixo, sufixo e casas decimais. Texto sem número (ex.: "—") aparece direto.
  * Quem prefere menos movimento (prefers-reduced-motion) vê o valor final na hora.
+ * Dentro de um dashboard, espera o dashboard terminar de carregar (useMotionReady) para subir junto com os gráficos.
  */
 import { useEffect, useRef, useState } from "react";
+import { useMotionReady } from "@/components/overview/motion-gate";
 
 type Parsed = { prefix: string; suffix: string; value: number; decimals: number; group: boolean };
 
@@ -35,9 +37,10 @@ export function CountUp({ value, duration = 900, className }: { value: number | 
   const [initial] = useState(() => (parsed && !reduced() ? formatLike(parsed, 0) : text));
   const ref = useRef<HTMLSpanElement>(null);
   const from = useRef(0);
+  const ready = useMotionReady();
   useEffect(() => {
     const el = ref.current;
-    if (!el) return;
+    if (!el || !ready) return;
     // Escreve direto no texto do elemento a cada quadro (sem redesenhar pelo React).
     if (!parsed || reduced() || document.visibilityState === "hidden") { el.textContent = text; from.current = parsed?.value ?? 0; return; }
     const start = performance.now();
@@ -54,6 +57,6 @@ export function CountUp({ value, duration = 900, className }: { value: number | 
     raf = requestAnimationFrame(tick);
     return () => { cancelAnimationFrame(raf); from.current = b; el.textContent = text; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text]);
+  }, [text, ready]);
   return <span ref={ref} className={className}>{initial}</span>;
 }

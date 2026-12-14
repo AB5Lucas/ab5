@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { useMotionReady } from "@/components/overview/motion-gate";
 import { cn } from "@/lib/utils";
 
 /**
@@ -15,8 +16,10 @@ export function CraneContainer({ title, code = "AB5U 220417 · 22G1", className,
   const [stage, setStage] = useState<"wait" | "fly" | "landed">(animate ? "wait" : "landed");
   const [geo, setGeo] = useState<{ r: DOMRect; w: number; h: number; scale: number } | null>(null);
 
+  // Só desce depois que o dashboard terminou de carregar (motion-gate.tsx): com a página ocupada a descida travava.
+  const ready = useMotionReady();
   useLayoutEffect(() => {
-    if (!animate) return;
+    if (!animate || !ready) return;
     let a = 0, b = 0;
     // Dois quadros de espera: o FitScreen já aplicou a escala quando medimos.
     a = requestAnimationFrame(() => { b = requestAnimationFrame(() => {
@@ -29,7 +32,7 @@ export function CraneContainer({ title, code = "AB5U 220417 · 22G1", className,
       setStage("fly");
     }); });
     return () => { cancelAnimationFrame(a); cancelAnimationFrame(b); };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
