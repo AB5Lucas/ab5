@@ -312,3 +312,10 @@
   - Atividades (faturamento): o mês inteiro, ou os 12 meses no filtro de ano.
 
   Documentos (semanas) segue começando pela primeira semana, em vermelho.
+- 2026-12-14 — Atividades (dashboard): destaques em vermelho (`destructive`) a pedido do usuário.
+  - Despesas: a linha e a área da MO (`LineSeries.color`).
+  - Clientes que mais faturaram: só 3, no formato das barras de Agendamentos, com barras vermelhas.
+  - Clientes atendidos: a barra de concluídos.
+  - RDOs por dia (`RdoTiles`): finalizados em vermelho e rascunho em preto.
+  - Clientes no mapa: os 3 que mais faturaram têm bolinha, marcador no mapa e valor em vermelho (`AnimatedMap hot`).
+  - Faturado × despesas: a linha tracejada de despesas (`LineArea bStroke`).

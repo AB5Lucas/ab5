@@ -49,10 +49,12 @@ export function ClientsMap({ clients, className, fill, onSelect }: { clients: Ma
   };
   const listed = [...base].sort((a, b) => (b.billed ?? 0) - (a.billed ?? 0) || a.name.localeCompare(b.name));
   const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+  // Os 3 que mais faturaram no período: bolinha, marcador e valor em vermelho.
+  const hot = new Set(listed.filter((c) => (c.billed ?? 0) > 0).slice(0, 3).map((c) => c.id));
   const stop = (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); };
   return (
     <div className={`${themeCls} grid gap-3 text-foreground md:grid-cols-[1fr_240px] ${fill ? "h-full min-h-0 md:grid-rows-[minmax(0,1fr)]" : ""}`}><div className={fill ? "relative h-full min-h-0" : "relative"}>
-      <AnimatedMap clients={list} region={region} className={className ?? "h-[340px] w-full rounded-xl border"} extra={<>
+      <AnimatedMap hot={hot} clients={list} region={region} className={className ?? "h-[340px] w-full rounded-xl border"} extra={<>
         <button type="button" className={btn} title={region !== "BR" ? "Expandir (Brasil)" : "Voltar para SP"} onClick={(e) => { stop(e); setSelected(null); setFocus(null); setRegion((r) => (r !== "BR" ? "BR" : "SP")); }}>
           {region !== "BR" ? <Maximize2 className="h-3.5 w-3.5" /> : <Minimize2 className="h-3.5 w-3.5" />}
         </button>
@@ -66,9 +68,9 @@ export function ClientsMap({ clients, className, fill, onSelect }: { clients: Ma
         <li key={c.id} id={`cm-${c.id}`}>
           <button type="button" onClick={(e) => { stop(e); pick(c); }}
             className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted ${selected === c.id ? "bg-muted" : ""}`}>
-            <span className={`h-2 w-2 shrink-0 rounded-full ${c.active ? "bg-foreground" : "bg-foreground/25"}`} />
+            <span className={`h-2 w-2 shrink-0 rounded-full ${hot.has(c.id) ? "bg-destructive" : c.active ? "bg-foreground" : "bg-foreground/25"}`} />
             <span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.name}</span>{c.city && <span className="block truncate text-[11px] text-muted-foreground">{c.city}</span>}</span>
-            {!!c.billed && <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">{brl(c.billed)}</span>}
+            {!!c.billed && <span className={`shrink-0 tabular-nums text-[11px] ${hot.has(c.id) ? "font-medium text-destructive" : "text-muted-foreground"}`}>{brl(c.billed)}</span>}
           </button>
         </li>
       ))}

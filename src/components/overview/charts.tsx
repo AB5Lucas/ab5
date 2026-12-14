@@ -132,7 +132,7 @@ export function HatchBars({ data, format, highlight }: { data: { label: string; 
 
 /** Linha suave com área e ponto/balão ao passar o mouse; segunda série tracejada (comparação). */
 /** valueClass: cor do valor no balão do mouse (padrão: cinza). */
-export function LineArea({ data, format, height = "h-44", className, valueClass }: { data: { label: string; a: number; b?: number; tip?: string }[]; format: (d: { a: number; b?: number }) => string; height?: string; className?: string; valueClass?: string }) {
+export function LineArea({ data, format, height = "h-44", className, valueClass, bStroke }: { data: { label: string; a: number; b?: number; tip?: string }[]; format: (d: { a: number; b?: number }) => string; height?: string; className?: string; valueClass?: string; /** cor da linha tracejada (b) */ bStroke?: string }) {
   const id = useId().replace(/:/g, "");
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...data.flatMap((d) => [d.a, d.b ?? 0]));
@@ -158,7 +158,7 @@ export function LineArea({ data, format, height = "h-44", className, valueClass 
             <stop offset="1" stopColor="var(--color-foreground)" stopOpacity="0" />
           </linearGradient>
         </defs>
-        {data.some((d) => d.b != null) && <path d={path("b")} fill="none" className="stroke-muted-foreground/60" strokeWidth="1" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />}
+        {data.some((d) => d.b != null) && <path d={path("b")} fill="none" className={bStroke ?? "stroke-muted-foreground/60"} strokeWidth="1" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />}
         <path d={`${path("a")} L 100 50 L 0 50 Z`} fill={`url(#g${id})`} className="ov-fade" />
         <path d={path("a")} fill="none" className="ov-fade stroke-foreground" strokeWidth="2" vectorEffect="non-scaling-stroke" />
         <line x1={sx} x2={sx} y1={0} y2={50} className="stroke-border" strokeWidth="1" strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
@@ -177,7 +177,8 @@ export function LineArea({ data, format, height = "h-44", className, valueClass 
 }
 
 /** Linhas do mesmo desenho do LineArea, com várias séries (ex.: despesas por tipo). O quadro só aparece no mouse. */
-export type LineSeries = { key: string; label: string; stroke: string; dash?: string; width?: number; area?: boolean };
+/** color: cor CSS da área sob a linha (padrão: a do texto). */
+export type LineSeries = { key: string; label: string; stroke: string; dash?: string; width?: number; area?: boolean; color?: string };
 export function MultiLine({ data, series, format, height = "h-20", className }: {
   data: { label: string; tip?: string; values: Record<string, number> }[]; series: LineSeries[]; format: (v: number) => string; height?: string; className?: string;
 }) {
@@ -201,8 +202,8 @@ export function MultiLine({ data, series, format, height = "h-20", className }: 
         onMouseLeave={() => setHover(null)}>
         <defs>
           <linearGradient id={`m${id}`} x1="0" x2="0" y1="0" y2="1">
-            <stop offset="0" stopColor="var(--color-foreground)" stopOpacity="0.16" />
-            <stop offset="1" stopColor="var(--color-foreground)" stopOpacity="0" />
+            <stop offset="0" stopColor={series.find((s) => s.area)?.color ?? "var(--color-foreground)"} stopOpacity="0.16" />
+            <stop offset="1" stopColor={series.find((s) => s.area)?.color ?? "var(--color-foreground)"} stopOpacity="0" />
           </linearGradient>
         </defs>
         {series.filter((s) => s.area).map((s) => <path key={`a${s.key}`} d={`${path(s.key)} L 100 50 L 0 50 Z`} fill={`url(#m${id})`} className="ov-fade" />)}

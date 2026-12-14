@@ -38,7 +38,8 @@ export const REGION_WAIT = 350;
 /** Tempo para o Brasil desenhar a silhueta de todos os estados antes de entrar em outro estado (clients-map). */
 export const BR_DRAW_MS = 2900;
 
-export function AnimatedMap({ clients, region, className, extra, focus, selected, onPick }: { onPick?: (c: MapClient) => void; clients: MapClient[]; region: string; /** "BR" ou a UF */ className?: string; extra?: React.ReactNode; focus?: { lon: number; lat: number; n: number; uf?: string | null } | null; selected?: string | null }) {
+/** hot: ids dos clientes em destaque (marcador vermelho). */
+export function AnimatedMap({ clients, region, className, extra, focus, selected, onPick, hot }: { hot?: Set<string>; onPick?: (c: MapClient) => void; clients: MapClient[]; region: string; /** "BR" ou a UF */ className?: string; extra?: React.ReactNode; focus?: { lon: number; lat: number; n: number; uf?: string | null } | null; selected?: string | null }) {
   const [run, setRun] = useState(0);
   // Inclinação 3D só no mapa inteiro: com zoom o mapa fica plano (o navegador desenha a camada inclinada em baixa resolução).
   const [tilted, setTilted] = useState(false);
@@ -231,7 +232,7 @@ export function AnimatedMap({ clients, region, className, extra, focus, selected
               onMouseEnter={() => setHover(p.c)} onMouseLeave={() => setHover(null)}
               onClick={(e) => { e.preventDefault(); e.stopPropagation(); onPick?.(p.c); }} style={{ animationDelay: `${(regionChangedAt.current ? REGION_WAIT + REGION_MS : 2600) + i * 40}ms`, cursor: onPick ? "pointer" : undefined }}>
               <circle cx={p.xy[0]} cy={p.xy[1]} r={(p.r + 10) * inv} fill="transparent" />
-              <circle cx={p.xy[0]} cy={p.xy[1]} r={p.r * inv} className={hover?.id === p.c.id || selected === p.c.id ? "fill-primary stroke-background" : "fill-foreground stroke-background"} strokeWidth={1 * inv} fillOpacity={0.88} />
+              <circle cx={p.xy[0]} cy={p.xy[1]} r={p.r * inv} className={hover?.id === p.c.id || selected === p.c.id ? "fill-primary stroke-background" : hot?.has(p.c.id) ? "fill-destructive stroke-background" : "fill-foreground stroke-background"} strokeWidth={1 * inv} fillOpacity={0.88} />
             </g>
           ))}
         </svg>
