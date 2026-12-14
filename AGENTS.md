@@ -351,3 +351,12 @@
   - Calendário do mês: as tags em vermelho (revisão cheia e manutenção clara).
   - Consumo de combustível: barras em vermelho.
   - Orçado × gasto: o tracejado em vermelho.
+- 2026-12-14 — Andaimes (dashboard): destaques em vermelho a pedido do usuário.
+  - Peças por local: "Em obras" na barra, na legenda e no número; "Danificadas" em vermelho claro.
+  - Solicitações abertas: as tags "urgente" e "compra necessária".
+  - Inventário: o número de faltando, quando passa de 0.
+  - Abaixo do mínimo: as barras.
+  - Vistorias: os dias vencidos em contorno e texto vermelhos.
+  - Peças em obra por cliente: a parte em obra da barra.
+  - Patrimônio: o depreciado na barra e na legenda.
+- 2026-12-14 — Fluxo de caixa (`BandGauge`): o ponteiro e o cubo ficam sempre na cor do texto (branco no quadro escuro). Abaixo de 23%, só o arco que acompanha o ponteiro e o % ficam vermelhos.

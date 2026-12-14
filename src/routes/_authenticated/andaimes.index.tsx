@@ -32,11 +32,11 @@ const ACTIVE_STRUCT = ["montagem", "liberado", "aguardando_desmontagem", "desmon
 const CLOSED_REQ = ["atendida", "cancelada", "recebida"];
 const LOC_PARTS = [
   { key: "central", label: "Pátio (estoque central)", cls: "bg-foreground" },
-  { key: "obra", label: "Em obras", cls: "bg-foreground/60" },
+  { key: "obra", label: "Em obras", cls: "bg-destructive" },
   { key: "transito", label: "Em trânsito", cls: "bg-foreground/35" },
   { key: "retorno", label: "Pendente de retorno", cls: "bg-foreground/20" },
   { key: "manutencao", label: "Manutenção", cls: "bg-foreground/10" },
-  { key: "danificado", label: "Danificadas", cls: "cost-hatch" },
+  { key: "danificado", label: "Danificadas", cls: "bg-destructive/40" },
 ] as const;
 const FUNNEL = [
   { label: "Abertas / análise", st: ["aberta", "em_analise"] },
@@ -192,7 +192,7 @@ function Overview() {
                 {d.byLoc.filter((p) => p.value > 0 || p.key === "central" || p.key === "obra").map((p) => (
                   <div key={p.key} className="flex items-center justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-1.5"><span className={cn("h-2.5 w-2.5 shrink-0 rounded-[3px] border border-border", p.cls)} /><span className="truncate">{p.label}</span></span>
-                    <span className="tabular-nums">{fmt(p.value)}</span>
+                    <span className={cn("tabular-nums", p.key === "obra" && "text-destructive")}>{fmt(p.value)}</span>
                   </div>
                 ))}
               </div>
@@ -201,8 +201,8 @@ function Overview() {
             <OverviewCard title="Solicitações abertas" to="/andaimes/solicitacoes" linkLabel="Abrir Solicitações" hint="Solicitações das obras ainda não atendidas, por etapa (aba Solicitações)" bodyClassName="flex min-h-0 flex-col gap-2">
               <div className="flex flex-wrap items-baseline gap-2">
                 <span className="font-display text-3xl font-semibold tabular-nums"><CountUp value={d.reqs} /></span>
-                {d.urgent > 0 && <span className="rounded-full bg-foreground px-2 py-0.5 text-[11px] text-background">{d.urgent} urgente{d.urgent > 1 ? "s" : ""}</span>}
-                {d.buy > 0 && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px]">{d.buy} compra necessária</span>}
+                {d.urgent > 0 && <span className="rounded-full bg-destructive px-2 py-0.5 text-[11px] text-white">{d.urgent} urgente{d.urgent > 1 ? "s" : ""}</span>}
+                {d.buy > 0 && <span className="rounded-full bg-destructive px-2 py-0.5 text-[11px] text-white">{d.buy} compra necessária</span>}
               </div>
               <div className="grid gap-1 text-[11px]">
                 {d.funnel.map((f, i) => {
@@ -222,7 +222,7 @@ function Overview() {
               <InvRing pct={d.inv.acc} />
               <div className="grid min-w-0 gap-1.5 text-xs">
                 <div><p className="text-[11px] text-muted-foreground">Último inventário</p><p className="truncate">{d.inv.last ? `${d.inv.last.clients?.name ?? (d.inv.last.location === "central" ? "Pátio" : "Obra")} · ${String(d.inv.last.finalized_at ?? d.inv.last.inventory_date).slice(8, 10)}/${String(d.inv.last.finalized_at ?? d.inv.last.inventory_date).slice(5, 7)}` : "Nenhum finalizado"}</p></div>
-                <div><p className="text-[11px] text-muted-foreground">Divergências</p><p className="tabular-nums"><b>−{fmt(d.inv.missing)}</b> faltando · <b>+{fmt(d.inv.extra)}</b> sobrando</p></div>
+                <div><p className="text-[11px] text-muted-foreground">Divergências</p><p className="tabular-nums"><b className={cn(d.inv.missing > 0 && "text-destructive")}>−{fmt(d.inv.missing)}</b> faltando · <b>+{fmt(d.inv.extra)}</b> sobrando</p></div>
                 <div><p className="text-[11px] text-muted-foreground">Em andamento</p><p>{d.inv.open.length ? `${d.inv.open.length} contage${d.inv.open.length > 1 ? "ns" : "m"}` : "Nenhuma contagem"}</p></div>
               </div>
             </OverviewCard>
@@ -234,7 +234,7 @@ function Overview() {
                   {d.below.map((r) => (
                     <div key={r.name} title={`${r.name}: ${fmt(r.v)} no pátio, mínimo ${fmt(r.min)}`}>
                       <div className="flex justify-between gap-2"><span className="truncate">{r.name}</span><span className="shrink-0 tabular-nums text-muted-foreground"><b className="text-foreground">{fmt(r.v)}</b> / {fmt(r.min)}</span></div>
-                      <div className="mt-0.5 h-1.5 rounded-full bg-muted"><span className="ov-widen block h-full rounded-full bg-foreground" style={{ width: `${Math.min(100, (r.v / r.min) * 100)}%` }} /></div>
+                      <div className="mt-0.5 h-1.5 rounded-full bg-muted"><span className="ov-widen block h-full rounded-full bg-destructive" style={{ width: `${Math.min(100, (r.v / r.min) * 100)}%` }} /></div>
                     </div>
                   ))}
                 </div>
@@ -243,7 +243,7 @@ function Overview() {
 
             <OverviewCard title="Vistorias — próximos 30 dias" to="/andaimes/acompanhamento" linkLabel="Abrir Acompanhamento" hint="Estruturas montadas com vistoria vencendo em cada dia; o 1º quadrado soma as já vencidas (aba Acompanhamento)" className="lg:col-span-2 lg:min-h-0" bodyClassName="flex min-h-0 flex-col gap-2">
               <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
-                <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] border-[1.5px] border-foreground" />Vencida</span>
+                <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] border-[1.5px] border-destructive" />Vencida</span>
                 <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] bg-foreground/35" />1 vence</span>
                 <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] bg-foreground" />2 ou mais</span>
               </div>
@@ -251,7 +251,7 @@ function Overview() {
                 {d.cal.map((c) => (
                   <span key={c.day} title={`${c.day.slice(8, 10)}/${c.day.slice(5, 7)}${c.n ? ` · ${c.n} estrutura${c.n > 1 ? "s" : ""}${c.late ? " vencida" + (c.n > 1 ? "s" : "") : ""}` : ""}`}
                     className={cn("flex aspect-square items-center justify-center rounded-[4px] text-[11px] tabular-nums",
-                      c.late ? "border-[1.5px] border-foreground font-semibold" : c.n >= 2 ? "bg-foreground text-background" : c.n === 1 ? "bg-foreground/35 text-background" : "bg-muted text-muted-foreground",
+                      c.late ? "border-[1.5px] border-destructive font-semibold text-destructive" : c.n >= 2 ? "bg-foreground text-background" : c.n === 1 ? "bg-foreground/35 text-background" : "bg-muted text-muted-foreground",
                       c.today && "outline-dashed outline-1 outline-offset-1 outline-muted-foreground")}>
                     {Number(c.day.slice(8, 10))}
                   </span>
@@ -272,7 +272,7 @@ function Overview() {
                       <div key={c.name} title={`${c.name}: ${fmt(c.obra)} em obra${c.ret ? ` · ${fmt(c.ret)} pendentes de retorno` : ""}`}>
                         <div className="flex justify-between gap-2"><span className="truncate">{c.name}</span><span className="shrink-0 tabular-nums">{fmt(c.obra + c.ret)}</span></div>
                         <div className="mt-0.5 flex h-1.5 overflow-hidden rounded-full bg-muted">
-                          <span className="ov-widen h-full bg-foreground" style={{ width: `${(c.obra / max) * 100}%` }} />
+                          <span className="ov-widen h-full bg-destructive" style={{ width: `${(c.obra / max) * 100}%` }} />
                           <span className="ov-widen cost-hatch h-full" style={{ width: `${(c.ret / max) * 100}%` }} />
                         </div>
                       </div>
@@ -286,11 +286,11 @@ function Overview() {
               <div className="flex items-baseline gap-1.5"><span className="font-display text-3xl font-semibold tabular-nums">{brlK(d.gross - d.dep)}</span><span className="text-xs text-muted-foreground">valor atual</span></div>
               <div className="flex h-2.5 overflow-hidden rounded-full bg-muted">
                 <span className="ov-widen h-full bg-foreground" style={{ width: `${d.gross ? ((d.gross - d.dep) / d.gross) * 100 : 0}%` }} />
-                <span className="ov-widen cost-hatch h-full" style={{ width: `${d.gross ? (d.dep / d.gross) * 100 : 0}%` }} />
+                <span className="ov-widen h-full bg-destructive" style={{ width: `${d.gross ? (d.dep / d.gross) * 100 : 0}%` }} />
               </div>
               <div className="grid gap-0.5 text-[11px]">
                 <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-[2px] bg-foreground" />Valor atual {brlK(d.gross - d.dep)}</span>
-                <span className="flex items-center gap-1.5"><span className="cost-hatch h-2.5 w-2.5 rounded-[2px]" />Depreciado {brlK(d.dep)}</span>
+                <span className="flex items-center gap-1.5 text-destructive"><span className="h-2.5 w-2.5 rounded-[2px] bg-destructive" />Depreciado {brlK(d.dep)}</span>
                 <span className="text-muted-foreground">Aquisição {brlK(d.gross)}</span>
               </div>
             </OverviewCard>

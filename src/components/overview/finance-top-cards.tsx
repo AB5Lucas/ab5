@@ -174,7 +174,7 @@ const GAUGE_BANDS = [
   { from: 35, to: GAUGE_MAX, label: "Ótima · > 35%", cls: "bg-foreground", stroke: "stroke-foreground" },
 ];
 /** Medidor de ponteiro moderno (gauge do Excel repaginado): faixas arredondadas com respiro, agulha fina e valor no centro.
- * alert: agulha vermelha abaixo da meta (Fluxo de caixa). */
+ * alert: abaixo da meta, o arco que acompanha o ponteiro fica vermelho; o ponteiro continua na cor do texto (Fluxo de caixa). */
 export function BandGauge({ pct, alert }: { pct: number | null; alert?: boolean }) {
   const cx = 80, cy = 78, r = 60;
   const pt = (v: number, rr: number) => { const a = Math.PI * (1 - Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX); return [cx + rr * Math.cos(a), cy - rr * Math.sin(a)] as const; };
@@ -194,10 +194,10 @@ export function BandGauge({ pct, alert }: { pct: number | null; alert?: boolean 
         <g className="gauge-needle" style={{ transform: `rotate(${ang}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
           {/* Ponteiro afilado: base larga no cubo, ponta fina chegando às marcas. */}
           <path d={`M ${cx - 3.6} ${cy} Q ${cx - 1.2} ${cy - r * 0.55} ${cx} ${cy - r + 14} Q ${cx + 1.2} ${cy - r * 0.55} ${cx + 3.6} ${cy} Z`}
-            className={low ? "fill-destructive" : "fill-foreground"} />
+            className="fill-foreground" />
         </g>
         {/* Cubo: anel na cor do ponteiro e miolo vazado. */}
-        <circle cx={cx} cy={cy} r="7" className={low ? "fill-destructive" : "fill-foreground"} />
+        <circle cx={cx} cy={cy} r="7" className="fill-foreground" />
         <circle cx={cx} cy={cy} r="2.6" className="fill-card" />
       </svg>
     </div>
