@@ -1,4 +1,6 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useRouterState } from "@tanstack/react-router";
+import { saveDashLayout } from "@/components/dashboard-skeleton";
 import { MotionReadyProvider, useMotionGate } from "@/components/overview/motion-gate";
 
 /** Tela de referência dos dashboards (área de conteúdo do monitor do Lucas). */
@@ -11,12 +13,21 @@ const BOTTOM = 24; // margem de baixo da página (p-6)
  * Mostra o dashboard sempre com o mesmo desenho da tela de referência, só que maior ou menor:
  * tudo (quadros, letras, gráficos) muda na mesma proporção da tela, sem rolar e sem cortar conteúdo.
  * Em telas pequenas (< 1024 px) volta ao layout normal empilhado.
- * Também segura as animações dos gráficos até o dashboard terminar de carregar (motion-gate.tsx; classe ov-hold).
+ * Também segura as animações dos gráficos até o dashboard terminar de carregar (motion-gate.tsx; classe ov-hold)
+ * e, com tudo carregado, anota o formato dos quadros para o esqueleto da próxima visita (dashboard-skeleton.tsx).
  */
 export function FitScreen({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ scale: number; w: number; h: number; ml: number } | null>(null);
   const ready = useMotionGate(ref);
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const pathRef = useRef(path);
+  pathRef.current = path;
+  useEffect(() => {
+    if (!ready) return;
+    const t = window.setTimeout(() => { if (ref.current) saveDashLayout(ref.current, pathRef.current); }, 1500);
+    return () => clearTimeout(t);
+  }, [ready]);
 
   useLayoutEffect(() => {
     const el = ref.current;
