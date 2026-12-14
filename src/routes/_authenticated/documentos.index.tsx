@@ -293,8 +293,8 @@ function Overview() {
           </OverviewCard>
 
           <OverviewCard dark title="Vencimentos por semana — próximas 12 semanas" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem em cada semana a partir de hoje" className="min-h-0 lg:col-span-2 lg:col-start-1 lg:row-start-2" bodyClassName="flex min-h-0 flex-col">
-            <div className="mb-3 flex items-baseline gap-2 text-destructive"><Big dark value={d.weeks.reduce((s, w) => s + w.value, 0)} /><span className="text-xs text-destructive">documentos a vencer</span></div>
-            <div className="min-h-0 flex-1"><HoverBars dark data={d.weeks} format={(v) => `${v} ${v === 1 ? "documento" : "documentos"}`} height="h-32 xl:h-36" /></div>
+            <div className="mb-3 flex items-baseline gap-2"><Big dark value={d.weeks.reduce((s, w) => s + w.value, 0)} /><span className="text-xs text-background/60">documentos a vencer</span></div>
+            <div className="min-h-0 flex-1"><HoverBars dark accent="bg-destructive" startFirst data={d.weeks} format={(v) => `${v} ${v === 1 ? "documento" : "documentos"}`} height="h-32 xl:h-36" /></div>
           </OverviewCard>
 
           <OverviewCard title="Radar — 90 dias" to="/agendamentos" linkLabel="Abrir Documentação" hint="ASO, integrações e treinamentos dos colaboradores ativos: distância do centro = dias até vencer" className="min-h-0 lg:col-span-2 lg:col-start-3 lg:row-start-1 lg:row-span-2" bodyClassName="flex min-h-0 gap-4">

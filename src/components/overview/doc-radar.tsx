@@ -136,7 +136,7 @@ export function DocRadar({ docs, summary = true }: { docs: RadarDoc[]; summary?:
               </g>
             );
           })}
-          <text x={C} y={C + 3} textAnchor="middle" className={cn("font-display text-[26px] font-medium tabular-nums", late ? "fill-destructive" : "fill-foreground")}>{late}</text>
+          <text x={C} y={C + 3} textAnchor="middle" className="fill-foreground font-display text-[26px] font-medium tabular-nums">{late}</text>
           <text x={C} y={C + 18} textAnchor="middle" className="fill-foreground/60 text-[11px]">vencidos</text>
         </svg>
       </div>
