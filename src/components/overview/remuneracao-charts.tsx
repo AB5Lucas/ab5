@@ -26,7 +26,7 @@ export function BenefitStrip({ days, people, format, total, vt, prize, paid }: {
         </div>
         <div className="space-y-1.5 text-[11px]">
           <p className="flex justify-between gap-2"><span className="text-background/60">VT</span><b className="tabular-nums">{format(vt)}</b></p>
-          <p className="flex justify-between gap-2"><span className="text-background/60">Prêmios</span><b className="tabular-nums">{format(prize)}</b></p>
+          <p className="flex justify-between gap-2"><span className="text-background/60">Prêmios</span><b className="tabular-nums text-destructive">{format(prize)}</b></p>
           <p className="flex justify-between gap-2 border-t border-background/15 pt-1.5"><span className="text-background/60">Média por pessoa</span><b className="tabular-nums">{format(avg)}</b></p>
           <p className="flex justify-between gap-2"><span className="text-background/60">Recebem</span><b className="tabular-nums">{paid} pessoas</b></p>
         </div>
@@ -112,10 +112,10 @@ export function AllocTreemap({ rows }: { rows: TreeRow[] }) {
               style={{ left: r.x + GAP / 2, top: r.y + GAP / 2, width: Math.max(0, r.w - GAP), height: Math.max(0, r.h - GAP), animationDelay: `${r.i * 60}ms`,
                 background: `color-mix(in oklab, var(--foreground) ${Math.round(tone * 100)}%, var(--card))` }}>
               {/* V6 (14/12): nome em até 2 linhas, sem reticências; bloco estreito demais mostra só o número (nome no mouse). */}
-              {mid && labelFits(r.label, r.w - 16) && <p className={cn("line-clamp-2 font-medium leading-tight", big ? "text-xs" : "text-[11px]")}>{r.label.replace(/\//g, "/\u200b")}</p>}
-              {mid && !big && !labelFits(r.label, r.w - 16) && <p className="font-display text-sm font-semibold leading-tight tabular-nums">{r.value.toLocaleString("pt-BR")}</p>}
-              {big && <p className="font-display text-lg font-semibold leading-tight tabular-nums">{r.value.toLocaleString("pt-BR")}</p>}
-              {big && r.h > 70 && <p className={cn("text-[11px]", darkTile ? "text-background/70" : "text-muted-foreground")}>{r.people} pessoas · {total ? Math.round((r.value / total) * 100) : 0}%</p>}
+              {mid && labelFits(r.label, r.w - 16) && <p className={cn("line-clamp-2 font-medium leading-tight", big ? "text-xs" : "text-[11px]", darkTile && "text-destructive")}>{r.label.replace(/\//g, "/\u200b")}</p>}
+              {mid && !big && !labelFits(r.label, r.w - 16) && <p className={cn("font-display text-sm font-semibold leading-tight tabular-nums", darkTile && "text-destructive")}>{r.value.toLocaleString("pt-BR")}</p>}
+              {big && <p className={cn("font-display text-lg font-semibold leading-tight tabular-nums", darkTile && "text-destructive")}>{r.value.toLocaleString("pt-BR")}</p>}
+              {big && r.h > 70 && <p className={cn("text-[11px]", darkTile ? "text-background" : "text-muted-foreground")}>{r.people} pessoas · {total ? Math.round((r.value / total) * 100) : 0}%</p>}
             </div>
           );
         })}
@@ -190,7 +190,7 @@ export function RadialRank({ rows, format }: { rows: { label: string; value: num
               <g key={r.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
                 <path d={arcPath(rad, 0, 0.75)} fill="none" strokeWidth={5.5} strokeLinecap="round" className="stroke-foreground/[0.07]" />
                 <path d={arcPath(rad, 0, Math.max(0.02, (r.value / max) * 0.75))} fill="none" strokeWidth={hover === i ? 7 : 5.5} strokeLinecap="round" pathLength={1}
-                  className="ov-draw" style={{ stroke: `color-mix(in oklab, var(--foreground) ${Math.round(TONES[i]! * 100)}%, var(--card))`, transition: "stroke-width 300ms", animationDelay: `${i * 90}ms` }} />
+                  className="ov-draw" style={{ stroke: i === 0 ? "var(--destructive)" : `color-mix(in oklab, var(--foreground) ${Math.round(TONES[i - 1]! * 100)}%, var(--card))`, transition: "stroke-width 300ms", animationDelay: `${i * 90}ms` }} />
               </g>
             );
           })}
@@ -202,7 +202,7 @@ export function RadialRank({ rows, format }: { rows: { label: string; value: num
             className={cn("flex items-center gap-1.5 rounded px-1 transition-colors", hover === i && "bg-muted")}>
             <span className="w-3 shrink-0 text-[11px] font-semibold text-muted-foreground">{i + 1}</span>
             <span className="min-w-0 flex-1 truncate">{r.label}</span>
-            <b className="tabular-nums">{format(r.value)}</b>
+            <b className={cn("tabular-nums", i === 0 && "text-destructive")}>{format(r.value)}</b>
           </li>
         ))}
       </ul>
@@ -256,7 +256,7 @@ export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], total
               className={cn("flex h-full min-w-0 flex-1 flex-col items-stretch justify-end gap-[3px] rounded-md p-[2px] transition-colors", sel === ci && "bg-muted ring-1 ring-border")}>
               {Array.from({ length: rows }, (_, r) => {
                 const fromBottom = rows - 1 - r;
-                const cls = fromBottom < v ? "bg-foreground" : fromBottom < v + p ? "bg-foreground/45" : "border border-dashed border-border bg-muted/40";
+                const cls = fromBottom < v ? "bg-foreground" : fromBottom < v + p ? "bg-destructive" : "border border-dashed border-border bg-muted/40";
                 return <span key={r} className={cn("ov-grow aspect-square w-full shrink-0 rounded-[4px]", large ? "max-h-[18px]" : "max-h-6", cls)} style={{ animationDelay: `${ci * 20 + fromBottom * 12}ms` }} />;
               })}
               <span className="mt-1 shrink-0 text-center text-[11px] tabular-nums text-muted-foreground">{ci % step === 0 || sel === ci ? d.date.slice(8, 10) : " "}</span>
@@ -270,7 +270,7 @@ export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], total
           <p className={cn("font-display font-semibold tabular-nums", large ? "text-4xl" : "text-xl")}><CountUp value={format(vt + prize)} /></p>
         </div>
         <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className={cn("rounded-[3px] bg-foreground", large ? "h-3.5 w-3.5" : "h-2.5 w-2.5")} />{labels[0]}</span><b className={cn("tabular-nums", large && "font-display text-lg")}>{format(vt)}</b></p>
-        <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className={cn("rounded-[3px] bg-foreground/45", large ? "h-3.5 w-3.5" : "h-2.5 w-2.5")} />{labels[1]}</span><b className={cn("tabular-nums", large && "font-display text-lg")}>{format(prize)}</b></p>
+        <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className={cn("rounded-[3px] bg-destructive", large ? "h-3.5 w-3.5" : "h-2.5 w-2.5")} />{labels[1]}</span><b className={cn("tabular-nums", large && "font-display text-lg")}>{format(prize)}</b></p>
         <p className={cn("mt-auto leading-relaxed text-muted-foreground", large ? "text-xs" : "text-[11px]")}>{d0 ? `Clique de novo para voltar ao ${totalLabel.toLowerCase()}` : "Clique num dia para ver só ele"}<br />1 quadradinho = {format(unit)}</p>
       </div>
     </div>

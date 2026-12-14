@@ -293,3 +293,11 @@
 - 2026-12-14 — `PatioCalendar` (Pessoas no Pátio): a semana começa no domingo (primeira coluna D), a pedido do usuário. Vale para o Planejamento e para a Programação.
 - 2026-12-14 — Funcionários (dashboard): destaques em vermelho (`destructive`) a pedido do usuário. São eles: a faixa, a bolinha e o número de Efetivo em Colaboradores ativos; as barras de realizados dos Agendamentos; os quadradinhos de vagas atendidas em Contratações; a fatia e a legenda de Faltas em Ausências (`PiePart.color`); os círculos de ausentes no mosaico da Equipe (`STATUS_META.ausente`, que segue vermelho também quando aberto); e os realizados em Treinamentos por dia (quadradinhos, barra e legenda).
 - 2026-12-14 — Funcionários, ajustes: no mosaico da Equipe, as iniciais e o nome aberto usam o mesmo par, o primeiro e o terceiro nome (sem "de/da/do"; com menos de três nomes, o último). Em Treinamentos por dia, realizados voltaram ao preto, agendados ficaram vermelhos e atrasados em vermelho claro (`bg-destructive/45`). Em Ausentes por dia, o número no balão do mouse fica vermelho (nova prop opcional `valueClass` em `LineArea`).
+- 2026-12-14 — Remuneração (dashboard): destaques em vermelho (`destructive`) a pedido do usuário.
+  - Benefícios do ciclo: a faixa e a bolinha de Prêmios.
+  - Apontado × espelho: "Espelho a mais" em vermelho (barra, bolinha e número) e "Apontado a mais" em preto.
+  - Vale Alimentação: só o número de "Máximo do mês".
+  - Alocações do ciclo: a barra em destaque.
+  - Benefícios por dia: os quadradinhos e a legenda de "Só prêmio" e o valor de Prêmios.
+  - Diárias por cliente: nos blocos escuros, o nome e o número em vermelho e "pessoas · %" em branco.
+  - Maiores prêmios: o 1º em vermelho (arco e valor); do 2º em diante, a escala do preto ao claro.

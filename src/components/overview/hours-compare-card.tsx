@@ -23,7 +23,7 @@ export function HoursCompareCard({ month }: { month: string }) {
   const diff = t?.pago ? t.pago.total - t.apontado.total : null;
   return (
     <OverviewCard title="Apontado × espelho" to="/relatorios/comparativo" linkLabel="Abrir Comparativo"
-      hint="Horas dos RDOs (escalado sem RDO conta a jornada) comparadas com as horas pagas no espelho de ponto do ciclo. No topo: a diferença real (espelho − apontado). As barras mostram a diferença em normais, HE 60% e HE 100%: escura para a direita = espelho pagou a mais; clara para a esquerda = apontado passou do espelho. Embaixo: soma dos dias com espelho a mais e com apontado a mais. Ficam fora da diferença: abonos, treinamento, feriado, fim de semana, motorista, integração e a tolerância de 10 min na entrada, saída e almoço. Clique para ver por colaborador."
+      hint="Horas dos RDOs (escalado sem RDO conta a jornada) comparadas com as horas pagas no espelho de ponto do ciclo. No topo: a diferença real (espelho − apontado). As barras mostram a diferença em normais, HE 60% e HE 100%: vermelha para a direita = espelho pagou a mais; preta para a esquerda = apontado passou do espelho. Embaixo: soma dos dias com espelho a mais e com apontado a mais. Ficam fora da diferença: abonos, treinamento, feriado, fim de semana, motorista, integração e a tolerância de 10 min na entrada, saída e almoço. Clique para ver por colaborador."
       className="min-h-0" bodyClassName={cn("flex min-h-0 flex-col", q.isPlaceholderData && "opacity-70")}>
       {!t ? <p className="text-xs text-muted-foreground">Calculando…</p> : diff === null ? (
         <>
@@ -38,7 +38,7 @@ export function HoursCompareCard({ month }: { month: string }) {
             <span className="font-display text-3xl font-semibold tracking-tight tabular-nums">{sign(diff)}{num(Math.abs(diff))}<span className="ml-0.5 text-sm font-medium text-muted-foreground">h</span></span>
             <span className="truncate text-xs text-muted-foreground">diferença real</span>
           </div>
-          {/* Diferença por tipo de hora: escura para a direita = espelho a mais; clara para a esquerda = apontado a mais. */}
+          {/* Diferença por tipo de hora: vermelha para a direita = espelho a mais; preta para a esquerda = apontado a mais. */}
           <div className="mt-auto space-y-1.5">
             {groups.map((g, i) => {
               const w = `${(Math.abs(g.d) / maxAbs) * 50}%`;
@@ -49,7 +49,7 @@ export function HoursCompareCard({ month }: { month: string }) {
                   <span className="truncate text-muted-foreground">{g.label}</span>
                   <div className="relative h-2.5 rounded-full bg-muted">
                     <div className="absolute -inset-y-[3px] left-1/2 w-px bg-foreground/25" />
-                    <div className={cn("ov-widen absolute inset-y-0 rounded-full", up ? "left-1/2 bg-foreground" : "right-1/2 bg-foreground/35")}
+                    <div className={cn("ov-widen absolute inset-y-0 rounded-full", up ? "left-1/2 bg-destructive" : "right-1/2 bg-foreground")}
                       style={{ width: w, transformOrigin: up ? "left" : "right", animationDelay: `${i * 90}ms` }} />
                   </div>
                   <span className={cn("text-right font-semibold tabular-nums", Math.abs(g.d) < 0.5 && "font-normal text-muted-foreground")}>{sign(g.d)}{hFmt(Math.abs(g.d))}</span>
@@ -58,11 +58,11 @@ export function HoursCompareCard({ month }: { month: string }) {
             })}
             <div className="grid grid-cols-2 gap-2 border-t border-border/60 pt-1.5 text-[11px] text-muted-foreground">
               <span className="flex min-w-0 items-center gap-1.5" title="Soma dos dias em que o espelho pagou mais horas que o apontado">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-foreground" /><span className="truncate">Espelho a mais</span>
-                <b className="ml-auto font-semibold text-foreground tabular-nums">{sign(t.pos)}{hFmt(Math.abs(t.pos))}</b>
+                <span className="h-2 w-2 shrink-0 rounded-full bg-destructive" /><span className="truncate">Espelho a mais</span>
+                <b className="ml-auto font-semibold text-destructive tabular-nums">{sign(t.pos)}{hFmt(Math.abs(t.pos))}</b>
               </span>
               <span className="flex min-w-0 items-center gap-1.5" title="Soma dos dias em que o apontado passou das horas pagas no espelho">
-                <span className="h-2 w-2 shrink-0 rounded-full bg-foreground/35" /><span className="truncate">Apontado a mais</span>
+                <span className="h-2 w-2 shrink-0 rounded-full bg-foreground" /><span className="truncate">Apontado a mais</span>
                 <b className="ml-auto font-semibold text-foreground tabular-nums">{sign(t.neg)}{hFmt(Math.abs(t.neg))}</b>
               </span>
             </div>

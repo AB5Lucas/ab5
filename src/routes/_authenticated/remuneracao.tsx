@@ -150,11 +150,11 @@ function Overview() {
             <div className="mt-auto">
               <div className="flex h-2.5 overflow-hidden rounded-full bg-background/10">
                 <div className="ov-widen h-full bg-background" style={{ width: `${(d.vt / Math.max(1, d.vt + d.prize)) * 100}%` }} />
-                <div className="ov-widen h-full bg-background/40" style={{ width: `${(d.prize / Math.max(1, d.vt + d.prize)) * 100}%`, animationDelay: "90ms" }} />
+                <div className="ov-widen h-full bg-destructive" style={{ width: `${(d.prize / Math.max(1, d.vt + d.prize)) * 100}%`, animationDelay: "90ms" }} />
               </div>
               <div className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-background/60">
                 <div><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-background" />VT</span><b className="font-display text-base text-background tabular-nums"><CountUp value={brl(d.vt)} /></b></div>
-                <div><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-background/40" />Prêmios</span><b className="font-display text-base text-background tabular-nums"><CountUp value={brl(d.prize)} /></b></div>
+                <div><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-destructive" />Prêmios</span><b className="font-display text-base text-background tabular-nums"><CountUp value={brl(d.prize)} /></b></div>
                 <div><span>Ajustes</span><b className="block font-display text-base text-background tabular-nums"><CountUp value={brl(d.manual)} /></b></div>
               </div>
             </div>
@@ -166,13 +166,13 @@ function Overview() {
             <div className="flex items-baseline gap-2"><Big value={d.va.people} /><span className="text-xs text-muted-foreground">efetivos com direito</span></div>
             <div className="mt-auto grid grid-cols-2 gap-2">
               <div className="rounded-xl bg-muted/50 p-2"><p className="text-[11px] text-muted-foreground">Valor base</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brl(d.va.base)} /></p></div>
-              <div className="rounded-xl bg-muted/50 p-2"><p className="text-[11px] text-muted-foreground">Máximo do mês</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brl(d.va.base * d.va.people)} /></p></div>
+              <div className="rounded-xl bg-muted/50 p-2"><p className="text-[11px] text-muted-foreground">Máximo do mês</p><p className="font-display text-lg font-semibold tabular-nums text-destructive"><CountUp value={brl(d.va.base * d.va.people)} /></p></div>
             </div>
           </OverviewCard>
 
           <OverviewCard title="Alocações do ciclo" to="/relatorios" linkLabel="Abrir Alocações" hint="Diárias escaladas em obras por dia no ciclo" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-baseline gap-2"><Big value={d.alTotal} /><span className="text-xs text-muted-foreground">diárias · {d.alPeople} pessoas</span></div>
-            <div className="mt-auto"><HoverBars data={d.alSeries} format={(v) => `${v} diárias`} height="h-14" /></div>
+            <div className="mt-auto"><HoverBars accent="bg-destructive" data={d.alSeries} format={(v) => `${v} diárias`} height="h-14" /></div>
           </OverviewCard>
 
         </div>
