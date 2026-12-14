@@ -112,10 +112,10 @@ export function AllocTreemap({ rows }: { rows: TreeRow[] }) {
               style={{ left: r.x + GAP / 2, top: r.y + GAP / 2, width: Math.max(0, r.w - GAP), height: Math.max(0, r.h - GAP), animationDelay: `${r.i * 60}ms`,
                 background: `color-mix(in oklab, var(--foreground) ${Math.round(tone * 100)}%, var(--card))` }}>
               {/* V6 (14/12): nome em até 2 linhas, sem reticências; bloco estreito demais mostra só o número (nome no mouse). */}
-              {mid && labelFits(r.label, r.w - 16) && <p className={cn("line-clamp-2 font-medium leading-tight", big ? "text-xs" : "text-[11px]", darkTile && "text-destructive")}>{r.label.replace(/\//g, "/\u200b")}</p>}
-              {mid && !big && !labelFits(r.label, r.w - 16) && <p className={cn("font-display text-sm font-semibold leading-tight tabular-nums", darkTile && "text-destructive")}>{r.value.toLocaleString("pt-BR")}</p>}
-              {big && <p className={cn("font-display text-lg font-semibold leading-tight tabular-nums", darkTile && "text-destructive")}>{r.value.toLocaleString("pt-BR")}</p>}
-              {big && r.h > 70 && <p className={cn("text-[11px]", darkTile ? "text-background" : "text-muted-foreground")}>{r.people} pessoas · {total ? Math.round((r.value / total) * 100) : 0}%</p>}
+              {mid && labelFits(r.label, r.w - 16) && <p className={cn("line-clamp-2 font-medium leading-tight", big ? "text-xs" : "text-[11px]", r.i === 0 && "text-destructive")}>{r.label.replace(/\//g, "/\u200b")}</p>}
+              {mid && !big && !labelFits(r.label, r.w - 16) && <p className={cn("font-display text-sm font-semibold leading-tight tabular-nums", r.i === 0 && "text-destructive")}>{r.value.toLocaleString("pt-BR")}</p>}
+              {big && <p className={cn("font-display text-lg font-semibold leading-tight tabular-nums", r.i === 0 && "text-destructive")}>{r.value.toLocaleString("pt-BR")}</p>}
+              {big && r.h > 70 && <p className={cn("text-[11px]", darkTile ? (r.i === 0 ? "text-background" : "text-background/70") : "text-muted-foreground")}>{r.people} pessoas · {total ? Math.round((r.value / total) * 100) : 0}%</p>}
             </div>
           );
         })}
@@ -136,6 +136,8 @@ const arcPath = (r: number, a0: number, a1: number) => {
 };
 
 /** Anel dividido (top 5 + outras) com lista ao lado; passar o mouse destaca a fatia. */
+/** Maior fatia em vermelho; as seguintes na escala do preto ao claro. */
+const segColor = (i: number) => i === 0 ? "var(--destructive)" : `color-mix(in oklab, var(--foreground) ${Math.round(TONES[(i - 1) % TONES.length]! * 100)}%, var(--card))`;
 export function SegmentRing({ rows, format, totalLabel = "no ciclo" }: { rows: { label: string; value: number }[]; format: (v: number) => string; totalLabel?: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const top = rows.slice(0, 5);
@@ -152,7 +154,7 @@ export function SegmentRing({ rows, format, totalLabel = "no ciclo" }: { rows: {
           {segs.map((s) => (
             <path key={s.label} d={arcPath(38, s.a0 + 0.004, s.a1 - 0.004)} fill="none" strokeLinecap="butt"
               strokeWidth={hover === s.i ? 15 : 12} onMouseEnter={() => setHover(s.i)} onMouseLeave={() => setHover(null)}
-              style={{ stroke: `color-mix(in oklab, var(--foreground) ${Math.round(TONES[s.i % TONES.length]! * 100)}%, var(--card))`, transition: "stroke-width 300ms cubic-bezier(0.32,0.72,0,1)" }}
+              style={{ stroke: segColor(s.i), transition: "stroke-width 300ms cubic-bezier(0.32,0.72,0,1)" }}
               className="ov-fade" />
           ))}
         </svg>
@@ -165,9 +167,9 @@ export function SegmentRing({ rows, format, totalLabel = "no ciclo" }: { rows: {
         {segs.map((s) => (
           <li key={s.label} onMouseEnter={() => setHover(s.i)} onMouseLeave={() => setHover(null)}
             className={cn("flex items-center gap-1.5 rounded px-1 transition-colors", hover === s.i && "bg-muted")}>
-            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: `color-mix(in oklab, var(--foreground) ${Math.round(TONES[s.i % TONES.length]! * 100)}%, var(--card))` }} />
+            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: segColor(s.i) }} />
             <span className="min-w-0 flex-1 truncate">{s.label}</span>
-            <b className="tabular-nums">{format(s.value)}</b>
+            <b className={cn("tabular-nums", s.i === 0 && "text-destructive")}>{format(s.value)}</b>
           </li>
         ))}
       </ul>

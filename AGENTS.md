@@ -301,3 +301,6 @@
   - Benefícios por dia: os quadradinhos e a legenda de "Só prêmio" e o valor de Prêmios.
   - Diárias por cliente: nos blocos escuros, o nome e o número em vermelho e "pessoas · %" em branco.
   - Maiores prêmios: o 1º em vermelho (arco e valor); do 2º em diante, a escala do preto ao claro.
+- 2026-12-14 — Remuneração, ajustes:
+  - Diárias por cliente: só o 1º bloco (o maior) tem nome e número em vermelho e "pessoas · %" em branco; os outros blocos voltaram ao normal.
+  - Benefícios por obra (`SegmentRing`): a obra com mais benefícios fica em vermelho (fatia, bolinha e valor); as seguintes usam a escala do preto ao claro.
