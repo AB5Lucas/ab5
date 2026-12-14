@@ -1,3 +1,5 @@
+// @refresh reset
+// Session hook changes must remount consumers, never reuse an older hook queue during Fast Refresh.
 import { useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Session, User } from "@supabase/supabase-js";

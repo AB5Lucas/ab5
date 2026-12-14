@@ -55,10 +55,11 @@ export const Route = createFileRoute("/_authenticated")({
     cachedUser = data.user;
     return { user: data.user };
   },
-  component: AuthenticatedLayout,
+  component: AuthenticatedSessionLayout,
 });
 
-function AuthenticatedLayout() {
+// New boundary for the shared-session hook: discard queues left by the previous per-component session.
+function AuthenticatedSessionLayout() {
   const { profile, role, isForeman } = useCurrentUser();
   const navigate = useNavigate();
   const pathname = useRouterState({ select: (r) => r.location.pathname });
