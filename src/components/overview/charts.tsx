@@ -461,3 +461,43 @@ export function Donut({ frac, center, sub, size = "h-28 w-28" }: { frac: number;
     </div>
   );
 }
+
+/** Anel em faixas (ex.: válidos / a vencer / vencidos), com um vão entre elas; entra varrendo como o Donut. */
+export function SegDonut({ parts, center, sub, size = "h-28 w-28" }: {
+  parts: { value: number; className: string }[]; center: string; sub?: string; size?: string;
+}) {
+  const id = useId().replace(/:/g, "");
+  const r = 38, c = 2 * Math.PI * r;
+  const total = parts.reduce((a, p) => a + p.value, 0);
+  const shown = parts.filter((p) => p.value > 0);
+  const gap = shown.length > 1 ? 2.2 : 0;
+  // Faixa pequena (ex.: 2 vencidos em 200) ganha um tamanho mínimo para continuar visível; o % do centro é o exato.
+  const MIN = 5;
+  const raw = shown.map((p) => (p.value / total) * c);
+  const small = raw.filter((v) => v < MIN).length, extra = raw.reduce((a, v) => a + Math.max(0, MIN - v), 0);
+  const big = raw.filter((v) => v >= MIN).reduce((a, v) => a + v, 0);
+  const lens = raw.map((v) => (v < MIN ? MIN : small && big ? v - (extra * v) / big : v));
+  let at = 0;
+  return (
+    <div className={cn("relative mx-auto", size)}>
+      <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+        <mask id={`m${id}`}><circle cx="50" cy="50" r={r} fill="none" stroke="white" strokeWidth="12" className="ov-gauge"
+          style={{ strokeDasharray: c, ["--ov-off" as string]: 0, strokeDashoffset: 0 }} /></mask>
+        <circle cx="50" cy="50" r={r} fill="none" strokeWidth="8" className="stroke-muted" />
+        <g mask={`url(#m${id})`}>
+          {total > 0 && shown.map((p, i) => {
+            const len = Math.max(0.6, lens[i]! - gap);
+            const el = <circle key={i} cx="50" cy="50" r={r} fill="none" strokeWidth="8" className={p.className}
+              strokeDasharray={`${len} ${c}`} strokeDashoffset={-at} />;
+            at += lens[i]!;
+            return el;
+          })}
+        </g>
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="font-display text-[1.35rem] font-semibold leading-none tabular-nums">{center}</span>
+        {sub && <span className="mt-1 text-[11px] text-muted-foreground">{sub}</span>}
+      </div>
+    </div>
+  );
+}

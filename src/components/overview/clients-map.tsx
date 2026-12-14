@@ -11,7 +11,9 @@ export type MapClient = { id: string; name: string; lat: number; lon: number; ci
 
 const btn = "flex h-7 w-7 items-center justify-center rounded-full border bg-background/90 shadow-sm hover:bg-background";
 
-/** O quadro do mapa é invertido em relação ao tema (escuro no claro, claro no escuro): acompanha a troca. */
+/** O mapa fica num quadro de destaque (bg-foreground). No claro esse quadro é preto: tema escuro dentro dele.
+ *  No escuro ele é grafite com texto claro desde 14/12 (V2): invert-scope, que segue as cores do próprio quadro
+ *  (antes era light-inverse, para o quadro branco, e os nomes dos clientes ficavam pretos no grafite). */
 function useInvertedTheme() {
   const [dark, setDark] = useState(false);
   useEffect(() => {
@@ -19,7 +21,7 @@ function useInvertedTheme() {
     upd(); const mo = new MutationObserver(upd); mo.observe(el, { attributes: true, attributeFilter: ["class"] });
     return () => mo.disconnect();
   }, []);
-  return dark ? "light-inverse" : "dark";
+  return dark ? "invert-scope" : "dark";
 }
 
 export function ClientsMap({ clients, className, fill, onSelect }: { clients: MapClient[]; className?: string; fill?: boolean; onSelect?: (id: string | null) => void }) {

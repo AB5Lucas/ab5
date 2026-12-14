@@ -10,7 +10,7 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
-import { Big, Donut, HoverBars, OverviewCard } from "@/components/overview/charts";
+import { Big, Donut, HoverBars, OverviewCard, SegDonut } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
 import { Pie3D } from "@/components/overview/pie-3d";
 import { DocRadar, RadarSummary, type RadarDoc } from "@/components/overview/doc-radar";
@@ -265,22 +265,24 @@ function Overview() {
             <div className="invert-scope grid h-full min-h-0 grid-cols-3 gap-4 xl:grid-cols-[repeat(3,minmax(0,1fr))_1.2fr]">
               {(["aso", "integracao", "treinamento"] as const).map((k) => {
                 const s = d.status[k], total = s.ok + s.soon + s.late;
-                return <div key={k} className="flex min-w-0 flex-col items-center justify-center gap-2">
-                  <p className="text-xs font-medium">{TYPE_LABEL[k]}</p>
-                  <Donut frac={total ? s.ok / total : 0} center={`${total ? Math.round(s.ok / total * 100) : 0}%`} sub="em dia" size="h-24 w-24 xl:h-28 xl:w-28" />
-                  <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                    <span title="Em dia"><CountUp value={s.ok} /> válidos</span>
-                    <NamesTip names={d.statusNames[k].soon} title={`${TYPE_LABEL[k]} a vencer (30 dias)`}><span className="cursor-help"><CountUp value={s.soon} /> a vencer</span></NamesTip>
-                    <NamesTip names={d.statusNames[k].late} title={`${TYPE_LABEL[k]} vencidos`}><span className="cursor-help text-destructive"><CountUp value={s.late} /> vencidos</span></NamesTip>
+                return <div key={k} className="flex min-w-0 flex-col items-center justify-center gap-2.5">
+                  <p className="text-sm font-medium">{TYPE_LABEL[k]}</p>
+                  {/* Anel em faixas: válidos, a vencer (30 dias) e vencidos. */}
+                  <SegDonut parts={[{ value: s.ok, className: "stroke-foreground" }, { value: s.soon, className: "stroke-foreground/40" }, { value: s.late, className: "stroke-destructive" }]}
+                    center={`${total ? Math.round(s.ok / total * 100) : 0}%`} sub="em dia" size="h-28 w-28 xl:h-32 xl:w-32" />
+                  <div className="grid w-full max-w-[15rem] grid-cols-3 text-center text-[11px] text-muted-foreground">
+                    <span title="Em dia"><b className="block font-display text-sm font-semibold text-foreground tabular-nums"><CountUp value={s.ok} /></b><span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-foreground" />válidos</span></span>
+                    <NamesTip names={d.statusNames[k].soon} title={`${TYPE_LABEL[k]} a vencer (30 dias)`}><span className="cursor-help"><b className="block font-display text-sm font-semibold text-foreground tabular-nums"><CountUp value={s.soon} /></b><span className="inline-flex items-center gap-1"><i className="h-1.5 w-1.5 rounded-full bg-foreground/40" />a vencer</span></span></NamesTip>
+                    <NamesTip names={d.statusNames[k].late} title={`${TYPE_LABEL[k]} vencidos`}><span className={cn("cursor-help", s.late && "text-destructive")}><b className={cn("block font-display text-sm font-semibold tabular-nums", s.late ? "text-destructive" : "text-foreground")}><CountUp value={s.late} /></b><span className="inline-flex items-center gap-1"><i className={cn("h-1.5 w-1.5 rounded-full", s.late ? "bg-destructive" : "bg-muted")} />vencidos</span></span></NamesTip>
                   </div>
                 </div>;
               })}
               <div className="hidden min-h-0 flex-col justify-center border-l border-border pl-4 xl:flex">
                 <p className="mb-3 text-xs text-muted-foreground">Vencidos por cliente</p>
-                <div className="space-y-2">
-                  {d.lateByClient.slice(0, 4).map((person, i) => <div key={person.label} className="text-[11px]">
-                    <div className="flex justify-between gap-2"><span className="truncate">{person.label}</span><span className="tabular-nums text-destructive">{person.value}</span></div>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-foreground" style={{ width: `${person.value / Math.max(1, d.lateByClient[0]?.value ?? 1) * 100}%`, animationDelay: `${i * 90}ms` }} /></div>
+                <div className="space-y-3">
+                  {d.lateByClient.slice(0, 4).map((person, i) => <div key={person.label} className="text-xs">
+                    <div className="flex items-baseline justify-between gap-2"><span className="truncate font-medium">{person.label}</span><span className="font-display text-sm font-semibold tabular-nums text-destructive">{person.value}</span></div>
+                    <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-destructive/80" style={{ width: `${person.value / Math.max(1, d.lateByClient[0]?.value ?? 1) * 100}%`, animationDelay: `${i * 90}ms` }} /></div>
                   </div>)}
                   {!d.lateByClient.length && <p className="text-xs text-muted-foreground">Nenhum vencido.</p>}
                 </div>
