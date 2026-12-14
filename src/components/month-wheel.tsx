@@ -70,9 +70,9 @@ export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, c
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onMonths([m]); } }}
               onPointerLeave={() => setHover(null)}>
               <path d={slicePath(i, R_IN, R_OUT)} strokeWidth={1}
-                className={cn("stroke-transparent transition-[fill] duration-300", on ? "fill-foreground" : hover === m ? "fill-foreground/20" : "fill-foreground/[0.08]")} />
+                className={cn("stroke-transparent transition-[fill] duration-300", on ? "fill-destructive" : hover === m ? "fill-foreground/75" : "fill-foreground")} />
               <text x={tx} y={ty} textAnchor="middle" dominantBaseline="central"
-                className={cn("pointer-events-none text-[10px] font-semibold tracking-wide transition-[fill] duration-300", on ? "fill-background" : "fill-foreground/60")}>{ab}</text>
+                className={cn("pointer-events-none text-[10px] font-semibold tracking-wide transition-[fill] duration-300", on ? "fill-white" : "fill-background")}>{ab}</text>
             </g>
           );
         })}

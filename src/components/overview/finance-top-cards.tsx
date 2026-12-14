@@ -20,8 +20,8 @@ export function ResultBody({ billed, spent, margin, tax, mo, transport, material
   return (
     <div className="invert-scope">
       <div className="grid grid-cols-3 gap-2">
-        <div><p className="text-[11px] text-muted-foreground">Faturado</p><p className="text-lg font-medium tabular-nums"><CountUp value={brlK(billed)} /></p></div>
-        <div><p className="text-[11px] text-muted-foreground">Despesas</p><p className="text-lg font-medium tabular-nums"><CountUp value={brlK(spent)} /></p></div>
+        <div><p className="text-[11px] text-foreground">Faturado</p><p className="text-lg font-medium tabular-nums text-foreground"><CountUp value={brlK(billed)} /></p></div>
+        <div><p className="text-[11px] text-destructive">Despesas</p><p className="text-lg font-medium tabular-nums text-destructive"><CountUp value={brlK(spent)} /></p></div>
         <div><p className="text-[11px] text-muted-foreground">Margem</p><p className={cn("text-lg font-medium tabular-nums", margin < 0 && "text-destructive")}><CountUp value={brlK(margin)} /></p></div>
       </div>
       <div className="mt-3"><StackBar format={brlK} base={billed} parts={[
@@ -60,10 +60,10 @@ export function CashFlowBody({ pct, cash, realized, billed, note, dark = true }:
   const toBill = realized - billed;
   return (
     <div className={cn(dark && "invert-scope", "grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-4")}>
-      <BandGauge pct={pct} />
+      <BandGauge pct={pct} alert />
       <div className="min-w-0 space-y-1.5">
         <div>
-          <p className={cn("text-3xl font-medium leading-none tabular-nums", (pct ?? 0) < 0 && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p>
+          <p className={cn("text-3xl font-medium leading-none tabular-nums", pct != null && pct < MARGIN_GOAL && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p>
           <p className={cn("mt-1 text-sm font-medium tabular-nums", cash < 0 && "text-destructive")}>{brlK(cash)}</p>
           <p className="text-[11px] text-muted-foreground">{note}</p>
         </div>
@@ -132,7 +132,7 @@ export function HoursBody({ n, e, top, topLabel, fill }: { n: number; e: number;
           <div><p className="text-2xl font-medium tabular-nums"><CountUp value={n + e ? `${Math.round((e / (n + e)) * 100)}%` : "—"} /></p><p className="text-[11px] text-muted-foreground">das horas são extras</p></div>
           <div className="flex gap-4 text-right text-[11px]">
             <div><p className="font-medium tabular-nums text-foreground">{hrs(n)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground/25" />normais</p></div>
-            <div><p className="font-medium tabular-nums text-foreground">{hrs(e)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground" />extras</p></div>
+            <div><p className="font-medium tabular-nums text-foreground">{hrs(e)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-destructive" />extras</p></div>
           </div>
         </div>
         <HourBar n={n} e={e} className={cn("mt-2", fill ? "h-3.5" : "h-2.5")} />
@@ -154,13 +154,13 @@ export function HoursBody({ n, e, top, topLabel, fill }: { n: number; e: number;
   );
 }
 
-/** Barra normais (claro) × extras (cheio), proporcional ao total de horas. */
+/** Barra normais (claro) × extras (vermelho), proporcional ao total de horas. */
 export function HourBar({ n, e, className, delay = 0 }: { n: number; e: number; className?: string; delay?: number }) {
   const t = n + e || 1;
   return (
     <div className={cn("flex overflow-hidden rounded-full bg-muted", className)} title={`Normais ${hrs(n)} · Extras ${hrs(e)}`}>
       <div className="ov-widen h-full bg-foreground/25" style={{ width: `${(n / t) * 100}%`, animationDelay: `${delay}ms` }} />
-      <div className="ov-widen h-full bg-foreground" style={{ width: `${(e / t) * 100}%`, animationDelay: `${delay + 120}ms` }} />
+      <div className="ov-widen h-full bg-destructive" style={{ width: `${(e / t) * 100}%`, animationDelay: `${delay + 120}ms` }} />
     </div>
   );
 }
@@ -173,12 +173,14 @@ const GAUGE_BANDS = [
   { from: MARGIN_GOAL, to: 35, label: `Na meta · ${MARGIN_GOAL}–35%`, cls: "bg-foreground/75", stroke: "stroke-foreground/75" },
   { from: 35, to: GAUGE_MAX, label: "Ótima · > 35%", cls: "bg-foreground", stroke: "stroke-foreground" },
 ];
-/** Medidor de ponteiro moderno (gauge do Excel repaginado): faixas arredondadas com respiro, agulha fina e valor no centro. */
-export function BandGauge({ pct }: { pct: number | null }) {
+/** Medidor de ponteiro moderno (gauge do Excel repaginado): faixas arredondadas com respiro, agulha fina e valor no centro.
+ * alert: agulha vermelha abaixo da meta (Fluxo de caixa). */
+export function BandGauge({ pct, alert }: { pct: number | null; alert?: boolean }) {
   const cx = 80, cy = 78, r = 60;
   const pt = (v: number, rr: number) => { const a = Math.PI * (1 - Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX); return [cx + rr * Math.cos(a), cy - rr * Math.sin(a)] as const; };
   const arc = (a: number, b: number) => { const [x1, y1] = pt(a, r), [x2, y2] = pt(b, r); return `M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}`; };
   const v = pct ?? 0;
+  const low = !!alert && pct != null && pct < MARGIN_GOAL;
   const ang = -90 + (Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX) * 180;
   return (
     <div className="relative">
@@ -187,9 +189,9 @@ export function BandGauge({ pct }: { pct: number | null }) {
         {Array.from({ length: 26 }, (_, i) => i * 2).map((t) => { const [x1, y1] = pt(t, r - 11), [x2, y2] = pt(t, r - (t % 10 ? 14 : 17)); return <line key={t} x1={x1} y1={y1} x2={x2} y2={y2} className="stroke-foreground/30" strokeWidth={t % 10 ? 0.6 : 1} />; })}
         {[0, 10, MARGIN_GOAL, 35, GAUGE_MAX].map((t) => { const [x, y] = pt(t, r + 12); return <text key={t} x={x} y={y + 2} textAnchor="middle" className="fill-muted-foreground text-[7.5px]">{t}%</text>; })}
         <g className="gauge-needle" style={{ transform: `rotate(${ang}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
-          <line x1={cx} y1={cy} x2={cx} y2={cy - r + 6} className="stroke-foreground" strokeWidth="2" strokeLinecap="round" />
+          <line x1={cx} y1={cy} x2={cx} y2={cy - r + 6} className={low ? "stroke-destructive" : "stroke-foreground"} strokeWidth="2" strokeLinecap="round" />
         </g>
-        <circle cx={cx} cy={cy} r="5.5" className="fill-background stroke-foreground" strokeWidth="2" />
+        <circle cx={cx} cy={cy} r="5.5" className={cn("fill-background", low ? "stroke-destructive" : "stroke-foreground")} strokeWidth="2" />
       </svg>
     </div>
   );

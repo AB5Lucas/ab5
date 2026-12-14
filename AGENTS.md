@@ -319,3 +319,8 @@
   - RDOs por dia (`RdoTiles`): finalizados em vermelho e rascunho em preto.
   - Clientes no mapa: os 3 que mais faturaram têm bolinha, marcador no mapa e valor em vermelho (`AnimatedMap hot`).
   - Faturado × despesas: a linha tracejada de despesas (`LineArea bStroke`).
+- 2026-12-14 — Financeiro (dashboard), mudanças a pedido do usuário. Os componentes são compartilhados com os Resultados (`finance-top-cards.tsx`, `month-wheel.tsx`), então eles mudam junto:
+  - Horas normais × extras: as extras em vermelho (`HourBar` e a bolinha da legenda).
+  - Status gerais (`MonthWheel`): os meses em preto com texto claro e o mês selecionado em vermelho.
+  - Resultado do período: Despesas em vermelho e Faturado na cor do texto (branco no quadro escuro).
+  - Fluxo de caixa: o % e a agulha do medidor ficam vermelhos abaixo da meta de 23% (`MARGIN_GOAL`; `BandGauge alert`).
