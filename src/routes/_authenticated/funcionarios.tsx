@@ -51,7 +51,7 @@ function rangeOf(p: Period, today: string) {
 const BOX_KIND: Record<string, AbsKind> = { folga: "folga", ferias: "ferias", atestado: "atestado", medico: "atestado", afastado: "atestado", licenca: "atestado", falta: "falta" };
 type AbsKind = "folga" | "ferias" | "atestado" | "falta";
 const ABS_PARTS: [AbsKind, string][] = [["folga", "Folgas"], ["ferias", "Férias"], ["atestado", "Atestados"], ["falta", "Faltas"]];
-const CONTRACT: [string, string, string][] = [["efetivo", "Efetivo", "bg-background"], ["intermitente", "Intermitente", "bg-background/55"], ["pj", "PJ", "bg-background/25"]];
+const CONTRACT: [string, string, string][] = [["efetivo", "Efetivo", "bg-destructive"], ["intermitente", "Intermitente", "bg-background/55"], ["pj", "PJ", "bg-background/25"]];
 const TYPE_LABEL: Record<string, string> = { aso: "ASO", integracao: "Integração", treinamento: "Treinamento" };
 const HIRING_OPEN = new Set(["aberta", "analise", "aguardando", "processo", "parcial"]);
 
@@ -162,7 +162,7 @@ function Overview() {
     for (const m of absQ.data.med) mark("atestado", m.collaborator_id, m.start_date, m.end_date ?? m.start_date);
     const absParts = ABS_PARTS.map(([key, label]) => {
       const ids = [...kinds.get(key)!];
-      return { key, label, n: ids.length, names: ids.map((id) => person.get(id) ?? "—").sort(byName) };
+      return { key, label, n: ids.length, names: ids.map((id) => person.get(id) ?? "—").sort(byName), color: key === "falta" ? "var(--destructive)" : undefined };
     });
     const absAll = new Set(absParts.flatMap((p) => [...kinds.get(p.key as AbsKind)!])).size;
     const absSeries = daysBetween(mFrom, mTo).filter((x) => x <= (R.to > today ? R.to : today))
@@ -271,7 +271,7 @@ function Overview() {
                 {d.contract.map((p) => (
                   <div key={p.label}>
                     <div className="flex items-center gap-1.5 text-[11px] text-background/60"><span className={cn("h-2 w-2 rounded-full", p.className)} />{p.label}</div>
-                    <div className="font-display text-xl font-semibold tabular-nums"><CountUp value={p.value} /></div>
+                    <div className={cn("font-display text-xl font-semibold tabular-nums", p.label === "Efetivo" && "text-destructive")}><CountUp value={p.value} /></div>
                   </div>
                 ))}
               </div>
@@ -286,7 +286,7 @@ function Overview() {
                   <span className="truncate">{t.label}</span>
                   <span className="relative h-1.5 overflow-hidden rounded-full bg-muted">
                     <span className="ov-widen absolute inset-y-0 left-0 rounded-full bg-foreground/25" style={{ width: `${(t.total / Math.max(1, ...d.apTypes.map((x) => x.total))) * 100}%`, animationDelay: `${i * 90}ms` }} />
-                    <span className="ov-widen absolute inset-y-0 left-0 rounded-full bg-foreground" style={{ width: `${(t.done / Math.max(1, ...d.apTypes.map((x) => x.total))) * 100}%`, animationDelay: `${i * 90 + 60}ms` }} />
+                    <span className="ov-widen absolute inset-y-0 left-0 rounded-full bg-destructive" style={{ width: `${(t.done / Math.max(1, ...d.apTypes.map((x) => x.total))) * 100}%`, animationDelay: `${i * 90 + 60}ms` }} />
                   </span>
                   <span className="text-right tabular-nums text-muted-foreground">{t.done}/{t.total}</span>
                 </div>
@@ -309,7 +309,7 @@ function Overview() {
                       <p className="text-[11px] text-muted-foreground">atendidas</p>
                     </div>
                     <div className="flex flex-wrap gap-[3px]" aria-hidden="true">
-                      {Array.from({ length: Math.min(tot, 24) }, (_, i) => <span key={i} className={cn("tile-snap h-2 w-2 rounded-[2px]", i < Math.round((d.filled / Math.max(1, tot)) * Math.min(tot, 24)) ? "bg-foreground" : "border border-dashed border-border bg-muted/40")} style={{ animationDelay: `${i * 30}ms` }} />)}
+                      {Array.from({ length: Math.min(tot, 24) }, (_, i) => <span key={i} className={cn("tile-snap h-2 w-2 rounded-[2px]", i < Math.round((d.filled / Math.max(1, tot)) * Math.min(tot, 24)) ? "bg-destructive" : "border border-dashed border-border bg-muted/40")} style={{ animationDelay: `${i * 30}ms` }} />)}
                     </div>
                   </div>
                   <Donut frac={tot ? d.filled / tot : 0} center={tot ? `${Math.round((d.filled / tot) * 100)}%` : "—"} sub="atendidas" size="h-[9.75rem] w-[9.75rem]" />
@@ -368,12 +368,12 @@ function Overview() {
 
 /**
  * Treinamentos em quadradinhos, como o quadro de RDOs: cada coluna = dia do mês, cada quadradinho = pessoas em treinamento
- * (escuro = realizado, médio = agendado, contorno vermelho suave = agendado em dia passado). Clicar num dia mostra o resumo dele.
+ * (vermelho = realizado, médio = agendado, contorno vermelho suave = agendado em dia passado). Clicar num dia mostra o resumo dele.
  */
 function TrainingTiles({ rows, from, to, today, dark }: { rows: any[]; from: string; to: string; today: string; dark?: boolean }) {
   const K = dark
-    ? { done: "bg-background", sched: "bg-background/45", empty: "border border-dashed border-background/25 bg-background/5", sel: "bg-background/10 ring-1 ring-background/30", now: "ring-1 ring-background/40", mut: "text-background/60", line: "border-background/15", track: "bg-background/15" }
-    : { done: "bg-foreground", sched: "bg-foreground/45", empty: "border border-dashed border-border bg-muted/40", sel: "bg-muted ring-1 ring-border", now: "ring-1 ring-foreground/30", mut: "text-muted-foreground", line: "border-border", track: "bg-muted" };
+    ? { done: "bg-destructive", sched: "bg-background/45", empty: "border border-dashed border-background/25 bg-background/5", sel: "bg-background/10 ring-1 ring-background/30", now: "ring-1 ring-background/40", mut: "text-background/60", line: "border-background/15", track: "bg-background/15" }
+    : { done: "bg-destructive", sched: "bg-foreground/45", empty: "border border-dashed border-border bg-muted/40", sel: "bg-muted ring-1 ring-border", now: "ring-1 ring-foreground/30", mut: "text-muted-foreground", line: "border-border", track: "bg-muted" };
   const [sel, setSel] = useState<number | null>(null);
   const days = daysBetween(from, to);
   const cols = days.map((x) => {

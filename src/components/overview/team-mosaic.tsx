@@ -14,7 +14,7 @@ export const STATUS_META: Record<TeamStatus, { label: string; dot: string; text:
   obra: { label: "Em obra", dot: "bg-foreground", text: "text-background" },
   patio: { label: "Pátio", dot: "bg-foreground/55", text: "text-background" },
   doc: { label: "Treinamento / ASO / Integração", dot: "bg-card ring-[2.5px] ring-inset ring-foreground", text: "text-foreground" },
-  ausente: { label: "Ausente", dot: "bg-foreground/15", text: "text-foreground/70" },
+  ausente: { label: "Ausente", dot: "bg-destructive", text: "text-white" },
   sem: { label: "Sem escala", dot: "border border-dashed border-foreground/35 bg-transparent", text: "text-foreground/50" },
 };
 const STATUS_ORDER: TeamStatus[] = ["obra", "patio", "doc", "ausente", "sem"];
@@ -191,7 +191,7 @@ export function TeamMosaic({ people, title, dark }: { people: TeamPerson[]; titl
             <span key={p.id} onMouseMove={() => { if (hover !== p.id || pending.current.t) want(p.id); }}
               className={cn("absolute left-0 top-0 flex items-center overflow-hidden rounded-full font-semibold leading-none",
                 "transition-[transform,width,height,opacity,box-shadow] duration-[700ms] [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]",
-                m.dot, m.text, open ? "z-10 justify-start shadow-lg" : "justify-center", open && (p.status === "sem" || p.status === "ausente") && "bg-card")}
+                m.dot, m.text, open ? "z-10 justify-start shadow-lg" : "justify-center", open && p.status === "sem" && "bg-card")}
               style={{
                 width: open ? open.w : L.size, height: open ? open.h : L.size, fontSize: Math.max(7, L.size * 0.36),
                 transform: `translate(${x}px, ${y}px) scale(${ready ? 1 : 0})`,
