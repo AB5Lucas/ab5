@@ -73,7 +73,7 @@ export function AbsenceManager({
   const [fRange, setFRange] = useState<DayRange | null>(null);
 
   const people = useQuery({
-    queryKey: ["collaborators-min"],
+    queryKey: ["collaborators-min", "active"] /* mesma chave com dados diferentes misturava o cache (14/12) */,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("collaborators")

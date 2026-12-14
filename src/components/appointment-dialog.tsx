@@ -129,7 +129,7 @@ export function AppointmentDialog({ type, iconOnly, initialValues, open: openPro
   });
 
   const collaborators = useQuery({
-    queryKey: ["collaborators-min"],
+    queryKey: ["collaborators-min", "all-pos"] /* mesma chave com dados diferentes misturava o cache (14/12) */,
     queryFn: async () => {
       const { data, error } = await supabase
         .from("collaborators")

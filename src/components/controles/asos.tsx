@@ -129,7 +129,7 @@ export function AsosPage() {
   });
 
   const positions = useQuery({
-    queryKey: ["positions"],
+    queryKey: ["positions", "names"],
     queryFn: async () => {
       const { data, error } = await supabase.from("positions").select("id, name").order("name");
       if (error) throw error;

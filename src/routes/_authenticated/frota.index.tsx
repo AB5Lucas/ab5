@@ -101,9 +101,9 @@ function Overview({ canCost }: { canCost: boolean }) {
     queryFn: async () => {
       const [plans, recs, readings] = await Promise.all([
         supabase.from("vehicle_maintenance_plans").select("*").then((r) => r.data ?? []),
-        fetchAll<any>((a, b) => supabase.from("vehicle_maintenance_records").select("vehicle_id, kind, km, service_date").order("service_date", { ascending: false }).range(a, b)),
+        fetchAll<any>((a, b) => supabase.from("vehicle_maintenance_records").select("vehicle_id, kind, km, service_date").order("service_date", { ascending: false }).order("id").range(a, b)),
         fetchAll<any>((a, b) => supabase.from("fleet_fuel_notes").select("plate, plate_fix, km, km_fix, issued_at")
-          .gte("issued_at", new Date(Date.now() - 120 * 86_400_000).toISOString()).order("issued_at", { ascending: false }).range(a, b)),
+          .gte("issued_at", new Date(Date.now() - 120 * 86_400_000).toISOString()).order("issued_at", { ascending: false }).order("id").range(a, b)),
       ]);
       return { plans, recs, readings };
     },

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { PageHeader } from "@/components/page-header";
@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
 import { addDays, formatBR, todayISO } from "@/lib/scheduling";
 
 export const Route = createFileRoute("/_authenticated/programacao/historico")({
@@ -44,12 +45,13 @@ function Page() {
         .order("schedule_date", { ascending: false });
 
       const ids = (schedules ?? []).map((s) => s.id);
-      const { data: allocs } = ids.length
-        ? await supabase
-            .from("daily_allocations")
-            .select("schedule_id, work_id, collaborator_id, confirmation_status, has_pending_requirement")
-            .in("schedule_id", ids)
-        : { data: [] as never[] };
+      // Todas as alocações (antes a leitura simples parava em 1.000: 30 dias têm ~3.300 e o histórico vinha cortado).
+      const parts = await Promise.all(Array.from({ length: Math.ceil(ids.length / 200) }, (_, i) => ids.slice(i * 200, i * 200 + 200)).map((chunk) =>
+        fetchAll<{ schedule_id: string; work_id: string; collaborator_id: string; confirmation_status: string | null; has_pending_requirement: boolean | null }>((a, b) => supabase
+          .from("daily_allocations")
+          .select("schedule_id, work_id, collaborator_id, confirmation_status, has_pending_requirement")
+          .in("schedule_id", chunk).order("id").range(a, b) as never)));
+      const allocs = parts.flat();
 
       const [{ data: works }, { data: collaborators }] = await Promise.all([
         supabase.from("works").select("id, name"),
@@ -58,7 +60,7 @@ function Page() {
 
       return {
         schedules: schedules ?? [],
-        allocations: allocs ?? [],
+        allocations: allocs,
         works: works ?? [],
         collaborators: collaborators ?? [],
       };
@@ -68,6 +70,11 @@ function Page() {
   const data = list.data;
   const workById = new Map((data?.works ?? []).map((w) => [w.id, w]));
   const collabById = new Map((data?.collaborators ?? []).map((c) => [c.id, c]));
+  const allocsBySchedule = useMemo(() => {
+    const m = new Map<string, NonNullable<typeof data>["allocations"]>();
+    for (const a of data?.allocations ?? []) { const l = m.get(a.schedule_id); if (l) l.push(a); else m.set(a.schedule_id, [a]); }
+    return m;
+  }, [data?.allocations]);
 
   return (
     <div className="space-y-4">
@@ -97,7 +104,7 @@ function Page() {
       ) : (
         <div className="space-y-3">
           {(data?.schedules ?? []).map((s) => {
-            const allocs = (data?.allocations ?? []).filter((a) => a.schedule_id === s.id);
+            const allocs = allocsBySchedule.get(s.id) ?? [];
             const byWork = new Map<string, typeof allocs>();
             allocs.forEach((a) => {
               const arr = byWork.get(a.work_id) ?? [];

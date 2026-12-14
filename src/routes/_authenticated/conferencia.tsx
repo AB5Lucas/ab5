@@ -123,7 +123,7 @@ function ConferencePage() {
   });
 
   const collaborators = useQuery({
-    queryKey: ["collaborators-min"],
+    queryKey: ["collaborators-min", "all"] /* mesma chave com dados diferentes misturava o cache (14/12) */,
     queryFn: async () => {
       return fetchAll<{ id: string; full_name: string; registration_number: string }>((a, b) => supabase
         .from("collaborators")

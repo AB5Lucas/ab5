@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FileDown, Loader2, Pencil, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -196,7 +196,10 @@ function RdoHistory({ onOpen }: { onOpen: (workId: string, date: string, general
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [ready, setReady] = useState<RdoPdfFile | null>(null);
   const list = useQuery({
-    queryKey: ["rdo-history", scope.data?.clients ? [...scope.data.clients].sort().join() : "", scope.data?.works ? [...scope.data.works].sort().join() : ""],
+    // Período na chave e no banco (14/12): antes o filtro de data valia só sobre os 500 RDOs mais recentes, e um período
+    // antigo aparecia vazio (já são mais de 700 RDOs).
+    queryKey: ["rdo-history", scope.data?.clients ? [...scope.data.clients].sort().join() : "", scope.data?.works ? [...scope.data.works].sort().join() : "", f.from, f.to],
+    placeholderData: keepPreviousData,
     enabled: !!scope.data,
     queryFn: async () => {
       const allowedClients = scope.data?.clients ? [...scope.data.clients] : null;
@@ -208,6 +211,8 @@ function RdoHistory({ onOpen }: { onOpen: (workId: string, date: string, general
         .select("id, number, work_id, report_date, status, responsible_name, works!inner(name, client_id, rdo_general, clients(name)), rdo_workforce(present), rdo_media(id), rdo_signatures(kind)");
       if (allowedClients) q = q.in("works.client_id", allowedClients);
       if (allowedWorks) q = q.in("work_id", allowedWorks);
+      if (f.from) q = q.gte("report_date", f.from);
+      if (f.to) q = q.lte("report_date", f.to);
       const { data } = await q.order("report_date", { ascending: false }).limit(500);
       return data ?? [];
     },

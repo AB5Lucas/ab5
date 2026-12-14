@@ -288,11 +288,11 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     queryKey: ["hh-hours-raw", workId],
     enabled: !!workId && workId !== "__all__" && hhOn,
     queryFn: async () => {
-      const [{ data: wf, error }, { data: pos }] = await Promise.all([
-        supabase.from("rdo_workforce").select("report_date, collaborator_id, position_id, entry_time, exit_time, break_minutes, worked_hours, present, collaborators(position_id)").eq("work_id", workId).eq("present", true),
+      // Paginado: a leitura simples parava em 1.000 linhas (a maior obra já tem ~1.450 presenças).
+      const [wf, { data: pos }] = await Promise.all([
+        fetchAll<any>((a, b) => supabase.from("rdo_workforce").select("report_date, collaborator_id, position_id, entry_time, exit_time, break_minutes, worked_hours, present, collaborators(position_id)").eq("work_id", workId).eq("present", true).order("id").range(a, b)),
         supabase.from("positions").select("id, name").order("name"),
       ]);
-      if (error) throw error;
       const rows = (wf ?? []).map((w) => ({
         date: w.report_date as string,
         cid: (w as any).collaborator_id as string,

@@ -30,7 +30,7 @@ export function FuncoesPage() {
   const queryClient = useQueryClient();
 
   const positions = useQuery({
-    queryKey: ["positions"],
+    queryKey: ["positions", "full"], // id/nome dos controles ficam em ["positions","names"]
     queryFn: async () => {
       const { data, error } = await supabase.from("positions").select("*").order("name");
       if (error) throw error;

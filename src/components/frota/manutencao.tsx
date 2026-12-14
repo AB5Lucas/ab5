@@ -46,11 +46,11 @@ export function FleetServicePage() {
 
   const vehicles = useQuery({ queryKey: ["fleet-maint-vehicles"], queryFn: async () => ((await supabase.from("vehicles").select("id, plate, model, ownership, status").order("plate")).data ?? []) as Vehicle[] });
   const plans = useQuery({ queryKey: ["fleet-maint-plans"], queryFn: async () => (await supabase.from("vehicle_maintenance_plans").select("*")).data ?? [] });
-  const records = useQuery({ queryKey: ["fleet-maint-records"], queryFn: () => fetchAll<Rec>((a, b) => supabase.from("vehicle_maintenance_records").select("*").order("service_date", { ascending: false }).range(a, b)) });
+  const records = useQuery({ queryKey: ["fleet-maint-records"], queryFn: () => fetchAll<Rec>((a, b) => supabase.from("vehicle_maintenance_records").select("*").order("service_date", { ascending: false }).order("id").range(a, b)) });
   const readings = useQuery({
     queryKey: ["fleet-maint-km"],
     queryFn: () => fetchAll<any>((a, b) => supabase.from("fleet_fuel_notes").select("plate, plate_fix, km, km_fix, issued_at")
-      .gte("issued_at", new Date(Date.now() - 400 * 86_400_000).toISOString()).order("issued_at", { ascending: false }).range(a, b)),
+      .gte("issued_at", new Date(Date.now() - 400 * 86_400_000).toISOString()).order("issued_at", { ascending: false }).order("id").range(a, b)),
   });
 
   const rows = useMemo<Row[]>(() => {

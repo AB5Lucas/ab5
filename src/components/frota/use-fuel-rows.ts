@@ -27,7 +27,7 @@ export function useFuelRows(range: DayRange) {
   const notes = useQuery({
     queryKey: ["fleet-fuel-notes", start, end],
     queryFn: () => fetchAll<Note>((a, b) => supabase.from("fleet_fuel_notes").select("*")
-      .or(`ref_month.in.(${months.join(",")}),and(issued_at.gte.${lookback},issued_at.lte.${end}T23:59:59),and(issued_on_fix.gte.${lookback},issued_on_fix.lte.${end})`).order("issued_at").range(a, b)),
+      .or(`ref_month.in.(${months.join(",")}),and(issued_at.gte.${lookback},issued_at.lte.${end}T23:59:59),and(issued_on_fix.gte.${lookback},issued_on_fix.lte.${end})`).order("issued_at").order("id").range(a, b)),
   });
   const docs = useQuery({ queryKey: ["fleet-note-docs", months.join(",")], queryFn: async () => (await supabase.from("fleet_note_docs").select("ref_month, file_name, item_id, read_nf, read_plate, read_total, read_error").in("ref_month", months).order("file_name")).data ?? [] });
   const vehicles = useQuery({ queryKey: ["fleet-vehicles-basic"], queryFn: async () => (await supabase.from("vehicles").select("id, plate, model").order("plate")).data ?? [] });
@@ -36,7 +36,7 @@ export function useFuelRows(range: DayRange) {
   const schedules = useQuery({
     queryKey: ["fleet-rateio-schedules", lookback, end],
     queryFn: () => fetchAll<any>((a, b) => supabase.from("vehicle_schedules").select("vehicle_id, schedule_date, client_id, extra_client_ids, is_maintenance, km, trips, extra_km, work_id, is_suzano_local, driver_id, extra_driver_ids, extra_work_ids")
-      .gte("schedule_date", lookback).lte("schedule_date", end).order("schedule_date").range(a, b)),
+      .gte("schedule_date", lookback).lte("schedule_date", end).order("schedule_date").order("id").range(a, b)),
   });
   const clients = useQuery({ queryKey: ["fleet-rateio-clients"], queryFn: async () => ((await supabase.from("clients").select("id, name, cc_prefix")).data ?? []) as RateioClient[] });
   const works = useQuery({ queryKey: ["fleet-rateio-works"], queryFn: async () => ((await supabase.from("works").select("id, client_id, cc_suffix, active, name")).data ?? []) as RateioWork[] });

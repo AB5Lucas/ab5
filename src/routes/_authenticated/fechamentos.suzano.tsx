@@ -4,6 +4,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { MultiFilter } from "@/components/multi-filter";
@@ -134,7 +135,8 @@ function Pedidos({ clientId, workId }: { clientId: string; workId: string }) {
       const { data: wsAll } = await supabase.from("works").select("id, name, orders, client_id, clients(name)");
       const ws = (wsAll ?? []).filter((w: any) => scope.allowWork(w));
       const ids = (ws ?? []).map((w: any) => w.id);
-      const fat = ids.length ? (await supabase.from("work_entries").select("work_id, description, amount, entry_date").eq("sync_cancelled", false).eq("category", "faturamento").in("work_id", ids)).data ?? [] : [];
+      // Paginado: já são ~870 linhas e a leitura simples parava em 1.000 (faturamento sumiria sem aviso).
+      const fat = ids.length ? await fetchAll<any>((a, b) => supabase.from("work_entries").select("work_id, description, amount, entry_date").eq("sync_cancelled", false).eq("category", "faturamento").in("work_id", ids).order("id").range(a, b)) : [];
       // Pedidos com o mesmo número viram uma linha só: valores somados e meses listados
       const groups: Map<string, { key: string; num: string; client: string; clientId: string; number: string; works: Set<string>; workIds: Set<string>; dates: string[]; total: number; billed: number }> = new Map();
       for (const w of ((ws ?? []) as any[])) {

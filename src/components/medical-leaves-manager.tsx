@@ -46,7 +46,7 @@ export function MedicalLeavesManager() {
   const [notes, setNotes] = useState("");
   const [syncIds, setSyncIds] = useState<string[]>([]);
 
-  const people = useQuery({ queryKey: ["collaborators-min"], queryFn: async () => {
+  const people = useQuery({ queryKey: ["collaborators-min", "active"] /* mesma chave com dados diferentes misturava o cache (14/12) */, queryFn: async () => {
     const { data, error } = await supabase.from("collaborators").select("id, full_name").eq("status", "active").order("full_name");
     if (error) throw error; return data;
   } });

@@ -153,7 +153,7 @@ export function IntegrationsPage() {
   });
 
   const clients = useQuery({
-    queryKey: ["clients"],
+    queryKey: ["clients", "names"], // só id/nome: separado do ["clients"] completo da página Clientes (cache misturado)
     queryFn: async () => {
       const { data, error } = await supabase.from("clients").select("id, name").order("name");
       if (error) throw error;
@@ -163,7 +163,7 @@ export function IntegrationsPage() {
 
 
   const positions = useQuery({
-    queryKey: ["positions"],
+    queryKey: ["positions", "names"],
     queryFn: async () => {
       const { data, error } = await supabase.from("positions").select("id, name").order("name");
       if (error) throw error;

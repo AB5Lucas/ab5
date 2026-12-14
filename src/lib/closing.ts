@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
 import { integrationTravelOn } from "@/lib/schedule-box-benefits";
 import { buildDistanceLookup } from "@/lib/city-distance";
 import { loadBuiltTransport, driverBonusFor, vtForDay, travelOnFor, type BuiltTransport } from "@/lib/transport-rules";
@@ -36,16 +37,9 @@ export type ClosingRow = {
   contract?: string;
 };
 
-async function all<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
-  const out: T[] = [];
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await build(from, from + 999);
-    if (error) throw error;
-    out.push(...(data ?? []));
-    if (!data || data.length < 1000) break;
-  }
-  return out;
-}
+/** Todas as páginas (fetchAll: depois da 1ª página cheia, as seguintes em paralelo; antes uma por vez). Todas as
+ * chamadas daqui ordenam por coluna única, então o resultado é o mesmo da leitura sequencial. */
+const all = fetchAll;
 
 export const OVERNIGHT_PRIZE = 25;
 
@@ -125,13 +119,15 @@ export async function loadClosing(month: string): Promise<ClosingRow[]> {
   const ids = (schedules ?? []).map((s) => s.id);
   const dateById = new Map((schedules ?? []).map((s) => [s.id, s.schedule_date]));
   const empty = <T,>() => Promise.resolve({ data: [] as T[], error: null });
+  // Paginado (a leitura simples parava em 1.000; um mês já chega a ~700 linhas) no mesmo formato { data }.
+  const wrap = <T,>(p: Promise<T[]>) => p.then((data) => ({ data, error: null }));
   // Leituras que não dependem do Promise.all abaixo: começam junto com ele (antes iam uma depois da outra, depois dele).
   const sideP = Promise.all([
     supabase.from("city_distances").select("city_a, city_b, km"),
     supabase.from("clients").select("name, city, distance_km"),
     supabase.from("lodging_stays").select("collaborator_id, lodging, start_date, end_date").lt("start_date", end).or(`end_date.is.null,end_date.gte.${start}`),
     loadBuiltTransport(start, end),
-    ids.length ? supabase.from("schedule_work_travel").select("schedule_id, work_id, pays_bonus").in("schedule_id", ids) : empty<any>(),
+    ids.length ? wrap(all<any>((f, t) => supabase.from("schedule_work_travel").select("schedule_id, work_id, pays_bonus").in("schedule_id", ids).order("schedule_id").order("work_id").range(f, t))) : empty<any>(),
     supabase.from("client_holidays").select("client_id, date, is_holiday, name").gte("date", start).lt("date", end),
   ]);
   sideP.catch(() => undefined); // o erro aparece no await abaixo
@@ -142,9 +138,9 @@ export async function loadClosing(month: string): Promise<ClosingRow[]> {
       .in("schedule_id", ids).order("id").range(f, t)) : [],
     ids.length ? all<any>((f, t) => supabase.from("daily_status_entries")
       .select("schedule_id, collaborator_id, box_key, collaborators(full_name, registration_number, city, travel_bonus_enabled)").in("schedule_id", ids).order("id").range(f, t)) : [],
-    ids.length ? supabase.from("schedule_work_vt").select("schedule_id, work_id, pays_vt").in("schedule_id", ids) : empty<any>(),
-    ids.length ? supabase.from("schedule_box_vt").select("schedule_id, box_key, pays_vt").in("schedule_id", ids) : empty<any>(),
-    ids.length ? supabase.from("schedule_person_vt").select("schedule_id, box_key, collaborator_id, pays_vt, pays_bonus").in("schedule_id", ids) : empty<any>(),
+    ids.length ? wrap(all<any>((f, t) => supabase.from("schedule_work_vt").select("schedule_id, work_id, pays_vt").in("schedule_id", ids).order("schedule_id").order("work_id").range(f, t))) : empty<any>(),
+    ids.length ? wrap(all<any>((f, t) => supabase.from("schedule_box_vt").select("schedule_id, box_key, pays_vt").in("schedule_id", ids).order("schedule_id").order("box_key").range(f, t))) : empty<any>(),
+    ids.length ? wrap(all<any>((f, t) => supabase.from("schedule_person_vt").select("schedule_id, box_key, collaborator_id, pays_vt, pays_bonus").in("schedule_id", ids).order("schedule_id").order("box_key").order("collaborator_id").range(f, t))) : empty<any>(),
     supabase.from("holidays").select("date, name").gte("date", start).lt("date", end),
     // Sem limite inferior a leitura cortava em 1000 linhas (folgas antigas ocupavam o lugar das do mês).
     all<any>((f, t) => supabase.from("days_off").select("collaborator_id, date, end_date").lt("date", end).or(`end_date.gte.${start},and(end_date.is.null,date.gte.${start})`).order("id").range(f, t)),
