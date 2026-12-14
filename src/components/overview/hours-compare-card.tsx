@@ -56,7 +56,7 @@ export function HoursCompareCard({ month }: { month: string }) {
                 </div>
               );
             })}
-            <div className="grid grid-cols-2 gap-2 border-t border-border/60 pt-1.5 text-[10px] text-muted-foreground">
+            <div className="grid grid-cols-2 gap-2 border-t border-border/60 pt-1.5 text-[11px] text-muted-foreground">
               <span className="flex min-w-0 items-center gap-1.5" title="Soma dos dias em que o espelho pagou mais horas que o apontado">
                 <span className="h-2 w-2 shrink-0 rounded-full bg-foreground" /><span className="truncate">Espelho a mais</span>
                 <b className="ml-auto font-semibold text-foreground tabular-nums">{sign(t.pos)}{hFmt(Math.abs(t.pos))}</b>
@@ -67,7 +67,7 @@ export function HoursCompareCard({ month }: { month: string }) {
               </span>
             </div>
           </div>
-          {!q.data?.hasDays && <p className="mt-1 truncate text-[10px] font-medium text-muted-foreground" title="O espelho deste ciclo foi importado sem a tabela dia a dia. Abra o Comparativo para reimportar.">Espelho sem os dias: abra o Comparativo para reimportar</p>}
+          {!q.data?.hasDays && <p className="mt-1 truncate text-[11px] font-medium text-muted-foreground" title="O espelho deste ciclo foi importado sem a tabela dia a dia. Abra o Comparativo para reimportar.">Espelho sem os dias: abra o Comparativo para reimportar</p>}
         </>
       )}
     </OverviewCard>

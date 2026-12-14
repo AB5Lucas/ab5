@@ -48,7 +48,7 @@ export function Big({ value, delta, dark }: { value: string | number; delta?: nu
     <div className="flex items-baseline gap-2">
       <span className="font-display text-3xl font-semibold tracking-tight tabular-nums"><CountUp value={value} /></span>
       {delta != null && Number.isFinite(delta) && (
-        <span className={cn("rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums",
+        <span className={cn("rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums",
           dark ? "bg-background/15 text-background" : delta >= 0 ? "bg-success/15 text-success" : "bg-destructive/10 text-destructive")}>
           {delta >= 0 ? "↑" : "↓"} {Math.abs(delta).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%
         </span>
@@ -84,7 +84,7 @@ export function Gauge({ pct, label, sub, dark }: { pct: number; label: string; s
       <div className="absolute inset-x-0 bottom-0 text-center">
         <p className="font-display text-3xl font-semibold tabular-nums"><CountUp value={`${Math.round(p)}%`} /></p>
         <p className={cn("text-[11px]", dark ? "text-background/70" : "text-muted-foreground")}>{label}</p>
-        {sub && <p className={cn("text-[10px]", dark ? "text-background/60" : "text-muted-foreground")}>{sub}</p>}
+        {sub && <p className={cn("text-[11px]", dark ? "text-background/60" : "text-muted-foreground")}>{sub}</p>}
       </div>
     </div>
   );
@@ -118,7 +118,7 @@ export function HatchBars({ data, format, highlight }: { data: { label: string; 
           );
         })}
       </svg>
-      <div className="mt-1 flex text-[10px] text-muted-foreground">{data.map((d, i) => <span key={i} className={cn("flex-1 text-center", i === sel && "font-semibold text-foreground")}>{d.label}</span>)}</div>
+      <div className="mt-1 flex text-[11px] text-muted-foreground">{data.map((d, i) => <span key={i} className={cn("flex-1 text-center", i === sel && "font-semibold text-foreground")}>{d.label}</span>)}</div>
       {data[sel] && (
         <div className="pointer-events-none absolute top-0 rounded-lg border bg-popover px-2 py-1 text-[11px] shadow-md transition-all duration-200"
           style={{ left: `clamp(0px, calc(${(sel + 0.5) * w}% - 60px), calc(100% - 120px))`, width: 120 }}>
@@ -170,7 +170,7 @@ export function LineArea({ data, format, height = "h-44", className }: { data: {
           <p className="tabular-nums text-muted-foreground">{format(data[sel]!)}</p>
         </div>
       )}
-      <div className="mt-1 flex shrink-0 justify-between text-[10px] text-muted-foreground"><span>{data[0]?.label}</span><span>{data[data.length - 1]?.label}</span></div>
+      <div className="mt-1 flex shrink-0 justify-between text-[11px] text-muted-foreground"><span>{data[0]?.label}</span><span>{data[data.length - 1]?.label}</span></div>
     </div>
   );
 }
@@ -215,7 +215,7 @@ export function MultiLine({ data, series, format, height = "h-20", className }: 
           {series.map((s) => <p key={s.key} className="flex justify-between gap-2 tabular-nums text-muted-foreground"><span>{s.label}</span><span>{format(data[hover]!.values[s.key] ?? 0)}</span></p>)}
         </div>
       )}
-      <div className="mt-1 flex justify-between text-[10px] text-muted-foreground"><span>{data[0]?.label}</span><span>{data[data.length - 1]?.label}</span></div>
+      <div className="mt-1 flex justify-between text-[11px] text-muted-foreground"><span>{data[0]?.label}</span><span>{data[data.length - 1]?.label}</span></div>
     </div>
   );
 }
@@ -249,14 +249,14 @@ export function MarginGauge({ pct, goal = 23, max = 50, label, sub }: { pct: num
         <path d="M 20 90 A 70 70 0 0 1 160 90" fill="none" strokeWidth="12" strokeLinecap="round" className="ov-gauge stroke-background"
           style={{ strokeDasharray: c, ["--ov-off" as string]: c * (1 - p / max), strokeDashoffset: c * (1 - p / max) }} />
         <line x1={g1x} y1={g1y} x2={g2x} y2={g2y} className="stroke-background" strokeWidth="2.5" strokeLinecap="round" />
-        <text x={tx} y={ty} textAnchor="middle" className="fill-background/70 text-[7px]">meta {goal}%</text>
-        <text x="20" y="102" textAnchor="middle" className="fill-background/50 text-[6.5px]">0%</text>
-        <text x="160" y="102" textAnchor="middle" className="fill-background/50 text-[6.5px]">{max}%</text>
+        <text x={tx} y={ty} textAnchor="middle" className="fill-background/70 text-[8px]">meta {goal}%</text>
+        <text x="20" y="102" textAnchor="middle" className="fill-background/50 text-[7.5px]">0%</text>
+        <text x="160" y="102" textAnchor="middle" className="fill-background/50 text-[7.5px]">{max}%</text>
       </svg>
       <div className="absolute inset-x-0 bottom-1 text-center">
         <p className="font-display text-3xl font-semibold tabular-nums">{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p>
         <p className="text-[11px] text-background/70">{good ? "acima da meta" : "abaixo da meta"}{label ? ` · ${label}` : ""}</p>
-        {sub && <p className="text-[10px] text-background/55">{sub}</p>}
+        {sub && <p className="text-[11px] text-background/55">{sub}</p>}
       </div>
     </div>
   );
@@ -296,8 +296,8 @@ export function MarginMonths({ data, goal = 23 }: { data: { label: string; pct: 
         })}
         <line x1="0" x2="100" y1={y(goal)} y2={y(goal)} className="stroke-foreground/60" strokeWidth="1" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
       </svg>
-      <span className="pointer-events-none absolute right-0 rounded-full border bg-background px-1.5 text-[9px] text-muted-foreground" style={{ top: `calc(${(y(goal) / 50) * 100}% - 8px)` }}>meta {goal}%</span>
-      <div className="mt-1 flex text-[10px] text-muted-foreground">{data.map((d, i) => <span key={i} className={cn("flex-1 text-center", i === sel && "font-semibold text-foreground")}>{d.label}</span>)}</div>
+      <span className="pointer-events-none absolute right-0 rounded-full border bg-background px-1.5 text-[11px] text-muted-foreground" style={{ top: `calc(${(y(goal) / 50) * 100}% - 8px)` }}>meta {goal}%</span>
+      <div className="mt-1 flex text-[11px] text-muted-foreground">{data.map((d, i) => <span key={i} className={cn("flex-1 text-center", i === sel && "font-semibold text-foreground")}>{d.label}</span>)}</div>
       {data[sel] && (
         <div className="pointer-events-none absolute top-0 rounded-lg border bg-popover px-2 py-1 text-[11px] shadow-md" style={{ left: `clamp(0px, calc(${(sel + 0.5) * w}% - 75px), calc(100% - 150px))`, width: 150 }}>
           <p className="font-medium">{data[sel]!.tip ?? data[sel]!.label}</p>
@@ -344,7 +344,7 @@ export function BilledVsCost({ data, format }: { data: { label: string; billed: 
         <path d={line} fill="none" className="ov-draw stroke-muted-foreground" strokeWidth="1.5" strokeDasharray="0" vectorEffect="non-scaling-stroke" pathLength={1} />
       </svg>
       {pts.map(([x, y], i) => <span key={i} className={cn("pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-background", i === sel ? "bg-foreground" : "bg-muted-foreground")} style={{ left: `${x}%`, top: `${(y / 50) * 176}px` }} />)}
-      <div className="mt-1 flex text-[10px] text-muted-foreground">{data.map((d, i) => <span key={i} className={cn("flex-1 text-center", i === sel && "font-semibold text-foreground")}>{d.label}</span>)}</div>
+      <div className="mt-1 flex text-[11px] text-muted-foreground">{data.map((d, i) => <span key={i} className={cn("flex-1 text-center", i === sel && "font-semibold text-foreground")}>{d.label}</span>)}</div>
       <div className="mt-2 flex gap-4 text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-foreground" /> Faturado</span>
         <span className="flex items-center gap-1.5"><span className="h-0.5 w-4 rounded bg-muted-foreground" /> Custos (MO, transporte, materiais)</span>
@@ -400,7 +400,7 @@ export function HoverBars({ data, format, dark, height = "h-16" }: { data: { lab
         ))}
       </div>
       {d && (
-        <div className={cn("mt-1 flex justify-between text-[10px] tabular-nums", dark ? "text-background/70" : "text-muted-foreground")}>
+        <div className={cn("mt-1 flex justify-between text-[11px] tabular-nums", dark ? "text-background/70" : "text-muted-foreground")}>
           <span>{d.tip ?? d.label}</span><span className="font-medium">{format(d.value)}</span>
         </div>
       )}
@@ -434,9 +434,9 @@ export function MarginLine({ data }: { data: { label: string; pct: number }[] })
         <path d={path} fill="none" className="ov-fade stroke-foreground" strokeWidth="1.8" vectorEffect="non-scaling-stroke" />
         {sel != null && <line x1={x(sel)} x2={x(sel)} y1={0} y2={50} className="stroke-border" strokeWidth="1" vectorEffect="non-scaling-stroke" />}
       </svg>
-      <span className="pointer-events-none absolute -translate-y-1/2 text-[9px] text-muted-foreground" style={{ right: 0, top: `${(y(0) / 50) * 100}%` }}>0%</span>
+      <span className="pointer-events-none absolute -translate-y-1/2 text-[11px] text-muted-foreground" style={{ right: 0, top: `${(y(0) / 50) * 100}%` }}>0%</span>
       {sel != null && <span className={cn("pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full", data[sel]!.pct < 0 ? "bg-destructive" : "bg-foreground")} style={{ left: `${x(sel)}%`, top: `${(y(vals[sel]!) / 50) * 100}%` }} />}
-      <div className="mt-1 flex justify-between gap-2 text-[10px] text-muted-foreground">
+      <div className="mt-1 flex justify-between gap-2 text-[11px] text-muted-foreground">
         {sel != null ? <><span className="truncate">{data[sel]!.label}</span><span className="font-medium tabular-nums">{fmt(data[sel]!.pct)}</span></>
           : <><span>{fmt(sorted[sorted.length - 1]!)} maior</span><span>{fmt(sorted[0]!)} menor</span></>}
       </div>
@@ -456,7 +456,7 @@ export function Donut({ frac, center, sub, size = "h-28 w-28" }: { frac: number;
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="font-display text-2xl font-semibold tabular-nums">{center}</span>
-        {sub && <span className="text-[10px] text-muted-foreground">{sub}</span>}
+        {sub && <span className="text-[11px] text-muted-foreground">{sub}</span>}
       </div>
     </div>
   );

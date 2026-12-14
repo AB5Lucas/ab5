@@ -46,7 +46,7 @@ export function MoBars({ rows, limit = 99 }: { rows: { label: string; normal: nu
   if (!rows.length) return <p className="py-8 text-center text-xs text-muted-foreground">Sem escalações no período.</p>;
   return (
     <div className="space-y-2">
-      <div className="flex gap-3 text-[10px] text-muted-foreground">
+      <div className="flex gap-3 text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-foreground" />Normais {brl(tot.n)}</span>
         <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-foreground/35" />HE {brl(tot.x)}</span>
       </div>

@@ -977,8 +977,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     <MonthWheel className="h-full max-h-full w-auto max-w-full" year={wheelYear} onYear={setWheelYear} months={wheelMonths}
       onMonths={(m) => { if (!m.length) return; setSelectedMonths([]); setRange({ from: `${wheelYear}-${p2(Math.min(...m))}-01`, to: monthEnd(`${wheelYear}-${p2(Math.max(...m))}`) }); }}
       below={range ? (
-        <button type="button" onClick={clearPeriod} className="text-[9px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" title="Tirar o período">{aggMode ? "Mês atual" : "Obra toda"}</button>
-      ) : <span className="text-[9px] text-muted-foreground">{aggMode ? "mês atual" : "obra toda"}</span>} />
+        <button type="button" onClick={clearPeriod} className="text-[11px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline" title="Tirar o período">{aggMode ? "Mês atual" : "Obra toda"}</button>
+      ) : <span className="text-[11px] text-muted-foreground">{aggMode ? "mês atual" : "obra toda"}</span>} />
   );
   // RDOs, fotos, despesas e pedidos dos serviços mostrados.
   const obraIds = aggMode ? aggList.map((x: any) => x.id as string) : workIds.filter((id) => id !== ALL);
@@ -1077,13 +1077,13 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           {aggMode && (
             <p className="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
               <span className="truncate"><span className="font-medium text-foreground">Todos os clientes</span> · {A ? `${A.services} serviço${A.services === 1 ? "" : "s"} de ${A.clients} cliente${A.clients === 1 ? "" : "s"}` : "carregando serviços…"} · {periodLabel}</span>
-              {aggUpdating && A && <span className="shrink-0 animate-pulse rounded-full border px-2 py-0.5 text-[10px]">Atualizando…</span>}
+              {aggUpdating && A && <span className="shrink-0 animate-pulse rounded-full border px-2 py-0.5 text-[11px]">Atualizando…</span>}
             </p>
           )}
           {w && !aggMode && (
             <p className="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-muted-foreground" title={`${w.clients?.name ?? w.client ?? ""} — ${w.name}`}>
               <span className="truncate"><span className="font-medium text-foreground">{w.clients?.name ?? w.client ?? "—"}</span> · <span className="">{w.name}</span></span>
-              {modes.map((m) => <span key={m} className="shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-medium">{m}</span>)}
+              {modes.map((m) => <span key={m} className="shrink-0 rounded-full border px-2 py-0.5 text-[11px] font-medium">{m}</span>)}
             </p>
           )}
         </div>
@@ -1192,7 +1192,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                 </div>
                 <table className="h-full w-full text-[12px]">
                   <thead>
-                    <tr className="border-b text-[10px] text-muted-foreground">
+                    <tr className="border-b text-[11px] text-muted-foreground">
                       <th className="py-1 text-left font-normal">Tipo</th>
                       <th className="text-right font-normal">Orçado</th>
                       <th className="text-right font-normal">Realizado</th>
@@ -1858,7 +1858,7 @@ function ItemBars({ items, fill }: { items: { key: string; label: string; budget
           <span className={cn("text-right tabular-nums", i.used > 100 ? "text-destructive" : "text-muted-foreground")}>{Math.round(i.used)}%</span>
         </div>
       ))}
-      <div className="flex gap-4 pt-0.5 text-[10px] text-muted-foreground">
+      <div className="flex gap-4 pt-0.5 text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1.5"><span className="h-2 w-4 rounded-full bg-muted" /> Orçado</span>
         <span className="flex items-center gap-1.5"><span className="h-1.5 w-4 rounded-full bg-foreground" /> Realizado</span>
       </div>

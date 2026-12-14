@@ -51,8 +51,8 @@ export function BenefitTreemap({ items, format }: { items: TreeItem[]; format: (
               className={cn("tile-snap absolute overflow-hidden border border-foreground p-1.5 transition-[filter] duration-200", hover === b.id && "brightness-125", light ? "text-foreground" : "text-background")}
               style={{ left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%`, background: `color-mix(in oklab, var(--background) ${tone}%, transparent)`, animationDelay: `${Math.min(i, 40) * 25}ms` }}>
               {b.w > 7 && b.h > 7 && (<>
-                <p className="truncate text-[10px] font-medium leading-tight">{b.label}</p>
-                <p className="truncate text-[10px] tabular-nums opacity-70">{format(b.value)}</p>
+                <p className="truncate text-[11px] font-medium leading-tight">{b.label}</p>
+                <p className="truncate text-[11px] tabular-nums opacity-70">{format(b.value)}</p>
               </>)}
             </div>
           );

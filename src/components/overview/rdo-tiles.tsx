@@ -46,7 +46,7 @@ export function RdoTiles({ cols, unit, fill, per: perProp, noun = ["cliente", "c
                     : "border border-dashed border-border bg-muted/40";
                   return <span key={r} className={cn("ov-grow w-full rounded-[4px]", fill ? "aspect-square max-h-6" : "h-5", cls)} style={{ animationDelay: `${ci * 25 + fromBottom * 15}ms` }} />;
                 })}
-                <span className="mt-1 shrink-0 text-center text-[10px] tabular-nums text-muted-foreground">{ci % step === 0 || ci === i ? col.label : "\u00a0"}</span>
+                <span className="mt-1 shrink-0 text-center text-[11px] tabular-nums text-muted-foreground">{ci % step === 0 || ci === i ? col.label : "\u00a0"}</span>
               </button>
             );
           })}
@@ -64,7 +64,7 @@ export function RdoTiles({ cols, unit, fill, per: perProp, noun = ["cliente", "c
             <SummaryRow dot="bg-foreground/45" label="Rascunho" value={draft} sub={pct(draft)} />
             <SummaryRow dot="border border-dashed border-border bg-muted/40" label="Sem RDO" value={Math.max(0, exp - fin - draft)} sub={pct(Math.max(0, exp - fin - draft))} />
           </div>
-          <p className="mt-auto text-[10px] leading-relaxed text-muted-foreground">{c0 ? `${c.max} ${c.max === 1 ? noun[0] : noun[1]} com equipe no mês` : `Clique num ${unit === "day" ? "dia" : "mês"} para ver só ele`}<br />1 quadradinho = {per} {per === 1 ? noun[0] : noun[1]}{unit === "month" ? " (média por dia)" : ""}</p>
+          <p className="mt-auto text-[11px] leading-relaxed text-muted-foreground">{c0 ? `${c.max} ${c.max === 1 ? noun[0] : noun[1]} com equipe no mês` : `Clique num ${unit === "day" ? "dia" : "mês"} para ver só ele`}<br />1 quadradinho = {per} {per === 1 ? noun[0] : noun[1]}{unit === "month" ? " (média por dia)" : ""}</p>
         </SummaryPanel>
       )}
     </div>
@@ -119,7 +119,7 @@ export function PeopleTiles({ fns: allFns, cols: rawCols, unit, fill, total, avg
           style={{ gridTemplateColumns: `6rem repeat(${Math.max(1, cols.length)}, minmax(0, 1fr))`, ...(stretch ? { height: box.h, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr)) auto` } : {}) }}>
           {Array.from({ length: rows }, (_, r) => [
             <span key={`fn-${r}`} title={fns[r]} onMouseEnter={() => setHoverFn(r)} onMouseLeave={() => setHoverFn(null)}
-              className={cn("self-center truncate pr-1 text-[10px] leading-none text-muted-foreground transition-colors", hoverFn === r && "font-medium text-foreground")}>{fns[r] ?? "—"}</span>,
+              className={cn("self-center truncate pr-1 text-[11px] leading-none text-muted-foreground transition-colors", hoverFn === r && "font-medium text-foreground")}>{fns[r] ?? "—"}</span>,
             ...cols.map((col, ci) => {
               const v = col.byFn[r] ?? 0;
               const empty = !col.n;
@@ -138,7 +138,7 @@ export function PeopleTiles({ fns: allFns, cols: rawCols, unit, fill, total, avg
           <span />
           {cols.map((col, ci) => (
             <button key={`lbl-${col.key}`} type="button" onClick={(e) => { e.stopPropagation(); setSel(sel === ci ? null : ci); }}
-              className={cn("mt-1 text-center text-[10px] leading-[15px] tabular-nums text-muted-foreground", ci === sel && "font-semibold text-foreground")}>
+              className={cn("mt-1 text-center text-[11px] leading-[15px] tabular-nums text-muted-foreground", ci === sel && "font-semibold text-foreground")}>
               {ci % step === 0 || ci === sel ? col.label : " "}
             </button>
           ))}
@@ -164,7 +164,7 @@ export function PeopleTiles({ fns: allFns, cols: rawCols, unit, fill, total, avg
             </div>
           </>
         )}
-        <div className="mt-auto space-y-1 text-[10px] leading-relaxed text-muted-foreground">
+        <div className="mt-auto space-y-1 text-[11px] leading-relaxed text-muted-foreground">
           <div className="flex items-center gap-1.5">
             <span>1</span>
             <span className="h-2 flex-1 rounded-full" style={{ background: `linear-gradient(to right, ${shade(Math.min(1, top))}, ${shade(top)})` }} />

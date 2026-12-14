@@ -193,11 +193,14 @@ function Overview() {
 
   return (
     <FitScreen>
-      <div className={cn("flex flex-col gap-3 transition-opacity duration-300 lg:h-full", stale && "opacity-70")}>
+      {/* V1 (14/12, aprovado): sem apagar o dashboard inteiro enquanto recalcula por trás (ficava ~20 s em 70%);
+          só o aviso "atualizando…" ao lado do título. */}
+      <div className="flex flex-col gap-3 lg:h-full">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex items-baseline gap-3">
             <h1 className="font-display text-xl font-medium">Financeiro</h1>
             <p className="hidden text-xs text-muted-foreground md:block">{when} · mesma conta do Fechamento (imposto 18,5%)</p>
+            {stale && <span className="text-xs text-muted-foreground" aria-live="polite">atualizando…</span>}
           </div>
         </div>
 

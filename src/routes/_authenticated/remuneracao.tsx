@@ -165,8 +165,8 @@ function Overview() {
           <OverviewCard title="Vale Alimentação" to="/relatorios/vale-alimentacao" linkLabel="Abrir Vale Alimentação" hint="Efetivos ativos com direito ao VA × valor base; descontos por faltas e atrasos saem das folhas de ponto na página" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-baseline gap-2"><Big value={d.va.people} /><span className="text-xs text-muted-foreground">efetivos com direito</span></div>
             <div className="mt-auto grid grid-cols-2 gap-2">
-              <div className="rounded-xl bg-muted/50 p-2"><p className="text-[10px] text-muted-foreground">Valor base</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brl(d.va.base)} /></p></div>
-              <div className="rounded-xl bg-muted/50 p-2"><p className="text-[10px] text-muted-foreground">Máximo do mês</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brl(d.va.base * d.va.people)} /></p></div>
+              <div className="rounded-xl bg-muted/50 p-2"><p className="text-[11px] text-muted-foreground">Valor base</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brl(d.va.base)} /></p></div>
+              <div className="rounded-xl bg-muted/50 p-2"><p className="text-[11px] text-muted-foreground">Máximo do mês</p><p className="font-display text-lg font-semibold tabular-nums"><CountUp value={brl(d.va.base * d.va.people)} /></p></div>
             </div>
           </OverviewCard>
 

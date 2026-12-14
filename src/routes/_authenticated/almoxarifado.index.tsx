@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Box, Lock, Search, X } from "lucide-react";
-import { PageHeader } from "@/components/page-header";
 import { Input } from "@/components/ui/input";
 import { useWarehouses } from "@/components/almoxarifado/use-alm";
 import { useStock, useStockReader } from "@/components/almoxarifado/use-stock";
@@ -25,7 +24,7 @@ function Page() {
   // Antes era em fila: acesso → dados → código da maquete.
   useWarehouses(); useAlmItems(); useStock();
   useEffect(() => { void loadModel(); }, []);
-  if (reader.isLoading) return null;
+  if (reader.isLoading) return <AlmSkeleton />;
   if (!reader.data) return <div className="panel flex items-center gap-2 p-6 text-sm text-muted-foreground"><Lock className="h-4 w-4" />Sem acesso ao estoque do almoxarifado. Peça liberação ao gestor do almoxarifado.</div>;
   return <Overview />;
 }
@@ -36,8 +35,9 @@ function Overview() {
   // Mapa 3D só do CD principal (os almoxarifados das obras não têm modelo).
   const cd = (whs.data ?? []).find((w) => w.name.trim().toUpperCase() === "CD") ?? (whs.data ?? []).find((w) => w.kind === "central");
 
-  return <div className="flex min-h-[calc(100dvh-7rem)] flex-col gap-4">
-    <PageHeader title="Almoxarifado" description="Estoque central e das obras, com custo médio por item e maquete 3D do CD." />
+  // V5 (14/12, aprovado): cabeçalho no padrão dos dashboards (título + linha curta), sem o cabeçalho de página com linha.
+  return <div className="flex min-h-[calc(100dvh-7rem)] flex-col gap-3">
+    <DashTitle />
     <MapView whId={cd?.id ?? ""} whName={cd?.name ?? "CD"} itemMap={itemMap} stock={stock.data ?? []} />
   </div>;
 }
@@ -67,7 +67,7 @@ function MapView({ whId, whName, itemMap, stock }: { whId: string; whName: strin
 
   return <section className="grid flex-1 gap-3 rounded-2xl border border-border bg-card p-3 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[minmax(0,1fr)]" aria-label="Maquete 3D do CD">
     <div className="relative min-h-[28rem]"><div className="absolute inset-0">
-      <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-muted-foreground">Carregando a maquete 3D…</div>}>
+      <Suspense fallback={<div role="status" aria-label="Carregando a maquete 3D" className="result-skeleton h-full rounded-xl bg-muted/60" />}>
         <CdModel3D extendTop={198} selectedBox={box} onSelectBox={(k) => { setBox(k); setItem(null); }} found={foundKeys} marks={marks} />
       </Suspense></div>
       <p className="pointer-events-none absolute left-2 top-2 rounded-md bg-background/80 px-2 py-1 text-[11px] text-muted-foreground backdrop-blur">
@@ -110,3 +110,23 @@ function MapView({ whId, whName, itemMap, stock }: { whId: string; whName: strin
     </aside>
   </section>;
 }
+
+function DashTitle() {
+  return <div className="flex items-baseline gap-3">
+    <h1 className="font-display text-xl font-semibold tracking-tight">Almoxarifado</h1>
+    <p className="hidden text-xs text-muted-foreground md:block">Maquete 3D do CD: busque um item ou clique numa caixa.</p>
+  </div>;
+}
+
+/** Esqueleto no formato da página (maquete + coluna da busca) enquanto confere o acesso; antes a página ficava em branco. */
+function AlmSkeleton() {
+  return <div className="flex min-h-[calc(100dvh-7rem)] flex-col gap-3">
+    <DashTitle />
+    <div role="status" aria-label="Carregando a maquete" className="grid flex-1 gap-3 rounded-2xl border border-border bg-card p-3 lg:grid-cols-[minmax(0,1fr)_20rem]">
+      <span className="sr-only">Carregando a maquete…</span>
+      <div className="result-skeleton min-h-[28rem] rounded-xl bg-muted/60" />
+      <div className="flex flex-col gap-2"><div className="result-skeleton h-9 rounded-md bg-muted" /><div className="result-skeleton h-3 w-3/4 rounded bg-muted" /><div className="result-skeleton h-3 w-1/2 rounded bg-muted" /></div>
+    </div>
+  </div>;
+}
+

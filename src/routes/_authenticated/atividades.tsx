@@ -373,7 +373,7 @@ function HubOverview() {
                   return (
                     <>
                       <Big value={brl(t.mo + t.tr + t.mat)} />
-                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
                         <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-foreground" />MO {brl(t.mo)}</span>
                         <span className="flex items-center gap-1"><span className="h-0 w-3 border-t border-dashed border-muted-foreground" />Transporte {brl(t.tr)}</span>
                         <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-foreground/45" />Mat. + ferr. {brl(t.mat)}</span>
@@ -446,7 +446,7 @@ function HubOverview() {
               {can("/obras/resultado") && (
                 <OverviewCard className="flex-1 pb-6 lg:min-h-0" bodyClassName="flex min-h-0 flex-col" title={P.unit === "day" ? "Faturado × despesas por dia" : "Faturado × despesas por mês"} to="/obras/resultado" linkLabel="Abrir Resultados" hint="Despesas = imposto de 18,5% do faturado + MO das escalações (com encargos e HE) + transporte (km × R$ 1,35) + materiais, ferramentas, terceiros e andaimes lançados no dia">
                   <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                      <div className="mb-1 flex gap-3 text-[10px] text-muted-foreground"><span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-foreground" />Faturado</span><span className="flex items-center gap-1"><span className="h-0 w-3 border-t border-dashed border-muted-foreground" />Despesas</span></div>
+                      <div className="mb-1 flex gap-3 text-[11px] text-muted-foreground"><span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-foreground" />Faturado</span><span className="flex items-center gap-1"><span className="h-0 w-3 border-t border-dashed border-muted-foreground" />Despesas</span></div>
                       <LineArea height="h-40 lg:h-auto lg:min-h-0 lg:flex-1" className="lg:min-h-[90px] lg:flex-1" data={d.billedCost} format={(p) => `Faturado ${brl(p.a)} · Despesas ${brl(p.b ?? 0)}`} />
                   </div>
                 </OverviewCard>
@@ -469,7 +469,7 @@ function ClientBars({ rows, limit = 99 }: { rows: { label: string; value: number
   if (!rows.length) return <p className="py-8 text-center text-xs text-muted-foreground">Nenhuma nota lançada no período.</p>;
   return (
     <div className="space-y-2">
-      <div className="flex gap-3 text-[10px] text-muted-foreground">
+      <div className="flex gap-3 text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-foreground" />Faturado {brl(tot)}</span>
       </div>
       {rows.slice(0, limit).map((r) => (

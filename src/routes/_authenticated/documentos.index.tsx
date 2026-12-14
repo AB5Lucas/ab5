@@ -237,7 +237,7 @@ function Overview() {
               {d.certTop.slice(0, 4).map(([label, value], i) => {
                 const max = Math.max(1, ...d.certTop.map(([, v]) => v));
                 return <div key={label} className="ov-fade grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 text-[11px]" style={{ animationDelay: `${i * 90}ms` }} title={`${label}: ${value} certificados`}>
-                  <span className={cn("flex h-4 w-4 items-center justify-center rounded-full text-[9px] font-semibold", i === 0 ? "bg-foreground text-background" : "bg-muted")}>{i + 1}</span>
+                  <span className={cn("flex h-4 w-4 items-center justify-center rounded-full text-[11px] font-semibold", i === 0 ? "bg-foreground text-background" : "bg-muted")}>{i + 1}</span>
                   <div className="min-w-0"><p className="truncate leading-tight">{label}</p>
                     <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-foreground" style={{ width: `${(value / max) * 100}%`, opacity: 1 - i * 0.18, animationDelay: `${i * 90}ms` }} /></div></div>
                   <b className="tabular-nums">{value}</b>
@@ -252,7 +252,7 @@ function Overview() {
             <div className="min-h-0 flex-1 overflow-y-auto pr-1">
               {d.pending.map((row) => <div key={row.id} className="border-b border-border py-1 text-xs leading-tight last:border-0" title={`${row.person} · ${row.work} · ${row.label}`}>
                 <div className="flex justify-between gap-2"><span className="truncate font-medium">{shortPersonName(row.person)}</span><span className={cn("shrink-0 tabular-nums", row.expires && row.expires <= today ? "text-destructive" : "text-muted-foreground")}>{row.expires ? brDay(row.expires) : "Sem vencimento"}</span></div>
-                <p className="truncate text-[10px] text-muted-foreground">{row.work}</p><p className="truncate text-[10px] text-muted-foreground">{row.label}</p>
+                <p className="truncate text-[11px] text-muted-foreground">{row.work}</p><p className="truncate text-[11px] text-muted-foreground">{row.label}</p>
               </div>)}
               {!d.pending.length && <p className="py-3 text-xs text-muted-foreground">Nenhuma pendência.</p>}
             </div>
@@ -268,7 +268,7 @@ function Overview() {
                 return <div key={k} className="flex min-w-0 flex-col items-center justify-center gap-2">
                   <p className="text-xs font-medium">{TYPE_LABEL[k]}</p>
                   <Donut frac={total ? s.ok / total : 0} center={`${total ? Math.round(s.ok / total * 100) : 0}%`} sub="em dia" size="h-24 w-24 xl:h-28 xl:w-28" />
-                  <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                  <div className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                     <span title="Em dia"><CountUp value={s.ok} /> válidos</span>
                     <NamesTip names={d.statusNames[k].soon} title={`${TYPE_LABEL[k]} a vencer (30 dias)`}><span className="cursor-help"><CountUp value={s.soon} /> a vencer</span></NamesTip>
                     <NamesTip names={d.statusNames[k].late} title={`${TYPE_LABEL[k]} vencidos`}><span className="cursor-help text-destructive"><CountUp value={s.late} /> vencidos</span></NamesTip>
@@ -278,7 +278,7 @@ function Overview() {
               <div className="hidden min-h-0 flex-col justify-center border-l border-border pl-4 xl:flex">
                 <p className="mb-3 text-xs text-muted-foreground">Vencidos por cliente</p>
                 <div className="space-y-2">
-                  {d.lateByClient.slice(0, 4).map((person, i) => <div key={person.label} className="text-[10px]">
+                  {d.lateByClient.slice(0, 4).map((person, i) => <div key={person.label} className="text-[11px]">
                     <div className="flex justify-between gap-2"><span className="truncate">{person.label}</span><span className="tabular-nums text-destructive">{person.value}</span></div>
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-foreground" style={{ width: `${person.value / Math.max(1, d.lateByClient[0]?.value ?? 1) * 100}%`, animationDelay: `${i * 90}ms` }} /></div>
                   </div>)}
@@ -301,7 +301,7 @@ function Overview() {
                 <p className="mb-3 text-xs font-medium">Próximos a vencer</p>
                 <div className="space-y-3">
                   {d.upcoming.slice(0, 6).map((x, i) => <div key={x.id} className="ov-fade flex items-center gap-2" style={{ animationDelay: `${i * 70}ms` }}>
-                    <span className="shrink-0 font-display text-sm font-semibold tabular-nums">{x.days}<span className="text-[10px] text-muted-foreground">d</span></span>
+                    <span className="shrink-0 font-display text-sm font-semibold tabular-nums">{x.days}<span className="text-[11px] text-muted-foreground">d</span></span>
                     <div className="min-w-0 text-xs leading-tight"><p className="truncate font-medium">{shortPersonName(x.person)}</p><p className="truncate text-muted-foreground">{x.doc}</p></div>
                   </div>)}
                 </div>

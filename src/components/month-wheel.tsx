@@ -72,7 +72,7 @@ export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, c
               <path d={slicePath(i, R_IN, R_OUT)} strokeWidth={1}
                 className={cn("stroke-transparent transition-[fill] duration-300", on ? "fill-foreground" : hover === m ? "fill-foreground/20" : "fill-foreground/[0.08]")} />
               <text x={tx} y={ty} textAnchor="middle" dominantBaseline="central"
-                className={cn("pointer-events-none text-[7.5px] font-semibold tracking-wide transition-[fill] duration-300", on ? "fill-background" : "fill-foreground/60")}>{ab}</text>
+                className={cn("pointer-events-none text-[10px] font-semibold tracking-wide transition-[fill] duration-300", on ? "fill-background" : "fill-foreground/60")}>{ab}</text>
             </g>
           );
         })}

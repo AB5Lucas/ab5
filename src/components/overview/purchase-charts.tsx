@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { labelFits } from "@/components/overview/remuneracao-charts";
 import { Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { CountUp } from "@/components/count-up";
@@ -123,7 +124,7 @@ export function PurchaseBelt({ stages, cart }: { stages: BeltStage[]; cart: Belt
               </span>
               {s.chips.length > 0 && (
                 <span className="flex max-h-[2.6rem] flex-wrap gap-1 overflow-hidden">
-                  {s.chips.map((c) => <span key={c.text} className={cn("whitespace-nowrap rounded-full px-1.5 py-px text-[10.5px]", c.hot ? "bg-destructive text-white" : "bg-background/15")}>{c.text}</span>)}
+                  {s.chips.map((c) => <span key={c.text} className={cn("whitespace-nowrap rounded-full px-1.5 py-px text-[11px]", c.hot ? "bg-destructive text-white" : "bg-background/15")}>{c.text}</span>)}
                 </span>
               )}
             </Link>
@@ -216,7 +217,8 @@ export function LinkTreemap({ rows, to, unit, footer }: { rows: { label: string;
               className={cn("ov-fade absolute flex flex-col justify-between overflow-hidden rounded-lg p-2 transition-opacity duration-300", darkTile ? "text-background" : "text-foreground", hover != null && hover !== r.i && "opacity-45")}
               style={{ left: r.x + 1.5, top: r.y + 1.5, width: Math.max(0, r.w - 3), height: Math.max(0, r.h - 3), animationDelay: `${r.i * 70}ms`, background: TONE(tone) }}>
               {mid && <span className={cn("font-display font-semibold leading-none tabular-nums", big ? "text-xl" : "text-sm")}>{r.value}</span>}
-              {big && <span className="truncate text-[11px]">{r.label}</span>}
+              {/* V6 (14/12): nome em até 2 linhas, sem reticências; se não cabe nem assim, só o número (nome no mouse). */}
+              {big && labelFits(r.label, r.w - 12) && <span className="line-clamp-2 text-[11px] leading-tight">{r.label.replace(/\//g, "/\u200b")}</span>}
             </Link>
           );
         })}
@@ -254,7 +256,7 @@ export function ParetoColumns({ rows, format, max: maxCols = 9, footer }: { rows
             return (
               <div key={r.label} onMouseEnter={() => setHover(i)} className={cn("relative flex flex-col justify-end px-[12%] transition-opacity duration-300", hover != null && hover !== i && "opacity-40")}
                 title={`${r.label}: ${format(r.value)} · ${Math.round((r.value / total) * 100)}% · acumulado ${Math.round(cum[i]! * 100)}%`}>
-                <span className="mb-0.5 truncate text-center text-[10.5px] font-medium tabular-nums">{format(r.value)}</span>
+                <span className="mb-0.5 truncate text-center text-[11px] font-medium tabular-nums">{format(r.value)}</span>
                 <span className="ov-grow block w-full rounded-t-md" style={{ height: `calc(${pct}% - ${(pct / 100) * (padTop + 2)}px)`, minHeight: 3, animationDelay: `${i * 70}ms`,
                   background: i === n - 1 && rest.length > 1 ? "repeating-linear-gradient(135deg, var(--foreground) 0 2px, transparent 2px 5px)" : `color-mix(in oklab, var(--foreground) ${Math.max(14, 100 - i * 10)}%, var(--card))` }} />
               </div>
@@ -271,7 +273,7 @@ export function ParetoColumns({ rows, format, max: maxCols = 9, footer }: { rows
         )}
       </div>
       <div className="grid shrink-0" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))` }}>
-        {items.map((r, i) => <span key={r.label} className={cn("truncate px-0.5 text-center text-[10.5px]", hover === i ? "font-medium text-foreground" : "text-muted-foreground")}>{r.label}</span>)}
+        {items.map((r, i) => <span key={r.label} className={cn("truncate px-0.5 text-center text-[11px]", hover === i ? "font-medium text-foreground" : "text-muted-foreground")}>{r.label}</span>)}
       </div>
       <p className="truncate text-[11px] text-muted-foreground">
         {hv ? <><b className="text-foreground">{hv.label}</b> · {format(hv.value)} · {Math.round((hv.value / total) * 100)}% · acumulado {Math.round(cum[hover!]! * 100)}%</> : footer}

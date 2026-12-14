@@ -300,7 +300,7 @@ function Overview({ canCost }: { canCost: boolean }) {
             {canCost ? budget.error || expQ.error ? <p className="text-sm text-muted-foreground">Não foi possível carregar os custos.</p> : !budget.data || expQ.isPending ? <ResultChartSkeleton /> : (
               <div className="flex h-full min-h-0 flex-col">
                 <div className="mb-2 flex flex-wrap gap-4 text-xs text-muted-foreground"><span>Orçado <CountUp value={brl(comparison.reduce((sum, x) => sum + x.a, 0))} /></span><span>Gasto <CountUp value={brl(comparison.reduce((sum, x) => sum + x.b, 0))} /></span></div>
-                <div className="mb-2 flex gap-4 text-[10px] text-muted-foreground"><span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-foreground" />Orçado</span><span className="flex items-center gap-1"><span className="w-3 border-t border-dashed border-muted-foreground" />Gasto</span></div>
+                <div className="mb-2 flex gap-4 text-[11px] text-muted-foreground"><span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-foreground" />Orçado</span><span className="flex items-center gap-1"><span className="w-3 border-t border-dashed border-muted-foreground" />Gasto</span></div>
                 <LineArea className="min-h-0 flex-1" height="h-36 lg:h-auto lg:min-h-0 lg:flex-1" data={comparison} format={(x) => `Orçado ${brl(x.a)} · Gasto ${brl(x.b ?? 0)}`} />
               </div>
             ) : <p className="text-sm text-muted-foreground">Custos disponíveis para quem tem acesso à Visão Geral.</p>}
@@ -335,7 +335,7 @@ function MaintCalendar({ ym, calFrom, calTo, range, today, maintDays, suggestion
       {/* Calendário à esquerda; sugestões à direita, separadas por uma linha (como o resumo de Manutenções e revisões do ano). */}
       <div className="flex min-h-0 flex-1 gap-3">
         <div className="flex min-h-0 min-w-0 flex-[7] flex-col">
-          <div className="grid grid-cols-7 gap-1 text-[10px] text-muted-foreground">
+          <div className="grid grid-cols-7 gap-1 text-[11px] text-muted-foreground">
             {WD.map((w, i) => <span key={i} className="text-center font-medium">{w}</span>)}
           </div>
           <div className="mt-1 grid min-h-0 flex-1 auto-rows-fr gap-1">
@@ -351,11 +351,11 @@ function MaintCalendar({ ym, calFrom, calTo, range, today, maintDays, suggestion
                       <Button variant="ghost" key={dt} style={{ animationDelay: `${days.indexOf(dt) * 18}ms` }} aria-label={`Selecionar dia ${brDay(dt)}`} aria-pressed={selected === dt} onClick={() => onSelect(dt)} title={ev.length ? ev.map((e) => `${e.plate} · ${e.kind === "rev" ? "Revisão" : "Manutenção"}`).join("\n") : brDay(dt)}
                         className={cn("tile-snap h-full w-full min-w-0 items-stretch justify-start whitespace-normal flex min-h-0 flex-col gap-0.5 overflow-hidden rounded-md px-1 py-0.5 text-foreground hover:bg-foreground/10", selected === dt && "ring-2 ring-foreground bg-foreground/10", inMonth ? (sug.length ? "bg-foreground/[0.09] dark:bg-white/[0.11]" : "bg-muted/50") : "opacity-35",
                           inRange && "outline outline-1 outline-border", dt === today && "bg-foreground/10")}>
-                        <span className={cn("text-[10px] tabular-nums", dt === today ? "font-semibold" : "text-muted-foreground")}>{Number(dt.slice(8, 10))}</span>
+                        <span className={cn("text-[11px] tabular-nums", dt === today ? "font-semibold" : "text-muted-foreground")}>{Number(dt.slice(8, 10))}</span>
                         {ev.slice(0, 2).map((e, i) => (
-                          <span key={i} className={cn("truncate rounded px-1 text-[9px] font-semibold leading-tight", e.kind === "rev" ? "bg-foreground text-background" : "bg-foreground/20 text-foreground")}>{e.plate}</span>
+                          <span key={i} className={cn("truncate rounded px-1 text-[11px] font-semibold leading-tight", e.kind === "rev" ? "bg-foreground text-background" : "bg-foreground/20 text-foreground")}>{e.plate}</span>
                         ))}
-                        {ev.length > 2 && <span className="text-[9px] text-muted-foreground">+{ev.length - 2}</span>}
+                        {ev.length > 2 && <span className="text-[11px] text-muted-foreground">+{ev.length - 2}</span>}
                       </Button>
                     );
                   })}
@@ -365,12 +365,12 @@ function MaintCalendar({ ym, calFrom, calTo, range, today, maintDays, suggestion
           </div>
         </div>
         <div className="flex min-h-0 min-w-0 flex-[1.6] flex-col border-l border-border pl-3">
-          <span className="text-[10px] font-medium text-muted-foreground">Sugestão de revisão</span>
+          <span className="text-[11px] font-medium text-muted-foreground">Sugestão de revisão</span>
           <div className="mt-1 grid min-h-0 flex-1 auto-rows-fr gap-1">
             {weeks.map((wk) => {
               const sug = byWeek.get(wk[0]!) ?? [];
               return (
-                <div key={wk[0]} className={cn("ov-fade flex min-h-0 flex-col justify-center overflow-hidden rounded-lg px-1.5 text-[10px]", sug.length && "bg-muted ring-1 ring-border")} style={{ animationDelay: `${300 + weeks.indexOf(wk) * 90}ms` }}>
+                <div key={wk[0]} className={cn("ov-fade flex min-h-0 flex-col justify-center overflow-hidden rounded-lg px-1.5 text-[11px]", sug.length && "bg-muted ring-1 ring-border")} style={{ animationDelay: `${300 + weeks.indexOf(wk) * 90}ms` }}>
                   {sug.slice(0, 2).map((s) => (
                     <span key={s.vehicleId} className="truncate" title={`${s.plate}: ${s.reason} (vencimento previsto ${brDay(s.due)})`}>
                       <b>{s.plate}</b> <span className="text-muted-foreground">· {s.reason}</span>
@@ -383,7 +383,7 @@ function MaintCalendar({ ym, calFrom, calTo, range, today, maintDays, suggestion
           </div>
         </div>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
         <span className="flex items-center gap-1"><span className="rounded bg-foreground/20 px-1 font-semibold text-foreground">ABC</span> manutenção</span>
         <span className="flex items-center gap-1"><span className="rounded bg-background px-1 font-semibold text-foreground">ABC</span> revisão</span>
         <span className="flex items-center gap-1"><span className="h-2.5 w-4 rounded-sm bg-muted ring-1 ring-border" /> semana sugerida para marcar a revisão para marcar a revisão</span>
@@ -411,14 +411,14 @@ function MaintenanceYear({ rows, year, range, rangeLabel }: { rows: { schedule_d
   return <div className="flex h-full min-h-0 gap-3">
     <div className="grid min-h-0 min-w-0 flex-1 grid-cols-12 gap-1">{months.map((m, ci) => <Button variant="ghost" key={m.label} onClick={() => setSelected(selected === ci ? null : ci)} title={`${m.label}: ${m.total - m.revision} manutenções · ${m.revision} revisões`} className={cn("flex h-full min-h-0 min-w-0 flex-col gap-1 rounded-sm p-0", selected === ci ? "bg-muted" : selected === null && inMonth(ci) && "bg-muted/50")}>
       <div className="grid min-h-0 w-full flex-1 grid-rows-6 gap-1 px-0.5">{Array.from({ length: 6 }, (_, i) => { const level = 5 - i, filled = Math.ceil(m.total / max * 6); return <span key={i} className={cn("ov-grow h-full w-full rounded-[4px]", level < filled ? "bg-foreground" : "border border-dashed border-border bg-muted/40")} style={{ animationDelay: `${ci * 45 + level * 40}ms` }} />; })}</div>
-      <span className="text-center text-[9px] capitalize text-muted-foreground">{m.label.slice(0, 3)}</span>
+      <span className="text-center text-[11px] capitalize text-muted-foreground">{m.label.slice(0, 3)}</span>
     </Button>)}</div>
     <div className="flex w-28 shrink-0 flex-col gap-2 border-l border-border pl-3">
-      <p className="text-[10px] capitalize text-muted-foreground">{current?.label ?? rangeLabel}</p>
+      <p className="text-[11px] capitalize text-muted-foreground">{current?.label ?? rangeLabel}</p>
       <p className="text-2xl font-semibold tabular-nums"><CountUp value={total} /></p>
-      <p className="text-[10px] text-muted-foreground">dias por veículo</p>
-      <div className="flex justify-between gap-1 text-[10px]"><span className="text-muted-foreground">Manutenção</span><CountUp value={total - revision} /></div>
-      <div className="flex justify-between gap-1 text-[10px]"><span className="text-muted-foreground">Revisão</span><CountUp value={revision} /></div>
+      <p className="text-[11px] text-muted-foreground">dias por veículo</p>
+      <div className="flex justify-between gap-1 text-[11px]"><span className="text-muted-foreground">Manutenção</span><CountUp value={total - revision} /></div>
+      <div className="flex justify-between gap-1 text-[11px]"><span className="text-muted-foreground">Revisão</span><CountUp value={revision} /></div>
     </div>
   </div>;
 }

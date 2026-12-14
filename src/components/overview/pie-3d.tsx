@@ -122,7 +122,7 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
               ? <div className="flex flex-col gap-0.5 overflow-y-auto pr-1" style={{ maxHeight: `${scrollAfter * 1.5 + (scrollAfter - 1) * 0.125}rem` }}>{items}</div>
               : items;
           })()}
-          {!bare && <p className={cn("text-[10px] text-muted-foreground", listSide && "")}>Clique numa fatia para ver a lista.</p>}
+          {!bare && <p className={cn("text-[11px] text-muted-foreground", listSide && "")}>Clique numa fatia para ver a lista.</p>}
         </div>
       </div>
       {/* Pessoas da fatia escolhida. */}
@@ -139,7 +139,7 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
           {(view?.names ?? []).map((n, i) => (
             <li key={`${n}-${i}`} className="flex items-center gap-2 rounded-md border border-border/60 px-2 py-1"
               style={{ transition: "opacity 400ms, transform 400ms", transitionDelay: cur ? `${200 + Math.min(i, 20) * 25}ms` : "0ms", opacity: cur ? 1 : 0, transform: cur ? "none" : "translateY(6px)" }}>
-              <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-muted px-1 text-[9px] font-semibold">{badge ? badge(n) : n.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("")}</span>
+              <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-muted px-1 text-[11px] font-semibold">{badge ? badge(n) : n.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("")}</span>
               <span className="truncate">{n}</span>
             </li>
           ))}

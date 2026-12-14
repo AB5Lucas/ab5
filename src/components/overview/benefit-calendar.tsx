@@ -21,7 +21,7 @@ export function BenefitCalendar({ days, format, total }: { days: Day[]; format: 
         </div>
         <p className="text-right text-[11px] text-background/55">{shown ? <>VT {format(shown.vt)}<br />prêmios {format(shown.prize)}</> : <>claro = VT<br />meio-tom = prêmios</>}</p>
       </div>
-      <div className="grid grid-cols-7 gap-1.5 text-center text-[9px] text-background/40">{WD.map((w, i) => <span key={i}>{w}</span>)}</div>
+      <div className="grid grid-cols-7 gap-1.5 text-center text-[11px] text-background/40">{WD.map((w, i) => <span key={i}>{w}</span>)}</div>
       <div className="grid min-h-0 flex-1 grid-cols-7 gap-1.5" style={{ gridAutoRows: "minmax(0,1fr)" }}>
         {cells.map((d, i) => d ? (
           <div key={d.date} onMouseEnter={() => setHover(d)} onMouseLeave={() => setHover(null)}
@@ -29,7 +29,7 @@ export function BenefitCalendar({ days, format, total }: { days: Day[]; format: 
             style={{ animationDelay: `${i * 20}ms` }}>
             <div className="bg-background/40" style={{ height: `${(d.prize / max) * 100}%` }} />
             <div className="bg-background" style={{ height: `${(d.vt / max) * 100}%` }} />
-            <span className="absolute left-1 top-0.5 text-[9px] text-background/60 mix-blend-difference">{d.label.slice(0, 2)}</span>
+            <span className="absolute left-1 top-0.5 text-[11px] text-background/60 mix-blend-difference">{d.label.slice(0, 2)}</span>
           </div>
         ) : <div key={`e${i}`} />)}
       </div>

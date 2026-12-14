@@ -76,6 +76,12 @@ export function squarify<T extends { value: number }>(items: T[], x: number, y: 
  * Diárias por cliente (aba Alocações), em mapa de blocos: a área de cada bloco é o número de diárias do ciclo;
  * os 9 maiores clientes e "Outros". Passar o mouse destaca o bloco e mostra diárias, pessoas e % no rodapé.
  */
+/** Nome cabe no bloco em até 2 linhas, sem cortar palavra no meio (largura média de letra ~7 px a 11–12 px). */
+export const labelFits = (label: string, width: number) => {
+  const longest = Math.max(...label.split(/[\s/]+/).map((w) => w.length));
+  return longest * 7 <= width && label.length * 6.6 <= width * 2;
+};
+
 export function AllocTreemap({ rows }: { rows: TreeRow[] }) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 600, h: 200 });
@@ -105,9 +111,11 @@ export function AllocTreemap({ rows }: { rows: TreeRow[] }) {
               className={cn("ov-fade absolute overflow-hidden rounded-lg p-2 transition-[opacity,transform] duration-300", darkTile ? "text-background" : "text-foreground", hover != null && hover !== r.i && "opacity-40")}
               style={{ left: r.x + GAP / 2, top: r.y + GAP / 2, width: Math.max(0, r.w - GAP), height: Math.max(0, r.h - GAP), animationDelay: `${r.i * 60}ms`,
                 background: `color-mix(in oklab, var(--foreground) ${Math.round(tone * 100)}%, var(--card))` }}>
-              {mid && <p className={cn("truncate font-medium leading-tight", big ? "text-xs" : "text-[10px]")}>{r.label}</p>}
+              {/* V6 (14/12): nome em até 2 linhas, sem reticências; bloco estreito demais mostra só o número (nome no mouse). */}
+              {mid && labelFits(r.label, r.w - 16) && <p className={cn("line-clamp-2 font-medium leading-tight", big ? "text-xs" : "text-[11px]")}>{r.label.replace(/\//g, "/\u200b")}</p>}
+              {mid && !big && !labelFits(r.label, r.w - 16) && <p className="font-display text-sm font-semibold leading-tight tabular-nums">{r.value.toLocaleString("pt-BR")}</p>}
               {big && <p className="font-display text-lg font-semibold leading-tight tabular-nums">{r.value.toLocaleString("pt-BR")}</p>}
-              {big && r.h > 70 && <p className={cn("text-[10px]", darkTile ? "text-background/70" : "text-muted-foreground")}>{r.people} pessoas · {total ? Math.round((r.value / total) * 100) : 0}%</p>}
+              {big && r.h > 70 && <p className={cn("text-[11px]", darkTile ? "text-background/70" : "text-muted-foreground")}>{r.people} pessoas · {total ? Math.round((r.value / total) * 100) : 0}%</p>}
             </div>
           );
         })}
@@ -150,7 +158,7 @@ export function SegmentRing({ rows, format, totalLabel = "no ciclo" }: { rows: {
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
           <span className="font-display text-sm font-semibold tabular-nums">{format(h ? h.value : total)}</span>
-          <span className="max-w-[5.5rem] truncate text-[9px] text-muted-foreground">{h ? `${Math.round((h.value / total) * 100)}%` : totalLabel}</span>
+          <span className="max-w-[5.5rem] truncate text-[11px] text-muted-foreground">{h ? `${Math.round((h.value / total) * 100)}%` : totalLabel}</span>
         </div>
       </div>
       <ul className="min-w-0 space-y-1 text-[11px]">
@@ -192,7 +200,7 @@ export function RadialRank({ rows, format }: { rows: { label: string; value: num
         {top.map((r, i) => (
           <li key={r.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
             className={cn("flex items-center gap-1.5 rounded px-1 transition-colors", hover === i && "bg-muted")}>
-            <span className="w-3 shrink-0 text-[9px] font-semibold text-muted-foreground">{i + 1}</span>
+            <span className="w-3 shrink-0 text-[11px] font-semibold text-muted-foreground">{i + 1}</span>
             <span className="min-w-0 flex-1 truncate">{r.label}</span>
             <b className="tabular-nums">{format(r.value)}</b>
           </li>
@@ -251,19 +259,19 @@ export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], total
                 const cls = fromBottom < v ? "bg-foreground" : fromBottom < v + p ? "bg-foreground/45" : "border border-dashed border-border bg-muted/40";
                 return <span key={r} className={cn("ov-grow aspect-square w-full shrink-0 rounded-[4px]", large ? "max-h-[18px]" : "max-h-6", cls)} style={{ animationDelay: `${ci * 20 + fromBottom * 12}ms` }} />;
               })}
-              <span className="mt-1 shrink-0 text-center text-[10px] tabular-nums text-muted-foreground">{ci % step === 0 || sel === ci ? d.date.slice(8, 10) : " "}</span>
+              <span className="mt-1 shrink-0 text-center text-[11px] tabular-nums text-muted-foreground">{ci % step === 0 || sel === ci ? d.date.slice(8, 10) : " "}</span>
             </button>
           );
         })}
       </div>
       <div className={cn("flex w-full flex-col border-t pt-3 md:border-l md:border-t-0 md:pt-0", large ? "gap-3 text-sm md:w-64 md:pl-6" : "gap-2 text-xs md:w-44 md:pl-4")}>
         <div>
-          <p className={cn("font-medium text-muted-foreground", large ? "text-xs" : "text-[10px]")}>{d0 ? d0.label : totalLabel}</p>
+          <p className={cn("font-medium text-muted-foreground", large ? "text-xs" : "text-[11px]")}>{d0 ? d0.label : totalLabel}</p>
           <p className={cn("font-display font-semibold tabular-nums", large ? "text-4xl" : "text-xl")}><CountUp value={format(vt + prize)} /></p>
         </div>
         <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className={cn("rounded-[3px] bg-foreground", large ? "h-3.5 w-3.5" : "h-2.5 w-2.5")} />{labels[0]}</span><b className={cn("tabular-nums", large && "font-display text-lg")}>{format(vt)}</b></p>
         <p className="flex items-center justify-between gap-2"><span className="flex items-center gap-1.5"><span className={cn("rounded-[3px] bg-foreground/45", large ? "h-3.5 w-3.5" : "h-2.5 w-2.5")} />{labels[1]}</span><b className={cn("tabular-nums", large && "font-display text-lg")}>{format(prize)}</b></p>
-        <p className={cn("mt-auto leading-relaxed text-muted-foreground", large ? "text-xs" : "text-[10px]")}>{d0 ? `Clique de novo para voltar ao ${totalLabel.toLowerCase()}` : "Clique num dia para ver só ele"}<br />1 quadradinho = {format(unit)}</p>
+        <p className={cn("mt-auto leading-relaxed text-muted-foreground", large ? "text-xs" : "text-[11px]")}>{d0 ? `Clique de novo para voltar ao ${totalLabel.toLowerCase()}` : "Clique num dia para ver só ele"}<br />1 quadradinho = {format(unit)}</p>
       </div>
     </div>
   );

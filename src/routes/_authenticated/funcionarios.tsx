@@ -421,7 +421,7 @@ function TrainingTiles({ rows, from, to, today, dark }: { rows: any[]; from: str
                     : K.empty;
                   return <span key={r} className={cn("ov-grow w-full shrink-0 rounded-[4px]", cls)} style={{ height: cell, animationDelay: `${ci * 25 + fromBottom * 15}ms` }} />;
                 })}
-                <span className={cn("mt-1 shrink-0 text-center text-[10px] tabular-nums", K.mut)}>{ci % step === 0 || ci === sel ? col.label : "\u00a0"}</span>
+                <span className={cn("mt-1 shrink-0 text-center text-[11px] tabular-nums", K.mut)}>{ci % step === 0 || ci === sel ? col.label : "\u00a0"}</span>
               </button>
             );
           })}
@@ -429,7 +429,7 @@ function TrainingTiles({ rows, from, to, today, dark }: { rows: any[]; from: str
       </div>
       <div className={cn("flex w-full flex-col gap-3 border-t pt-3 md:w-52 md:border-l md:border-t-0 md:pl-5 md:pt-0", K.line)}>
         <div>
-          <p className={cn("text-[10px] font-medium ", K.mut)}>{c0 ? c0.title : "Resumo do mês"}</p>
+          <p className={cn("text-[11px] font-medium ", K.mut)}>{c0 ? c0.title : "Resumo do mês"}</p>
           <p className="font-display text-3xl font-semibold leading-tight tabular-nums"><CountUp value={list.length} /></p>
           <p className={cn("text-[11px]", K.mut)}>treinamentos · {new Set(list.map((r) => r.collaborator_id)).size} pessoas</p>
         </div>
@@ -443,14 +443,14 @@ function TrainingTiles({ rows, from, to, today, dark }: { rows: any[]; from: str
               <span className={cn("h-2.5 w-2.5 shrink-0 rounded-[3px]", dot)} />
               <span className={cn("min-w-0 flex-1 truncate", K.mut)}>{l}</span>
               <span className="font-semibold tabular-nums">{v}</span>
-              <span className={cn("w-11 text-right text-[10px] tabular-nums", K.mut)}>{pct(v)}</span>
+              <span className={cn("w-11 text-right text-[11px] tabular-nums", K.mut)}>{pct(v)}</span>
             </div>
           ))}
         </div>
         <div className="space-y-0.5 text-[11px]">
           {topTr.map(([n, v]) => <div key={n} className="flex justify-between gap-2"><span className={cn("truncate", K.mut)}>{n}</span><b className="tabular-nums">{v}</b></div>)}
         </div>
-        <p className={cn("mt-auto text-[10px] leading-relaxed", K.mut)}>{c0 ? "Clique de novo para ver o mês" : "Clique num dia para ver só ele"}<br />1 quadradinho = {per} {per === 1 ? "pessoa" : "pessoas"}</p>
+        <p className={cn("mt-auto text-[11px] leading-relaxed", K.mut)}>{c0 ? "Clique de novo para ver o mês" : "Clique num dia para ver só ele"}<br />1 quadradinho = {per} {per === 1 ? "pessoa" : "pessoas"}</p>
       </div>
     </div>
   );
@@ -487,12 +487,12 @@ function AsoArc({ parts, total }: { parts: { label: string; n: number; cls: stri
             style={{ strokeDasharray: `${sg.len} 400`, ["--ov-off" as string]: 0, strokeDashoffset: 0, animationDelay: `${150 + sg.i * 220}ms` }} />
         ))}
         <path d={arc(R - 12, 0, 1)} fill="none" className="stroke-foreground/25" strokeWidth="0.8" strokeDasharray="0.5 3" strokeLinecap="round" />
-        <text x={CX - R - 4} y={CY + 10} textAnchor="middle" className="fill-muted-foreground text-[7px]">0%</text>
-        <text x={CX + R + 4} y={CY + 10} textAnchor="middle" className="fill-muted-foreground text-[7px]">100%</text>
+        <text x={CX - R - 4} y={CY + 10} textAnchor="middle" className="fill-muted-foreground text-[9px]">0%</text>
+        <text x={CX + R + 4} y={CY + 10} textAnchor="middle" className="fill-muted-foreground text-[9px]">100%</text>
       </svg>
       <div className="absolute inset-x-0 bottom-0 text-center">
         <p className="font-display text-2xl font-semibold leading-none tabular-nums"><CountUp value={`${okPct}%`} /></p>
-        <p className="mt-0.5 text-[10px] text-muted-foreground">em dia · {parts[0]?.n ?? 0} de {total}</p>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">em dia · {parts[0]?.n ?? 0} de {total}</p>
       </div>
     </div>
   );

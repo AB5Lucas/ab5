@@ -242,7 +242,7 @@ function Overview() {
             </OverviewCard>
 
             <OverviewCard title="Vistorias — próximos 30 dias" to="/andaimes/acompanhamento" linkLabel="Abrir Acompanhamento" hint="Estruturas montadas com vistoria vencendo em cada dia; o 1º quadrado soma as já vencidas (aba Acompanhamento)" className="lg:col-span-2 lg:min-h-0" bodyClassName="flex min-h-0 flex-col gap-2">
-              <div className="flex flex-wrap gap-3 text-[10px] text-muted-foreground">
+              <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
                 <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] border-[1.5px] border-foreground" />Vencida</span>
                 <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] bg-foreground/35" />1 vence</span>
                 <span className="flex items-center gap-1"><span className="h-2.5 w-2.5 rounded-[2px] bg-foreground" />2 ou mais</span>
@@ -250,7 +250,7 @@ function Overview() {
               <div className="grid min-h-0 flex-1 grid-cols-10 content-center gap-1.5 lg:[grid-template-columns:repeat(15,minmax(0,1fr))]">
                 {d.cal.map((c) => (
                   <span key={c.day} title={`${c.day.slice(8, 10)}/${c.day.slice(5, 7)}${c.n ? ` · ${c.n} estrutura${c.n > 1 ? "s" : ""}${c.late ? " vencida" + (c.n > 1 ? "s" : "") : ""}` : ""}`}
-                    className={cn("flex aspect-square items-center justify-center rounded-[4px] text-[10px] tabular-nums",
+                    className={cn("flex aspect-square items-center justify-center rounded-[4px] text-[11px] tabular-nums",
                       c.late ? "border-[1.5px] border-foreground font-semibold" : c.n >= 2 ? "bg-foreground text-background" : c.n === 1 ? "bg-foreground/35 text-background" : "bg-muted text-muted-foreground",
                       c.today && "outline-dashed outline-1 outline-offset-1 outline-muted-foreground")}>
                     {Number(c.day.slice(8, 10))}

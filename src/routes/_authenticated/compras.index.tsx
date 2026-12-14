@@ -192,7 +192,7 @@ function Overview({ reportOk }: { reportOk: boolean }) {
                   { label: "Fora do prazo", value: d.deadline.fora, fill: GAUGE_FILLS.hatch },
                   { label: "Sem prazo", value: d.deadline.sem, fill: GAUGE_FILLS.light },
                 ]} />
-                <div className="flex flex-wrap justify-center gap-x-3 gap-y-0.5 text-[10.5px] text-muted-foreground">
+                <div className="flex flex-wrap justify-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
                   <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-[2px] bg-foreground" />Dentro {d.deadline.dentro}</span>
                   <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-[2px] bg-foreground/40" />No limite {d.deadline.limite}</span>
                   <span className={cn("flex items-center gap-1", d.deadline.fora > 0 && "font-medium text-destructive")}><i className="cost-hatch h-2 w-2 rounded-[2px]" />Fora {d.deadline.fora}</span>
@@ -205,7 +205,7 @@ function Overview({ reportOk }: { reportOk: boolean }) {
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-display text-3xl font-semibold tabular-nums">{days(d.lead.avg)}</span>
                   <span className="text-xs text-muted-foreground">{d.lead.avg == null ? "nenhuma compra no período" : `dia${d.lead.avg === 1 ? "" : "s"} em média · ${d.lead.n} SC${d.lead.n === 1 ? "" : "s"}`}</span>
-                  {d.lead.emergency != null && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[10.5px]">{days(d.lead.emergency)} dia nas emergências</span>}
+                  {d.lead.emergency != null && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px]">{days(d.lead.emergency)} dia nas emergências</span>}
                 </div>
                 <LineArea className="mt-auto" height="h-16" data={d.lead.months.map((m) => ({ label: m.label, a: m.avg ?? 0, tip: `${m.label}: ${m.n} compra${m.n === 1 ? "" : "s"}` }))}
                   format={(x) => `${days(x.a)} dia(s) em média`} />
@@ -220,8 +220,8 @@ function Overview({ reportOk }: { reportOk: boolean }) {
                 ]} />
                 <div className="flex min-w-0 flex-col gap-2">
                   <div className="grid grid-cols-2 gap-x-3 gap-y-1">
-                    <div><p className="text-[10.5px] text-muted-foreground">Verba</p><p className="truncate font-display text-lg font-semibold leading-tight tabular-nums">{brlK(d.budget.budget)}</p></div>
-                    <div><p className="text-[10.5px] text-muted-foreground">Comprado</p><p className="truncate font-display text-lg font-semibold leading-tight tabular-nums">{brlK(d.budget.spent)}</p></div>
+                    <div><p className="text-[11px] text-muted-foreground">Verba</p><p className="truncate font-display text-lg font-semibold leading-tight tabular-nums">{brlK(d.budget.budget)}</p></div>
+                    <div><p className="text-[11px] text-muted-foreground">Comprado</p><p className="truncate font-display text-lg font-semibold leading-tight tabular-nums">{brlK(d.budget.spent)}</p></div>
                   </div>
                   <div className="flex items-baseline justify-between gap-2 rounded-lg bg-muted/60 px-2 py-1 text-[11px]">
                     <span className="text-muted-foreground">{d.budget.spent > d.budget.budget ? "Acima da verba" : "Economia"}</span>
@@ -233,7 +233,7 @@ function Overview({ reportOk }: { reportOk: boolean }) {
                         <i className={cn("h-2 w-2 shrink-0 rounded-[2px]", c as string)} /><span className="flex-1 truncate">{l}</span><span className="tabular-nums">{v} {Number(v) === 1 ? "item" : "itens"}</span>
                       </div>
                     ))}
-                    {d.budget.sem > 0 && <p className="text-[10.5px] text-muted-foreground">{d.budget.sem} sem verba ou cotação (fora da conta)</p>}
+                    {d.budget.sem > 0 && <p className="text-[11px] text-muted-foreground">{d.budget.sem} sem verba ou cotação (fora da conta)</p>}
                   </div>
                 </div>
               </OverviewCard>

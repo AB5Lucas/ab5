@@ -65,8 +65,8 @@ export function ClientsMap({ clients, className, fill, onSelect }: { clients: Ma
           <button type="button" onClick={(e) => { stop(e); pick(c); }}
             className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-muted ${selected === c.id ? "bg-muted" : ""}`}>
             <span className={`h-2 w-2 shrink-0 rounded-full ${c.active ? "bg-foreground" : "bg-foreground/25"}`} />
-            <span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.name}</span>{c.city && <span className="block truncate text-[10px] text-muted-foreground">{c.city}</span>}</span>
-            {!!c.billed && <span className="shrink-0 tabular-nums text-[10px] text-muted-foreground">{brl(c.billed)}</span>}
+            <span className="min-w-0 flex-1"><span className="block truncate font-medium">{c.name}</span>{c.city && <span className="block truncate text-[11px] text-muted-foreground">{c.city}</span>}</span>
+            {!!c.billed && <span className="shrink-0 tabular-nums text-[11px] text-muted-foreground">{brl(c.billed)}</span>}
           </button>
         </li>
       ))}

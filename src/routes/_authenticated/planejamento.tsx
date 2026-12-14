@@ -246,7 +246,7 @@ function Overview() {
                     <span className="font-display text-[13px] font-semibold">{v.plate}</span>
                     <span className="min-w-0">
                       <span className={cn("block truncate", v.maint ? "italic text-muted-foreground" : "font-medium")}>{v.client}{v.more > 0 && <span className="font-normal text-muted-foreground"> +{v.more}</span>}</span>
-                      <span className="block truncate text-[10.5px] text-muted-foreground">{v.model} · {v.driver}{!single && ` · ${v.days} ${v.days === 1 ? "dia" : "dias"}`}</span>
+                      <span className="block truncate text-[11px] text-muted-foreground">{v.model} · {v.driver}{!single && ` · ${v.days} ${v.days === 1 ? "dia" : "dias"}`}</span>
                     </span>
                     <span className="text-right text-[11px] tabular-nums text-muted-foreground">{v.km == null ? "—" : `${v.km} km`}</span>
                   </div>
@@ -267,7 +267,7 @@ function Overview() {
                         {rows.slice(0, 3).map((c) => (
                           <div key={c.name} className="flex justify-between gap-2"><span className="truncate">{c.name}</span><b className="tabular-nums">{c.pend}</b></div>
                         ))}
-                        {rows.length > 3 && <p className="text-[10px] text-muted-foreground">+{rows.length - 3} clientes</p>}
+                        {rows.length > 3 && <p className="text-[11px] text-muted-foreground">+{rows.length - 3} clientes</p>}
                       </div>
                     </div>
                     <Donut frac={tot ? dist / tot : 0} center={tot ? `${Math.round((dist / tot) * 100)}%` : "—"} sub="distribuído" size="h-36 w-36" />
@@ -317,7 +317,7 @@ function ClientTile({ c, single, onOpen, index = 0 }: { c: ClientRow; single: bo
       <span className="flex h-3.5 flex-wrap gap-[3px] overflow-hidden" aria-hidden="true">
         {Array.from({ length: Math.min(c.people, 30) }, (_, i) => <span key={i} className={cn("h-1.5 w-1.5 rounded-[2px]", i < c.people - c.pend ? "bg-foreground" : "bg-foreground/25")} />)}
       </span>
-      <span className="flex justify-between gap-1 text-[10.5px] text-muted-foreground">
+      <span className="flex justify-between gap-1 text-[11px] text-muted-foreground">
         <span>{c.works.length} {c.works.length === 1 ? "serviço" : "serviços"}</span>
         <span className={cn("truncate", c.pend > 0 && "font-medium text-foreground")}>{c.pend ? `${c.pend} sem serviço` : "distribuído"}</span>
       </span>

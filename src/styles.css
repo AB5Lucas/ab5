@@ -472,3 +472,11 @@ html[data-hide-money] [data-money] { filter: blur(5px); user-select: none; }
 .esteira-needle { animation: esteira-needle 1.4s cubic-bezier(.2,.8,.2,1) both .3s; }
 @keyframes esteira-needle { from { transform: rotate(0deg); } }
 @media (prefers-reduced-motion: reduce) { .esteira-spin, .esteira-stage, .esteira-needle { animation: none; opacity: 1; } }
+
+/* V2 (14/12, aprovado): no modo escuro os quadros de destaque (bg-foreground) viravam brancos e acendiam a tela.
+   Agora são grafite elevado (mais claro que o quadro comum) com texto claro; os tokens são trocados só dentro do quadro,
+   então tudo que ele usa (text-background, bg-background/15, invert-scope via --ink/--paper) acompanha. */
+.dark .ov-card.bg-foreground {
+  --foreground: oklch(0.31 0 0); --background: oklch(0.96 0 0);
+  --ink: oklch(0.31 0 0); --paper: oklch(0.96 0 0);
+}

@@ -45,20 +45,20 @@ export function PatioCalendar({ days, unit, total, workforce, dark, compact, big
     <div className={cn("flex flex-col md:flex-row", compact ? "gap-4" : "gap-5")}>
       <div className="min-w-0 flex-1">
         <div className={cn("grid", compact ? "gap-0.5" : big ? "gap-1.5" : "gap-1", unit === "day" ? (big ? "w-full grid-cols-7 gap-y-2" : "grid-cols-7") : "grid-cols-6")}>
-          {unit === "day" && WD.map((w, i) => <span key={i} className={cn("pb-0.5 text-center text-[10px] font-medium", mut)}>{w}</span>)}
+          {unit === "day" && WD.map((w, i) => <span key={i} className={cn("pb-0.5 text-center text-[11px] font-medium", mut)}>{w}</span>)}
           {Array.from({ length: lead }, (_, i) => <span key={`l${i}`} />)}
           {days.map((d, i) => (
             <div key={d.key} title={`${d.title}: ${d.value} ${d.value === 1 ? "pessoa" : "pessoas"}${d.names?.length ? " · clique para ver" : ""}`}
               role={d.names?.length ? "button" : undefined} tabIndex={d.names?.length ? 0 : undefined}
               onClick={d.names?.length ? (e) => { e.preventDefault(); e.stopPropagation(); setPickKey((k) => (k === d.key ? null : d.key)); } : undefined}
-              className={cn("ov-grow mx-auto flex aspect-square w-full flex-col items-center justify-center rounded-full", compact ? "max-w-[1.2rem] text-[9px]" : big ? "max-w-[2.9rem] text-sm" : "max-w-7 text-[11px]", " font-semibold tabular-nums transition-[transform,box-shadow] duration-150", tone(d.value, max, dark),
+              className={cn("ov-grow mx-auto flex aspect-square w-full flex-col items-center justify-center rounded-full", compact ? "max-w-[1.2rem] text-[11px]" : big ? "max-w-[2.9rem] text-sm" : "max-w-7 text-[11px]", " font-semibold tabular-nums transition-[transform,box-shadow] duration-150", tone(d.value, max, dark),
                 d.names?.length && "cursor-pointer", pickKey === d.key && (dark ? "scale-110 ring-2 ring-background ring-offset-2 ring-offset-foreground" : "scale-110 ring-2 ring-foreground ring-offset-2"))}
               style={{ animationDelay: `${i * 18}ms` }}>
               {d.value || d.label}
             </div>
           ))}
         </div>
-        <div className={cn("mt-3 flex items-center gap-1.5 text-[10px]", mut, compact && "hidden")}>
+        <div className={cn("mt-3 flex items-center gap-1.5 text-[11px]", mut, compact && "hidden")}>
           <span>Menos</span>
           {(dark ? ["border border-dashed border-background/30", "bg-background/15", "bg-background/40", "bg-background/70", "bg-background"] : ["border border-dashed border-border", "bg-foreground/15", "bg-foreground/40", "bg-foreground/70", "bg-foreground"]).map((c) => <span key={c} className={cn("h-2.5 w-2.5 rounded-full", c)} />)}
           <span>Mais</span>
@@ -69,14 +69,14 @@ export function PatioCalendar({ days, unit, total, workforce, dark, compact, big
         <div className={cn("relative w-full border-t border-background/20 pt-3 md:border-l md:border-t-0 md:pl-5 md:pt-0", compact ? "md:w-48" : big ? "md:w-64" : "md:w-48")}>
         <div className={cn("flex h-full w-full flex-col transition-all duration-500 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]", compact ? "gap-2" : big ? "justify-center gap-4" : "gap-3", pick ? "pointer-events-none -translate-x-4 opacity-0" : "translate-x-0 opacity-100")}>
           <div>
-            <p className="text-[10px] font-medium text-background/60">{unit === "day" ? "No mês" : "No período"}</p>
+            <p className="text-[11px] font-medium text-background/60">{unit === "day" ? "No mês" : "No período"}</p>
             <p className={cn("font-display font-semibold leading-tight tabular-nums", compact ? "text-2xl" : big ? "text-5xl" : "text-3xl")}>{total}</p>
             <p className={cn("text-background/60", big ? "text-sm" : "text-[11px]")}>pessoas diferentes no Pátio</p>
           </div>
           <div>
             <div className={cn("flex items-baseline justify-between", big ? "text-sm" : "text-xs")}><span className="text-background/60">Do efetivo</span><span className="font-semibold tabular-nums">{(share * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span></div>
             <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-background/15"><div className="h-full rounded-full bg-background transition-[width] duration-700" style={{ width: `${Math.min(100, share * 100)}%` }} /></div>
-            <p className="mt-1 text-[10px] text-background/60">{total} de {workforce} colaboradores ativos</p>
+            <p className="mt-1 text-[11px] text-background/60">{total} de {workforce} colaboradores ativos</p>
           </div>
           <div className={cn("flex justify-between", big ? "text-sm" : "text-xs")}><span className="text-background/60">Média por dia</span><b className="tabular-nums">{avg}</b></div>
           <div className={cn("flex justify-between", big ? "text-sm" : "text-xs")}><span className="text-background/60">Pico</span><b className="tabular-nums">{peak ? `${peak.value} · ${peak.title}` : "—"}</b></div>
@@ -84,19 +84,19 @@ export function PatioCalendar({ days, unit, total, workforce, dark, compact, big
           {/* Pessoas do dia escolhido: entram no lugar do resumo. */}
           <div className={cn("absolute inset-0 flex flex-col pt-3 transition-all duration-500 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)] md:left-5 md:pt-0", pick ? "translate-x-0 opacity-100" : "pointer-events-none translate-x-6 opacity-0")}>
             <div key={view?.key ?? "none"} className="patio-swap flex min-h-0 flex-1 flex-col" style={{ ["--swap-from" as string]: `${dir.current * 32}px` }}>
-            <p className="text-[10px] font-medium text-background/60">{view?.title}</p>
+            <p className="text-[11px] font-medium text-background/60">{view?.title}</p>
             <p className="font-display text-2xl font-semibold leading-tight tabular-nums">{view?.value ?? 0} <span className="text-sm font-normal text-background/60">{view?.value === 1 ? "pessoa no Pátio" : "pessoas no Pátio"}</span></p>
             <ul className="scroll-on-dark mt-2 min-h-0 flex-1 space-y-1 overflow-y-auto pr-1 text-xs">
               {(view?.names ?? []).map((n, i) => (
                 <li key={`${view?.key}-${n}-${i}`} className="flex items-center gap-2 rounded-md bg-background/10 px-2 py-1"
                   style={{ transition: "opacity 400ms, transform 400ms", transitionDelay: `${150 + Math.min(i, 20) * 25}ms`, opacity: pick ? 1 : 0, transform: pick ? "none" : "translateX(8px)" }}>
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-background/20 text-[9px] font-semibold">{n.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("")}</span>
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-background/20 text-[11px] font-semibold">{n.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("")}</span>
                   <span className="truncate">{n}</span>
                 </li>
               ))}
             </ul>
             </div>
-            <p className="mt-1 text-[10px] text-background/50">Clique no dia de novo para voltar ao resumo.</p>
+            <p className="mt-1 text-[11px] text-background/50">Clique no dia de novo para voltar ao resumo.</p>
           </div>
         </div>
       ) : (
@@ -105,7 +105,7 @@ export function PatioCalendar({ days, unit, total, workforce, dark, compact, big
         <div>
           <div className="flex items-baseline justify-between text-xs"><span className="text-muted-foreground">Do efetivo</span><span className="font-semibold tabular-nums">{(share * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span></div>
           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-foreground transition-[width] duration-700" style={{ width: `${Math.min(100, share * 100)}%` }} /></div>
-          <p className="mt-1 text-[10px] text-muted-foreground">{total} de {workforce} colaboradores ativos</p>
+          <p className="mt-1 text-[11px] text-muted-foreground">{total} de {workforce} colaboradores ativos</p>
         </div>
         <SummaryRow label="Média por dia" value={avg} />
         <SummaryRow label="Pico" value={peak ? `${peak.value} · ${peak.title}` : "—"} />
@@ -121,7 +121,7 @@ export function SummaryPanel({ children }: { children: React.ReactNode }) {
 export function SummaryHead({ label, value, sub }: { label: string; value: React.ReactNode; sub: string }) {
   return (
     <div>
-      <p className="text-[10px] font-medium text-muted-foreground">{label}</p>
+      <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
       <p className="font-display text-3xl font-semibold leading-tight tabular-nums">{value}</p>
       <p className="text-[11px] text-muted-foreground">{sub}</p>
     </div>
@@ -133,7 +133,7 @@ export function SummaryRow({ label, value, dot, sub }: { label: string; value: R
       {dot && <span className={cn("h-2.5 w-2.5 shrink-0 rounded-[3px]", dot)} />}
       <span className="min-w-0 flex-1 truncate text-muted-foreground">{label}</span>
       <span className="font-semibold tabular-nums">{value}</span>
-      {sub && <span className="w-11 text-right text-[10px] tabular-nums text-muted-foreground">{sub}</span>}
+      {sub && <span className="w-11 text-right text-[11px] tabular-nums text-muted-foreground">{sub}</span>}
     </div>
   );
 }
