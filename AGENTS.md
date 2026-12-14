@@ -365,3 +365,4 @@
 - 2026-12-14 — Planejamento, Escalações: os quadradinhos invertidos. Os distribuídos em serviço ficam em preto; os sem serviço, e o texto "N sem serviço", em vermelho.
 - 2026-12-14 — Atividades, RDOs por dia: finalizados em preto e rascunho em vermelho (inverteu o ajuste anterior).
 - 2026-12-14 — Resultado do período: na barra, Impostos em vermelho e MO em branco (cor do texto). Os Resultados mudam junto.
+- 14/12 Veículos, calendário de manutenções (pedido do usuário): as placas voltaram a etiqueta preenchida como antes do f9738a6 — manutenção em vermelho claro (bg-destructive/15, texto vermelho) e revisão em vermelho cheio (texto branco), legenda igual; não usar contorno pontilhado.
