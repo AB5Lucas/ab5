@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -15,22 +15,33 @@ export const ROLE_LABEL: Record<AppRole, string> = {
   cliente: "Cliente externo",
 };
 
+/**
+ * Sessão compartilhada (14/12): uma assinatura só para o app inteiro. Antes cada componente que usava useSession
+ * (~26 por página: menu, sino, busca, avisos, a própria página…) tinha o próprio estado começando em "carregando",
+ * a própria assinatura e um getSession — cada página nova mostrava o esqueleto por um quadro e cada volta à aba
+ * redesenhava tudo. Só avisa quando o login muda de fato (usuário ou token).
+ */
+type AuthSnap = { session: Session | null; loading: boolean };
+const SERVER_SNAP: AuthSnap = { session: null, loading: true };
+let authSnap: AuthSnap = SERVER_SNAP;
+let authStarted = false;
+const authListeners = new Set<() => void>();
+const setAuth = (s: Session | null) => {
+  const same = !authSnap.loading && authSnap.session?.access_token === s?.access_token && authSnap.session?.user?.id === s?.user?.id;
+  if (same) return;
+  authSnap = { session: s, loading: false };
+  for (const l of authListeners) l();
+};
+function startAuth() {
+  if (authStarted || typeof window === "undefined") return;
+  authStarted = true;
+  supabase.auth.onAuthStateChange((_event, s) => setAuth(s));
+  void supabase.auth.getSession().then(({ data }) => setAuth(data.session));
+}
+const subscribeAuth = (cb: () => void) => { startAuth(); authListeners.add(cb); return () => { authListeners.delete(cb); }; };
+
 export function useSession() {
-  const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
-      setSession(s);
-      setLoading(false);
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setLoading(false);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, []);
-
+  const { session, loading } = useSyncExternalStore(subscribeAuth, () => authSnap, () => SERVER_SNAP);
   return { session, user: session?.user ?? null, loading };
 }
 
