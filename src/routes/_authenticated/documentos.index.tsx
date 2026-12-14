@@ -219,7 +219,7 @@ function Overview() {
                   <span className="truncate">{t.label}</span>
                   <span className="relative h-1.5 overflow-hidden rounded-full bg-background/10">
                     <span className="ov-widen absolute inset-y-0 left-0 rounded-full bg-background/30" style={{ width: `${(t.total / maxAp) * 100}%`, animationDelay: `${i * 90}ms` }} />
-                    <span className="ov-widen absolute inset-y-0 left-0 rounded-full bg-background" style={{ width: `${(t.done / maxAp) * 100}%`, animationDelay: `${i * 90 + 60}ms` }} />
+                    <span className="ov-widen absolute inset-y-0 left-0 rounded-full bg-destructive" style={{ width: `${(t.done / maxAp) * 100}%`, animationDelay: `${i * 90 + 60}ms` }} />
                   </span>
                   <span className="text-right tabular-nums text-background/60">{t.done}/{t.total}</span>
                 </div>
@@ -239,7 +239,7 @@ function Overview() {
                 return <div key={label} className="ov-fade grid grid-cols-[1rem_minmax(0,1fr)_auto] items-center gap-2 text-[11px]" style={{ animationDelay: `${i * 90}ms` }} title={`${label}: ${value} certificados`}>
                   <span className={cn("flex h-4 w-4 items-center justify-center rounded-full text-[11px] font-semibold", i === 0 ? "bg-foreground text-background" : "bg-muted")}>{i + 1}</span>
                   <div className="min-w-0"><p className="truncate leading-tight">{label}</p>
-                    <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-foreground" style={{ width: `${(value / max) * 100}%`, opacity: 1 - i * 0.18, animationDelay: `${i * 90}ms` }} /></div></div>
+                    <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-destructive" style={{ width: `${(value / max) * 100}%`, opacity: 1 - i * 0.18, animationDelay: `${i * 90}ms` }} /></div></div>
                   <b className="tabular-nums">{value}</b>
                 </div>;
               })}
@@ -252,7 +252,7 @@ function Overview() {
             <div className="min-h-0 flex-1 overflow-y-auto pr-1">
               {d.pending.map((row) => <div key={row.id} className="border-b border-border py-1 text-xs leading-tight last:border-0" title={`${row.person} · ${row.work} · ${row.label}`}>
                 <div className="flex justify-between gap-2"><span className="truncate font-medium">{shortPersonName(row.person)}</span><span className={cn("shrink-0 tabular-nums", row.expires && row.expires <= today ? "text-destructive" : "text-muted-foreground")}>{row.expires ? brDay(row.expires) : "Sem vencimento"}</span></div>
-                <p className="truncate text-[11px] text-muted-foreground">{row.work}</p><p className="truncate text-[11px] text-muted-foreground">{row.label}</p>
+                <p className="truncate text-[11px] text-muted-foreground">{row.work}</p><p className="truncate text-[11px] text-destructive">{row.label}</p>
               </div>)}
               {!d.pending.length && <p className="py-3 text-xs text-muted-foreground">Nenhuma pendência.</p>}
             </div>
@@ -292,7 +292,7 @@ function Overview() {
 
           <OverviewCard dark title="Vencimentos por semana — próximas 12 semanas" to="/agendamentos" linkLabel="Abrir Documentação" hint="Documentos dos ativos que vencem em cada semana a partir de hoje" className="min-h-0 lg:col-span-2 lg:col-start-1 lg:row-start-2" bodyClassName="flex min-h-0 flex-col">
             <div className="mb-3 flex items-baseline gap-2"><Big dark value={d.weeks.reduce((s, w) => s + w.value, 0)} /><span className="text-xs text-background/60">documentos a vencer</span></div>
-            <div className="min-h-0 flex-1"><HoverBars dark data={d.weeks} format={(v) => `${v} ${v === 1 ? "documento" : "documentos"}`} height="h-32 xl:h-36" /></div>
+            <div className="min-h-0 flex-1"><HoverBars dark accent="bg-destructive" data={d.weeks} format={(v) => `${v} ${v === 1 ? "documento" : "documentos"}`} height="h-32 xl:h-36" /></div>
           </OverviewCard>
 
           <OverviewCard title="Radar — 90 dias" to="/agendamentos" linkLabel="Abrir Documentação" hint="ASO, integrações e treinamentos dos colaboradores ativos: distância do centro = dias até vencer" className="min-h-0 lg:col-span-2 lg:col-start-3 lg:row-start-1 lg:row-span-2" bodyClassName="flex min-h-0 gap-4">
@@ -303,7 +303,7 @@ function Overview() {
                 <p className="mb-3 text-xs font-medium">Próximos a vencer</p>
                 <div className="space-y-3">
                   {d.upcoming.slice(0, 6).map((x, i) => <div key={x.id} className="ov-fade flex items-center gap-2" style={{ animationDelay: `${i * 70}ms` }}>
-                    <span className="shrink-0 font-display text-sm font-semibold tabular-nums">{x.days}<span className="text-[11px] text-muted-foreground">d</span></span>
+                    <span className="shrink-0 font-display text-sm font-semibold tabular-nums text-destructive">{x.days}<span className="text-[11px] text-destructive/70">d</span></span>
                     <div className="min-w-0 text-xs leading-tight"><p className="truncate font-medium">{shortPersonName(x.person)}</p><p className="truncate text-muted-foreground">{x.doc}</p></div>
                   </div>)}
                 </div>
