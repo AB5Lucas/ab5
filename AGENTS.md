@@ -360,3 +360,4 @@
   - Peças em obra por cliente: a parte em obra da barra.
   - Patrimônio: o depreciado na barra e na legenda.
 - 2026-12-14 — Fluxo de caixa (`BandGauge`): o ponteiro e o cubo ficam sempre na cor do texto (branco no quadro escuro). Abaixo de 23%, só o arco que acompanha o ponteiro e o % ficam vermelhos.
+- 2026-12-14 — Veículos, ajustes: na Preventiva, "Vencem" usa o mesmo vermelho forte das vencidas. No calendário do mês, as tags têm só o contorno vermelho (revisão em linha contínua, manutenção tracejada) e o texto em preto.
