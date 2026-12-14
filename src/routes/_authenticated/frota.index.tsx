@@ -7,7 +7,7 @@ import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
 import { MoneyGuard } from "@/components/money-guard";
 import { MENU_GROUPS } from "@/lib/menu";
-import { Big, Donut, HoverBars, LineArea, OverviewCard } from "@/components/overview/charts";
+import { Big, HoverBars, LineArea, OverviewCard, SegDonut } from "@/components/overview/charts";
 import { CountUp } from "@/components/count-up";
 import { dayKm, dayToll, normalizePlate } from "@/lib/fleet-costs";
 import { closestPlate, currentKm, isoDay, maintenanceState, nextService, type MaintenanceState, type NextService } from "@/lib/fleet-notes";
@@ -272,11 +272,13 @@ function Overview({ canCost }: { canCost: boolean }) {
                   <div className="min-w-0 space-y-1 text-[11px]">
                     <Big value={d.counts.vencida + d.counts.perto} />
                     <p className="text-xs text-muted-foreground">vencidas ou vencem {pLabel}</p>
-                    {([["vencida", "Vencidas"], ["perto", `Vencem ${pLabel}`], ["em-dia", "Em dia"], ["sem-regra", "Sem regra"]] as const).map(([k, l], i) => (
-                      <div key={k} className="flex items-center gap-1.5"><span className={cn("h-2 w-2 rounded-sm", TONES[i])} /><span className="flex-1">{l}</span><b className="tabular-nums"><CountUp value={d.counts[k]} /></b></div>
+                    {/* Mesmo esquema da Situação da documentação: vencidas em vermelho, a vencer mais claro, em dia cheio. */}
+                    {([["vencida", "Vencidas", "bg-destructive"], ["perto", `Vencem ${pLabel}`, "bg-foreground/40"], ["em-dia", "Em dia", "bg-foreground"], ["sem-regra", "Sem regra", "bg-foreground/15"]] as const).map(([k, l, dot]) => (
+                      <div key={k} className={cn("flex items-center gap-1.5", k === "vencida" && d.counts.vencida > 0 && "text-destructive")}><span className={cn("h-2 w-2 rounded-full", k === "vencida" && !d.counts.vencida ? "bg-muted" : dot)} /><span className="flex-1">{l}</span><b className="tabular-nums"><CountUp value={d.counts[k]} /></b></div>
                     ))}
                   </div>
-                  <Donut frac={withRule ? d.counts["em-dia"] / withRule : 0} center={withRule ? `${Math.round((d.counts["em-dia"] / withRule) * 100)}%` : "—"} sub="em dia" size="h-32 w-32" />
+                  <SegDonut parts={[{ value: d.counts["em-dia"], className: "stroke-foreground" }, { value: d.counts.perto, className: "stroke-foreground/40" }, { value: d.counts.vencida, className: "stroke-destructive" }]}
+                    center={withRule ? `${Math.round((d.counts["em-dia"] / withRule) * 100)}%` : "—"} sub="em dia" size="h-32 w-32" />
                 </div>
               );
             })()}

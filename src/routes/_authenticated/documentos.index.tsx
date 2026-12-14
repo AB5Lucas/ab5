@@ -282,7 +282,7 @@ function Overview() {
                 <div className="space-y-3">
                   {d.lateByClient.slice(0, 4).map((person, i) => <div key={person.label} className="text-xs">
                     <div className="flex items-baseline justify-between gap-2"><span className="truncate font-medium">{person.label}</span><span className="font-display text-sm font-semibold tabular-nums text-destructive">{person.value}</span></div>
-                    <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-destructive/80" style={{ width: `${person.value / Math.max(1, d.lateByClient[0]?.value ?? 1) * 100}%`, animationDelay: `${i * 90}ms` }} /></div>
+                    <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full rounded-full bg-destructive/80" style={{ width: `${person.value / Math.max(1, d.lateByClient[0]?.value ?? 1) * 100}%`, animationDelay: `${i * 90}ms` }} /></div>
                   </div>)}
                   {!d.lateByClient.length && <p className="text-xs text-muted-foreground">Nenhum vencido.</p>}
                 </div>

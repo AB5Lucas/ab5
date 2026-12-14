@@ -323,7 +323,7 @@ function Overview() {
               const parts = [
                 { label: "Em dia", n: d.aso.ok, cls: "stroke-foreground", dot: "bg-foreground" },
                 { label: "Vencendo", n: d.aso.soon, cls: "stroke-foreground/55", dot: "bg-foreground/55" },
-                { label: "Vencidos", n: d.aso.late, cls: "stroke-destructive/70", dot: "bg-destructive/70" },
+                { label: "Vencidos", n: d.aso.late, cls: "stroke-destructive", dot: "bg-destructive" },
                 { label: "Sem ASO", n: d.aso.none, cls: "stroke-foreground/15", dot: "bg-foreground/15" },
               ];
               return (
@@ -465,9 +465,16 @@ function AsoArc({ parts, total }: { parts: { label: string; n: number; cls: stri
   const pt = (r: number, t: number) => { const a = Math.PI * (1 - t); return [CX + r * Math.cos(a), CY - r * Math.sin(a)] as const; };
   const arc = (r: number, t0: number, t1: number) => { const [x0, y0] = pt(r, t0), [x1, y1] = pt(r, t1); return `M ${x0} ${y0} A ${r} ${r} 0 0 1 ${x1} ${y1}`; };
   const tot = Math.max(1, total);
+  // Faixa pequena (ex.: 2 vencidos em 200) ganha um tamanho mínimo para continuar visível (como na Situação da
+  // documentação); o tamanho que falta sai das faixas grandes, na proporção delas. O % do centro continua exato.
+  const MIN = 0.03;
+  const shown = parts.filter((p) => p.n > 0);
+  const raw = shown.map((p) => p.n / tot);
+  const extra = raw.reduce((a, v) => a + Math.max(0, MIN - v), 0), big = raw.filter((v) => v >= MIN).reduce((a, v) => a + v, 0);
+  const fr = raw.map((v) => (v < MIN ? MIN : big ? v - (extra * v) / big : v));
   let acc = 0;
-  const segs = parts.filter((p) => p.n > 0).map((p, i) => {
-    const t0 = acc / tot; acc += p.n; const t1 = acc / tot;
+  const segs = shown.map((p, i) => {
+    const t0 = acc; acc += fr[i]!; const t1 = acc;
     const g = 0.006;
     return { ...p, i, d: arc(R, Math.min(t0 + g, t1), Math.max(t0, t1 - g)), len: Math.PI * R * Math.max(0, t1 - t0 - 2 * g) };
   });
