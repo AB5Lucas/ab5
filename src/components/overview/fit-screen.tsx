@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useRouterState } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
 import { saveDashLayout } from "@/components/dashboard-skeleton";
 import { MotionReadyProvider, useMotionGate } from "@/components/overview/motion-gate";
 
@@ -20,14 +21,26 @@ export function FitScreen({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ scale: number; w: number; h: number; ml: number } | null>(null);
   const ready = useMotionGate(ref);
+  const qc = useQueryClient();
   const path = useRouterState({ select: (s) => s.location.pathname });
   const pathRef = useRef(path);
   pathRef.current = path;
   useEffect(() => {
     if (!ready) return;
-    const t = window.setTimeout(() => { if (ref.current) saveDashLayout(ref.current, pathRef.current); }, 1500);
-    return () => clearTimeout(t);
-  }, [ready]);
+    const el = ref.current;
+    // Montado escondido pelo aquecimento (dashboard-warmup, div inert fora da tela): não anota, pois o caminho é o da
+    // página aberta, não o deste dashboard (gravava o formato de um dashboard na chave de outro).
+    if (!el || el.closest("[inert]")) return;
+    // Anota quando não houver mais esqueleto nem consulta: dashboards lentos (Financeiro, Resultados) passam do teto
+    // de 6 s do motion-gate ainda carregando e antes nunca eram anotados. Tenta a cada 1 s por até 90 s.
+    let tries = 0;
+    const t = window.setInterval(() => {
+      if (++tries > 90) return clearInterval(t);
+      if (tries < 2 || qc.isFetching() > 0) return;
+      if (saveDashLayout(el, pathRef.current)) clearInterval(t);
+    }, 1000);
+    return () => clearInterval(t);
+  }, [ready, qc]);
 
   useLayoutEffect(() => {
     const el = ref.current;

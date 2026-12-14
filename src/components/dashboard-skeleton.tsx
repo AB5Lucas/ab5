@@ -11,7 +11,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 
 type Kind = "bars" | "list" | "line" | "gauge" | "donut" | "table" | "map" | "blank";
-/** Quadro: posição e tamanho em % da área dos quadros; k = conteúdo; n = tem número grande; d = quadro escuro. */
+/** Quadro: posição e tamanho em % da área dos quadros; k = conteúdo; n = tem número grande; d = quadro escuro (anotado, mas o esqueleto usa a cor de quadro do tema em todos). */
 type Box = { x: number; y: number; w: number; h: number; k: Kind; n?: 1; d?: 1 };
 type Snap = { r: number; b: Box[] };
 
@@ -36,17 +36,24 @@ const kindOf = (el: Element): Kind =>
               : el.querySelector(".ov-widen") ? "list"
                 : "blank";
 
-/** Anota o formato do dashboard carregado (chamado pelo FitScreen depois que tudo carregou). */
-export function saveDashLayout(root: HTMLElement, path: string) {
+/** Sinais de carregamento dentro do dashboard (os mesmos do motion-gate). */
+const LOADING = '[role="status"], .result-skeleton, .animate-pulse';
+
+/**
+ * Anota o formato do dashboard carregado (chamado pelo FitScreen depois que tudo carregou).
+ * Devolve true quando anotou; false se ainda está carregando (esqueleto na tela) ou não achou quadros.
+ */
+export function saveDashLayout(root: HTMLElement, path: string): boolean {
   try {
+    if (root.querySelector(LOADING)) return false;
     const all = [...root.querySelectorAll<HTMLElement>(".ov-card, .cargo-box")];
     // Só os quadros de fora (um quadro dentro de outro não vira caixa própria).
     const cards = all.filter((c) => !all.some((o) => o !== c && o.contains(c)));
     const rects = cards.map((c) => c.getBoundingClientRect()).filter((r) => r.width > 8 && r.height > 8);
-    if (rects.length < 2) return;
+    if (rects.length < 2) return false;
     const x0 = Math.min(...rects.map((r) => r.left)), y0 = Math.min(...rects.map((r) => r.top));
     const W = Math.max(...rects.map((r) => r.right)) - x0, H = Math.max(...rects.map((r) => r.bottom)) - y0;
-    if (W < 50 || H < 50) return;
+    if (W < 50 || H < 50) return false;
     const pct = (v: number, t: number) => Math.round((v / t) * 1000) / 10;
     const b: Box[] = cards.flatMap((c) => {
       const r = c.getBoundingClientRect();
@@ -59,14 +66,15 @@ export function saveDashLayout(root: HTMLElement, path: string) {
     const snap: Snap = { r: Math.round((W / H) * 1000) / 1000, b };
     const key = keyOf(path), text = JSON.stringify(snap);
     if (localStorage.getItem(key) !== text) localStorage.setItem(key, text);
-  } catch { /* sem armazenamento: fica o esqueleto genérico */ }
+    return true;
+  } catch { return true; /* sem armazenamento: fica o esqueleto genérico */ }
 }
 
 const BARS = [35, 65, 45, 80, 55, 90, 70, 50];
 
-function Fill({ k, dark }: { k: Kind; dark?: boolean }) {
-  const bg = dark ? "bg-background/15" : "bg-muted";
-  const stroke = dark ? "stroke-background/15" : "stroke-muted";
+function Fill({ k }: { k: Kind }) {
+  const bg = "bg-muted";
+  const stroke = "stroke-muted";
   if (k === "bars") return <div className="mt-auto flex min-h-0 flex-1 items-end gap-2 pt-3">{BARS.map((h) => <span key={h} className={cn("flex-1 rounded-sm", bg, `result-skeleton-bar-${h}`)} />)}</div>;
   if (k === "line") return (
     <svg viewBox="0 0 100 40" preserveAspectRatio="none" className="mt-auto min-h-0 w-full flex-1 pt-3">
@@ -104,12 +112,12 @@ function ShapedSkeleton({ snap, label }: { snap: Snap; label: string }) {
       <span className="sr-only">{label}…</span>
       {snap.b.map((b, i) => {
         const style: CSSProperties = { left: `${b.x}%`, top: `${b.y}%`, width: `${b.w}%`, height: `${b.h}%` };
-        const bg = b.d ? "bg-background/15" : "bg-muted";
+        // Só a silhueta: todos os quadros na cor de quadro do tema (claro no claro, escuro no escuro), sem copiar os quadros pretos do dashboard (pedido do usuário).
         return (
-          <div key={i} style={style} className={cn("result-skeleton absolute flex flex-col overflow-hidden rounded-2xl border p-4", b.d ? "border-transparent bg-foreground" : "bg-card")}>
-            <div className={cn("h-3 w-28 max-w-[60%] shrink-0 rounded", bg)} />
-            {b.n && <div className={cn("mt-4 h-8 w-36 max-w-[70%] shrink-0 rounded", bg)} />}
-            {!(b.k === "blank" && b.n) && <Fill k={b.k} dark={!!b.d} />}
+          <div key={i} style={style} className="result-skeleton absolute flex flex-col overflow-hidden rounded-2xl border bg-card p-4">
+            <div className="h-3 w-28 max-w-[60%] shrink-0 rounded bg-muted" />
+            {b.n && <div className="mt-4 h-8 w-36 max-w-[70%] shrink-0 rounded bg-muted" />}
+            {!(b.k === "blank" && b.n) && <Fill k={b.k} />}
           </div>
         );
       })}
