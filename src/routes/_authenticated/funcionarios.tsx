@@ -356,7 +356,7 @@ function Overview() {
 
           <OverviewCard title="Ausentes por dia" to="/ausencias" linkLabel="Abrir Ausências" hint="Pessoas ausentes em cada dia do mês (folga, férias, atestado ou falta)" className="min-h-0 pb-6 lg:col-start-4 lg:row-start-3" bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-baseline gap-2"><Big value={d.absToday} /><p className="text-xs text-muted-foreground">ausentes hoje · média {Math.round(d.absSeries.filter((s) => s.value).reduce((a, s) => a + s.value, 0) / Math.max(1, d.absSeries.filter((s) => s.value).length))} por dia</p></div>
-            <LineArea height="h-24 lg:h-auto lg:min-h-0 lg:flex-1" className="mt-2 lg:min-h-[70px] lg:flex-1" data={d.absSeries.map((x) => ({ label: x.label, a: x.value, tip: x.label }))} format={(p) => `${p.a} ${p.a === 1 ? "ausente" : "ausentes"}`} />
+            <LineArea height="h-24 lg:h-auto lg:min-h-0 lg:flex-1" className="mt-2 lg:min-h-[70px] lg:flex-1" data={d.absSeries.map((x) => ({ label: x.label, a: x.value, tip: x.label }))} format={(p) => `${p.a} ${p.a === 1 ? "ausente" : "ausentes"}`} valueClass="text-destructive" />
           </OverviewCard>
 
         </div>
@@ -368,12 +368,12 @@ function Overview() {
 
 /**
  * Treinamentos em quadradinhos, como o quadro de RDOs: cada coluna = dia do mês, cada quadradinho = pessoas em treinamento
- * (vermelho = realizado, médio = agendado, contorno vermelho suave = agendado em dia passado). Clicar num dia mostra o resumo dele.
+ * (escuro = realizado, vermelho = agendado, vermelho claro = agendado em dia passado). Clicar num dia mostra o resumo dele.
  */
 function TrainingTiles({ rows, from, to, today, dark }: { rows: any[]; from: string; to: string; today: string; dark?: boolean }) {
   const K = dark
-    ? { done: "bg-destructive", sched: "bg-background/45", empty: "border border-dashed border-background/25 bg-background/5", sel: "bg-background/10 ring-1 ring-background/30", now: "ring-1 ring-background/40", mut: "text-background/60", line: "border-background/15", track: "bg-background/15" }
-    : { done: "bg-destructive", sched: "bg-foreground/45", empty: "border border-dashed border-border bg-muted/40", sel: "bg-muted ring-1 ring-border", now: "ring-1 ring-foreground/30", mut: "text-muted-foreground", line: "border-border", track: "bg-muted" };
+    ? { done: "bg-background", sched: "bg-destructive", empty: "border border-dashed border-background/25 bg-background/5", sel: "bg-background/10 ring-1 ring-background/30", now: "ring-1 ring-background/40", mut: "text-background/60", line: "border-background/15", track: "bg-background/15" }
+    : { done: "bg-foreground", sched: "bg-destructive", empty: "border border-dashed border-border bg-muted/40", sel: "bg-muted ring-1 ring-border", now: "ring-1 ring-foreground/30", mut: "text-muted-foreground", line: "border-border", track: "bg-muted" };
   const [sel, setSel] = useState<number | null>(null);
   const days = daysBetween(from, to);
   const cols = days.map((x) => {
@@ -417,7 +417,7 @@ function TrainingTiles({ rows, from, to, today, dark }: { rows: any[]; from: str
                 {Array.from({ length: nRows }, (_, r) => {
                   const fromBottom = nRows - 1 - r;
                   const cls = fromBottom < f ? K.done
-                    : fromBottom < f + s ? cn(K.sched, col.late && "ring-1 ring-destructive/60")
+                    : fromBottom < f + s ? col.late ? "bg-destructive/45" : K.sched
                     : K.empty;
                   return <span key={r} className={cn("ov-grow w-full shrink-0 rounded-[4px]", cls)} style={{ height: cell, animationDelay: `${ci * 25 + fromBottom * 15}ms` }} />;
                 })}
@@ -438,7 +438,7 @@ function TrainingTiles({ rows, from, to, today, dark }: { rows: any[]; from: str
           <div className={cn("h-full transition-[width] duration-700", K.sched)} style={{ width: list.length ? `${(sched / list.length) * 100}%` : 0 }} />
         </div>
         <div className="space-y-0.5 text-xs">
-          {([[K.done, "Realizados", done], [K.sched, "Agendados", sched], ...(late > 0 ? [[cn(K.sched, "ring-1 ring-destructive/60"), "Atrasados", late]] : [])] as [string, string, number][]).map(([dot, l, v]) => (
+          {([[K.done, "Realizados", done], [K.sched, "Agendados", sched], ...(late > 0 ? [["bg-destructive/45", "Atrasados", late]] : [])] as [string, string, number][]).map(([dot, l, v]) => (
             <div key={l} className="flex items-center gap-2 px-1 py-0.5">
               <span className={cn("h-2.5 w-2.5 shrink-0 rounded-[3px]", dot)} />
               <span className={cn("min-w-0 flex-1 truncate", K.mut)}>{l}</span>

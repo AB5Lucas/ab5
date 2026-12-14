@@ -131,7 +131,8 @@ export function HatchBars({ data, format, highlight }: { data: { label: string; 
 }
 
 /** Linha suave com área e ponto/balão ao passar o mouse; segunda série tracejada (comparação). */
-export function LineArea({ data, format, height = "h-44", className }: { data: { label: string; a: number; b?: number; tip?: string }[]; format: (d: { a: number; b?: number }) => string; height?: string; className?: string }) {
+/** valueClass: cor do valor no balão do mouse (padrão: cinza). */
+export function LineArea({ data, format, height = "h-44", className, valueClass }: { data: { label: string; a: number; b?: number; tip?: string }[]; format: (d: { a: number; b?: number }) => string; height?: string; className?: string; valueClass?: string }) {
   const id = useId().replace(/:/g, "");
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...data.flatMap((d) => [d.a, d.b ?? 0]));
@@ -167,7 +168,7 @@ export function LineArea({ data, format, height = "h-44", className }: { data: {
         <div className="pointer-events-none absolute top-0 rounded-lg border bg-popover px-2 py-1 text-[11px] shadow-md"
           style={{ left: `clamp(0px, calc(${sx}% - 70px), calc(100% - 140px))`, width: 140 }}>
           <p className="font-medium">{data[sel]!.tip ?? data[sel]!.label}</p>
-          <p className="tabular-nums text-muted-foreground">{format(data[sel]!)}</p>
+          <p className={cn("tabular-nums", valueClass ?? "text-muted-foreground")}>{format(data[sel]!)}</p>
         </div>
       )}
       <div className="mt-1 flex shrink-0 justify-between text-[11px] text-muted-foreground"><span>{data[0]?.label}</span><span>{data[data.length - 1]?.label}</span></div>

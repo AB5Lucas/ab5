@@ -1,4 +1,3 @@
-import { shortPersonName } from "@/lib/short-name";
 /**
  * Mosaico da equipe (dashboard de Funcionários): um círculo por colaborador ativo, com a cor da situação no dia
  * (em obra, Pátio, treinamento/ASO/integração, ausente, sem escala). Os círculos são posicionados à mão (absolute +
@@ -25,7 +24,12 @@ const MODES: { key: Mode; label: string }[] = [
 const MAX_GROUPS = 10;
 const HEAD = 18, COL_GAP = 22, BLOCK_GAP = 10;
 
-const initials = (n: string) => { const p = n.trim().split(/\s+/); return ((p[0]?.[0] ?? "") + (p.length > 1 ? p[p.length - 1]![0] : "")).toUpperCase(); };
+/** Primeiro e terceiro nome (sem "de", "da"...; com menos de três, o último): o mesmo par nas iniciais e no nome aberto. */
+const pairNames = (n: string) => {
+  const w = n.trim().split(/\s+/).filter((x) => x && !/^(de|da|do|das|dos|e)$/i.test(x));
+  return w.length > 1 ? [w[0]!, w[Math.min(2, w.length - 1)]!] : w;
+};
+const initials = (n: string) => pairNames(n).map((w) => w[0]).join("").toUpperCase();
 
 type Group = { key: string; label: string; ids: string[] };
 function groupsOf(people: TeamPerson[], mode: Mode): Group[] {
@@ -118,7 +122,7 @@ function placeOf(groups: Group[], f: Fit, hover: string | null): Layout {
   return { size, pos, heads, pill };
 }
 
-const twoNames = (n: string) => shortPersonName(n).split(" ").map((w) => /^(de|da|do|das|dos|e)$/i.test(w) ? w.toLowerCase() : w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
+const twoNames = (n: string) => pairNames(n).map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(" ");
 
 export function TeamMosaic({ people, title, dark }: { people: TeamPerson[]; title: string; dark?: boolean }) {
   const [mode, setMode] = useState<Mode>("fn");
