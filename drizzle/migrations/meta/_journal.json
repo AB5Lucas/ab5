@@ -2045,6 +2045,13 @@
       "when": 1797266661230,
       "tag": "0291_purchase_direct_buy_flag",
       "breakpoints": true
+    },
+    {
+      "idx": 292,
+      "version": "7",
+      "when": 1797270911711,
+      "tag": "0292_fix_sc_carolina_002_comprado",
+      "breakpoints": true
     }
   ]
 }
