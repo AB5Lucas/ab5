@@ -787,9 +787,23 @@ function SplitDayDialog({ row, work, onClose }: { row: TeamRow; work: WorkRow; o
     },
     onError: (e: Error) => toast.error(e.message),
   });
-  const otherH = Math.max(0, toMin(to) - toMin(from)) / 60;
-  const mainH = Math.max(0, workedHours(entry, exit, row.break_minutes) - otherH);
-  const valid = !!target && !!entry && !!exit && from >= entry && to <= exit && from < to && !(from === entry && to === exit) && mainH > 0;
+  // A faixa pode ficar dentro do dia (início, meio ou fim) ou antes/depois dele, estendendo o dia (ex.: saída 16:00 e
+  // 16:00–17:00 no outro serviço). Mesma regra de rdo_split_worker.
+  const E = toMin(entry || "00:00"), X = toMin(exit || "00:00"), F = toMin(from || "00:00"), T = toMin(to || "00:00");
+  let aEntry = entry, aExit = exit, aBreak = row.break_minutes ?? 0;
+  if (F >= X || T <= E) { /* fora do dia: este serviço fica igual */ }
+  else if (F > E && T < X) aBreak += T - F;
+  else if (T >= X) aExit = from;
+  else aEntry = to;
+  const otherH = Math.max(0, T - F) / 60;
+  const mainH = Math.max(0, workedHours(aEntry, aExit, aBreak));
+  const wholeDay = !!entry && !!exit && F <= E && T >= X;
+  const problem = !entry || !exit ? "Preencha entrada e saída antes de dividir o dia."
+    : !from || !to || F >= T ? "O horário final precisa ser depois do inicial."
+    : wholeDay ? "Essa faixa cobre o dia inteiro: troque a pessoa de serviço (botão X)."
+    : mainH <= 0 ? "Não sobram horas neste serviço."
+    : !target ? "Escolha o serviço." : "";
+  const valid = !problem;
   const fmtH = (h: number) => h.toFixed(2).replace(".", ",");
   return (
     <Dialog open onOpenChange={(v) => !v && onClose()}>
@@ -797,8 +811,9 @@ function SplitDayDialog({ row, work, onClose }: { row: TeamRow; work: WorkRow; o
         <DialogHeader><DialogTitle>Dividir dia · {row.collaborators?.full_name}</DialogTitle></DialogHeader>
         <div className="space-y-3 text-sm">
           <p className="text-xs text-muted-foreground">
-            Hoje: {entry || "--:--"} às {exit || "--:--"}. Informe a faixa de horário que a pessoa ficou no outro serviço (no início,
-            no meio ou no fim do dia); o restante continua neste serviço. O RH vê o dia inteiro; o cliente vê só o trecho de cada
+            Hoje: {entry || "--:--"} às {exit || "--:--"}. Informe a faixa de horário que a pessoa ficou no outro serviço: no início,
+            no meio ou no fim do dia, ou antes/depois dele (ex.: saída {exit || "16:00"} e mais 1 hora no outro serviço estende o
+            dia); o restante continua neste serviço. O RH vê o dia inteiro; o cliente vê só o trecho de cada
             serviço. O custo do dia é rateado pelas horas.
           </p>
           <div>
@@ -811,20 +826,20 @@ function SplitDayDialog({ row, work, onClose }: { row: TeamRow; work: WorkRow; o
             </Select>
             {works.data && !works.data.length && <p className="mt-1 text-xs text-muted-foreground">Este cliente não tem outro serviço ativo.</p>}
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="min-w-0">
               <Label className="text-xs">No outro serviço das</Label>
-              <Input type="time" className="h-11" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <Input type="time" className="h-11 w-full min-w-0 appearance-none" value={from} onChange={(e) => setFrom(e.target.value)} />
             </div>
-            <div>
+            <div className="min-w-0">
               <Label className="text-xs">às</Label>
-              <Input type="time" className="h-11" value={to} onChange={(e) => setTo(e.target.value)} />
+              <Input type="time" className="h-11 w-full min-w-0 appearance-none" value={to} onChange={(e) => setTo(e.target.value)} />
             </div>
           </div>
           <p className="text-xs">
             Outro serviço: <b>{fmtH(otherH)} h</b> · Este serviço: <b>{fmtH(mainH)} h</b>
           </p>
-          {from === entry && to === exit && <p className="text-xs text-destructive">Essa faixa é o dia inteiro: troque a pessoa de serviço na Programação.</p>}
+          {problem && target && <p className="text-xs text-destructive">{problem}</p>}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
