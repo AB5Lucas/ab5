@@ -187,7 +187,9 @@ function Overview() {
     const vehParts = VEH_PARTS.map(([key, label]) => {
       const list = fleetRows.filter((v) => (vState.get(v.id) ?? "none") === key)
         .sort((x, y) => (rank.get(x.id) ?? 1e9) - (rank.get(y.id) ?? 1e9) || String(x.plate).localeCompare(String(y.plate)));
-      return { key, label, n: list.length, names: list.map(vehLabel) };
+      // Manutenção e revisão em vermelho (revisão num tom mais claro, para separar as fatias).
+      const color = key === "man" ? "var(--destructive)" : key === "rev" ? "color-mix(in oklab, var(--destructive) 55%, var(--card))" : undefined;
+      return { key, label, n: list.length, names: list.map(vehLabel), color };
     });
     const worksSet = new Set(inRange.filter((a: any) => a.service_assigned).map((a: any) => a.work_id));
     const worksByClient = clients.filter((c) => c.works.length).map((c) => ({ name: c.name, n: c.works.length }));
@@ -227,7 +229,7 @@ function Overview() {
             <OverviewCard dark title={single ? `Pessoas escaladas — ${pLabel}` : `Pessoas escaladas por dia — ${pLabel}`} to="/programacao/diaria" linkLabel="Abrir Programação" hint="Pessoas alocadas nos clientes na Programação" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
               <Big dark value={single ? d.people : d.avg} />
               <p className="text-xs text-background/60">{single ? `${pLabel} · média do mês ${Math.round(d.series.filter((s) => s.value).reduce((a, s) => a + s.value, 0) / Math.max(1, d.series.filter((s) => s.value).length))}` : `média por dia · ${d.people} pessoas diferentes`}</p>
-              <div className="mt-auto pt-2"><HoverBars dark data={d.series} format={(v) => `${v} pessoas`} height="h-16" /></div>
+              <div className="mt-auto pt-2"><HoverBars dark accent="bg-destructive" data={d.series} format={(v) => `${v} pessoas`} height="h-16" /></div>
             </OverviewCard>
             <OverviewCard title={`Serviços com equipe — ${pLabel}`} to="/programacao/servicos" linkLabel="Abrir Serviços" hint="Serviços com gente distribuída no período, por cliente" className="min-h-0" bodyClassName="min-h-0 overflow-hidden">
               <div className="flex items-baseline gap-2"><Big value={d.worksCount} /><span className="text-xs text-muted-foreground">de {d.activeWorks} serviços ativos</span></div>
@@ -236,16 +238,16 @@ function Overview() {
             <OverviewCard title={`Transporte — ${pLabel}`} to="/veiculos/transporte" linkLabel="Abrir Transporte" hint="Veículos na escala da Transporte no período" className="min-h-0 lg:row-span-2" bodyClassName="flex min-h-0 flex-col">
               <div className="grid grid-cols-3 gap-2">
                 {([[d.vehicles.length, "veículos"], [d.maint, "manutenção"], [d.kmTotal, "km de ida"]] as const).map(([v, l]) => (
-                  <div key={l}><div className="font-display text-2xl font-semibold tabular-nums"><CountUp value={v} /></div><div className="text-[11px] text-muted-foreground">{l}</div></div>
+                  <div key={l}><div className={cn("font-display text-2xl font-semibold tabular-nums", l === "manutenção" && v > 0 && "text-destructive")}><CountUp value={v} /></div><div className="text-[11px] text-muted-foreground">{l}</div></div>
                 ))}
               </div>
               <div className="mt-2 min-h-0 flex-1 overflow-y-auto pr-1">
                 {!d.vehicles.length && <p className="py-6 text-center text-xs text-muted-foreground">Sem escala de veículos no período.</p>}
                 {d.vehicles.map((v, i) => (
                   <div key={`${v.plate}-${i}`} className="grid grid-cols-[4.2rem_minmax(0,1fr)_3.4rem] items-center gap-2 border-b border-border/60 py-1.5 text-xs last:border-0">
-                    <span className="font-display text-[13px] font-semibold">{v.plate}</span>
+                    <span className={cn("font-display text-[13px] font-semibold", v.maint && "text-destructive")}>{v.plate}</span>
                     <span className="min-w-0">
-                      <span className={cn("block truncate", v.maint ? "italic text-muted-foreground" : "font-medium")}>{v.client}{v.more > 0 && <span className="font-normal text-muted-foreground"> +{v.more}</span>}</span>
+                      <span className={cn("block truncate", v.maint ? "font-medium text-destructive" : "font-medium")}>{v.client}{v.more > 0 && <span className="font-normal text-muted-foreground"> +{v.more}</span>}</span>
                       <span className="block truncate text-[11px] text-muted-foreground">{v.model} · {v.driver}{!single && ` · ${v.days} ${v.days === 1 ? "dia" : "dias"}`}</span>
                     </span>
                     <span className="text-right text-[11px] tabular-nums text-muted-foreground">{v.km == null ? "—" : `${v.km} km`}</span>
@@ -265,7 +267,7 @@ function Overview() {
                       <div className="mt-2 space-y-0.5 text-[11px]">
                         {!rows.length && <p className="text-muted-foreground">Todos distribuídos.</p>}
                         {rows.slice(0, 3).map((c) => (
-                          <div key={c.name} className="flex justify-between gap-2"><span className="truncate">{c.name}</span><b className="tabular-nums">{c.pend}</b></div>
+                          <div key={c.name} className="flex justify-between gap-2"><span className="truncate text-destructive">{c.name}</span><b className="tabular-nums">{c.pend}</b></div>
                         ))}
                         {rows.length > 3 && <p className="text-[11px] text-muted-foreground">+{rows.length - 3} clientes</p>}
                       </div>
@@ -276,7 +278,7 @@ function Overview() {
               })()}
             </OverviewCard>
             <OverviewCard dark title={`Pessoas no Pátio — ${month}`} to="/programacao/diaria" linkLabel="Abrir Programação" hint="Pessoas escaladas no cliente Pátio no mês" className="min-h-0 md:col-span-2" bodyClassName="min-h-0 overflow-hidden">
-              <div onClick={(e) => e.preventDefault()}><PatioCalendar dark big days={d.patioDays} unit="day" total={d.patioCount} workforce={d.workforce} /></div>
+              <div onClick={(e) => e.preventDefault()}><PatioCalendar dark big accent days={d.patioDays} unit="day" total={d.patioCount} workforce={d.workforce} /></div>
             </OverviewCard>
             <OverviewCard title={`Veículos — ${pLabel}`} to="/veiculos/transporte" linkLabel="Abrir Transporte" hint="Situação de cada veículo da frota no período (em operação, manutenção, revisão ou sem escala na Transporte). Clique numa fatia para ver os veículos." className="min-h-0 lg:col-start-4" bodyClassName="flex min-h-0 flex-col">
               <Pie3D total={d.fleetTotal} totalLabel="veículos na frota" parts={d.vehParts} unit={["veículo", "veículos"]} badge={(n) => n.split(" · ")[0]!.slice(0, 3)} />
@@ -315,7 +317,7 @@ function ClientTile({ c, single, onOpen, index = 0 }: { c: ClientRow; single: bo
         <span className="text-[11px] text-muted-foreground">pessoas{!single && ` · ${c.personDays} diárias`}</span>
       </span>
       <span className="flex h-3.5 flex-wrap gap-[3px] overflow-hidden" aria-hidden="true">
-        {Array.from({ length: Math.min(c.people, 30) }, (_, i) => <span key={i} className={cn("h-1.5 w-1.5 rounded-[2px]", i < c.people - c.pend ? "bg-foreground" : "bg-foreground/25")} />)}
+        {Array.from({ length: Math.min(c.people, 30) }, (_, i) => <span key={i} className={cn("h-1.5 w-1.5 rounded-[2px]", i < c.people - c.pend ? "bg-destructive" : "bg-foreground/25")} />)}
       </span>
       <span className="flex justify-between gap-1 text-[11px] text-muted-foreground">
         <span>{c.works.length} {c.works.length === 1 ? "serviço" : "serviços"}</span>
@@ -334,7 +336,7 @@ function ClientBars({ rows, empty, limit, tight }: { rows: { name: string; n: nu
       {sorted.slice(0, limit).map((r) => (
         <div key={r.name} className="grid grid-cols-[6rem_minmax(0,1fr)_1.5rem] items-center gap-2 text-[11px]" title={`${r.name}: ${r.n}`}>
           <span className="truncate">{r.name}</span>
-          <span className="h-1.5 overflow-hidden rounded-full bg-muted"><span className="ov-grow block h-full rounded-full bg-foreground" style={{ width: `${(r.n / max) * 100}%` }} /></span>
+          <span className="h-1.5 overflow-hidden rounded-full bg-muted"><span className="ov-grow block h-full rounded-full bg-destructive" style={{ width: `${(r.n / max) * 100}%` }} /></span>
           <span className="text-right tabular-nums text-muted-foreground">{r.n}</span>
         </div>
       ))}

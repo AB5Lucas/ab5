@@ -3,7 +3,7 @@ import { CountUp } from "@/components/count-up";
 import { cn } from "@/lib/utils";
 
 /** color: cor própria da fatia (CSS, ex.: "var(--destructive)" para vencidos); sem ela, usa o tom da escala. */
-export type PiePart = { key: string; label: string; n: number; names: string[]; color?: string };
+export type PiePart = { key: string; label: string; n: number; names: string[]; color?: string | undefined };
 const PIE_TONES = [1, 0.65, 0.4, 0.2];
 /** Mais de 4 fatias: escala mais longa (até 8 tons). */
 const PIE_TONES_LONG = [1, 0.82, 0.66, 0.52, 0.4, 0.3, 0.21, 0.14];

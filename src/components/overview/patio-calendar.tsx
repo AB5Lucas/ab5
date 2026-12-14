@@ -20,7 +20,10 @@ function tone(v: number, max: number, dark?: boolean) {
   return r > 0.75 ? "bg-foreground text-background" : r > 0.5 ? "bg-foreground/70 text-background" : r > 0.25 ? "bg-foreground/40 text-foreground" : "bg-foreground/15 text-foreground";
 }
 
-export function PatioCalendar({ days, unit, total, workforce, dark, compact, big }: { days: PatioDay[]; unit: "day" | "month"; total: number; workforce: number; dark?: boolean; compact?: boolean; big?: boolean }) {
+/** accent: barra "Do efetivo" e o dia de hoje em vermelho (Planejamento). */
+export function PatioCalendar({ days, unit, total, workforce, dark, compact, big, accent }: { days: PatioDay[]; unit: "day" | "month"; total: number; workforce: number; dark?: boolean; compact?: boolean; big?: boolean; accent?: boolean }) {
+  const now = new Date();
+  const todayKey = accent && unit === "day" ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}` : null;
   const mut = dark ? "text-background/60" : "text-muted-foreground";
   const max = Math.max(1, ...days.map((d) => d.value));
   const lead = unit === "day" && days[0] ? (new Date(`${days[0].key}T12:00:00`).getDay() + 6) % 7 : 0;
@@ -51,7 +54,7 @@ export function PatioCalendar({ days, unit, total, workforce, dark, compact, big
             <div key={d.key} title={`${d.title}: ${d.value} ${d.value === 1 ? "pessoa" : "pessoas"}${d.names?.length ? " · clique para ver" : ""}`}
               role={d.names?.length ? "button" : undefined} tabIndex={d.names?.length ? 0 : undefined}
               onClick={d.names?.length ? (e) => { e.preventDefault(); e.stopPropagation(); setPickKey((k) => (k === d.key ? null : d.key)); } : undefined}
-              className={cn("ov-grow mx-auto flex aspect-square w-full flex-col items-center justify-center rounded-full", compact ? "max-w-[1.2rem] text-[11px]" : big ? "max-w-[2.9rem] text-sm" : "max-w-7 text-[11px]", " font-semibold tabular-nums transition-[transform,box-shadow] duration-150", tone(d.value, max, dark),
+              className={cn("ov-grow mx-auto flex aspect-square w-full flex-col items-center justify-center rounded-full", compact ? "max-w-[1.2rem] text-[11px]" : big ? "max-w-[2.9rem] text-sm" : "max-w-7 text-[11px]", " font-semibold tabular-nums transition-[transform,box-shadow] duration-150", d.key === todayKey ? (d.value ? "bg-destructive text-white" : "border border-dashed border-destructive text-destructive") : tone(d.value, max, dark),
                 d.names?.length && "cursor-pointer", pickKey === d.key && (dark ? "scale-110 ring-2 ring-background ring-offset-2 ring-offset-foreground" : "scale-110 ring-2 ring-foreground ring-offset-2"))}
               style={{ animationDelay: `${i * 18}ms` }}>
               {d.value || d.label}
@@ -75,7 +78,7 @@ export function PatioCalendar({ days, unit, total, workforce, dark, compact, big
           </div>
           <div>
             <div className={cn("flex items-baseline justify-between", big ? "text-sm" : "text-xs")}><span className="text-background/60">Do efetivo</span><span className="font-semibold tabular-nums">{(share * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span></div>
-            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-background/15"><div className="h-full rounded-full bg-background transition-[width] duration-700" style={{ width: `${Math.min(100, share * 100)}%` }} /></div>
+            <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-background/15"><div className={cn("h-full rounded-full transition-[width] duration-700", accent ? "bg-destructive" : "bg-background")} style={{ width: `${Math.min(100, share * 100)}%` }} /></div>
             <p className="mt-1 text-[11px] text-background/60">{total} de {workforce} colaboradores ativos</p>
           </div>
           <div className={cn("flex justify-between", big ? "text-sm" : "text-xs")}><span className="text-background/60">Média por dia</span><b className="tabular-nums">{avg}</b></div>
@@ -104,7 +107,7 @@ export function PatioCalendar({ days, unit, total, workforce, dark, compact, big
         <SummaryHead label={unit === "day" ? "No mês" : "No período"} value={total} sub="pessoas diferentes no Pátio" />
         <div>
           <div className="flex items-baseline justify-between text-xs"><span className="text-muted-foreground">Do efetivo</span><span className="font-semibold tabular-nums">{(share * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span></div>
-          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-foreground transition-[width] duration-700" style={{ width: `${Math.min(100, share * 100)}%` }} /></div>
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted"><div className={cn("h-full rounded-full transition-[width] duration-700", accent ? "bg-destructive" : "bg-foreground")} style={{ width: `${Math.min(100, share * 100)}%` }} /></div>
           <p className="mt-1 text-[11px] text-muted-foreground">{total} de {workforce} colaboradores ativos</p>
         </div>
         <SummaryRow label="Média por dia" value={avg} />
