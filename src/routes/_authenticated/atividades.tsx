@@ -313,7 +313,11 @@ function HubOverview() {
       patioDays: P.buckets.map((b) => ({ key: b, label: P.unit === "day" ? String(Number(b.slice(8, 10))) : monthLabel(b), title: bLabel(b), value: patioBy.get(b)!.size })), patioCount: patioAll.size,
       servedWorks: [...servedWorks].map((id) => workBy.get(id)).filter((w: any) => w && !isInternalClient(w.clients?.name ?? "")),
       byClientId, activeIds, svcSeries, pplSeries, svcCount: svcAll.size, cur, prev, ordered, openBalance, top, cols,
-      series: P.buckets.map((b) => ({ label: P.unit === "day" ? `${b.slice(8, 10)}/${b.slice(5, 7)}` : `${monthLabel(b)}/${b.slice(2, 4)}`, a: byBucket.get(b) ?? 0 })),
+      // Barras: o mês inteiro (ou o ano inteiro), mesmo os dias/meses que ainda não chegaram.
+      series: (P.unit === "day"
+        ? Array.from({ length: new Date(Number(P.from.slice(0, 4)), Number(P.from.slice(5, 7)), 0).getDate() }, (_, i) => `${P.from.slice(0, 7)}-${pad(i + 1)}`)
+        : Array.from({ length: 12 }, (_, i) => `${P.from.slice(0, 4)}-${pad(i + 1)}`))
+        .map((b) => ({ date: b, label: P.unit === "day" ? `${b.slice(8, 10)}/${b.slice(5, 7)}` : `${monthLabel(b)}/${b.slice(2, 4)}`, a: byBucket.get(b) ?? 0 })),
       activeCount: active.length, clientCount: new Set(active.map((w) => w.client_id)).size,
       statusBars: [["Planejados", "planned"], ["Ativos", "active"], ["Pausados", "paused"], ["Concluídos", "completed"]].map(([l, s]) => ({ label: l!, value: works.filter((w) => w.status === s).length })),
     };
@@ -363,7 +367,7 @@ function HubOverview() {
             {can("/obras/resultado") && (
               <OverviewCard dark title={`Faturado — ${pLabel}`} to="/obras/resultado" linkLabel="Ver Resultados" hint="Notas lançadas nos serviços no período, comparadas ao período anterior equivalente">
                 <Big dark value={brl(d.cur)} delta={delta(d.cur, d.prev)} />
-                <div className="mt-3"><HoverBars dark data={d.series.map((s) => ({ label: s.label, value: s.a }))} format={brl} /></div>
+                <div className="mt-3"><HoverBars dark data={d.series.map((s) => ({ date: s.date, label: s.label, value: s.a }))} format={brl} /></div>
               </OverviewCard>
             )}
             {can("/obras/resultado") && (

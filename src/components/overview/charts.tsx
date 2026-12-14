@@ -386,17 +386,24 @@ export function StackBar({ parts, format, base }: { parts: { label: string; valu
 
 /** Barras em toda a largura do cartão, com balão ao passar o mouse. */
 /** accent: cor da barra em destaque (padrão: a cor do texto do quadro). startFirst: sem mouse, destaca a primeira barra (padrão: a última). */
-export function HoverBars({ data, format, dark, height = "h-16", accent, startFirst }: { data: { label: string; value: number; tip?: string }[]; format: (v: number) => string; dark?: boolean; height?: string; accent?: string; startFirst?: boolean }) {
+/**
+ * accent: cor da barra em destaque (padrão: vermelho). date: "AAAA-MM-DD" (ou "AAAA-MM" em barras por mês) de cada barra;
+ * ao abrir, o destaque fica no dia (ou mês) atual. Sem ele, na primeira barra (startFirst) ou na última.
+ */
+export function HoverBars({ data, format, dark, height = "h-16", accent = "bg-destructive", startFirst }: { data: { label: string; value: number; tip?: string; date?: string }[]; format: (v: number) => string; dark?: boolean; height?: string; accent?: string; startFirst?: boolean }) {
   const [hover, setHover] = useState<number | null>(null);
   const max = Math.max(1, ...data.map((d) => d.value));
-  const sel = hover ?? (startFirst ? 0 : data.length - 1);
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const todayIdx = data.findIndex((x) => x.date === todayKey || x.date === todayKey.slice(0, 7));
+  const sel = hover ?? (todayIdx >= 0 ? todayIdx : startFirst ? 0 : data.length - 1);
   const d = data[sel];
   return (
     <div className="relative" onMouseLeave={() => setHover(null)}>
       <div className={cn("flex w-full items-end gap-[2px]", height)}>
         {data.map((x, i) => (
           <span key={i} onMouseEnter={() => setHover(i)} className="flex h-full flex-1 items-end">
-            <span className={cn("ov-grow w-full rounded-[3px] transition-all duration-500", i === sel ? (accent ?? (dark ? "bg-background" : "bg-foreground")) : dark ? "bg-background/30" : "bg-foreground/20")}
+            <span className={cn("ov-grow w-full rounded-[3px] transition-all duration-500", i === sel ? accent : dark ? "bg-background/30" : "bg-foreground/20")}
               style={{ height: `${x.value > 0 ? Math.max(6, (x.value / max) * 100) : 3}%`, animationDelay: `${i * 20}ms` }} />
           </span>
         ))}

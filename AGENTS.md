@@ -304,3 +304,11 @@
 - 2026-12-14 — Remuneração, ajustes:
   - Diárias por cliente: só o 1º bloco (o maior) tem nome e número em vermelho e "pessoas · %" em branco; os outros blocos voltaram ao normal.
   - Benefícios por obra (`SegmentRing`): a obra com mais benefícios fica em vermelho (fatia, bolinha e valor); as seguintes usam a escala do preto ao claro.
+- 2026-12-14 — Barras verticais (`HoverBars`), regra única a pedido do usuário. A barra em destaque é vermelha por padrão (`accent`). Cada barra pode ter `date` ("AAAA-MM-DD" ou "AAAA-MM"); ao abrir, o destaque fica no dia ou mês atual. Os gráficos mostram o mês ou ciclo inteiro, inclusive os dias que ainda não chegaram:
+  - Planejamento (pessoas escaladas): o mês inteiro também em "Hoje".
+  - Frota (km por dia).
+  - Remuneração (alocações, ciclo de 26 a 25).
+  - Compras (`bucketSum` devolve `date`).
+  - Atividades (faturamento): o mês inteiro, ou os 12 meses no filtro de ano.
+
+  Documentos (semanas) segue começando pela primeira semana, em vermelho.

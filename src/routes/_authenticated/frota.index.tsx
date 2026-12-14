@@ -138,7 +138,7 @@ function Overview({ canCost }: { canCost: boolean }) {
       kmBy.set(s.schedule_date, (kmBy.get(s.schedule_date) ?? 0) + k);
       if (inR(s.schedule_date)) { ranIn.add(s.vehicle_id); toll += dayToll(s); }
     }
-    const series = daysBetween(barFrom, barTo).map((x) => ({ label: brDay(x), value: Math.round(kmBy.get(x) ?? 0), tip: `${brDay(x)}: ${Math.round(kmBy.get(x) ?? 0).toLocaleString("pt-BR")} km` }));
+    const series = daysBetween(barFrom, barTo).map((x) => ({ date: x, label: brDay(x), value: Math.round(kmBy.get(x) ?? 0), tip: `${brDay(x)}: ${Math.round(kmBy.get(x) ?? 0).toLocaleString("pt-BR")} km` }));
     const km = daysBetween(R.from, R.to).reduce((a, x) => a + (kmBy.get(x) ?? 0), 0);
     // Custo real no período: combustível + manutenção (planilhas) + pedágio + locação proporcional aos dias.
     let fuel = 0, maint = 0;

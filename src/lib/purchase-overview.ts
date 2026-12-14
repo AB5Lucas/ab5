@@ -124,7 +124,7 @@ export function budgetSummary(bought: ReturnType<typeof boughtItems>) {
 export function bucketSum<T>(rows: T[], r: PeriodRange, date: (x: T) => string | null, value: (x: T) => number) {
   const m = new Map(r.buckets.map((b) => [b.key, 0]));
   for (const x of rows) { const d = date(x); if (!d) continue; const k = r.unit === "month" ? d.slice(0, 7) : d.slice(0, 10); if (m.has(k)) m.set(k, m.get(k)! + value(x)); }
-  return r.buckets.map((b) => ({ label: b.label, value: m.get(b.key) ?? 0 }));
+  return r.buckets.map((b) => ({ date: b.key, label: b.label, value: m.get(b.key) ?? 0 }));
 }
 
 /** SCs abertas no período por categoria (sem categoria = "Sem categoria"), da maior para a menor. */

@@ -119,7 +119,7 @@ function Overview() {
     const workforce = cadQ.data.collabs.filter((c: any) => c.status === "active").length;
     const dateOf = (a: any) => a.daily_schedules?.schedule_date as string;
     // Barras: dias do período (um dia só → o mês, para ter contexto).
-    const barDays = single ? daysBetween(mFrom, mTo).filter((x) => x <= (R.from > today ? R.from : today)) : daysBetween(R.from, R.to);
+    const barDays = single ? daysBetween(mFrom, mTo) : daysBetween(R.from, R.to);
     const ppl = new Map(daysBetween(qFrom, qTo).map((x) => [x, new Set<string>()]));
     const patio = new Map(daysBetween(mFrom, mTo).map((x) => [x, new Set<string>()]));
     const patioAll = new Set<string>();
@@ -128,7 +128,7 @@ function Overview() {
       ppl.get(dt)?.add(a.collaborator_id);
       if (norm(clientOf(a.work_id)) === "PATIO" && patio.has(dt)) { patio.get(dt)!.add(a.collaborator_id); patioAll.add(a.collaborator_id); }
     }
-    const series = barDays.map((x) => ({ label: brDay(x), value: ppl.get(x)?.size ?? 0, tip: `${brDay(x)}: ${ppl.get(x)?.size ?? 0} pessoas` }));
+    const series = barDays.map((x) => ({ date: x, label: brDay(x), value: ppl.get(x)?.size ?? 0, tip: `${brDay(x)}: ${ppl.get(x)?.size ?? 0} pessoas` }));
     const rangeDays = daysBetween(R.from, R.to);
     const withPpl = rangeDays.map((x) => ppl.get(x)?.size ?? 0).filter((v) => v > 0);
     const avg = withPpl.length ? Math.round(withPpl.reduce((a, v) => a + v, 0) / withPpl.length) : 0;
@@ -229,7 +229,7 @@ function Overview() {
             <OverviewCard dark title={single ? `Pessoas escaladas — ${pLabel}` : `Pessoas escaladas por dia — ${pLabel}`} to="/programacao/diaria" linkLabel="Abrir Programação" hint="Pessoas alocadas nos clientes na Programação" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
               <Big dark value={single ? d.people : d.avg} />
               <p className="text-xs text-background/60">{single ? `${pLabel} · média do mês ${Math.round(d.series.filter((s) => s.value).reduce((a, s) => a + s.value, 0) / Math.max(1, d.series.filter((s) => s.value).length))}` : `média por dia · ${d.people} pessoas diferentes`}</p>
-              <div className="mt-auto pt-2"><HoverBars dark accent="bg-destructive" data={d.series} format={(v) => `${v} pessoas`} height="h-16" /></div>
+              <div className="mt-auto pt-2"><HoverBars dark data={d.series} format={(v) => `${v} pessoas`} height="h-16" /></div>
             </OverviewCard>
             <OverviewCard title={`Serviços com equipe — ${pLabel}`} to="/programacao/servicos" linkLabel="Abrir Serviços" hint="Serviços com gente distribuída no período, por cliente" className="min-h-0" bodyClassName="min-h-0 overflow-hidden">
               <div className="flex items-baseline gap-2"><Big value={d.worksCount} /><span className="text-xs text-muted-foreground">de {d.activeWorks} serviços ativos</span></div>

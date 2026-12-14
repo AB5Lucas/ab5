@@ -113,7 +113,7 @@ function Overview() {
       e.n++; if (a.collaborator_id) e.people.add(a.collaborator_id); alCli.set(c, e);
     }
     const alByClient = [...alCli.entries()].map(([label, e]) => ({ label, value: e.n, people: e.people.size })).sort((a, b) => b.value - a.value);
-    const alSeries = [...days.keys()].map((k) => ({ label: brDay(k), value: alDays.get(k) ?? 0, tip: brDay(k) }));
+    const alSeries = [...days.keys()].map((k) => ({ date: k, label: brDay(k), value: alDays.get(k) ?? 0, tip: brDay(k) }));
     const alPeople = new Set(alQ.data.map((a: any) => a.collaborator_id)).size;
     const series = [...days.entries()].map(([k, v]) => ({ label: brDay(k), a: v.vt, b: v.prize, tip: brDay(k) }));
     return { vt, prize, meals, manual, people, peopleDays: pplDays, alByClient, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
@@ -172,7 +172,7 @@ function Overview() {
 
           <OverviewCard title="Alocações do ciclo" to="/relatorios" linkLabel="Abrir Alocações" hint="Diárias escaladas em obras por dia no ciclo" className="min-h-0" bodyClassName="flex min-h-0 flex-col">
             <div className="flex items-baseline gap-2"><Big value={d.alTotal} /><span className="text-xs text-muted-foreground">diárias · {d.alPeople} pessoas</span></div>
-            <div className="mt-auto"><HoverBars accent="bg-destructive" data={d.alSeries} format={(v) => `${v} diárias`} height="h-14" /></div>
+            <div className="mt-auto"><HoverBars data={d.alSeries} format={(v) => `${v} diárias`} height="h-14" /></div>
           </OverviewCard>
 
         </div>
