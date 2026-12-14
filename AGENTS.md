@@ -362,3 +362,4 @@
 - 2026-12-14 — Fluxo de caixa (`BandGauge`): o ponteiro e o cubo ficam sempre na cor do texto (branco no quadro escuro). Abaixo de 23%, só o arco que acompanha o ponteiro e o % ficam vermelhos.
 - 2026-12-14 — Veículos, ajustes: na Preventiva, "Vencem" usa o mesmo vermelho forte das vencidas. No calendário do mês, as tags têm só o contorno vermelho (revisão em linha contínua, manutenção tracejada) e o texto em preto.
 - 2026-12-14 — `FitScreen`: com a rota ainda carregando, o `route.tsx` esconde o Outlet (`hidden`, com `DashboardSkeleton` na frente) e o `clientWidth` do dashboard dava 0. A escala ia para 0,4 com largura 0, e o dashboard aparecia por um instante numa coluna estreita e minúscula (visto em Remuneração). Agora, com largura 0, mede a área útil do `<main>` sem o padding.
+- 2026-12-14 — Planejamento, Escalações: os quadradinhos invertidos. Os distribuídos em serviço ficam em preto; os sem serviço, e o texto "N sem serviço", em vermelho.

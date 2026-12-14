@@ -317,11 +317,11 @@ function ClientTile({ c, single, onOpen, index = 0 }: { c: ClientRow; single: bo
         <span className="text-[11px] text-muted-foreground">pessoas{!single && ` · ${c.personDays} diárias`}</span>
       </span>
       <span className="flex h-3.5 flex-wrap gap-[3px] overflow-hidden" aria-hidden="true">
-        {Array.from({ length: Math.min(c.people, 30) }, (_, i) => <span key={i} className={cn("h-1.5 w-1.5 rounded-[2px]", i < c.people - c.pend ? "bg-destructive" : "bg-foreground/25")} />)}
+        {Array.from({ length: Math.min(c.people, 30) }, (_, i) => <span key={i} className={cn("h-1.5 w-1.5 rounded-[2px]", i < c.people - c.pend ? "bg-foreground" : "bg-destructive")} />)}
       </span>
       <span className="flex justify-between gap-1 text-[11px] text-muted-foreground">
         <span>{c.works.length} {c.works.length === 1 ? "serviço" : "serviços"}</span>
-        <span className={cn("truncate", c.pend > 0 && "font-medium text-foreground")}>{c.pend ? `${c.pend} sem serviço` : "distribuído"}</span>
+        <span className={cn("truncate", c.pend > 0 && "font-medium text-destructive")}>{c.pend ? `${c.pend} sem serviço` : "distribuído"}</span>
       </span>
     </div>
   );
