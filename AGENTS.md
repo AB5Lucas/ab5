@@ -341,3 +341,13 @@
   - Esteira: as tags negativas ficam `hot` (sem cotação, mais antiga na validação, aprovadas a comprar, parciais e no prazo de hoje).
   - SCs por categoria: o número do maior bloco.
   - Compras lançadas por cliente: a linha tracejada do acumulado e os pontos.
+- 2026-12-14 — Veículos (dashboard), mudanças a pedido do usuário:
+  - Custo da frota: manutenção em vermelho (`COST_TONES`).
+  - Preventiva: "Vencem <período>" em vermelho mais claro (`destructive/55`) e as vencidas no vermelho cheio.
+  - Manutenções e revisões do ano:
+    - fixo no ano vigente, sem seguir o filtro do topo; uma chave "Ano atual" mostra o ano anterior;
+    - quadradinhos com revisão em vermelho (embaixo) e manutenção em preto;
+    - as revisões registradas na Manutenção (`vehicle_maintenance_records.kind = 'preventiva'`) passam a contar. Antes o gráfico não distinguia revisão. Os dias da Transporte com `maintenance_kind` nulo, anteriores a novembro de 2026, contam como manutenção.
+  - Calendário do mês: as tags em vermelho (revisão cheia e manutenção clara).
+  - Consumo de combustível: barras em vermelho.
+  - Orçado × gasto: o tracejado em vermelho.

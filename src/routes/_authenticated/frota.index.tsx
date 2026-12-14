@@ -108,14 +108,27 @@ function Overview({ canCost }: { canCost: boolean }) {
       return { plans, recs, readings };
     },
   });
-  const year = ym.slice(0, 4);
-  const aFrom = [`${year}-01-01`, R.from].sort()[0]!, aTo = [`${year}-12-31`, R.to].sort().at(-1)!;
+  // Manutenções e revisões do ano: fixo no ano vigente (não segue o filtro do topo); a chave do quadro mostra o ano anterior.
+  const [prevYear, setPrevYear] = useState(false);
+  const year = String(Number(today.slice(0, 4)) - (prevYear ? 1 : 0));
   const annualQ = useQuery({
-    // Ano todo (barras) + o período do filtro, que numa semana na virada do ano passa para o outro ano.
-    queryKey: ["overview", "fleet-maintenance-year", year, aFrom, aTo], staleTime: STATIC,
-    queryFn: () => fetchAll<{ schedule_date: string; maintenance_kind: string | null }>((a, b) => supabase.from("vehicle_schedules")
-      .select("schedule_date, maintenance_kind").eq("is_maintenance", true)
-      .gte("schedule_date", aFrom).lte("schedule_date", aTo).order("id").range(a, b)),
+    queryKey: ["overview", "fleet-maintenance-year", year], staleTime: STATIC,
+    queryFn: async () => {
+      const [sched, recs] = await Promise.all([
+        fetchAll<{ vehicle_id: string; schedule_date: string; maintenance_kind: string | null }>((a, b) => supabase.from("vehicle_schedules")
+          .select("vehicle_id, schedule_date, maintenance_kind").eq("is_maintenance", true)
+          .gte("schedule_date", `${year}-01-01`).lte("schedule_date", `${year}-12-31`).order("id").range(a, b)),
+        fetchAll<{ vehicle_id: string; service_date: string; kind: string }>((a, b) => supabase.from("vehicle_maintenance_records")
+          .select("vehicle_id, service_date, kind").gte("service_date", `${year}-01-01`).lte("service_date", `${year}-12-31`).order("id").range(a, b)),
+      ]);
+      // Revisões registradas na Manutenção (preventiva) também contam, sem repetir o dia já lançado na Transporte.
+      const seen = new Set(sched.map((x) => `${x.vehicle_id}|${x.schedule_date}`));
+      const extra = recs.filter((r) => r.kind === "preventiva" && !seen.has(`${r.vehicle_id}|${r.service_date}`))
+        .map((r) => ({ schedule_date: r.service_date, maintenance_kind: "revisao" }));
+      // Na Transporte, um dia de revisão marcado num veículo que tem revisão registrada nessa data também é revisão.
+      const revDay = new Set(recs.filter((r) => r.kind === "preventiva").map((r) => `${r.vehicle_id}|${r.service_date}`));
+      return [...sched.map((x) => ({ schedule_date: x.schedule_date, maintenance_kind: revDay.has(`${x.vehicle_id}|${x.schedule_date}`) ? "revisao" : x.maintenance_kind })), ...extra];
+    },
   });
   const fuelQ = useQuery({
     queryKey: ["overview", "fleet-fuel-use", R.from, R.to], staleTime: 60_000, placeholderData: keepPreviousData,
@@ -248,11 +261,11 @@ function Overview({ canCost }: { canCost: boolean }) {
               <p className="text-xs text-muted-foreground">{d.km ? `${(d.cost.total / d.km).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })} por km` : "sem km no período"}</p>
               <div className="mt-auto">
                 <div className="flex h-2.5 overflow-hidden rounded-full bg-muted">
-                  {COST_PARTS.map((p, i) => <span key={p.key} className={cn("ov-widen h-full", TONES[i])} style={{ width: `${(d.cost[p.key] / Math.max(1, d.cost.total)) * 100}%`, animationDelay: `${i * 140}ms` }} />)}
+                  {COST_PARTS.map((p, i) => <span key={p.key} className={cn("ov-widen h-full", COST_TONES[i])} style={{ width: `${(d.cost[p.key] / Math.max(1, d.cost.total)) * 100}%`, animationDelay: `${i * 140}ms` }} />)}
                 </div>
                 <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[11px]">
                   {COST_PARTS.map((p, i) => (
-                    <span key={p.key} className="flex items-center gap-1.5 truncate"><span className={cn("h-2 w-2 shrink-0 rounded-sm", TONES[i])} />{p.label} <b className="tabular-nums"><CountUp value={brl(d.cost[p.key])} /></b></span>
+                    <span key={p.key} className="flex items-center gap-1.5 truncate"><span className={cn("h-2 w-2 shrink-0 rounded-sm", COST_TONES[i])} />{p.label} <b className="tabular-nums"><CountUp value={brl(d.cost[p.key])} /></b></span>
                   ))}
                 </div>
               </div>
@@ -273,11 +286,11 @@ function Overview({ canCost }: { canCost: boolean }) {
                     <Big value={d.counts.vencida + d.counts.perto} />
                     <p className="text-xs text-muted-foreground">vencidas ou vencem {pLabel}</p>
                     {/* Mesmo esquema da Situação da documentação: vencidas em vermelho, a vencer mais claro, em dia cheio. */}
-                    {([["vencida", "Vencidas", "bg-destructive"], ["perto", `Vencem ${pLabel}`, "bg-foreground/40"], ["em-dia", "Em dia", "bg-foreground"], ["sem-regra", "Sem regra", "bg-foreground/15"]] as const).map(([k, l, dot]) => (
-                      <div key={k} className={cn("flex items-center gap-1.5", k === "vencida" && d.counts.vencida > 0 && "text-destructive")}><span className={cn("h-2 w-2 rounded-full", k === "vencida" && !d.counts.vencida ? "bg-muted" : dot)} /><span className="flex-1">{l}</span><b className="tabular-nums"><CountUp value={d.counts[k]} /></b></div>
+                    {([["vencida", "Vencidas", "bg-destructive"], ["perto", `Vencem ${pLabel}`, "bg-destructive/55"], ["em-dia", "Em dia", "bg-foreground"], ["sem-regra", "Sem regra", "bg-foreground/15"]] as const).map(([k, l, dot]) => (
+                      <div key={k} className={cn("flex items-center gap-1.5", ((k === "vencida" && d.counts.vencida > 0) || (k === "perto" && d.counts.perto > 0)) && "text-destructive")}><span className={cn("h-2 w-2 rounded-full", k === "vencida" && !d.counts.vencida ? "bg-muted" : dot)} /><span className="flex-1">{l}</span><b className="tabular-nums"><CountUp value={d.counts[k]} /></b></div>
                     ))}
                   </div>
-                  <SegDonut parts={[{ value: d.counts["em-dia"], className: "stroke-foreground" }, { value: d.counts.perto, className: "stroke-foreground/40" }, { value: d.counts.vencida, className: "stroke-destructive" }]}
+                  <SegDonut parts={[{ value: d.counts["em-dia"], className: "stroke-foreground" }, { value: d.counts.perto, className: "stroke-destructive/55" }, { value: d.counts.vencida, className: "stroke-destructive" }]}
                     center={withRule ? `${Math.round((d.counts["em-dia"] / withRule) * 100)}%` : "—"} sub="em dia" size="h-32 w-32" />
                 </div>
               );
@@ -285,7 +298,7 @@ function Overview({ canCost }: { canCost: boolean }) {
           </OverviewCard>
 
           <ResultCard title={`Manutenções e revisões — ${year}`} className="min-h-48 lg:min-h-0 lg:col-start-4 lg:row-start-1">
-            {annualQ.isPending ? <ResultChartSkeleton /> : <MaintenanceYear rows={annualQ.data ?? []} year={year} range={R} rangeLabel={pLabel} />}
+            {annualQ.isPending ? <ResultChartSkeleton /> : <MaintenanceYear rows={annualQ.data ?? []} year={year} prevYear={prevYear} onPrevYear={setPrevYear} />}
           </ResultCard>
 
 
@@ -302,8 +315,8 @@ function Overview({ canCost }: { canCost: boolean }) {
             {canCost ? budget.error || expQ.error ? <p className="text-sm text-muted-foreground">Não foi possível carregar os custos.</p> : !budget.data || expQ.isPending ? <ResultChartSkeleton /> : (
               <div className="flex h-full min-h-0 flex-col">
                 <div className="mb-2 flex flex-wrap gap-4 text-xs text-muted-foreground"><span>Orçado <CountUp value={brl(comparison.reduce((sum, x) => sum + x.a, 0))} /></span><span>Gasto <CountUp value={brl(comparison.reduce((sum, x) => sum + x.b, 0))} /></span></div>
-                <div className="mb-2 flex gap-4 text-[11px] text-muted-foreground"><span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-foreground" />Orçado</span><span className="flex items-center gap-1"><span className="w-3 border-t border-dashed border-muted-foreground" />Gasto</span></div>
-                <LineArea className="min-h-0 flex-1" height="h-36 lg:h-auto lg:min-h-0 lg:flex-1" data={comparison} format={(x) => `Orçado ${brl(x.a)} · Gasto ${brl(x.b ?? 0)}`} />
+                <div className="mb-2 flex gap-4 text-[11px] text-muted-foreground"><span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-foreground" />Orçado</span><span className="flex items-center gap-1"><span className="w-3 border-t border-dashed border-destructive" />Gasto</span></div>
+                <LineArea className="min-h-0 flex-1" height="h-36 lg:h-auto lg:min-h-0 lg:flex-1" bStroke="stroke-destructive" data={comparison} format={(x) => `Orçado ${brl(x.a)} · Gasto ${brl(x.b ?? 0)}`} />
               </div>
             ) : <p className="text-sm text-muted-foreground">Custos disponíveis para quem tem acesso à Visão Geral.</p>}
           </ResultCard>
@@ -318,6 +331,8 @@ const COST_PARTS = [
   { key: "fuel", label: "Combustível" }, { key: "maint", label: "Manutenção" }, { key: "toll", label: "Pedágio" }, { key: "rent", label: "Locação" },
 ] as const;
 const TONES = ["bg-foreground", "bg-foreground/65", "bg-foreground/40", "bg-foreground/20"];
+/** Custo da frota: manutenção em vermelho. */
+const COST_TONES = ["bg-foreground", "bg-destructive", "bg-foreground/40", "bg-foreground/20"];
 
 /** Calendário do mês: manutenções/revisões programadas por dia e a semana sugerida para marcar a revisão em destaque. */
 function MaintCalendar({ ym, calFrom, calTo, range, today, maintDays, suggestions, selected, onSelect }: {
@@ -355,7 +370,7 @@ function MaintCalendar({ ym, calFrom, calTo, range, today, maintDays, suggestion
                           inRange && "outline outline-1 outline-border", dt === today && "bg-foreground/10")}>
                         <span className={cn("text-[11px] tabular-nums", dt === today ? "font-semibold" : "text-muted-foreground")}>{Number(dt.slice(8, 10))}</span>
                         {ev.slice(0, 2).map((e, i) => (
-                          <span key={i} className={cn("truncate rounded px-1 text-[11px] font-semibold leading-tight", e.kind === "rev" ? "bg-foreground text-background" : "bg-foreground/20 text-foreground")}>{e.plate}</span>
+                          <span key={i} className={cn("truncate rounded px-1 text-[11px] font-semibold leading-tight", e.kind === "rev" ? "bg-destructive text-white" : "bg-destructive/15 text-destructive")}>{e.plate}</span>
                         ))}
                         {ev.length > 2 && <span className="text-[11px] text-muted-foreground">+{ev.length - 2}</span>}
                       </Button>
@@ -386,41 +401,49 @@ function MaintCalendar({ ym, calFrom, calTo, range, today, maintDays, suggestion
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        <span className="flex items-center gap-1"><span className="rounded bg-foreground/20 px-1 font-semibold text-foreground">ABC</span> manutenção</span>
-        <span className="flex items-center gap-1"><span className="rounded bg-background px-1 font-semibold text-foreground">ABC</span> revisão</span>
-        <span className="flex items-center gap-1"><span className="h-2.5 w-4 rounded-sm bg-muted ring-1 ring-border" /> semana sugerida para marcar a revisão para marcar a revisão</span>
+        <span className="flex items-center gap-1"><span className="rounded bg-destructive/15 px-1 font-semibold text-destructive">ABC</span> manutenção</span>
+        <span className="flex items-center gap-1"><span className="rounded bg-destructive px-1 font-semibold text-white">ABC</span> revisão</span>
+        <span className="flex items-center gap-1"><span className="h-2.5 w-4 rounded-sm bg-muted ring-1 ring-border" /> semana sugerida para marcar a revisão</span>
         {outside.length > 0 && <span className="ml-auto truncate">Depois: {outside.slice(0, 3).map((s) => `${s.plate} (sem. ${brDay(s.week)})`).join(", ")}</span>}
       </div>
     </div>
   );
 }
 
-/** Barras = meses do ano (contexto); o resumo ao lado segue o filtro do topo (hoje, amanhã, semana, mês), ou o mês clicado. */
-function MaintenanceYear({ rows, year, range, rangeLabel }: { rows: { schedule_date: string; maintenance_kind: string | null }[]; year: string; range: { from: string; to: string }; rangeLabel: string }) {
+/**
+ * Barras = meses do ano (revisão em vermelho embaixo, manutenção em preto em cima). Fixo no ano (não segue o filtro
+ * do topo); a chave "Ano atual" troca para o ano anterior. O resumo mostra o ano, ou o mês clicado.
+ */
+function MaintenanceYear({ rows, year, prevYear, onPrevYear }: { rows: { schedule_date: string; maintenance_kind: string | null }[]; year: string; prevYear: boolean; onPrevYear: (v: boolean) => void }) {
   const [selected, setSelected] = useState<number | null>(null);
-  // Mês clicado vale até trocar o filtro (antes ficava por cima do período para sempre e o quadro "não mudava").
-  useEffect(() => { setSelected(null); }, [range.from, range.to]);
+  useEffect(() => { setSelected(null); }, [year]);
   const months = MONTHS.map((label, i) => {
     const entries = rows.filter((r) => r.schedule_date.startsWith(`${year}-${pad(i + 1)}`));
     return { label, total: entries.length, revision: entries.filter((r) => r.maintenance_kind === "revisao").length };
   });
   const max = Math.max(1, ...months.map((m) => m.total));
   const current = selected === null ? null : months[selected];
-  const inRange = rows.filter((r) => r.schedule_date >= range.from && r.schedule_date <= range.to);
-  const total = current?.total ?? inRange.length;
-  const revision = current?.revision ?? inRange.filter((r) => r.maintenance_kind === "revisao").length;
-  const inMonth = (i: number) => `${year}-${pad(i + 1)}` >= range.from.slice(0, 7) && `${year}-${pad(i + 1)}` <= range.to.slice(0, 7);
+  const total = current?.total ?? rows.length;
+  const revision = current?.revision ?? rows.filter((r) => r.maintenance_kind === "revisao").length;
   return <div className="flex h-full min-h-0 gap-3">
-    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-12 gap-1">{months.map((m, ci) => <Button variant="ghost" key={m.label} onClick={() => setSelected(selected === ci ? null : ci)} title={`${m.label}: ${m.total - m.revision} manutenções · ${m.revision} revisões`} className={cn("flex h-full min-h-0 min-w-0 flex-col gap-1 rounded-sm p-0", selected === ci ? "bg-muted" : selected === null && inMonth(ci) && "bg-muted/50")}>
-      <div className="grid min-h-0 w-full flex-1 grid-rows-6 gap-1 px-0.5">{Array.from({ length: 6 }, (_, i) => { const level = 5 - i, filled = Math.ceil(m.total / max * 6); return <span key={i} className={cn("ov-grow h-full w-full rounded-[4px]", level < filled ? "bg-foreground" : "border border-dashed border-border bg-muted/40")} style={{ animationDelay: `${ci * 45 + level * 40}ms` }} />; })}</div>
+    <div className="grid min-h-0 min-w-0 flex-1 grid-cols-12 gap-1">{months.map((m, ci) => <Button variant="ghost" key={m.label} onClick={() => setSelected(selected === ci ? null : ci)} title={`${m.label}: ${m.total - m.revision} manutenções · ${m.revision} revisões`} className={cn("flex h-full min-h-0 min-w-0 flex-col gap-1 rounded-sm p-0", selected === ci && "bg-muted")}>
+      <div className="grid min-h-0 w-full flex-1 grid-rows-6 gap-1 px-0.5">{Array.from({ length: 6 }, (_, i) => { const level = 5 - i, filled = Math.ceil(m.total / max * 6), rev = m.revision ? Math.max(1, Math.round((m.revision / m.total) * filled)) : 0; return <span key={i} className={cn("ov-grow h-full w-full rounded-[4px]", level < rev ? "bg-destructive" : level < filled ? "bg-foreground" : "border border-dashed border-border bg-muted/40")} style={{ animationDelay: `${ci * 45 + level * 40}ms` }} />; })}</div>
       <span className="text-center text-[11px] capitalize text-muted-foreground">{m.label.slice(0, 3)}</span>
     </Button>)}</div>
     <div className="flex w-28 shrink-0 flex-col gap-2 border-l border-border pl-3">
-      <p className="text-[11px] capitalize text-muted-foreground">{current?.label ?? rangeLabel}</p>
+      {/* Chave: ano atual (ligada) × ano anterior. */}
+      <button type="button" role="switch" aria-checked={!prevYear} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onPrevYear(!prevYear); }}
+        title={prevYear ? "Voltar para o ano atual" : "Ver o ano anterior"} className="flex items-center gap-1.5 text-[11px] text-muted-foreground hover:text-foreground">
+        <span className={cn("relative h-3.5 w-6 shrink-0 rounded-full transition-colors", prevYear ? "bg-muted-foreground/40" : "bg-foreground")}>
+          <span className={cn("absolute top-0.5 h-2.5 w-2.5 rounded-full bg-background transition-[left]", prevYear ? "left-0.5" : "left-3")} />
+        </span>
+        {prevYear ? year : "Ano atual"}
+      </button>
+      <p className="text-[11px] capitalize text-muted-foreground">{current?.label ?? `Ano de ${year}`}</p>
       <p className="text-2xl font-semibold tabular-nums"><CountUp value={total} /></p>
       <p className="text-[11px] text-muted-foreground">dias por veículo</p>
-      <div className="flex justify-between gap-1 text-[11px]"><span className="text-muted-foreground">Manutenção</span><CountUp value={total - revision} /></div>
-      <div className="flex justify-between gap-1 text-[11px]"><span className="text-muted-foreground">Revisão</span><CountUp value={revision} /></div>
+      <div className="flex items-center justify-between gap-1 text-[11px]"><span className="flex items-center gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-[2px] bg-foreground" />Manutenção</span><CountUp value={total - revision} /></div>
+      <div className="flex items-center justify-between gap-1 text-[11px]"><span className="flex items-center gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-[2px] bg-destructive" />Revisão</span><span className={cn(revision > 0 && "text-destructive")}><CountUp value={revision} /></span></div>
     </div>
   </div>;
 }
@@ -459,7 +482,7 @@ function FuelConsumption({ rows }: { rows: any[] }) {
           {vehicles.map((v, i) => (
             <div key={v.plate} className="ov-fade grid grid-cols-[5.5rem_minmax(0,1fr)_5.5rem_5rem] items-center gap-4 text-xs" style={{ animationDelay: `${i * 50}ms` }}>
               <span className="font-medium tabular-nums">{v.plate}</span>
-              <span className="h-1.5 overflow-hidden rounded-full bg-muted"><span className="ov-widen block h-full rounded-full bg-foreground/70" style={{ width: `${(v.liters / maxL) * 100}%`, animationDelay: `${i * 50}ms` }} /></span>
+              <span className="h-1.5 overflow-hidden rounded-full bg-muted"><span className="ov-widen block h-full rounded-full bg-destructive" style={{ width: `${(v.liters / maxL) * 100}%`, animationDelay: `${i * 50}ms` }} /></span>
               <span className="text-center tabular-nums">{n(v.liters)} l</span>
               <span className="text-center font-semibold tabular-nums" title={v.kml == null ? "Precisa de 2 notas com km no período" : undefined}>{v.kml == null ? "—" : `${n(v.kml, 1)} km/l`}</span>
             </div>
