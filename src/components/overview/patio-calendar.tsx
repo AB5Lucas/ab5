@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils";
 
 export type PatioDay = { key: string; label: string; title: string; value: number; names?: string[] };
 
-const WD = ["S", "T", "Q", "Q", "S", "S", "D"];
+/** Semana começando no domingo. */
+const WD = ["D", "S", "T", "Q", "Q", "S", "S"];
 
 function tone(v: number, max: number, dark?: boolean) {
   if (dark) {
@@ -26,7 +27,7 @@ export function PatioCalendar({ days, unit, total, workforce, dark, compact, big
   const todayKey = accent && unit === "day" ? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}` : null;
   const mut = dark ? "text-background/60" : "text-muted-foreground";
   const max = Math.max(1, ...days.map((d) => d.value));
-  const lead = unit === "day" && days[0] ? (new Date(`${days[0].key}T12:00:00`).getDay() + 6) % 7 : 0;
+  const lead = unit === "day" && days[0] ? new Date(`${days[0].key}T12:00:00`).getDay() : 0;
   const share = workforce ? total / workforce : 0;
   const withPeople = days.filter((d) => d.value > 0);
   const avg = withPeople.length ? Math.round(withPeople.reduce((a, d) => a + d.value, 0) / withPeople.length) : 0;
