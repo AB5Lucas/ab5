@@ -25,8 +25,8 @@ export function ResultBody({ billed, spent, margin, tax, mo, transport, material
         <div><p className="text-[11px] text-foreground">Margem</p><p className={cn("text-lg font-medium tabular-nums", margin < 0 && "text-destructive")}><CountUp value={brlK(margin)} /></p></div>
       </div>
       <div className="mt-3"><StackBar strong format={brlK} base={billed} parts={[
-        { label: "Impostos", value: tax, className: "bg-foreground" },
-        { label: "Mão de obra", value: mo, className: "bg-destructive" },
+        { label: "Impostos", value: tax, className: "bg-destructive" },
+        { label: "Mão de obra", value: mo, className: "bg-foreground" },
         { label: "Transporte", value: transport, className: "bg-foreground/60" },
         { label: "Materiais", value: materials, className: "bg-foreground/40" },
       ]} /></div>
