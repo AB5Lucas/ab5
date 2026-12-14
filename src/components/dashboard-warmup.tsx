@@ -43,7 +43,15 @@ export function DashboardWarmup() {
       { path: "/frota", ok: anyOf("/frota") },
       { path: "/andaimes", ok: anyOf("/andaimes") },
     ].filter((x) => x.ok).map((x) => x.path);
-    if (!list.length) return;
+    // Maquete 3D do Almoxarifado (three.js, ~130 KB comprimido): só baixa o código no ocioso, sem montar nada (WebGL
+    // não roda escondido). Ao clicar, a página não espera o download.
+    let idle3d = 0;
+    if (anyOf("/almoxarifado")) {
+      const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+      const load = () => { void import("@/components/almoxarifado/cd-model-3d").catch(() => {}); };
+      idle3d = window.setTimeout(() => { if (w.requestIdleCallback) w.requestIdleCallback(load, { timeout: 5000 }); else load(); }, START_MS + 4000);
+    }
+    if (!list.length) return () => clearTimeout(idle3d);
     let cancelled = false;
     let lastInput = Date.now();
     const onInput = () => { lastInput = Date.now(); };
@@ -89,7 +97,7 @@ export function DashboardWarmup() {
     };
     const first = setTimeout(() => void run(), START_MS);
     const again = setInterval(() => void run(), REPEAT_MS);
-    return () => { cancelled = true; clearTimeout(first); clearInterval(again); setCurrent(null); for (const ev of evs) window.removeEventListener(ev, onInput, { capture: true }); };
+    return () => { cancelled = true; clearTimeout(idle3d); clearTimeout(first); clearInterval(again); setCurrent(null); for (const ev of evs) window.removeEventListener(ev, onInput, { capture: true }); };
   }, [loading, roleLoading, role]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!current) return null;

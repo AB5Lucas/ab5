@@ -393,9 +393,19 @@ export default function CdModel3D({ selectedBox = null, onSelectBox, marks = [],
       if (ctl.update()) dirty = true;
       if (dirty) { renderer.render(scene, cam); dirty = false; }
     };
-    raf = requestAnimationFrame(loop);
+    // Shaders compilados antes do 1º desenho, em paralelo quando o navegador permite (KHR_parallel_shader_compile):
+    // antes o 1º render compilava tudo na thread principal e o giro de entrada engasgava. O giro começa depois disso.
+    let alive = true;
+    const start = () => {
+      if (!alive) return;
+      if (fly) { fly.t0 = performance.now() + 60; }
+      raf = requestAnimationFrame(loop);
+    };
+    const compiled = (renderer as THREE.WebGLRenderer & { compileAsync?: (s: THREE.Object3D, c: THREE.Camera) => Promise<unknown> }).compileAsync?.(scene, cam);
+    if (compiled) compiled.then(start, start); else start();
 
     return () => {
+      alive = false;
       cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); mo.disconnect(); ctl.removeEventListener("start", onStart); ctl.removeEventListener("change", invalidate); ctl.dispose();
       cv.removeEventListener("pointermove", onMove); cv.removeEventListener("pointerleave", onLeave); cv.removeEventListener("pointerdown", onDown); cv.removeEventListener("pointerup", onUp);
       for (const d of disposers) d(); renderer.dispose(); cv.remove(); api.current = null;
