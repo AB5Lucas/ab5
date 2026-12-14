@@ -144,6 +144,7 @@ export function DeadlineGauge({ parts, total }: { parts: { label: string; value:
   const dentro = parts[0]?.value ?? 0;
   const pct = total ? (dentro / total) * 100 : 0;
   const r = Math.max(10, Math.min(W / 2 - 8, H - 34)), cx = W / 2, cy = H - 26, sw = Math.max(10, r * 0.2);
+  const nw = Math.max(3.6, r * 0.045); // meia largura da base do ponteiro
   const pt = (a: number, rr: number) => `${cx + rr * Math.cos(a)} ${cy - rr * Math.sin(a)}`;
   let a0 = Math.PI;
   return (
@@ -160,9 +161,11 @@ export function DeadlineGauge({ parts, total }: { parts: { label: string; value:
             return <path key={p.label} d={d} fill="none" stroke={p.fill} strokeWidth={sw} className="andam-fade" style={{ ["--at" as string]: `${i * 0.12}s` }}><title>{`${p.label}: ${p.value}`}</title></path>;
           })}
           <g className="esteira-needle" style={{ transform: `rotate(${(pct / 100) * 180}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
-            <line x1={cx} y1={cy} x2={cx - r * 0.82} y2={cy} stroke="var(--foreground)" strokeWidth={2.5} strokeLinecap="round" />
+            {/* Ponteiro afilado (mesmo desenho do Financeiro): base larga no cubo, ponta fina. */}
+            <path d={`M ${cx} ${cy - nw} Q ${cx - r * 0.45} ${cy - nw / 3} ${cx - r * 0.8} ${cy} Q ${cx - r * 0.45} ${cy + nw / 3} ${cx} ${cy + nw} Z`} fill="var(--foreground)" />
           </g>
-          <circle cx={cx} cy={cy} r={5} fill="var(--foreground)" />
+          <circle cx={cx} cy={cy} r={nw * 2} fill="var(--foreground)" />
+          <circle cx={cx} cy={cy} r={nw * 0.75} fill="var(--card)" />
           <text x={cx} y={cy + 22} textAnchor="middle" fontSize={11} fill="var(--muted-foreground)">
             <tspan className="font-display" fontWeight={600} fontSize={20} fill="var(--foreground)">{Math.round(pct)}%</tspan> dentro do prazo · {total} {total === 1 ? "aberta" : "abertas"}
           </text>
@@ -216,7 +219,7 @@ export function LinkTreemap({ rows, to, unit, footer }: { rows: { label: string;
             <Link key={r.label} to={to as never} onMouseEnter={() => setHover(r.i)} title={`${r.label}: ${r.value} ${u(r.value)} · ${total ? Math.round((r.value / total) * 100) : 0}%`}
               className={cn("ov-fade absolute flex flex-col justify-between overflow-hidden rounded-lg p-2 transition-opacity duration-300", darkTile ? "text-background" : "text-foreground", hover != null && hover !== r.i && "opacity-45")}
               style={{ left: r.x + 1.5, top: r.y + 1.5, width: Math.max(0, r.w - 3), height: Math.max(0, r.h - 3), animationDelay: `${r.i * 70}ms`, background: TONE(tone) }}>
-              {mid && <span className={cn("font-display font-semibold leading-none tabular-nums", big ? "text-xl" : "text-sm")}>{r.value}</span>}
+              {mid && <span className={cn("font-display font-semibold leading-none tabular-nums", big ? "text-xl" : "text-sm", r.i === 0 && "text-destructive")}>{r.value}</span>}
               {/* V6 (14/12): nome em até 2 linhas, sem reticências; se não cabe nem assim, só o número (nome no mouse). */}
               {big && labelFits(r.label, r.w - 12) && <span className="line-clamp-2 text-[11px] leading-tight">{r.label.replace(/\//g, "/\u200b")}</span>}
             </Link>
@@ -267,8 +270,8 @@ export function ParetoColumns({ rows, format, max: maxCols = 9, footer }: { rows
           <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" aria-hidden>
             {[0.5, 0.8].map((f) => <line key={f} x1={0} x2={W} y1={yOf(f)} y2={yOf(f)} stroke="var(--border)" strokeDasharray="3 3" />)}
             {[0.5, 0.8].map((f) => <text key={`t${f}`} x={W - 2} y={yOf(f) - 3} textAnchor="end" fontSize={9.5} fill="var(--muted-foreground)">{f * 100}%</text>)}
-            <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="var(--muted-foreground)" strokeWidth={1.6} strokeDasharray="4 3" className="andam-fade" style={{ ["--at" as string]: "0.6s" }} />
-            {pts.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={hover === i ? 4 : 2.8} fill="var(--card)" stroke="var(--muted-foreground)" strokeWidth={1.5} className="andam-fade" style={{ ["--at" as string]: `${0.6 + i * 0.05}s` }} />)}
+            <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="var(--destructive)" strokeWidth={1.6} strokeDasharray="4 3" className="andam-fade" style={{ ["--at" as string]: "0.6s" }} />
+            {pts.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={hover === i ? 4 : 2.8} fill="var(--card)" stroke="var(--destructive)" strokeWidth={1.5} className="andam-fade" style={{ ["--at" as string]: `${0.6 + i * 0.05}s` }} />)}
           </svg>
         )}
       </div>

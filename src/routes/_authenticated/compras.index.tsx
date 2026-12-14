@@ -189,13 +189,13 @@ function Overview({ reportOk }: { reportOk: boolean }) {
                 <DeadlineGauge total={d.deadline.total} parts={[
                   { label: "Dentro do prazo", value: d.deadline.dentro, fill: GAUGE_FILLS.solid },
                   { label: "No limite", value: d.deadline.limite, fill: GAUGE_FILLS.mid },
-                  { label: "Fora do prazo", value: d.deadline.fora, fill: GAUGE_FILLS.hatch },
+                  { label: "Fora do prazo", value: d.deadline.fora, fill: "var(--destructive)" },
                   { label: "Sem prazo", value: d.deadline.sem, fill: GAUGE_FILLS.light },
                 ]} />
                 <div className="flex flex-wrap justify-center gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
                   <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-[2px] bg-foreground" />Dentro {d.deadline.dentro}</span>
                   <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-[2px] bg-foreground/40" />No limite {d.deadline.limite}</span>
-                  <span className={cn("flex items-center gap-1", d.deadline.fora > 0 && "font-medium text-destructive")}><i className="cost-hatch h-2 w-2 rounded-[2px]" />Fora {d.deadline.fora}</span>
+                  <span className={cn("flex items-center gap-1", d.deadline.fora > 0 && "font-medium text-destructive")}><i className="h-2 w-2 rounded-[2px] bg-destructive" />Fora {d.deadline.fora}</span>
                   <span className="flex items-center gap-1"><i className="h-2 w-2 rounded-[2px] bg-muted" />Sem prazo {d.deadline.sem}</span>
                 </div>
               </OverviewCard>
@@ -205,7 +205,7 @@ function Overview({ reportOk }: { reportOk: boolean }) {
                 <div className="flex flex-wrap items-baseline gap-x-2">
                   <span className="font-display text-3xl font-semibold tabular-nums">{days(d.lead.avg)}</span>
                   <span className="text-xs text-muted-foreground">{d.lead.avg == null ? "nenhuma compra no período" : `dia${d.lead.avg === 1 ? "" : "s"} em média · ${d.lead.n} SC${d.lead.n === 1 ? "" : "s"}`}</span>
-                  {d.lead.emergency != null && <span className="rounded-full bg-muted px-1.5 py-0.5 text-[11px]">{days(d.lead.emergency)} dia nas emergências</span>}
+                  {d.lead.emergency != null && <span className="rounded-full bg-destructive px-1.5 py-0.5 text-[11px] text-white">{days(d.lead.emergency)} dia nas emergências</span>}
                 </div>
                 <LineArea className="mt-auto" height="h-16" data={d.lead.months.map((m) => ({ label: m.label, a: m.avg ?? 0, tip: `${m.label}: ${m.n} compra${m.n === 1 ? "" : "s"}` }))}
                   format={(x) => `${days(x.a)} dia(s) em média`} />
@@ -216,7 +216,7 @@ function Overview({ reportOk }: { reportOk: boolean }) {
                 <PartsDonut className="h-[clamp(96px,17vh,150px)] w-[clamp(96px,17vh,150px)]" center={d.budget.pct == null ? "—" : `${Math.round(d.budget.pct)}%`} sub="na verba" parts={[
                   { label: "Dentro da verba", value: d.budget.abaixo, fill: DONUT_FILLS.solid },
                   { label: "No limite da verba", value: d.budget.igual, fill: DONUT_FILLS.mid },
-                  { label: "Acima da verba", value: d.budget.acima, fill: DONUT_FILLS.hatch },
+                  { label: "Acima da verba", value: d.budget.acima, fill: "var(--destructive)" },
                 ]} />
                 <div className="flex min-w-0 flex-col gap-2">
                   <div className="grid grid-cols-2 gap-x-3 gap-y-1">
@@ -228,7 +228,7 @@ function Overview({ reportOk }: { reportOk: boolean }) {
                     <b className={cn("tabular-nums", d.budget.spent > d.budget.budget && "text-destructive")}>{brlK(Math.abs(d.budget.budget - d.budget.spent))}</b>
                   </div>
                   <div className="grid gap-0.5 text-[11px]">
-                    {[["Dentro da verba", d.budget.abaixo, "bg-foreground"], ["No limite", d.budget.igual, "bg-foreground/40"], ["Acima da verba", d.budget.acima, "cost-hatch"]].map(([l, v, c]) => (
+                    {[["Dentro da verba", d.budget.abaixo, "bg-foreground"], ["No limite", d.budget.igual, "bg-foreground/40"], ["Acima da verba", d.budget.acima, "bg-destructive"]].map(([l, v, c]) => (
                       <div key={l as string} className={cn("flex items-center gap-1.5", l === "Acima da verba" && Number(v) > 0 && "font-medium text-destructive")}>
                         <i className={cn("h-2 w-2 shrink-0 rounded-[2px]", c as string)} /><span className="flex-1 truncate">{l}</span><span className="tabular-nums">{v} {Number(v) === 1 ? "item" : "itens"}</span>
                       </div>
@@ -246,10 +246,10 @@ function Overview({ reportOk }: { reportOk: boolean }) {
               <PurchaseBelt
                 stages={[
                   { label: "Solicitação", value: d.stages.created, sub: `SCs abertas ${r.label}`, chips: d.stages.drafts ? [{ text: `${d.stages.drafts} rascunho${d.stages.drafts > 1 ? "s" : ""}` }] : [], to: "/compras/solicitacoes", linkLabel: "Abrir Solicitações" },
-                  { label: "Validação", value: d.stages.validating, sub: "com o validador", chips: d.stages.oldestVal > 0 ? [{ text: `mais antiga há ${d.stages.oldestVal} dia${d.stages.oldestVal > 1 ? "s" : ""}`, hot: d.stages.oldestVal >= 3 }] : [], to: "/compras/aprovacao", linkLabel: "Abrir Validação" },
-                  { label: "Cotação", value: d.stages.quoting, sub: "no comprador", chips: [...(d.stages.quotes ? [{ text: `${d.stages.quotes} cotaç${d.stages.quotes > 1 ? "ões" : "ão"}` }] : []), ...(d.stages.noQuote ? [{ text: `${d.stages.noQuote} sem cotação` }] : [])], to: "/compras/comprador", linkLabel: "Abrir Comprador" },
+                  { label: "Validação", value: d.stages.validating, sub: "com o validador", chips: d.stages.oldestVal > 0 ? [{ text: `mais antiga há ${d.stages.oldestVal} dia${d.stages.oldestVal > 1 ? "s" : ""}`, hot: true }] : [], to: "/compras/aprovacao", linkLabel: "Abrir Validação" },
+                  { label: "Cotação", value: d.stages.quoting, sub: "no comprador", chips: [...(d.stages.quotes ? [{ text: `${d.stages.quotes} cotaç${d.stages.quotes > 1 ? "ões" : "ão"}` }] : []), ...(d.stages.noQuote ? [{ text: `${d.stages.noQuote} sem cotação`, hot: true }] : [])], to: "/compras/comprador", linkLabel: "Abrir Comprador" },
                   { label: "Aprovação", value: d.stages.approving, sub: "no Aprovador", chips: d.stages.approvingDue ? [{ text: `${d.stages.approvingDue} no prazo de hoje`, hot: true }] : [], to: "/compras/aprovacao-compra", linkLabel: "Abrir Aprovador" },
-                  { label: "Compra", value: d.stages.bought, sub: `compradas ${r.label}`, chips: [...(d.stages.waitingBuy ? [{ text: `${d.stages.waitingBuy} aprovada${d.stages.waitingBuy > 1 ? "s" : ""} a comprar` }] : []), ...(d.stages.partial ? [{ text: `${d.stages.partial} parcia${d.stages.partial > 1 ? "is" : "l"}` }] : [])], to: "/compras/comprador", linkLabel: "Abrir Comprador" },
+                  { label: "Compra", value: d.stages.bought, sub: `compradas ${r.label}`, chips: [...(d.stages.waitingBuy ? [{ text: `${d.stages.waitingBuy} aprovada${d.stages.waitingBuy > 1 ? "s" : ""} a comprar`, hot: true }] : []), ...(d.stages.partial ? [{ text: `${d.stages.partial} parcia${d.stages.partial > 1 ? "is" : "l"}`, hot: true }] : [])], to: "/compras/comprador", linkLabel: "Abrir Comprador" },
                 ]}
                 cart={{ label: "No carrinho", value: brlK(d.value), sub: `comprados ${r.label}`, chips: d.budget.pct != null ? [{ text: `${Math.round(d.budget.pct)}% na verba` }] : [], to: reportOk ? "/obras/compras" : "/compras/comprador", linkLabel: reportOk ? "Abrir Relatório" : "Abrir Comprador" }}
               />

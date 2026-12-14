@@ -39,9 +39,9 @@ async function loadPeriod(from: string, to: string): Promise<PeriodData> {
 }
 const periodKey = (from: string, to: string) => ["overview", "atividades-period", from, to];
 const EXP_SERIES: LineSeries[] = [
-  { key: "mo", label: "Mão de obra", stroke: "stroke-destructive", width: 2, area: true, color: "var(--destructive)" },
+  { key: "mo", label: "Mão de obra", stroke: "stroke-foreground", width: 2, area: true },
   { key: "tr", label: "Transporte", stroke: "stroke-muted-foreground", dash: "3 2" },
-  { key: "mat", label: "Materiais + ferramentas", stroke: "stroke-foreground/45", width: 1.5 },
+  { key: "mat", label: "Materiais + ferramentas", stroke: "stroke-destructive", width: 1.5 },
 ];
 
 export const Route = createFileRoute("/_authenticated/atividades")({
@@ -378,9 +378,9 @@ function HubOverview() {
                     <>
                       <Big value={brl(t.mo + t.tr + t.mat)} />
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-muted-foreground">
-                        <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-destructive" />MO {brl(t.mo)}</span>
+                        <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-foreground" />MO {brl(t.mo)}</span>
                         <span className="flex items-center gap-1"><span className="h-0 w-3 border-t border-dashed border-muted-foreground" />Transporte {brl(t.tr)}</span>
-                        <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-foreground/45" />Mat. + ferr. {brl(t.mat)}</span>
+                        <span className="flex items-center gap-1"><span className="h-0.5 w-3 bg-destructive" />Mat. + ferr. {brl(t.mat)}</span>
                       </div>
                       <MultiLine className="mt-1" height="h-16" data={d.expenses} series={EXP_SERIES} format={brl} />
                     </>

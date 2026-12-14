@@ -329,3 +329,15 @@
   - Horas: as normais em preto (`HourBar`) e as extras em vermelho.
   - Resultado do período: todo o texto em branco, incluindo Despesas, rótulos e % da barra (`StackBar strong`); MO em vermelho e Impostos em branco na barra.
   - Roda de meses (`MonthWheel`): fatias com cantos arredondados (encolhem `RND` e ganham contorno da mesma cor com junção redonda).
+- 2026-12-14 — Medidores sem "vareta":
+  - Fluxo de caixa (`BandGauge`): ponteiro afilado e cubo vazado (anel com miolo na cor do quadro), mais um arco fino de 0 até o valor por dentro das marcas. Tudo fica vermelho abaixo da meta.
+  - Controle de prazo (`DeadlineGauge`): mesmo ponteiro e cubo, com espessura proporcional ao raio (`nw`).
+  - Roda de meses: texto em 9px para caber nas fatias arredondadas.
+- 2026-12-14 — Atividades: em Despesas, a MO voltou ao preto e Materiais + ferramentas ficaram em vermelho.
+- 2026-12-14 — Compras (dashboard): destaques em vermelho a pedido do usuário.
+  - Controle de prazo: "Fora do prazo" no medidor e na legenda.
+  - Tempo até a compra: o balão das emergências.
+  - Verba × comprado: "Acima da verba" na rosca e na legenda.
+  - Esteira: as tags negativas ficam `hot` (sem cotação, mais antiga na validação, aprovadas a comprar, parciais e no prazo de hoje).
+  - SCs por categoria: o número do maior bloco.
+  - Compras lançadas por cliente: a linha tracejada do acumulado e os pontos.

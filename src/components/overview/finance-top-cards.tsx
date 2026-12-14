@@ -188,10 +188,17 @@ export function BandGauge({ pct, alert }: { pct: number | null; alert?: boolean 
         {GAUGE_BANDS.map((b, i) => <path key={b.label} d={arc(b.from + 1.6, b.to - 1.6)} pathLength={1} fill="none" strokeWidth="11" strokeLinecap="round" className={cn("ov-draw", b.stroke)} style={{ animationDelay: `${i * 140}ms` }} />)}
         {Array.from({ length: 26 }, (_, i) => i * 2).map((t) => { const [x1, y1] = pt(t, r - 11), [x2, y2] = pt(t, r - (t % 10 ? 14 : 17)); return <line key={t} x1={x1} y1={y1} x2={x2} y2={y2} className="stroke-foreground/30" strokeWidth={t % 10 ? 0.6 : 1} />; })}
         {[0, 10, MARGIN_GOAL, 35, GAUGE_MAX].map((t) => { const [x, y] = pt(t, r + 12); return <text key={t} x={x} y={y + 2} textAnchor="middle" className="fill-muted-foreground text-[7.5px]">{t}%</text>; })}
+        {/* Arco do valor (de 0 até o %), por dentro das marcas, na cor do ponteiro. */}
+        {v > 0 && (() => { const ri = r - 24, e = Math.max(0.5, Math.min(GAUGE_MAX, v)); const [x1, y1] = pt(0, ri), [x2, y2] = pt(e, ri);
+          return <path d={`M ${x1} ${y1} A ${ri} ${ri} 0 0 1 ${x2} ${y2}`} pathLength={1} fill="none" strokeWidth="3" strokeLinecap="round" className={cn("ov-draw", low ? "stroke-destructive" : "stroke-foreground/70")} />; })()}
         <g className="gauge-needle" style={{ transform: `rotate(${ang}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
-          <line x1={cx} y1={cy} x2={cx} y2={cy - r + 6} className={low ? "stroke-destructive" : "stroke-foreground"} strokeWidth="2" strokeLinecap="round" />
+          {/* Ponteiro afilado: base larga no cubo, ponta fina chegando às marcas. */}
+          <path d={`M ${cx - 3.6} ${cy} Q ${cx - 1.2} ${cy - r * 0.55} ${cx} ${cy - r + 14} Q ${cx + 1.2} ${cy - r * 0.55} ${cx + 3.6} ${cy} Z`}
+            className={low ? "fill-destructive" : "fill-foreground"} />
         </g>
-        <circle cx={cx} cy={cy} r="5.5" className={cn("fill-background", low ? "stroke-destructive" : "stroke-foreground")} strokeWidth="2" />
+        {/* Cubo: anel na cor do ponteiro e miolo vazado. */}
+        <circle cx={cx} cy={cy} r="7" className={low ? "fill-destructive" : "fill-foreground"} />
+        <circle cx={cx} cy={cy} r="2.6" className="fill-card" />
       </svg>
     </div>
   );
