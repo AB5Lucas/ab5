@@ -1,9 +1,23 @@
 /*
- * Monta src/assets/ab5-hub-splash.svg: o logo AB5 vira a palavra HUB (SMIL, viewBox 200).
+ * Monta src/assets/ab5-hub-splash.html: o logo AB5 vira a palavra HUB.
+ *
+ * Só animação CSS de transform e opacity, que o navegador roda no compositor (fora da thread principal):
+ * a abertura continua fluida enquanto o app carrega JavaScript, dados e gráficos por baixo.
+ * (A versão anterior animava o "d" dos caminhos em SMIL, que roda na thread principal e travava
+ * no primeiro acesso aos dashboards.)
+ *
+ * Camadas, de baixo para cima, num quadro 200×200:
+ *   1. A (com os vãos na cor do fundo) e uma cortina na cor do fundo que desliza para a direita (entrada do A)
+ *   2. semicírculo vermelho, scaleX 0→1 a partir da borda reta
+ *   3. quadrado do 5, opacidade e translateY
+ *   4. a transformação A→H, R→U, X→B em quadros pré-calculados (flubber), cada um opaco (com o fundo),
+ *      entrando por opacidade sobre o anterior: a fusão entre quadros vizinhos deixa o movimento contínuo.
+ *      Os furos (vãos do A, o 5, os furos do B) entram em cada quadro com a opacidade daquele instante.
+ *
  * Entradas: JSON de vectorize.py (A, Ah, R, X, X5) e de letters.py (H, U, B, Bc).
  * flubber fica fora do app: instale num diretório à parte e aponte NODE_PATH para ele.
  *   npm i --prefix /tmp/flub flubber@0.4.2
- *   NODE_PATH=/tmp/flub/node_modules node scripts/brand/build-splash.cjs logo.json letters.json src/assets/ab5-hub-splash.svg
+ *   NODE_PATH=/tmp/flub/node_modules node scripts/brand/build-splash.cjs logo.json letters.json src/assets/ab5-hub-splash.html
  */
 const fs = require("fs");
 const { interpolate } = require("flubber");
@@ -12,45 +26,113 @@ const [logoFile, lettersFile, outFile] = process.argv.slice(2);
 const L = JSON.parse(fs.readFileSync(logoFile, "utf8"));
 const W = JSON.parse(fs.readFileSync(lettersFile, "utf8"));
 
-const N = 13; // quadros-chave
+const T0 = 1.75, DUR = 1.1;          // transformação: início e duração (s)
+const N = 31;                        // quadros da transformação (~27 por segundo, fundidos dois a dois)
+const D = DUR / (N - 1);             // intervalo entre quadros
+const SEG = 2.5;                     // maxSegmentLength do flubber
+const EASE = "cubic-bezier(0.22,1,0.36,1)";
+
 const inOutCubic = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
-const r1 = (v) => {
-  const s = (Math.round(v * 10) / 10).toFixed(1).replace(/\.0$/, "");
-  return s === "-0" ? "0" : s;
-};
-const ringToD = (ring) => "M" + ring.map(([x, y]) => `${r1(x)} ${r1(y)}`).join("L") + "Z";
-const round1 = (d) => d.replace(/-?\d*\.?\d+(e-?\d+)?/g, (n) => r1(Number(n)));
+const clamp01 = (v) => Math.max(0, Math.min(1, v));
+const s3 = (v) => +v.toFixed(3);
 
-const keyTimes = Array.from({ length: N }, (_, i) => +(i / (N - 1)).toFixed(4)).join(";");
-
-function morph(from, to) {
-  // string:false para todos os quadros terem a mesma estrutura (o flubber devolve o texto
-  // original nas pontas quando string:true, e o SMIL só interpola caminhos iguais).
-  const f = interpolate(from, to, { maxSegmentLength: 2.5, string: false });
-  const frames = Array.from({ length: N }, (_, i) => ringToD(f(inOutCubic(i / (N - 1)))));
-  return {
-    d0: frames[0],
-    anim: `<animate attributeName="d" begin="1.75s" dur="1.1s" fill="freeze" keyTimes="${keyTimes}" values="${frames.join(";")}"/>`,
-  };
+// Número em décimos → texto curto ("12" → "1.2", "-3" → "-.3", "40" → "4").
+function tenth(n) {
+  if (n === 0) return "0";
+  const neg = n < 0, a = Math.abs(n);
+  let s = a % 10 === 0 ? String(a / 10) : (a / 10).toFixed(1);
+  if (s.startsWith("0.")) s = s.slice(1);
+  return (neg ? "-" : "") + s;
 }
+// Polígono → caminho relativo; arredonda o absoluto antes, então o erro não acumula.
+function ringToD(ring) {
+  let out = "", px = 0, py = 0, first = true;
+  for (const [x, y] of ring) {
+    const X = Math.round(x * 10), Y = Math.round(y * 10);
+    if (first) { out = `M${tenth(X)} ${tenth(Y)}l`; first = false; }
+    else if (X !== px || Y !== py) {
+      for (const v of [X - px, Y - py]) {
+        const t = tenth(v);
+        out += out.endsWith("l") || t.startsWith("-") ? t : " " + t;
+      }
+    }
+    px = X; py = Y;
+  }
+  return out + "z";
+}
+const round1 = (d) => d.replace(/-?\d*\.?\d+(e-?\d+)?/g, (n) => tenth(Math.round(Number(n) * 10)));
 
-// Borda reta do semicírculo vermelho: o menor x da caixa do traço.
-const RX = r1(L.bbox.R[0]);
-const ease = 'calcMode="spline" keyTimes="0;1" keySplines="0.22 1 0.36 1"';
+const morphs = [
+  { from: L.A, to: W.H, fill: "var(--splash-ink)" },
+  { from: L.R, to: W.U, fill: "var(--splash-red)", stroke: true },
+  { from: L.X, to: W.B, fill: "var(--splash-ink)" },
+].map((m) => ({ ...m, f: interpolate(m.from, m.to, { maxSegmentLength: SEG, string: false }) }));
 
-const a = morph(L.A, W.H);
-const r = morph(L.R, W.U);
-const x = morph(L.X, W.B);
+// Quadros: instante t_k = T0 + k·D, progresso com inOutCubic.
+const frames = Array.from({ length: N }, (_, k) => {
+  const p = inOutCubic(k / (N - 1));
+  return { t: T0 + k * D, rings: morphs.map((m) => m.f(p)) };
+});
 
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="AB5 HUB">
-<defs><clipPath id="ab5s-clip"><rect x="0" y="0" width="0" height="200"><animate attributeName="width" begin="0.15s" dur="0.8s" from="0" to="200" fill="freeze" ${ease}/></rect></clipPath></defs>
-<path clip-path="url(#ab5s-clip)" fill="var(--splash-ink)" d="${a.d0}">${a.anim}</path>
-<path clip-path="url(#ab5s-clip)" fill="var(--splash-bg)" d="${round1(L.Ah)}"><animate attributeName="opacity" begin="1.75s" dur="0.4s" from="1" to="0" fill="freeze"/></path>
-<g transform="translate(${RX} 0)"><g transform="scale(0 1)"><animateTransform attributeName="transform" type="scale" begin="0.55s" dur="0.5s" from="0 1" to="1 1" fill="freeze" ${ease}/><g transform="translate(-${RX} 0)"><path fill="var(--splash-red)" stroke="var(--splash-red)" stroke-width="0.8" stroke-linejoin="round" d="${r.d0}">${r.anim}</path></g></g></g>
-<g opacity="0" transform="translate(0 6)"><animate attributeName="opacity" begin="0.85s" dur="0.4s" from="0" to="1" fill="freeze" ${ease}/><animateTransform attributeName="transform" type="translate" begin="0.85s" dur="0.4s" from="0 6" to="0 0" fill="freeze" ${ease}/><path fill="var(--splash-ink)" d="${x.d0}">${x.anim}</path><path fill="var(--splash-bg)" d="${round1(L.X5)}"><animate attributeName="opacity" begin="1.75s" dur="0.4s" from="1" to="0" fill="freeze"/></path></g>
-<path fill="var(--splash-bg)" opacity="0" d="${round1(W.Bc)}"><animate attributeName="opacity" begin="2.52s" dur="0.33s" from="0" to="1" fill="freeze"/></path>
-</svg>
-`;
-fs.writeFileSync(outFile, svg);
-const gz = require("zlib").gzipSync(svg).length;
-console.log(`${outFile}: ${svg.length} bytes, gzip ${gz}`);
+// Caixa que contém todos os quadros (as camadas dos quadros ocupam só ela: menos memória de GPU).
+let bx0 = 1e9, by0 = 1e9, bx1 = -1e9, by1 = -1e9;
+for (const fr of frames) for (const ring of fr.rings) for (const [x, y] of ring) {
+  bx0 = Math.min(bx0, x); by0 = Math.min(by0, y); bx1 = Math.max(bx1, x); by1 = Math.max(by1, y);
+}
+bx0 = Math.floor(bx0 - 2); by0 = Math.floor(by0 - 2); bx1 = Math.ceil(bx1 + 2); by1 = Math.ceil(by1 + 2);
+const bw = bx1 - bx0, bh = by1 - by0;
+const pct = (v) => `${s3((v / 200) * 100)}%`;
+const frameBox = `left:${pct(bx0)};top:${pct(by0)};width:${pct(bw)};height:${pct(bh)}`;
+
+// Borda reta do semicírculo vermelho = menor x da caixa do traço.
+const RX = L.bbox.R[0];
+const BG = "var(--splash-bg)";
+const redAttrs = `fill="var(--splash-red)" stroke="var(--splash-red)" stroke-width="0.8" stroke-linejoin="round"`;
+
+const base0 = frames[0].rings.map(ringToD);
+const hole = (id, op) => (op <= 0.001 ? "" : `<use href="#${id}"${op < 0.999 ? ` opacity="${s3(op)}"` : ""}/>`);
+
+const frameSvgs = frames.map((fr, k) => {
+  const [a, r, x] = fr.rings.map(ringToD);
+  const out = 1 - clamp01((fr.t - T0) / 0.4);          // vãos do A e o 5 somem em 0,4 s
+  const bc = clamp01((fr.t - 2.52) / 0.33);            // furos do B entram de 2,52 a 2,85 s
+  const last = k === N - 1;
+  const delay = last ? T0 + (N - 2) * D : T0 + (k - 1) * D;
+  return `<svg class="ab5s-f${last ? " ab5s-last" : ""}" viewBox="${bx0} ${by0} ${bw} ${bh}" style="${frameBox};animation-delay:${s3(delay)}s">`
+    + `<rect x="${bx0}" y="${by0}" width="${bw}" height="${bh}" fill="${BG}"/>`
+    + `<path fill="var(--splash-ink)" d="${a}"/>${hole("ab5s-ah", out)}`
+    + `<path fill="var(--splash-ink)" d="${x}"/>${hole("ab5s-5", out)}${hole("ab5s-bc", bc)}`
+    + `<path ${redAttrs} d="${r}"/></svg>`;
+});
+
+const css = `.ab5s{position:relative;width:min(56vw,420px);height:min(56vw,420px);overflow:hidden}`
+  + `.ab5s>svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}`
+  + `.ab5s>.ab5s-defs{width:0;height:0}`
+  + `.ab5s-cover{position:absolute;inset:0;background:${BG};animation:ab5s-rev .8s ${EASE} .15s both}`
+  + `@keyframes ab5s-rev{from{transform:translateX(0)}to{transform:translateX(100%)}}`
+  + `.ab5s>.ab5s-r{transform-origin:${pct(RX)} 50%;animation:ab5s-sx .5s ${EASE} .55s both}`
+  + `@keyframes ab5s-sx{from{transform:scaleX(0)}to{transform:scaleX(1)}}`
+  + `.ab5s>.ab5s-x{animation:ab5s-up .4s ${EASE} .85s both}`
+  + `@keyframes ab5s-up{from{opacity:0;transform:translateY(3%)}to{opacity:1;transform:translateY(0)}}`
+  + `.ab5s>.ab5s-f{opacity:0;animation:ab5s-fr ${s3(3 * D)}s linear backwards}`
+  + `@keyframes ab5s-fr{0%{opacity:0}33.333%{opacity:1}100%{opacity:1}}`
+  + `.ab5s>.ab5s-last{animation:ab5s-in ${s3(D)}s linear both}`
+  + `@keyframes ab5s-in{from{opacity:0}to{opacity:1}}`
+  // Movimento reduzido: só o quadro final, parado.
+  + `@media (prefers-reduced-motion:reduce){.ab5s>*{animation:none!important;opacity:0}.ab5s>.ab5s-last{opacity:1}}`;
+
+const html = `<style>${css}</style><div class="ab5s" role="img" aria-label="AB5 HUB">`
+  + `<svg class="ab5s-defs" aria-hidden="true"><defs>`
+  + `<path id="ab5s-ah" fill="${BG}" d="${round1(L.Ah)}"/>`
+  + `<path id="ab5s-5" fill="${BG}" d="${round1(L.X5)}"/>`
+  + `<path id="ab5s-bc" fill="${BG}" d="${round1(W.Bc)}"/></defs></svg>`
+  + `<svg viewBox="0 0 200 200"><path fill="var(--splash-ink)" d="${base0[0]}"/><use href="#ab5s-ah"/></svg>`
+  + `<div class="ab5s-cover"></div>`
+  + `<svg class="ab5s-r" viewBox="0 0 200 200"><path ${redAttrs} d="${base0[1]}"/></svg>`
+  + `<svg class="ab5s-x" viewBox="0 0 200 200"><path fill="var(--splash-ink)" d="${base0[2]}"/><use href="#ab5s-5"/></svg>`
+  + frameSvgs.join("")
+  + `</div>\n`;
+
+fs.writeFileSync(outFile, html);
+const gz = require("zlib").gzipSync(html).length;
+console.log(`${outFile}: ${html.length} bytes, gzip ${gz}, ${N} quadros, caixa ${bx0} ${by0} ${bw}×${bh}`);

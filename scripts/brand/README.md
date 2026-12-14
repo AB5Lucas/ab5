@@ -13,8 +13,8 @@ curl -o $D/BarlowCondensed-SemiBold.ttf https://raw.githubusercontent.com/google
 # 2. vetoriza o logo (A, Ah, R, X, X5) e gera as letras (H, U, B, Bc)
 python3 scripts/brand/vectorize.py $D/ab5-logo.png $D/logo.json
 python3 scripts/brand/letters.py $D/BarlowCondensed-SemiBold.ttf $D/logo.json $D/letters.json
-# 3. SVG animado e ícones
-NODE_PATH=/tmp/flub/node_modules node scripts/brand/build-splash.cjs $D/logo.json $D/letters.json src/assets/ab5-hub-splash.svg
+# 3. abertura (HTML com SVGs e animação CSS) e ícones
+NODE_PATH=/tmp/flub/node_modules node scripts/brand/build-splash.cjs $D/logo.json $D/letters.json src/assets/ab5-hub-splash.html
 NODE_PATH=$(npm root -g) node scripts/brand/build-icons.cjs $D/letters.json
 ```
 

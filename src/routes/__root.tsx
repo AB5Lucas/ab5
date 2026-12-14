@@ -16,7 +16,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Toaster } from "@/components/ui/sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { THEME_BOOT_SCRIPT } from "@/components/nav/theme-toggle";
-import splashSvg from "@/assets/ab5-hub-splash.svg?raw";
+import splashHtml from "@/assets/ab5-hub-splash.html?raw";
 import { createPreloadRecoveryHandler } from "@/lib/route-preload-recovery";
 import { deferAuthRefresh } from "@/lib/login-request";
 
@@ -133,13 +133,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 /* Estilo crítico da abertura: vem antes do CSS do app, então a primeira pintura já é a abertura no tema certo
  * (nunca tela branca). Enquanto a abertura está na tela, html/body usam o fundo dela; quando ela sai,
  * <html data-booted> devolve o fundo ao CSS do app (--background). */
-const SPLASH_CSS = `:root{--splash-bg:#f6f6f4;--splash-ink:#141414;--splash-red:#f5121f}:root.dark{--splash-bg:#0a0a0a;--splash-ink:#ededed;--splash-red:#f5121f}html:not([data-booted]),html:not([data-booted]) body{background:var(--splash-bg)}#ab5-splash{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:var(--splash-bg);transition:opacity 300ms cubic-bezier(0.22,1,0.36,1)}#ab5-splash svg{width:min(56vw,420px);height:min(56vw,420px)}#ab5-splash.leaving{opacity:0;pointer-events:none}`;
-
-/* Com movimento reduzido, a abertura já nasce no quadro final (roda antes do JS do app). */
-const SPLASH_REDUCED = `<script>try{if(matchMedia("(prefers-reduced-motion: reduce)").matches){var s=document.currentScript.previousElementSibling;s.pauseAnimations();s.setCurrentTime(10)}}catch(e){}</script>`;
+const SPLASH_CSS = `:root{--splash-bg:#f6f6f4;--splash-ink:#141414;--splash-red:#f5121f}:root.dark{--splash-bg:#0a0a0a;--splash-ink:#ededed;--splash-red:#f5121f}html:not([data-booted]),html:not([data-booted]) body{background:var(--splash-bg)}#ab5-splash{position:fixed;inset:0;z-index:2147483647;display:grid;place-items:center;background:var(--splash-bg);transition:opacity 300ms cubic-bezier(0.22,1,0.36,1)}#ab5-splash.leaving{opacity:0;pointer-events:none}`;
 
 /** Abertura AB5 → HUB: só no carregamento completo da página (a navegação pelo menu não a mostra de novo).
- *  Sai quando a animação terminou (3,1 s desde o início da página) e a rota está pronta; no máximo 10 s. */
+ *  A animação é só CSS de transform/opacity (roda no compositor, fluida mesmo com o app carregando por baixo;
+ *  movimento reduzido = quadro final parado, também por CSS). Sai quando a animação terminou (3,1 s do início
+ *  dela) e a rota está pronta; no máximo 10 s. */
 function SplashOverlay() {
   const ready = useRouterState({ select: (s) => s.status === "idle" && !s.isLoading });
   const [phase, setPhase] = useState<"visible" | "leaving" | "gone">("visible");
@@ -147,10 +146,10 @@ function SplashOverlay() {
 
   useEffect(() => {
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    const svg = document.querySelector<SVGSVGElement>("#ab5-splash svg");
-    if (reduce && svg) { svg.pauseAnimations(); svg.setCurrentTime(10); }
-    // Relógio do próprio SVG: ele começa quando o HTML chega (não na navegação), então a saída nunca corta o fim.
-    const elapsed = Math.min(performance.now(), svg ? svg.getCurrentTime() * 1000 : Infinity);
+    // Relógio da própria animação: ela começa quando o HTML chega (não na navegação), então a saída nunca corta o fim.
+    const anim = document.querySelector("#ab5-splash .ab5s-last")?.getAnimations()[0];
+    const t = anim?.currentTime;
+    const elapsed = Math.min(performance.now(), typeof t === "number" ? t : Infinity);
     const min = setTimeout(() => setMinDone(true), reduce ? 600 : Math.max(0, 3100 - elapsed));
     const safety = setTimeout(() => setPhase((p) => (p === "visible" ? "leaving" : p)), 10000);
     return () => { clearTimeout(min); clearTimeout(safety); };
@@ -170,7 +169,7 @@ function SplashOverlay() {
   if (phase === "gone") return null;
   return (
     <div id="ab5-splash" aria-hidden="true" className={phase === "leaving" ? "leaving" : undefined}
-      dangerouslySetInnerHTML={{ __html: splashSvg + SPLASH_REDUCED }} />
+      dangerouslySetInnerHTML={{ __html: splashHtml }} />
   );
 }
 
