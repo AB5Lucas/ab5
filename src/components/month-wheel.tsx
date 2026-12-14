@@ -11,9 +11,13 @@ const pt = (r: number, deg: number) => {
   const a = ((deg - 90) * Math.PI) / 180;
   return [Math.cos(a) * r, Math.sin(a) * r] as const;
 };
+/** Cantos arredondados: a fatia encolhe RND e ganha um contorno da mesma cor com junção redonda (stroke 2 × RND). */
+const RND = 3;
 function slicePath(i: number, rIn: number, rOut: number, gap = 1.6) {
-  const a0 = i * 30 + gap, a1 = (i + 1) * 30 - gap;
-  const [x0, y0] = pt(rOut, a0), [x1, y1] = pt(rOut, a1), [x2, y2] = pt(rIn, a1), [x3, y3] = pt(rIn, a0);
+  rIn += RND; rOut -= RND;
+  const g = (r: number) => gap + ((RND / r) * 180) / Math.PI; // mesmo respiro em linha reta nas duas pontas
+  const a0o = i * 30 + g(rOut), a1o = (i + 1) * 30 - g(rOut), a0i = i * 30 + g(rIn), a1i = (i + 1) * 30 - g(rIn);
+  const [x0, y0] = pt(rOut, a0o), [x1, y1] = pt(rOut, a1o), [x2, y2] = pt(rIn, a1i), [x3, y3] = pt(rIn, a0i);
   return `M${x0},${y0} A${rOut},${rOut} 0 0 1 ${x1},${y1} L${x2},${y2} A${rIn},${rIn} 0 0 0 ${x3},${y3} Z`;
 }
 
@@ -63,14 +67,14 @@ export function MonthWheel({ year, onYear, months, onMonths, minYear, maxYear, c
           const [tx, ty] = pt((R_IN + R_OUT) / 2, i * 30 + 15);
           return (
             <g key={m} role="checkbox" aria-checked={on} aria-label={NAMES[i]} tabIndex={0}
-              className="cursor-pointer outline-none [&:focus-visible>path]:stroke-foreground"
+              className="cursor-pointer outline-none [&:focus-visible>path]:opacity-80"
               style={{ transform: `translate(${dx}px, ${dy}px)`, transition: "transform 420ms cubic-bezier(0.32,0.72,0,1)" }}
               onPointerDown={(e) => { e.preventDefault(); (e.currentTarget as Element).releasePointerCapture?.(e.pointerId); dragFrom.current = m; setD([m]); }}
               onPointerEnter={() => { setHover(m); if (dragFrom.current != null) setD(range(dragFrom.current, m)); }}
               onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onMonths([m]); } }}
               onPointerLeave={() => setHover(null)}>
-              <path d={slicePath(i, R_IN, R_OUT)} strokeWidth={1}
-                className={cn("stroke-transparent transition-[fill] duration-300", on ? "fill-destructive" : hover === m ? "fill-foreground/75" : "fill-foreground")} />
+              <path d={slicePath(i, R_IN, R_OUT)} strokeWidth={RND * 2} strokeLinejoin="round"
+                className={cn("transition-[fill,stroke] duration-300", on ? "fill-destructive stroke-destructive" : hover === m ? "fill-foreground/75 stroke-foreground/75" : "fill-foreground stroke-foreground")} />
               <text x={tx} y={ty} textAnchor="middle" dominantBaseline="central"
                 className={cn("pointer-events-none text-[10px] font-semibold tracking-wide transition-[fill] duration-300", on ? "fill-white" : "fill-background")}>{ab}</text>
             </g>

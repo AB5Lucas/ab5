@@ -21,12 +21,12 @@ export function ResultBody({ billed, spent, margin, tax, mo, transport, material
     <div className="invert-scope">
       <div className="grid grid-cols-3 gap-2">
         <div><p className="text-[11px] text-foreground">Faturado</p><p className="text-lg font-medium tabular-nums text-foreground"><CountUp value={brlK(billed)} /></p></div>
-        <div><p className="text-[11px] text-destructive">Despesas</p><p className="text-lg font-medium tabular-nums text-destructive"><CountUp value={brlK(spent)} /></p></div>
-        <div><p className="text-[11px] text-muted-foreground">Margem</p><p className={cn("text-lg font-medium tabular-nums", margin < 0 && "text-destructive")}><CountUp value={brlK(margin)} /></p></div>
+        <div><p className="text-[11px] text-foreground">Despesas</p><p className="text-lg font-medium tabular-nums text-foreground"><CountUp value={brlK(spent)} /></p></div>
+        <div><p className="text-[11px] text-foreground">Margem</p><p className={cn("text-lg font-medium tabular-nums", margin < 0 && "text-destructive")}><CountUp value={brlK(margin)} /></p></div>
       </div>
-      <div className="mt-3"><StackBar format={brlK} base={billed} parts={[
-        { label: "Impostos", value: tax, className: "bg-foreground/25" },
-        { label: "Mão de obra", value: mo, className: "bg-foreground" },
+      <div className="mt-3"><StackBar strong format={brlK} base={billed} parts={[
+        { label: "Impostos", value: tax, className: "bg-foreground" },
+        { label: "Mão de obra", value: mo, className: "bg-destructive" },
         { label: "Transporte", value: transport, className: "bg-foreground/60" },
         { label: "Materiais", value: materials, className: "bg-foreground/40" },
       ]} /></div>
@@ -131,7 +131,7 @@ export function HoursBody({ n, e, top, topLabel, fill }: { n: number; e: number;
         <div className="flex items-end justify-between">
           <div><p className="text-2xl font-medium tabular-nums"><CountUp value={n + e ? `${Math.round((e / (n + e)) * 100)}%` : "—"} /></p><p className="text-[11px] text-muted-foreground">das horas são extras</p></div>
           <div className="flex gap-4 text-right text-[11px]">
-            <div><p className="font-medium tabular-nums text-foreground">{hrs(n)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground/25" />normais</p></div>
+            <div><p className="font-medium tabular-nums text-foreground">{hrs(n)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground" />normais</p></div>
             <div><p className="font-medium tabular-nums text-foreground">{hrs(e)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-destructive" />extras</p></div>
           </div>
         </div>
@@ -154,12 +154,12 @@ export function HoursBody({ n, e, top, topLabel, fill }: { n: number; e: number;
   );
 }
 
-/** Barra normais (claro) × extras (vermelho), proporcional ao total de horas. */
+/** Barra normais (preto) × extras (vermelho), proporcional ao total de horas. */
 export function HourBar({ n, e, className, delay = 0 }: { n: number; e: number; className?: string; delay?: number }) {
   const t = n + e || 1;
   return (
     <div className={cn("flex overflow-hidden rounded-full bg-muted", className)} title={`Normais ${hrs(n)} · Extras ${hrs(e)}`}>
-      <div className="ov-widen h-full bg-foreground/25" style={{ width: `${(n / t) * 100}%`, animationDelay: `${delay}ms` }} />
+      <div className="ov-widen h-full bg-foreground" style={{ width: `${(n / t) * 100}%`, animationDelay: `${delay}ms` }} />
       <div className="ov-widen h-full bg-destructive" style={{ width: `${(e / t) * 100}%`, animationDelay: `${delay + 120}ms` }} />
     </div>
   );

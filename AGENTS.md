@@ -325,3 +325,7 @@
   - Resultado do período: Despesas em vermelho e Faturado na cor do texto (branco no quadro escuro).
   - Fluxo de caixa: o % e a agulha do medidor ficam vermelhos abaixo da meta de 23% (`MARGIN_GOAL`; `BandGauge alert`).
 - 2026-12-14 — Documentos: o quadro "Vencimentos por semana" (12 semanas) passou a "Vencimentos por dia — <mês>", com todos os dias do mês atual no padrão das barras verticais e o dia de hoje em vermelho ao abrir. O total conta os documentos que vencem no mês, incluindo os dias que já passaram. O componente continua usando a variável `weeks`.
+- 2026-12-14 — Financeiro, ajustes (os Resultados mudam junto):
+  - Horas: as normais em preto (`HourBar`) e as extras em vermelho.
+  - Resultado do período: todo o texto em branco, incluindo Despesas, rótulos e % da barra (`StackBar strong`); MO em vermelho e Impostos em branco na barra.
+  - Roda de meses (`MonthWheel`): fatias com cantos arredondados (encolhem `RND` e ganham contorno da mesma cor com junção redonda).
