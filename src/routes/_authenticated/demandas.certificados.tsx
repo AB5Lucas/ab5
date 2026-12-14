@@ -237,9 +237,18 @@ function GenerateTab() {
   const [kindBy, setKindBy] = useState<Record<string, "inicial" | "renovacao">>({});
   const [split, setSplit] = useState(false);
   const [periodBy, setPeriodBy] = useState<Record<string, { start: string; end: string }>>({});
+  // Periódico (renovação) usa a carga do periódico: NR-33 periódico = 8 h = 1 dia (antes saía com os 2 dias das 16 h do inicial).
+  // Com Inicial e Renovação marcados no mesmo treinamento, vale a maior carga (Inicial).
+  const hoursOf = (trainingId: string) => {
+    const cd = certData.data?.get(trainingId);
+    const g = groups.find((x) => x.trainingId === trainingId);
+    const ppl = g ? (g.people.some((p) => sel[`${trainingId}|${p.collabId}`]) ? g.people.filter((p) => sel[`${trainingId}|${p.collabId}`]) : g.people) : [];
+    const allRenewal = ppl.length > 0 && ppl.every((p) => (kindBy[`${trainingId}|${p.collabId}`] ?? p.kind) === "renovacao");
+    return allRenewal ? cd?.workload_hours_periodic ?? cd?.workload_hours : cd?.workload_hours;
+  };
   const periodOf = (trainingId: string) => {
     if (periodBy[trainingId]) return periodBy[trainingId]!;
-    const days = trainingDays(certData.data?.get(trainingId)?.workload_hours);
+    const days = trainingDays(hoursOf(trainingId));
     return { start: periodStart(date, days), end: date };
   };
 
@@ -431,7 +440,7 @@ function GenerateTab() {
               <span className="font-semibold">{g.name}</span>
               <Badge variant="secondary">{g.people.length} pessoa(s)</Badge>
               <span className="text-xs text-muted-foreground">
-                Carga horária: {certData.data?.get(g.trainingId)?.workload_hours ?? "—"} h
+                Carga horária: {hoursOf(g.trainingId) ?? "—"} h{(() => { const cd = certData.data?.get(g.trainingId); return cd?.workload_hours_periodic && cd.workload_hours_periodic !== cd.workload_hours ? ` (Inicial ${cd.workload_hours ?? "—"} h / Periódico ${cd.workload_hours_periodic} h)` : ""; })()}
               </span>
               <div className="flex items-center gap-1 text-xs">
                 <span className="text-muted-foreground">Período:</span>
@@ -603,12 +612,13 @@ function AttendanceTab() {
   // A lista sai com a data do certificado emitido (último dia do período escolhido na emissão; ex.: treinamento
   // ontem, certificado da NR-18 com data de amanhã). Sem certificado, vale o dia do treinamento.
   const certDateBy = useMemo(() => {
-    const m = new Map<string, { date: string; at: string }>();
+    const m = new Map<string, { date: string; at: string; hours: number | null }>();
     for (const c of certs.data ?? []) {
       const d = String((c.snapshot as { date?: string } | null)?.date ?? "").slice(0, 10);
       if (!d) continue;
       const cur = m.get(c.training_id);
-      if (!cur || String(c.issued_at) > cur.at) m.set(c.training_id, { date: d, at: String(c.issued_at) });
+      const h = Number((c.snapshot as { hours?: number } | null)?.hours) || null;
+      if (!cur || String(c.issued_at) > cur.at) m.set(c.training_id, { date: d, at: String(c.issued_at), hours: h });
     }
     return m;
   }, [certs.data]);
@@ -634,7 +644,8 @@ function AttendanceTab() {
             tstName: t.full_name.toUpperCase(),
             date: listDate(g.trainingId),
             schedule: cd?.schedule_text ?? "",
-            hours: Number(cd?.workload_hours ?? 0),
+            // Mesma carga do certificado emitido (periódico 8 h, inicial 16 h); sem certificado, a do Inicial.
+            hours: Number(certDateBy.get(g.trainingId)?.hours ?? cd?.workload_hours ?? 0),
             people: picked(g).map((p) => ({ name: p.name, cpf: formatCpf(p.cpf) })),
           },
         };
