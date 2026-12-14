@@ -47,7 +47,17 @@ export function FitScreen({ children }: { children: ReactNode }) {
     if (!el) return;
     const update = () => {
       if (window.innerWidth < 1024) return setFit(null);
-      const availW = el.clientWidth;
+      // Escondido (display: none enquanto a rota carrega, com o esqueleto na frente) a largura é 0: medir assim montava
+      // o dashboard numa coluna estreita e minúscula que aparecia por um instante ao abrir (ex.: Remuneração).
+      // Nesse caso usa a largura útil da área da página (main sem o padding).
+      let availW = el.clientWidth;
+      if (availW < 1) {
+        const host = el.closest("main");
+        if (!host) return;
+        const cs = getComputedStyle(host);
+        availW = host.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        if (availW < 1) return;
+      }
       const h = REF_H - CHROME_H;
       // Espaço real abaixo do cabeçalho (que também encolhe com a tela) menos a margem de baixo da página.
       const top = el.getBoundingClientRect().top + window.scrollY;
