@@ -2031,6 +2031,13 @@
       "when": 1797260392913,
       "tag": "0289_suzano_sem_nf_4502503659_rateio",
       "breakpoints": true
+    },
+    {
+      "idx": 290,
+      "version": "7",
+      "when": 1797264608670,
+      "tag": "0290_prize_hours_weekdays",
+      "breakpoints": true
     }
   ]
 }

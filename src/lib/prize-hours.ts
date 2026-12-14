@@ -5,18 +5,23 @@ export function prizePeriod(month: string) {
   return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
 }
 
-export function prizeMultiplier(date: string, holidays: string[]): number | null {
+/** Domingo e feriado = 100% (× 2); sábado = 60% (× 1,6); dia de semana = hora normal (× 1). */
+export function prizeMultiplier(date: string, holidays: string[]): number {
   const day = new Date(`${date}T12:00:00Z`).getUTCDay();
   if (day === 0 || holidays.includes(date)) return 2;
-  return day === 6 ? 1.6 : null;
+  return day === 6 ? 1.6 : 1;
 }
 
-export function prizeDates(month: string, holidays: string[]): string[] {
+export const prizeDayLabel = (date: string, holidays: string[]) =>
+  holidays.includes(date) ? "Feriado" : (["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"][new Date(`${date}T12:00:00Z`).getUTCDay()] ?? "");
+
+/** Colunas da competência: sábados, domingos e feriados, mais os dias de semana que já têm HP lançada. */
+export function prizeDates(month: string, holidays: string[], withEntries: string[] = []): string[] {
   const { start, end } = prizePeriod(month);
   const dates: string[] = [];
   for (const day = new Date(`${start}T12:00:00Z`); day.toISOString().slice(0, 10) <= end; day.setUTCDate(day.getUTCDate() + 1)) {
     const date = day.toISOString().slice(0, 10);
-    if (prizeMultiplier(date, holidays)) dates.push(date);
+    if (prizeMultiplier(date, holidays) > 1 || withEntries.includes(date)) dates.push(date);
   }
   return dates;
 }
