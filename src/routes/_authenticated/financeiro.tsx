@@ -1,6 +1,6 @@
 import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAccess } from "@/hooks/use-access";
@@ -75,6 +75,7 @@ function FinanceiroOverview() {
 }
 
 function Overview() {
+  const qc = useQueryClient();
   const now = new Date();
   const [year, setYear] = useState(String(now.getFullYear()));
   const [months, setMonths] = useState<number[]>([now.getMonth() + 1]);
@@ -106,8 +107,9 @@ function Overview() {
   const batchKey = useMemo(() => batches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [batches]);
   const raws = useQuery({
     queryKey: ["fin-client-raw", batchKey, yEnd], meta: BG, staleTime: 10 * 60_000, placeholderData: (prev) => prev,
-    enabled: !!shared.data && !!active.data && !active.isPlaceholderData && !works.isPlaceholderData,
-    queryFn: () => loadFinanceRaws(batches, shared.data!, { until: yEnd }),
+    // Não espera fin-shared: o lote começa já e só a montagem final aguarda (mesma consulta, deduplicada pelo React Query).
+    enabled: !!active.data && !active.isPlaceholderData && !works.isPlaceholderData,
+    queryFn: () => loadFinanceRaws(batches, shared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: yEnd }),
   });
   // Conta feita em pedaços (sem travar a tela); mantém o resultado anterior enquanto refaz.
   const [groups, setGroups] = useState<NonNullable<Awaited<ReturnType<typeof buildFinanceGroupsAsync>>>>([]);

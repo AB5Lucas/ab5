@@ -3,7 +3,7 @@ import { useWorkScope } from "@/hooks/use-work-scope";
 import { MarginPercent } from "@/components/margin-percent";
 import { Fragment, Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -73,15 +73,17 @@ function FinanceiroPage() {
   const scope = useWorkScope();
   const list = useMemo(() => financeList(works.data ?? [], active.data, start, end).filter((w: any) => scope.allowWork(w)), [works.data, active.data, start, end, scope.allowWork]); // eslint-disable-line react-hooks/exhaustive-deps
   const shared = useQuery({ queryKey: ["fin-shared"], staleTime: 60_000, queryFn: loadResultShared });
+  const qc = useQueryClient();
   const clientBatches = useMemo(() => financeBatches(list), [list]);
   // Um carregamento em lote para todos os clientes do período (antes: ~17 consultas por cliente)
   const batchKey = useMemo(() => clientBatches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [clientBatches]);
   const raws = useQuery({
     queryKey: ["fin-client-raw", batchKey, end],
     staleTime: 60_000,
-    enabled: !!shared.data && !!active.data,
+    // Não espera fin-shared: o lote começa já e só a montagem final aguarda (mesma consulta, deduplicada).
+    enabled: !!active.data,
     // Lê só até o fim do último mês pedido (andamento acumulado: o começo não é cortado).
-    queryFn: () => loadFinanceRaws(clientBatches, shared.data!, { until: end }),
+    queryFn: () => loadFinanceRaws(clientBatches, shared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 60_000, queryFn: loadResultShared }), { until: end }),
   });
   const rawByWork = raws.data ?? EMPTY_RAWS;
   const loading = !scope.ready || works.isLoading || active.isLoading || shared.isLoading || (list.length > 0 && raws.isPending);

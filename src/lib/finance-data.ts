@@ -72,8 +72,12 @@ export function financeBatches(list: any[]): FinanceBatch[] {
  * opts.until = último dia do último mês pedido: escala, RDO, Transporte e custos lidos só até ele (faturamento e
  * andamento inteiros, como em loadWorkData).
  */
-export async function loadFinanceRaws(batches: FinanceBatch[], shared: Shared, opts: { until?: string | undefined } = {}): Promise<Map<string, any>> {
+/** shared pode chegar como promessa: as leituras do lote começam sem esperar as 13 leituras de loadResultShared, que só
+ * são usadas na montagem no fim (antes o lote inteiro esperava por elas). Mesmo resultado. */
+export async function loadFinanceRaws(batches: FinanceBatch[], sharedIn: Shared | PromiseLike<Shared>, opts: { until?: string | undefined } = {}): Promise<Map<string, any>> {
   const out = new Map<string, any>();
+  const sharedP = Promise.resolve(sharedIn);
+  sharedP.catch(() => undefined); // o erro aparece no await abaixo
   if (!batches.length) return out;
   const until = opts.until;
   const upTo = (q: any, col: string) => (until ? q.lte(col, until) : q);
@@ -157,6 +161,7 @@ export async function loadFinanceRaws(batches: FinanceBatch[], shared: Shared, o
   const supportBy = groupBy(((support as any).data ?? []) as any[], (r) => r.client_id);
   const choiceBy = groupBy(integChoices, (r) => (r as any).client_id);
 
+  const shared = await sharedP;
   for (const batch of batches) {
     const w = batch.work, workIds = batch.ids;
     const siblings = w.client_id ? (siblingsByClient.get(w.client_id) ?? []) : [];

@@ -437,9 +437,10 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const aggBatchKey = useMemo(() => aggBatches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [aggBatches]);
   const aggRaws = useQuery({
     queryKey: ["fin-client-raw", aggBatchKey, aggTo],
-    enabled: aggMode && !!aggShared.data && aggList.length > 0,
+    // Não espera fin-shared: o lote começa já e só a montagem final aguarda (mesma consulta, deduplicada).
+    enabled: aggMode && aggList.length > 0,
     staleTime: 60_000,
-    queryFn: () => loadFinanceRaws(aggBatches, aggShared.data!, { until: aggTo }),
+    queryFn: () => loadFinanceRaws(aggBatches, aggShared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: aggTo }),
   });
   // Último resultado guardado no navegador (por pessoa, perfil e período): aparece na hora e é atualizado por trás.
   const aggStoreKey = `resultados-todos:v1:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`;
