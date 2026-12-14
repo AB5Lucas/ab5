@@ -4,6 +4,9 @@
  * Vencidos ficam no núcleo. Um feixe gira como num radar. Cores semânticas para o quadro claro.
  * 14/12 (pedido do usuário: "muito simples"): faixas de 30/60/90 dias, moldura com marcas de grau, feixe com rastro em
  * degradê, núcleo em anel, rótulos com a quantidade de cada setor e anel nos documentos que vencem em até 30 dias.
+ * 14/12 (pedido do usuário: "menos poluído", sem os riscos de fora, maior e centrado na altura): sem a moldura de
+ * marcas e o anel tracejado do núcleo, faixas e feixe mais leves, rótulos mais perto e área de desenho simétrica em
+ * volta do centro (antes sobrava espaço em cima e o radar ficava baixo).
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -87,25 +90,19 @@ export function DocRadar({ docs, summary = true }: { docs: RadarDoc[]; summary?:
   return (
     <div className="relative flex h-full min-h-0 flex-col gap-2">
       <div className="relative flex min-h-0 flex-1 items-center justify-center">
-        <svg ref={svgRef} viewBox="-34 -34 468 468" className="h-full max-h-full w-auto max-w-full cursor-crosshair overflow-visible"
+        <svg ref={svgRef} viewBox="-30 -16 460 432" className="h-full max-h-full w-auto max-w-full cursor-crosshair overflow-visible"
           onMouseMove={(e) => { const l = near(e); setHover(l.length ? l : null); }} onMouseLeave={() => setHover(null)}
           onClick={(e) => { const l = near(e); setPinned(l.length ? l : null); }}>
           {/* Faixas de 0–30, 30–60 e 60–90 dias (mais forte perto do centro = mais urgente). */}
-          {[90, 60, 30].map((dd, i) => <circle key={dd} cx={C} cy={C} r={R0 + (dd / MAXD) * (R1 - R0)} className={cn(["fill-foreground/[0.025]", "fill-foreground/[0.035]", "fill-foreground/[0.05]"][i], "stroke-foreground/15")} />)}
-          {/* Moldura de instrumento: marcas a cada 5° (longas a cada 30°). */}
-          <circle cx={C} cy={C} r={R1 + 7} fill="none" className="stroke-foreground/20" />
-          {Array.from({ length: 72 }, (_, i) => {
-            const a = (i * 5 * Math.PI) / 180, long = i % 6 === 0;
-            return <line key={i} x1={C + (R1 + 7) * Math.cos(a)} y1={C + (R1 + 7) * Math.sin(a)} x2={C + (R1 + (long ? 15 : 11)) * Math.cos(a)} y2={C + (R1 + (long ? 15 : 11)) * Math.sin(a)} className={long ? "stroke-foreground/35" : "stroke-foreground/15"} />;
-          })}
+          {[90, 60, 30].map((dd, i) => <circle key={dd} cx={C} cy={C} r={R0 + (dd / MAXD) * (R1 - R0)} className={cn(["fill-foreground/[0.02]", "fill-foreground/[0.03]", "fill-foreground/[0.045]"][i], "stroke-foreground/10")} />)}
           {KINDS.map((k) => {
             const a = (k.a0 * Math.PI) / 180;
             const am = ((k.a0 + 60) * Math.PI) / 180;
             const n = docs.filter((d) => d.kind === k.key).length;
-            const lx = C + (R1 + 30) * Math.cos(am), ly = C + (R1 + 30) * Math.sin(am);
+            const lx = C + (R1 + 18) * Math.cos(am), ly = C + (R1 + 18) * Math.sin(am);
             return (
               <g key={k.key}>
-                <line x1={C + R0 * Math.cos(a)} y1={C + R0 * Math.sin(a)} x2={C + (R1 + 7) * Math.cos(a)} y2={C + (R1 + 7) * Math.sin(a)} className="stroke-foreground/20" />
+                <line x1={C + R0 * Math.cos(a)} y1={C + R0 * Math.sin(a)} x2={C + R1 * Math.cos(a)} y2={C + R1 * Math.sin(a)} className="stroke-foreground/10" />
                 <text x={lx} y={ly} textAnchor="middle" dominantBaseline="middle" className="fill-foreground text-[12px] font-medium">
                   {k.label}<tspan className="fill-foreground/50 font-normal" dx="4">{n}</tspan>
                 </text>
@@ -120,23 +117,21 @@ export function DocRadar({ docs, summary = true }: { docs: RadarDoc[]; summary?:
           <g className="radar-sweep text-foreground" style={{ transformOrigin: `${C}px ${C}px` }}>
             {Array.from({ length: 14 }, (_, i) => {
               const a0 = -(i + 1) * 0.045, a1 = -i * 0.045;
-              return <path key={i} d={`M ${C} ${C} L ${C + R1 * Math.cos(a1)} ${C + R1 * Math.sin(a1)} A ${R1} ${R1} 0 0 0 ${C + R1 * Math.cos(a0)} ${C + R1 * Math.sin(a0)} Z`} className="fill-foreground" fillOpacity={0.13 * (1 - i / 14)} />;
+              return <path key={i} d={`M ${C} ${C} L ${C + R1 * Math.cos(a1)} ${C + R1 * Math.sin(a1)} A ${R1} ${R1} 0 0 0 ${C + R1 * Math.cos(a0)} ${C + R1 * Math.sin(a0)} Z`} className="fill-foreground" fillOpacity={0.09 * (1 - i / 14)} />;
             })}
-            <line x1={C} y1={C} x2={C + R1} y2={C} className="stroke-foreground/70" strokeWidth={1.25} />
-            <circle cx={C + R1} cy={C} r={2.5} className="fill-foreground" />
+            <line x1={C} y1={C} x2={C + R1} y2={C} className="stroke-foreground/45" strokeWidth={1} />
           </g>
           {/* Núcleo: vencidos. */}
           <circle cx={C} cy={C} r={R0 - 6} className={cn("fill-card", late ? "stroke-destructive/70" : "stroke-foreground/25")} strokeWidth={1.5} />
-          <circle cx={C} cy={C} r={R0 - 12} fill="none" className={late ? "stroke-destructive/25" : "stroke-foreground/10"} strokeDasharray="2 3" />
           {pts.map(({ d, x, y, ang }) => {
             const delay = `${Math.round(((((ang * 180) / Math.PI) % 360) + 360) % 360 * (6000 / 360))}ms`;
             const soon = d.days >= 0 && d.days <= 30;
             return (
               <g key={d.id} className="pointer-events-none">
                 {/* Até 30 dias: anel em volta do ponto. */}
-                {soon && <circle cx={x} cy={y} r={6} fill="none" className="radar-dot stroke-foreground/30" style={{ animationDelay: delay }} />}
+                {soon && <circle cx={x} cy={y} r={6} fill="none" className="radar-dot stroke-foreground/20" style={{ animationDelay: delay }} />}
                 <circle cx={x} cy={y} r={ids.has(d.id) ? 5.5 : d.days < 0 ? 4 : soon ? 3.4 : 2.8}
-                  className={cn("radar-dot transition-all", ids.has(d.id) && "stroke-background stroke-[1.5]", d.days < 0 ? "fill-destructive" : soon ? "fill-foreground" : "fill-foreground/40")}
+                  className={cn("radar-dot transition-all", ids.has(d.id) && "stroke-background stroke-[1.5]", d.days < 0 ? "fill-destructive" : soon ? "fill-foreground" : "fill-foreground/30")}
                   style={{ animationDelay: delay }} />
               </g>
             );
