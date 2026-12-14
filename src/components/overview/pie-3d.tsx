@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { CountUp } from "@/components/count-up";
 import { cn } from "@/lib/utils";
 
-export type PiePart = { key: string; label: string; n: number; names: string[] };
+/** color: cor própria da fatia (CSS, ex.: "var(--destructive)" para vencidos); sem ela, usa o tom da escala. */
+export type PiePart = { key: string; label: string; n: number; names: string[]; color?: string };
 const PIE_TONES = [1, 0.65, 0.4, 0.2];
 /** Mais de 4 fatias: escala mais longa (até 8 tons). */
 const PIE_TONES_LONG = [1, 0.82, 0.66, 0.52, 0.4, 0.3, 0.21, 0.14];
@@ -92,9 +93,9 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
                       : `transform 750ms cubic-bezier(0.34, 1.4, 0.64, 1) ${120 + slices.indexOf(sl) * 140}ms, opacity 450ms ${120 + slices.indexOf(sl) * 140}ms`,
                   }}>
                     {layer === "side"
-                      ? Array.from({ length: DEPTH }, (_, k) => DEPTH - k).map((k) => <path key={k} d={slicePath(sl.a0, sl.a1, k)} style={{ fill: toneFill(tone, true) }} />)
+                      ? Array.from({ length: DEPTH }, (_, k) => DEPTH - k).map((k) => <path key={k} d={slicePath(sl.a0, sl.a1, k)} style={{ fill: sl.color ? `color-mix(in oklab, ${sl.color} 72%, black)` : toneFill(tone, true) }} />)
                       : <>
-                        <path d={slicePath(sl.a0, sl.a1)} style={{ fill: toneFill(tone) }} className="stroke-card" strokeWidth="0.6" />
+                        <path d={slicePath(sl.a0, sl.a1)} style={{ fill: sl.color ?? toneFill(tone) }} className="stroke-card" strokeWidth="0.6" />
                         <title>{`${sl.label}: ${sl.n}`}</title>
                         {!cur && <path d={slicePath(sl.a0, sl.a1)} fill="transparent" className="cursor-pointer"
                           onMouseEnter={() => setHover(sl.key)} onMouseLeave={() => setHover(null)} onClick={(e) => { stop(e); setHover(null); setSel(sl.key); }} />}
@@ -112,8 +113,8 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
               <button key={p.key} type="button" disabled={!p.n} onMouseEnter={() => setHover(p.key)} onMouseLeave={() => setHover(null)}
                 onClick={(e) => { stop(e); setHover(null); setSel(p.key); }}
                 className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs hover:bg-muted disabled:opacity-50">
-                <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-foreground" style={{ opacity: pieTone(i, parts.length) }} />
-                <span className="flex-1">{p.label}</span><b className="tabular-nums">{p.n}</b>
+                <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-foreground" style={p.color ? { background: p.color } : { opacity: pieTone(i, parts.length) }} />
+                <span className={cn("flex-1", p.color && p.n > 0 && "text-destructive")}>{p.label}</span><b className={cn("tabular-nums", p.color && p.n > 0 && "text-destructive")}>{p.n}</b>
               </button>
             ));
             // Mais itens que o limite: a lista mostra só esse tanto e rola para baixo.
