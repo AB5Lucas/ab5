@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { ArrowLeft, Ban, Link2, Camera, Check, Download, Eye, History, RefreshCw, Undo2, FileText, Image as ImageIcon, Paperclip, Pencil, Plus, Save, Send, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
-import { useAccess } from "@/hooks/use-access";
+import { useAccess, useUserAccess } from "@/hooks/use-access";
 import { applyColumnFilters, FilterHead, rowsForColumn, type ColumnDef, type ColumnFilters, type ColumnSort } from "@/components/column-filter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -81,6 +81,10 @@ function Page() {
   // Diretoria / administração do sistema (perfil administrador): valida, edita em validação e age como comprador.
   const isAdmin = role === "admin";
   const { canAccess } = useAccess();
+  // "Compra direta" (Acessos › Outras permissões, @compra-direta; ou administrador): marca COMPRADO a partir de qualquer
+  // status, sem esperar o APROVADO da aprovação de compras, e então lança o pedido.
+  const userAccess = useUserAccess(user?.id);
+  const directBuy = isAdmin || !!userAccess.data?.some((a) => a.path === "@compra-direta" && a.allowed);
   const qc = useQueryClient();
   const req = useQuery({
     queryKey: ["sc-request", id],
@@ -753,8 +757,9 @@ function Page() {
                         <Select value={saved.status} onValueChange={(v) => setItem.mutate({ item: saved.id, status: v, order: orders[saved.id] ?? saved.order_number ?? "" })}>
                           <SelectTrigger className={`h-8 w-44 ${itemStatusClass(saved.status)}`}><SelectValue /></SelectTrigger>
                           <SelectContent>{buyerStatusOptions(saved.status).map((s) => (
-                            // APROVADO/RECUSADO vêm só do Aprovador (aparecem apenas como o status atual); COMPRADO só a partir de APROVADO.
-                            <SelectItem key={s} value={s} disabled={s !== saved.status && s === "COMPRADO" && saved.status !== "APROVADO"}>
+                            // APROVADO/RECUSADO vêm só do Aprovador (aparecem apenas como o status atual); COMPRADO só a partir de APROVADO
+                            // (quem tem "compra direta" marca COMPRADO de qualquer status).
+                            <SelectItem key={s} value={s} disabled={s !== saved.status && s === "COMPRADO" && saved.status !== "APROVADO" && !directBuy}>
                               <Pill className={itemStatusClass(s)}>{s}</Pill></SelectItem>))}</SelectContent>
                         </Select>
                         {/* Data real do status (pode ter acontecido em outro dia). */}

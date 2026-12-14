@@ -2038,6 +2038,13 @@
       "when": 1797264608670,
       "tag": "0290_prize_hours_weekdays",
       "breakpoints": true
+    },
+    {
+      "idx": 291,
+      "version": "7",
+      "when": 1797266661230,
+      "tag": "0291_purchase_direct_buy_flag",
+      "breakpoints": true
     }
   ]
 }

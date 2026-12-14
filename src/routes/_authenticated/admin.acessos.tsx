@@ -41,6 +41,7 @@ const FLAGS = [
   { path: "@salario", title: "Ver e editar salário (Colaboradores)" },
   { path: "@horas-premio", title: "Lançar Horas Prêmio (Fechamento)" },
   { path: "@aviso-contratacoes", title: "Receber o aviso de Contratações" },
+  { path: "@compra-direta", title: "Marcar item COMPRADO e lançar o pedido sem a aprovação de compras (Comprador)" },
 ];
 const FLAG_PATHS = FLAGS.map((f) => f.path);
 
