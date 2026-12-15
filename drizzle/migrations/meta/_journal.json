@@ -2059,6 +2059,13 @@
       "when": 1797329873720,
       "tag": "0293_sp_engenharia_integration_until_mar27",
       "breakpoints": true
+    },
+    {
+      "idx": 294,
+      "version": "7",
+      "when": 1797330550938,
+      "tag": "0294_attendance_wagner_nr33_16h",
+      "breakpoints": true
     }
   ]
 }

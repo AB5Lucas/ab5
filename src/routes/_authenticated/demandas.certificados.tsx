@@ -596,10 +596,10 @@ function AttendanceTab() {
     },
   });
 
-  type AttPerson = { collabId: string; name: string; cpf: string | null; hasCert: boolean };
+  type AttPerson = { collabId: string; name: string; cpf: string | null; hasCert: boolean; kind?: CertKind };
   const groups = useMemo(() => {
     const map = new Map<string, { trainingId: string; name: string; people: AttPerson[] }>();
-    for (const g of day.data ?? []) map.set(g.trainingId, { trainingId: g.trainingId, name: g.name, people: g.people.map((p) => ({ collabId: p.collabId, name: p.name, cpf: p.cpf, hasCert: false })) });
+    for (const g of day.data ?? []) map.set(g.trainingId, { trainingId: g.trainingId, name: g.name, people: g.people.map((p) => ({ collabId: p.collabId, name: p.name, cpf: p.cpf, hasCert: false, kind: p.kind })) });
     for (const c of certs.data ?? []) {
       const g = map.get(c.training_id) ?? { trainingId: c.training_id as string, name: (c.trainings?.name ?? "—") as string, people: [] as AttPerson[] };
       const p = g.people.find((x) => x.collabId === c.collaborator_id);
@@ -611,20 +611,36 @@ function AttendanceTab() {
   }, [day.data, certs.data]);
   // A lista sai com a data do certificado emitido (último dia do período escolhido na emissão; ex.: treinamento
   // ontem, certificado da NR-18 com data de amanhã). Sem certificado, vale o dia do treinamento.
-  const certDateBy = useMemo(() => {
-    const m = new Map<string, { date: string; at: string; hours: number | null }>();
+  // Data e carga horária seguem as pessoas marcadas: com só o Inicial (16 h) marcado, a lista sai com 16 h, mesmo que o
+  // certificado mais recente do dia seja de um Periódico (8 h). Com os dois marcados, vale a maior carga.
+  const certBy = useMemo(() => {
+    const m = new Map<string, { date: string; at: string; hours: number | null; kind: string | null }>();
     for (const c of certs.data ?? []) {
-      const d = String((c.snapshot as { date?: string } | null)?.date ?? "").slice(0, 10);
+      const snap = (c.snapshot ?? {}) as { date?: string; hours?: number; kind?: string };
+      const d = String(snap.date ?? "").slice(0, 10);
       if (!d) continue;
-      const cur = m.get(c.training_id);
-      const h = Number((c.snapshot as { hours?: number } | null)?.hours) || null;
-      if (!cur || String(c.issued_at) > cur.at) m.set(c.training_id, { date: d, at: String(c.issued_at), hours: h });
+      const k = `${c.training_id}|${c.collaborator_id}`;
+      const cur = m.get(k);
+      if (!cur || String(c.issued_at) > cur.at) m.set(k, { date: d, at: String(c.issued_at), hours: Number(snap.hours) || null, kind: snap.kind ?? null });
     }
     return m;
   }, [certs.data]);
-  const listDate = (trainingId: string) => certDateBy.get(trainingId)?.date ?? date;
   const pk = (t: string, c: string) => `${t}|${c}`;
   const picked = (g: (typeof groups)[number]) => g.people.filter((p) => !off[pk(g.trainingId, p.collabId)]);
+  /** Data da lista: a maior data de certificado entre as pessoas marcadas; sem certificado, o dia do treinamento. */
+  const listDateOf = (g: (typeof groups)[number]) =>
+    picked(g).map((p) => certBy.get(pk(g.trainingId, p.collabId))?.date).filter((d): d is string => !!d).sort().pop() ?? null;
+  /** Carga da lista: a maior entre as pessoas marcadas (certificado emitido; sem certificado, Inicial ou Periódico). */
+  const listHoursOf = (g: (typeof groups)[number]) => {
+    const cd = certData.data?.get(g.trainingId);
+    const hs = picked(g).map((p) => {
+      const c = certBy.get(pk(g.trainingId, p.collabId));
+      if (c?.hours) return c.hours;
+      const kind = c?.kind ?? p.kind;
+      return Number((kind === "renovacao" ? cd?.workload_hours_periodic ?? cd?.workload_hours : cd?.workload_hours) ?? 0);
+    });
+    return hs.length ? Math.max(...hs) : Number(cd?.workload_hours ?? 0);
+  };
   const setAll = (g: (typeof groups)[number], keep: (p: AttPerson) => boolean) =>
     setOff((s) => ({ ...s, ...Object.fromEntries(g.people.map((p) => [pk(g.trainingId, p.collabId), !keep(p)])) }));
 
@@ -642,10 +658,10 @@ function AttendanceTab() {
           s: {
             subject: cd?.subject ?? g.name.toUpperCase(),
             tstName: t.full_name.toUpperCase(),
-            date: listDate(g.trainingId),
+            date: listDateOf(g) ?? date,
             schedule: cd?.schedule_text ?? "",
-            // Mesma carga do certificado emitido (periódico 8 h, inicial 16 h); sem certificado, a do Inicial.
-            hours: Number(certDateBy.get(g.trainingId)?.hours ?? cd?.workload_hours ?? 0),
+            // Carga das pessoas marcadas (Inicial 16 h, Periódico 8 h): vale a maior entre elas.
+            hours: listHoursOf(g),
             people: picked(g).map((p) => ({ name: p.name, cpf: formatCpf(p.cpf) })),
           },
         };
@@ -685,8 +701,8 @@ function AttendanceTab() {
               <span className="font-semibold">{g.name}</span>
               <Badge variant="secondary">{n} de {g.people.length} participante(s)</Badge>
               {withCert > 0 && <Badge variant="outline">{withCert} com certificado</Badge>}
-              <span className="text-sm text-muted-foreground" title={certDateBy.has(g.trainingId) ? "Data do certificado emitido" : "Sem certificado emitido: vale o dia do treinamento"}>
-                Lista em {brDate(listDate(g.trainingId))}{certDateBy.has(g.trainingId) ? " (data do certificado)" : ""}
+              <span className="text-sm text-muted-foreground" title={listDateOf(g) ? "Data do certificado emitido" : "Sem certificado emitido: vale o dia do treinamento"}>
+                Lista em {brDate(listDateOf(g) ?? date)}{listDateOf(g) ? " (data do certificado)" : ""} · {listHoursOf(g)} h
               </span>
               <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setOpen((s) => ({ ...s, [g.trainingId]: !s[g.trainingId] }))}>
                 {open[g.trainingId] ? "Ocultar pessoas" : "Escolher pessoas"}
