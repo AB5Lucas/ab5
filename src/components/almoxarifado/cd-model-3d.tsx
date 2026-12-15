@@ -118,7 +118,6 @@ export default function CdModel3D({ selectedBox = null, onSelectBox, marks = [],
       else if (li === 1 || li === 2) { I(() => along(a, 0.1, w, 0.22, dep - 0.2, C.wood, y)); I(() => { for (let k = 0; k < Math.floor(w / 0.3); k++) along(a + k * 0.3 + 0.02, 0.12, 0.26, 0.2, 0.35, "#b9bcbf", y + 0.22); }); }
       else { pallet(a, w, y, along, dep); I(() => { for (let k = 0; k < Math.floor(w / 0.7); k++) { const c = new THREE.Mesh(coilGeo, mat(k % 3 ? C.coil : "#e9e6df")); c.position.set(6.15 + 0.6, y + 0.3, 1.4 + a + k * 0.7 + 0.35); add(c); } }); }
     });
-    box(6.05, 5.2, 1.2, 0.04, 0.7, 0.9, C.orange);                 // placa P1
   
     // Fundo: sacarias
     rack(7.6, 0.05, 8.3, 1.3, [0, 1.5, 2.9, 4.2, 5.2], "x", (a, w, y, h, along, dep) => { pallet(a, w, y, along, dep); bags(a, w, y + 0.12, h, along, dep); });
