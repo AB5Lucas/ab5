@@ -75,5 +75,10 @@ describe("avisos da programação", () => {
     expect(v13(new Set(["c1|p1"]))).toBeUndefined();
     expect(v13(new Set(["*|p1"]))).toBeUndefined();
     expect(keys(base({ appointments: appt }))).not.toContain("v13");
+    // Transporte não montado: cabe na lotação dos carros do cliente → sem aviso; montado → vale a lista de passageiros.
+    const withSeats = (n: number, built = false) => scheduleAlerts(base({ appointments: appt, seated: new Set(), seats: new Map([["c1", n]]), builtTransport: new Set(built ? ["c1"] : []) })).find((a) => a.key === "v13");
+    expect(withSeats(0)).toBeDefined();
+    expect(withSeats(20)).toBeUndefined();
+    expect(withSeats(20, true)).toBeDefined();
   });
 });

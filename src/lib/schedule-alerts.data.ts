@@ -28,7 +28,7 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
     safe(readWorksCadastro(qc)),
     safe(readClientsCadastro(qc)),
     safe(readCadastro(qc, "collaborators:alerts", () => fetchAll<any>((a, b) => supabase.from("collaborators").select("id, full_name, status, contract_type, driver_license_expiry, vt_enabled, city, notice_end, positions(name)").order("id").range(a, b)))),
-    safe(fetchAll<any>((a, b) => supabase.from("vehicle_schedules").select("driver_id, extra_driver_ids, client_id, extra_client_ids, is_maintenance, is_external, is_suzano_local, vehicles(plate, model)").eq("schedule_date", date).order("id").range(a, b))),
+    safe(fetchAll<any>((a, b) => supabase.from("vehicle_schedules").select("driver_id, extra_driver_ids, client_id, extra_client_ids, is_maintenance, is_external, is_suzano_local, trips, vehicles(plate, model, passenger_capacity)").eq("schedule_date", date).order("id").range(a, b))),
     safe(fetchAll<any>((a, b) => supabase.from("appointments").select("collaborator_id, type, status, client_booked, training_id, client_id, needs_transport, trainings(name), clients(name)").eq("scheduled_date", date).neq("status", "cancelado").order("id").range(a, b))),
     safe(fetchAll<any>((a, b) => supabase.from("appointments").select("collaborator_id, type, training_id, client_id").eq("status", "agendado").gte("scheduled_date", today).order("id").range(a, b))),
   ]);
@@ -107,6 +107,15 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
         return { id: a.work_id, client_name: c?.name, client_city: c?.city, client_distance_km: c?.distance_km };
       })).catch(() => new Set<string>())
     : new Set<string>();
+  const seats = new Map<string, number>();
+  for (const v of vehicles as any[]) {
+    const cap = Number(v.vehicles?.passenger_capacity ?? 0) || 0;
+    const trips = Math.max(1, Number(v.trips ?? 1) || 1);
+    const n = cap + Math.max(0, cap - 1) * (trips - 1);
+    const cid = v.client_id ?? (v.is_suzano_local ? suzanoId : null);
+    if (cid) seats.set(cid, (seats.get(cid) ?? 0) + n);
+    if (v.client_id && v.is_suzano_local && suzanoId && v.client_id !== suzanoId) seats.set(suzanoId, (seats.get(suzanoId) ?? 0) + n);
+  }
   const data: AlertData = {
     date, today, now: new Date(),
     holidays: new Set(holidays.map((h) => h.date)),
@@ -117,6 +126,7 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
       ...passengers.map((p: any) => `${p.client_id}|${p.collaborator_id}`),
       ...vehicles.flatMap((v: any) => [v.driver_id, ...(v.extra_driver_ids ?? [])]).filter(Boolean).map((id: string) => `*|${id}`),
     ]),
+    seats,
     works: new Map(works.map((w) => [w.id, w as AlertWork])),
     clients: new Map(clients.map((c) => [c.id, { name: c.name, needs_company_transport: c.needs_company_transport }])),
     people: new Map(people.map((p) => [p.id, { name: p.full_name, position: p.positions?.name ?? null, cnh: p.driver_license_expiry, active: p.status === "active", contract: p.contract_type, noticeEnd: p.notice_end ?? null }])),

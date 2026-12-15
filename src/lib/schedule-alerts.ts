@@ -53,6 +53,8 @@ export type AlertData = {
   appointments: { collaborator_id: string; type: string; status: string; client_booked: boolean; label: string; client_id?: string | null; noTransport?: boolean }[];
   /** Quem tem lugar no transporte do dia: "cliente|pessoa" (passageiro) ou "*|pessoa" (motorista de algum carro). */
   seated?: Set<string>;
+  /** Lugares dos carros de cada cliente no dia (com viagens), como nas Necessidades de transporte. */
+  seats?: Map<string, number>;
   /** Agendamentos futuros (ASO/treinamento/integração) que já cobrem um vencimento: tipo|pessoa|treino-ou-cliente. */
   covered: Set<string>;
   /** Conferência: clientes ainda não OK no documento mais recente (aso|pessoa ou trn|pessoa|treinamento). */
@@ -166,8 +168,16 @@ export function scheduleAlerts(d: AlertData): ScheduleAlert[] {
 
   // V13: integração que precisa de transporte, no dia, sem lugar no transporte (nem passageiro, nem motorista, nem por conta/VT).
   if (d.seated) {
-    const noSeat = d.appointments.filter((a) => a.type === "integracao" && a.status === "agendado" && !a.noTransport && a.client_id
-      && !d.seated!.has(`${a.client_id}|${a.collaborator_id}`) && !d.seated!.has(`*|${a.collaborator_id}`));
+    const needsCar = d.appointments.filter((a) => a.type === "integracao" && a.status === "agendado" && !a.noTransport && a.client_id);
+    // Transporte do cliente ainda não montado: vale a lotação dos carros (escalados + integrações cabem nos lugares).
+    const fits = (cid: string) => {
+      if (d.builtTransport?.has(cid) || !d.seats) return false;
+      const staff = new Set(d.allocations.filter((x) => d.works.get(x.work_id)?.client_id === cid).map((x) => x.collaborator_id));
+      const integ = new Set(needsCar.filter((a) => a.client_id === cid && !staff.has(a.collaborator_id)).map((a) => a.collaborator_id));
+      return staff.size + integ.size <= (d.seats.get(cid) ?? 0);
+    };
+    const noSeat = needsCar.filter((a) => !d.seated!.has(`${a.client_id}|${a.collaborator_id}`) && !d.seated!.has(`*|${a.collaborator_id}`)
+      && !fits(a.client_id!));
     if (noSeat.length) out.push({ key: "v13", tone: "red", title: `${noSeat.length} pessoa(s) em integração precisando de transporte e sem lugar no carro`, people: noSeat.map((a) => `${name(a.collaborator_id)} · ${a.label}`).sort() });
   }
 
