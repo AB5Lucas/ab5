@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { CountUp } from "@/components/count-up";
-import { Pie3D, type PiePart } from "@/components/overview/pie-3d";
+import { SegDonut } from "@/components/overview/charts";
 
 type Day = { date: string; label: string; vt: number; prize: number };
 const WD = ["D", "S", "T", "Q", "Q", "S", "S"];
@@ -33,8 +33,8 @@ export function BenefitStrip({ days, people, format, total, vt, prize, paid, par
 
 /**
  * Painel da direita da faixa, alinhado aos quadros de baixo (Benefícios por obra e Maiores prêmios): à esquerda os números do
- * ciclo (ou do dia escolhido nas colunas); à direita a composição do total em pizza 3D, do mesmo tamanho da de Ausências
- * (Funcionários). Clicar numa fatia lista quem recebeu aquela parte, com o valor.
+ * ciclo (ou do dia escolhido nas colunas); à direita a composição do total num anel do mesmo tamanho dos da Situação da
+ * documentação (Documentos), com a legenda em R$. Passar o mouse num item da legenda mostra quem recebeu aquela parte.
  */
 function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, days, ppl }: {
   parts: BenefitPart[]; format: (v: number) => string; total: number; vt: number; prize: number; paid: number;
@@ -42,15 +42,18 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
 }) {
   const avg = paid ? total / paid : 0;
   const day = people.day;
-  // Cores: VT em tons de preto; prêmios em tons de vermelho.
+  // Cores: VT em tons de preto; prêmios em tons de vermelho (classes do anel e da bolinha da legenda).
   let vi = 0, pi = 0;
-  const pie: PiePart[] = parts.map((p) => ({
-    key: p.label, label: p.label, n: Math.round(p.value), names: p.names ?? [],
-    color: p.prize ? `color-mix(in oklab, var(--destructive) ${[100, 60][Math.min(pi++, 1)]}%, var(--card))`
-      : `color-mix(in oklab, var(--foreground) ${[100, 62, 35][Math.min(vi++, 2)]}%, var(--card))`,
-  }));
+  const VT_T = [["stroke-foreground", "bg-foreground"], ["stroke-foreground/60", "bg-foreground/60"], ["stroke-foreground/30", "bg-foreground/30"]] as const;
+  const PR_T = [["stroke-destructive", "bg-destructive"], ["stroke-destructive/50", "bg-destructive/50"]] as const;
+  const rows = parts.map((p) => {
+    const [stroke, dot] = p.prize ? PR_T[Math.min(pi++, 1)]! : VT_T[Math.min(vi++, 2)]!;
+    return { ...p, stroke, dot };
+  });
   const peak = days.reduce<Day | null>((a, d) => (!a || d.vt + d.prize > a.vt + a.prize ? d : a), null);
   const withMoney = days.filter((d) => d.vt + d.prize > 0);
+  const big = total >= 1000;
+  const center = big ? (total / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : String(Math.round(total));
   const Stat = ({ label, value, red }: { label: string; value: string; red?: boolean }) => (
     <div className="min-w-0">
       <p className="truncate text-[11px] text-muted-foreground">{label}</p>
@@ -58,36 +61,43 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
     </div>
   );
   return (
-    // Duas colunas, cada uma em cima de um quadro de baixo: números à esquerda, pizza 3D à direita.
-    <div className="grid h-full min-h-0 gap-8 border-t pt-3 md:grid-cols-2 md:border-l md:border-t-0 md:pl-4 md:pt-0">
-      <div className="flex min-h-0 min-w-0 flex-col">
-        <p className="text-[11px] text-muted-foreground">{day ? `Dia ${day.label}` : "No ciclo"}</p>
-        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-3">
-          <Stat label="Com VT" value={ppl(people.vt)} />
-          <Stat label="Só prêmio" value={ppl(people.prize)} red={people.prize > 0} />
-          {day
-            ? <Stat label="Valor do dia" value={format((money?.vt ?? 0) + (money?.prize ?? 0))} />
-            : <Stat label="Média por pessoa" value={format(avg)} />}
-          <Stat label="Recebem no ciclo" value={`${paid} pessoas`} />
-          {day
-            ? <><Stat label="VT do dia" value={format(money?.vt ?? 0)} /><Stat label="Prêmios do dia" value={format(money?.prize ?? 0)} red={(money?.prize ?? 0) > 0} /></>
-            : <><Stat label="Maior dia" value={peak && peak.vt + peak.prize > 0 ? `${peak.label} · ${format(peak.vt + peak.prize)}` : "—"} />
-              <Stat label="Média por dia" value={format(withMoney.length ? total / withMoney.length : 0)} /></>}
+    // Duas colunas (números | anel da composição) e, embaixo, a nota de ponta a ponta.
+    <div className="flex h-full min-h-0 flex-col border-t pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0">
+      <div className="grid min-h-0 flex-1 gap-8 md:grid-cols-2">
+        <div className="min-w-0">
+          <p className="text-[11px] text-muted-foreground">{day ? `Dia ${day.label}` : "No ciclo"}</p>
+          <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-3">
+            <Stat label="Com VT" value={ppl(people.vt)} />
+            <Stat label="Só prêmio" value={ppl(people.prize)} red={people.prize > 0} />
+            {day
+              ? <Stat label="Valor do dia" value={format((money?.vt ?? 0) + (money?.prize ?? 0))} />
+              : <Stat label="Média por pessoa" value={format(avg)} />}
+            <Stat label="Recebem no ciclo" value={`${paid} pessoas`} />
+            {day
+              ? <><Stat label="VT do dia" value={format(money?.vt ?? 0)} /><Stat label="Prêmios do dia" value={format(money?.prize ?? 0)} red={(money?.prize ?? 0) > 0} /></>
+              : <><Stat label="Maior dia" value={peak && peak.vt + peak.prize > 0 ? `${peak.label} · ${format(peak.vt + peak.prize)}` : "—"} />
+                <Stat label="Média por dia" value={format(withMoney.length ? total / withMoney.length : 0)} /></>}
+          </div>
         </div>
-        <div className="mt-3 grid grid-cols-2 gap-x-4 text-[11px]">
-          <p className="flex justify-between gap-2"><span className="text-muted-foreground">VT</span><b className="tabular-nums">{format(vt)}</b></p>
-          <p className="flex justify-between gap-2"><span className="text-muted-foreground">Prêmios</span><b className="tabular-nums text-destructive">{format(prize)}</b></p>
+        {/* Anel do mesmo tamanho dos da Situação da documentação (Documentos), legenda com o valor de cada parte ao lado. */}
+        <div className="flex min-w-0 items-center gap-5">
+          {total > 0 ? <>
+            <div className="shrink-0"><SegDonut parts={rows.map((r) => ({ value: r.value, className: r.stroke }))} center={center} sub={big ? "mil reais" : "reais"} size="h-28 w-28 xl:h-32 xl:w-32" /></div>
+            <ul className="min-w-0 flex-1 space-y-1.5 text-xs">
+              {rows.map((r) => (
+                <li key={r.label} className="flex items-center gap-2" title={r.names?.length ? r.names.join("\n") : undefined}>
+                  <i className={cn("h-2 w-2 shrink-0 rounded-full", r.dot)} />
+                  <span className="min-w-0 flex-1 truncate">{r.label}</span>
+                  <b className="tabular-nums">{format(r.value)}</b>
+                </li>
+              ))}
+            </ul>
+          </> : <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
         </div>
-        <p className="mt-auto border-t pt-2 text-[11px] text-muted-foreground">
-          1 quadradinho = {ppl(people.unit)} · {day ? "clique de novo no dia para voltar" : "clique num dia para ver só ele"}
-        </p>
       </div>
-      <div className="flex min-h-0 min-w-0 flex-col">
-        {total > 0
-          ? <Pie3D total={format(total)} totalLabel="total do ciclo" parts={pie} format={format} unit={["pessoa", "pessoas"]} compact
-              badge={(n) => n.split(" · ")[0]!.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("")} />
-          : <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
-      </div>
+      <p className="mt-3 border-t pt-2 text-[11px] text-muted-foreground">
+        1 quadradinho = {ppl(people.unit)} · {day ? "clique de novo no dia para voltar" : "clique num dia para ver só ele"}
+      </p>
     </div>
   );
 }
