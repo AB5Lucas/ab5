@@ -86,9 +86,14 @@ function Overview() {
     const ppl = new Map<string, { vt: number; prize: number }>();
     for (const x of days.keys()) ppl.set(x, { vt: 0, prize: 0 });
     const ranking: { label: string; value: number }[] = [];
+    // Composição do total: VT diário (com a parte mensal), prêmio motorista, prêmio viagem, pernoite e ajustes manuais.
+    const comp = { vt: 0, driver: 0, trip: 0, night: 0, manual: 0 };
     for (const r of rows) {
       const v = r.vtAuto + r.vtManual, p = r.prizeAuto + r.prizeManual;
       vt += v; prize += p; meals += r.meals; manual += r.vtManual + r.prizeManual;
+      const drv = r.vtRows.filter((x) => x.pays && x.work === "Prêmio Motorista").reduce((a, x) => a + x.value, 0);
+      const night = r.prizeRows.filter((x) => x.work.startsWith("Pernoite")).reduce((a, x) => a + x.value, 0);
+      comp.driver += drv; comp.vt += r.vtAuto - drv; comp.night += night; comp.trip += r.prizeAuto - night; comp.manual += r.vtManual + r.prizeManual;
       for (const x of r.vtRows) if (x.pays) { const t = days.get(x.date); if (t) t.vt += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
       for (const x of r.prizeRows) { const t = days.get(x.date); if (t) t.prize += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
       const vtDays = new Set(r.vtRows.filter((x) => x.pays && x.value > 0).map((x) => x.date));
@@ -116,11 +121,16 @@ function Overview() {
     const alSeries = [...days.keys()].map((k) => ({ date: k, label: brDay(k), value: alDays.get(k) ?? 0, tip: brDay(k) }));
     const alPeople = new Set(alQ.data.map((a: any) => a.collaborator_id)).size;
     const series = [...days.entries()].map(([k, v]) => ({ label: brDay(k), a: v.vt, b: v.prize, tip: brDay(k) }));
-    return { vt, prize, meals, manual, people, peopleDays: pplDays, alByClient, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
+    const parts = [
+      { label: "VT diário", value: comp.vt }, { label: "Motorista", value: comp.driver },
+      { label: "Viagem", value: comp.trip, prize: true }, { label: "Pernoite", value: comp.night, prize: true },
+      { label: "Ajustes", value: comp.manual },
+    ];
+    return { parts, vt, prize, meals, manual, people, peopleDays: pplDays, alByClient, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
   }, [closeQ.data, vaQ.data, alQ.data, start, end]);
 
   // Abre na hora: o último resultado do ciclo fica guardado no navegador e aparece enquanto o cálculo novo roda.
-  const snapKey = `rem-dash-v5:${month}`;
+  const snapKey = `rem-dash-v6:${month}`;
   const snap = useMemo(() => {
     try { const raw = localStorage.getItem(snapKey); return raw ? (JSON.parse(raw) as NonNullable<typeof fresh>) : null; } catch { return null; }
   }, [snapKey]);
@@ -178,7 +188,7 @@ function Overview() {
         </div>
         {/* Meio: quadro principal de ponta a ponta (dias do ciclo em quadradinhos, como os RDOs). */}
         <OverviewCard dark title="Benefícios por dia do ciclo" to="/fechamento" linkLabel="Abrir Premiações" hint="Cada coluna é um dia do ciclo (26 a 25): quadradinhos claros = VT, meio-tom = prêmios, na proporção do dia de maior valor. Passe o mouse para ver o dia." className="min-h-0 lg:flex-1" bodyClassName="min-h-0">
-          <BenefitStrip days={d.clock} people={d.peopleDays} format={brl} total={d.vt + d.prize} vt={d.vt} prize={d.prize} paid={d.paid} />
+          <BenefitStrip days={d.clock} people={d.peopleDays} format={brl} total={d.vt + d.prize} vt={d.vt} prize={d.prize} paid={d.paid} parts={d.parts ?? []} />
         </OverviewCard>
 
         {/* Embaixo: um gráfico de 2 colunas e dois menores, cada um de um tipo. */}
