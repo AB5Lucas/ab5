@@ -134,8 +134,8 @@ export default function CdModel3D({ selectedBox = null, onSelectBox, marks = [],
     // Área reservada de estoque: faixa amarela no piso e posições de palete livres
     { const Y = "#d9b23a", x0 = 10.5, z0 = 1.6, x1 = 13.3, z1 = 6.6, t = 0.08;
       box(x0, 0.001, z0, x1 - x0, 0.01, t, Y); box(x0, 0.001, z1 - t, x1 - x0, 0.01, t, Y); box(x0, 0.001, z0, t, 0.01, z1 - z0, Y); box(x1 - t, 0.001, z0, t, 0.01, z1 - z0, Y);
-      for (let c = 0; c < 2; c++) for (let r = 0; r < 4; r++) { const px = x0 + 0.2 + c * 1.3, pz = z0 + 0.2 + r * 1.2; for (const [a, b, w, d] of [[0, 0, 1.0, 0.03], [0, 1.0, 1.0, 0.03], [0, 0, 0.03, 1.0], [0.97, 0, 0.03, 1.0]] as const) box(px + a, 0.001, pz + b, w, 0.008, d, "#a9a59d"); }
-      box(x1 - 0.1, 0, z0 + 0.1, 0.05, 1.3, 0.05, C.black); box(x1 - 0.45, 1.0, z0 + 0.1, 0.75, 0.35, 0.03, Y); }
+      for (let c = 0; c < 2; c++) for (let r = 0; r < 4; r++) { const px = x0 + 0.2 + c * 1.3, pz = z0 + 0.2 + r * 1.2; for (const [a, b, w, d] of [[0, 0, 1.0, 0.03], [0, 1.0, 1.0, 0.03], [0, 0, 0.03, 1.0], [0.97, 0, 0.03, 1.0]] as const) box(px + a, 0.001, pz + b, w, 0.008, d, "#a9a59d"); } }
+    // (15/12) A placa amarela com poste preto no canto da área reservada foi retirada, a pedido.
   
     // Armário de aço (parede da direita, perto da entrada)
     box(15.4, 0, 9.6, 0.55, 2.0, 1.8, "#8f9399"); box(15.39, 0.05, 10.49, 0.01, 1.9, 0.02, "#5f6368");
