@@ -57,8 +57,8 @@ export default function CdModel3D({ selectedBox = null, onSelectBox, marks = [],
     const cam = new THREE.PerspectiveCamera(38, 1, 0.1, 200);
     const ctl = new OrbitControls(cam, renderer.domElement);
     ctl.enableDamping = true; ctl.maxPolarAngle = Math.PI * 0.49;
-    // Só a frente: o giro para os lados fica limitado (sem ver o fundo nem as laterais por fora).
-    ctl.minAzimuthAngle = -0.85; ctl.maxAzimuthAngle = 0.85; ctl.minDistance = 6; ctl.maxDistance = 60;
+    // Giro livre de 360° (15/12): a parede entre a câmera e o galpão fica transparente (ver "walls" no loop).
+    ctl.minDistance = 6; ctl.maxDistance = 60;
     cam.position.copy(HOME.p); ctl.target.copy(HOME.t);
     scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8680, 0.75 * Math.PI));
     const sun = new THREE.DirectionalLight(0xffffff, 0.75 * Math.PI); sun.position.set(12, 22, 14); sun.castShadow = true;
