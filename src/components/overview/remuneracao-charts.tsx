@@ -81,7 +81,7 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
           </div>
         </div>
         {/* Anel da composição (maior que os da Situação da documentação), legenda com o valor de cada parte ao lado. */}
-        <div className="flex shrink-0 items-center gap-5">
+        <div className="flex shrink-0 items-center gap-5 md:mr-10">
           {total > 0 ? <>
             <div className="shrink-0"><SegDonut parts={rows.map((r) => ({ value: r.value, className: r.stroke }))} center={center} sub={big ? "mil reais" : "reais"} size="h-36 w-36 xl:h-44 xl:w-44" /></div>
             <ul className="w-44 space-y-2 text-xs">
