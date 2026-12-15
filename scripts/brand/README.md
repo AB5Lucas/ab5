@@ -18,4 +18,6 @@ NODE_PATH=/tmp/flub/node_modules node scripts/brand/build-splash.cjs $D/logo.jso
 NODE_PATH=$(npm root -g) node scripts/brand/build-icons.cjs $D/letters.json
 ```
 
-Ao trocar os ícones, mude o `?v=hub1` em `src/routes/__root.tsx` e `public/manifest.webmanifest`.
+Desde 15/12 os ícones usam o logo AB5: `NODE_PATH=$(npm root -g) node scripts/brand/build-icons-ab5.cjs` (lê src/assets/ab5-hub-splash.html; build-icons.cjs gera a versão HUB antiga).
+
+Ao trocar os ícones, mude o `?v=ab5a` em `src/routes/__root.tsx` e `public/manifest.webmanifest`.
