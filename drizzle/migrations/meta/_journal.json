@@ -2073,6 +2073,13 @@
       "when": 1797339588264,
       "tag": "0295_trainings_wagner_miranda",
       "breakpoints": true
+    },
+    {
+      "idx": 296,
+      "version": "7",
+      "when": 1797352961849,
+      "tag": "0296_escala_5x2_folga_17_mars_19",
+      "breakpoints": true
     }
   ]
 }
