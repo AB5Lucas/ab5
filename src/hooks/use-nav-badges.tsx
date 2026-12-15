@@ -69,7 +69,8 @@ function useBadgeData() {
       // Saldo do posto: faturas em aberto + abastecimentos ainda não faturados (mesma conta da aba Abastecimento).
       const fp = fleetParts[0] as { open: number; unbilled: number } | undefined;
       const fleetSaldo = fleetBalance(fp?.open ?? 0, fp?.unbilled ?? 0);
-      const byKind = counts.byKind;
+      // Fichas de EPI vencidas/vencendo só sinalizam para Yasmin, Larissa, Daniela e Marcelo Barrella (pedido 15/12).
+      const byKind = EPI_ALERT_USERS.has(uid) ? counts.byKind : { ...counts.byKind, epi: zero };
       const vals = Object.values(byKind);
       const expired = vals.reduce((a, v) => a + Number(v.expired), 0);
       const expiring = vals.reduce((a, v) => a + Number(v.expiring), 0);
@@ -111,6 +112,14 @@ function useBadgeData() {
     },
   });
 }
+
+/** Quem vê o aviso de Fichas de EPI (users_profiles.id): Yasmin Corrêa, Larissa Fischer, Daniela Faria e Marcelo Barrella Martin. */
+const EPI_ALERT_USERS = new Set([
+  "e0dd725d-5e41-405a-95e7-e38c891bedec",
+  "ee988d88-ac53-4702-9989-e5cac6a0ca80",
+  "6481186e-f63b-44e4-bffe-8c6b2a22694f",
+  "cfd87887-421e-48f6-871c-a229e8634700",
+]);
 
 /** Total de pendências (vencidas + a vencer); vermelho se houver ao menos uma vencida. */
 const toBadge = (v?: { expired: number; expiring: number }): MenuBadge | undefined =>
