@@ -9,11 +9,12 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { CountUp } from "@/components/count-up";
+import { Pie3D, type PiePart } from "@/components/overview/pie-3d";
 
 type Day = { date: string; label: string; vt: number; prize: number };
 const WD = ["D", "S", "T", "Q", "Q", "S", "S"];
 
-export type BenefitPart = { label: string; value: number; prize?: boolean };
+export type BenefitPart = { label: string; value: number; prize?: boolean; names?: string[] };
 export function BenefitStrip({ days, people, format, total, vt, prize, paid, parts }: {
   days: Day[]; people: Day[]; format: (v: number) => string; total: number; vt: number; prize: number; paid: number; parts: BenefitPart[];
 }) {
@@ -24,35 +25,32 @@ export function BenefitStrip({ days, people, format, total, vt, prize, paid, par
       <div className="h-full min-h-0 min-w-0 flex-1">
         <DayMoneyTiles days={people} format={ppl} labels={["Com VT", "Só prêmio"]} large
           aside={(s) => <BenefitPanel parts={parts} format={format} total={total} vt={vt} prize={prize} paid={paid} people={s}
-            money={s.day ? days.find((d) => d.date === s.day!.date) ?? null : null} ppl={ppl} />} />
+            money={s.day ? days.find((d) => d.date === s.day!.date) ?? null : null} days={days} ppl={ppl} />} />
       </div>
     </div>
   );
 }
 
 /**
- * Painel da direita da faixa, na metade direita (alinhado aos quadros Benefícios por obra e Maiores prêmios, embaixo), um só, no lugar das duas roscas que repetiam VT × prêmios): rosca grande com a composição do
- * total em R$ (VT diário, motorista, viagem, pernoite, ajustes), tabela com % e valor, e números do ciclo ou do dia escolhido
- * nas colunas (pessoas com VT, só prêmio, valor do dia), mais média por pessoa e quantos recebem.
+ * Painel da direita da faixa, alinhado aos quadros de baixo (Benefícios por obra e Maiores prêmios): à esquerda os números do
+ * ciclo (ou do dia escolhido nas colunas); à direita a composição do total em pizza 3D, do mesmo tamanho da de Ausências
+ * (Funcionários). Clicar numa fatia lista quem recebeu aquela parte, com o valor.
  */
-function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, ppl }: {
+function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, days, ppl }: {
   parts: BenefitPart[]; format: (v: number) => string; total: number; vt: number; prize: number; paid: number;
-  people: { day: Day | null; vt: number; prize: number; unit: number }; money: Day | null; ppl: (n: number) => string;
+  people: { day: Day | null; vt: number; prize: number; unit: number }; money: Day | null; days: Day[]; ppl: (n: number) => string;
 }) {
-  const [hover, setHover] = useState<number | null>(null);
-  const shown = parts.filter((p) => p.value > 0);
-  const sum = shown.reduce((a, p) => a + p.value, 0);
-  const tones = [0.95, 0.6, 0.35];
-  let vi = 0, pi = 0;
-  const colors = shown.map((p) => p.prize
-    ? `color-mix(in oklab, var(--destructive) ${[100, 65, 40][Math.min(pi++, 2)]}%, var(--card))`
-    : `color-mix(in oklab, var(--foreground) ${Math.round(tones[Math.min(vi++, 2)]! * 100)}%, var(--card))`);
-  const C = 2 * Math.PI * 38;
-  let acc = 0;
-  const h = hover != null ? shown[hover] ?? null : null;
-  const pct = (v: number) => (sum ? Math.round((v / sum) * 100) : 0);
   const avg = paid ? total / paid : 0;
   const day = people.day;
+  // Cores: VT em tons de preto; prêmios em tons de vermelho.
+  let vi = 0, pi = 0;
+  const pie: PiePart[] = parts.map((p) => ({
+    key: p.label, label: p.label, n: Math.round(p.value), names: p.names ?? [],
+    color: p.prize ? `color-mix(in oklab, var(--destructive) ${[100, 60][Math.min(pi++, 1)]}%, var(--card))`
+      : `color-mix(in oklab, var(--foreground) ${[100, 62, 35][Math.min(vi++, 2)]}%, var(--card))`,
+  }));
+  const peak = days.reduce<Day | null>((a, d) => (!a || d.vt + d.prize > a.vt + a.prize ? d : a), null);
+  const withMoney = days.filter((d) => d.vt + d.prize > 0);
   const Stat = ({ label, value, red }: { label: string; value: string; red?: boolean }) => (
     <div className="min-w-0">
       <p className="truncate text-[11px] text-muted-foreground">{label}</p>
@@ -60,9 +58,8 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, pp
     </div>
   );
   return (
-    // Duas colunas, cada uma em cima de um quadro de baixo: resumo do ciclo ao lado das colunas de dias, rosca à direita.
-    <div className="grid min-h-0 gap-8 border-t pt-3 md:grid-cols-2 md:border-l md:border-t-0 md:pl-4 md:pt-0">
-      {/* Números do ciclo; com um dia escolhido nas colunas, os do dia. */}
+    // Duas colunas, cada uma em cima de um quadro de baixo: números à esquerda, pizza 3D à direita.
+    <div className="grid h-full min-h-0 gap-8 border-t pt-3 md:grid-cols-2 md:border-l md:border-t-0 md:pl-4 md:pt-0">
       <div className="flex min-h-0 min-w-0 flex-col">
         <p className="text-[11px] text-muted-foreground">{day ? `Dia ${day.label}` : "No ciclo"}</p>
         <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-3">
@@ -72,42 +69,24 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, pp
             ? <Stat label="Valor do dia" value={format((money?.vt ?? 0) + (money?.prize ?? 0))} />
             : <Stat label="Média por pessoa" value={format(avg)} />}
           <Stat label="Recebem no ciclo" value={`${paid} pessoas`} />
+          {day
+            ? <><Stat label="VT do dia" value={format(money?.vt ?? 0)} /><Stat label="Prêmios do dia" value={format(money?.prize ?? 0)} red={(money?.prize ?? 0) > 0} /></>
+            : <><Stat label="Maior dia" value={peak && peak.vt + peak.prize > 0 ? `${peak.label} · ${format(peak.vt + peak.prize)}` : "—"} />
+              <Stat label="Média por dia" value={format(withMoney.length ? total / withMoney.length : 0)} /></>}
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-x-4 text-[11px]">
+          <p className="flex justify-between gap-2"><span className="text-muted-foreground">VT</span><b className="tabular-nums">{format(vt)}</b></p>
+          <p className="flex justify-between gap-2"><span className="text-muted-foreground">Prêmios</span><b className="tabular-nums text-destructive">{format(prize)}</b></p>
         </div>
         <p className="mt-auto border-t pt-2 text-[11px] text-muted-foreground">
           1 quadradinho = {ppl(people.unit)} · {day ? "clique de novo no dia para voltar" : "clique num dia para ver só ele"}
         </p>
       </div>
-      {/* Rosca no canto, legenda ao lado (como o anel de Benefícios por obra). */}
-      <div className="grid min-h-0 grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-3">
-        <div className="relative aspect-square w-full max-h-full">
-          <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" onMouseLeave={() => setHover(null)}>
-            <circle cx="50" cy="50" r="38" fill="none" strokeWidth="8" className="stroke-muted" />
-            {shown.map((p, i) => {
-              const len = (p.value / sum) * C;
-              const off = acc; acc += len;
-              return <circle key={p.label} cx="50" cy="50" r="38" fill="none" strokeWidth={hover === i ? 10 : 8} stroke={colors[i]}
-                strokeDasharray={`${Math.max(0.6, len - (shown.length > 1 ? 2.2 : 0))} ${C}`} strokeDashoffset={-off}
-                className={cn("ov-fade cursor-default transition-[stroke-width,opacity] duration-150", hover != null && hover !== i && "opacity-40")}
-                style={{ animationDelay: `${i * 60}ms` }} onMouseEnter={() => setHover(i)}><title>{`${p.label}: ${format(p.value)} · ${pct(p.value)}%`}</title></circle>;
-            })}
-          </svg>
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span className="font-display text-base font-semibold leading-tight tabular-nums">{format(h ? h.value : total)}</span>
-            <span className="max-w-[5.5rem] truncate text-[11px] text-muted-foreground">{h ? `${pct(h.value)}% do total` : "total do ciclo"}</span>
-          </div>
-        </div>
-        <div className="min-w-0">
-          <p className="mb-1 text-[11px] text-muted-foreground">Composição do total</p>
-          {shown.map((p, i) => (
-            <p key={p.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} title={`${pct(p.value)}% do total`}
-              className={cn("flex items-center gap-1.5 text-[11px] leading-6 transition-opacity duration-150", hover != null && hover !== i && "opacity-50")}>
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colors[i] }} />
-              <span className="min-w-0 flex-1 truncate">{p.label}</span>
-              <b className="tabular-nums">{format(p.value)}</b>
-            </p>
-          ))}
-          {!shown.length && <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
-        </div>
+      <div className="flex min-h-0 min-w-0 flex-col">
+        {total > 0
+          ? <Pie3D total={format(total)} totalLabel="total do ciclo" parts={pie} format={format} unit={["pessoa", "pessoas"]} compact
+              badge={(n) => n.split(" · ")[0]!.split(" ").filter(Boolean).slice(0, 2).map((w) => w[0]).join("")} />
+          : <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
       </div>
     </div>
   );

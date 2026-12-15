@@ -26,8 +26,10 @@ const toneFill = (tone: number, side = false) =>
  * Clicar numa fatia: a pizza encolhe para o canto, as outras fatias somem e a lista entra; clicar de novo na fatia
  * (pizza pequena) faz o caminho inverso.
  */
-export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], badge, compact, listSide, scrollAfter, bare }: {
-  total: number; totalLabel: string; parts: PiePart[];
+export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], badge, compact, listSide, scrollAfter, bare, format }: {
+  total: number | string; totalLabel: string; parts: PiePart[];
+  /** Valor das fatias em outra unidade (ex.: R$): formata a legenda e o cabeçalho da lista; a contagem vira o número de nomes. */
+  format?: (n: number) => string;
   /** Singular e plural do que está na lista. */
   unit?: [string, string];
   /** Texto do círculo de cada linha (padrão: iniciais). */
@@ -114,7 +116,7 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
                 onClick={(e) => { stop(e); setHover(null); setSel(p.key); }}
                 className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-xs hover:bg-muted disabled:opacity-50">
                 <span className="h-2.5 w-2.5 shrink-0 rounded-sm bg-foreground" style={p.color ? { background: p.color } : { opacity: pieTone(i, parts.length) }} />
-                <span className={cn("flex-1", p.color && p.n > 0 && "text-destructive")}>{p.label}</span><b className={cn("tabular-nums", p.color && p.n > 0 && "text-destructive")}>{p.n}</b>
+                <span className={cn("flex-1", p.color === "var(--destructive)" && p.n > 0 && "text-destructive")}>{p.label}</span><b className={cn("tabular-nums", p.color === "var(--destructive)" && p.n > 0 && "text-destructive")}>{format ? format(p.n) : p.n}</b>
               </button>
             ));
             // Mais itens que o limite: a lista mostra só esse tanto e rola para baixo.
@@ -133,7 +135,7 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
         <div className={cn("flex items-center gap-3", listSide ? "pr-10" : "h-16 pl-20")}>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold">{view?.label}</p>
-            <p className="text-xs text-muted-foreground">{view?.n} {view?.n === 1 ? unit[0] : unit[1]}{sum ? ` · ${Math.round(((view?.n ?? 0) / sum) * 100)}%` : ""} · clique na fatia para voltar</p>
+            <p className="text-xs text-muted-foreground">{format ? `${format(view?.n ?? 0)} · ${view?.names.length ?? 0} ${view?.names.length === 1 ? unit[0] : unit[1]}` : `${view?.n} ${view?.n === 1 ? unit[0] : unit[1]}`}{sum ? ` · ${Math.round(((view?.n ?? 0) / sum) * 100)}%` : ""} · clique na fatia para voltar</p>
           </div>
         </div>
         <ul className="mt-1.5 min-h-0 flex-1 space-y-1 overflow-y-auto pr-1 text-xs">

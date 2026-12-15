@@ -88,12 +88,16 @@ function Overview() {
     const ranking: { label: string; value: number }[] = [];
     // Composição do total: VT diário (com a parte mensal), prêmio motorista, prêmio viagem, pernoite e ajustes manuais.
     const comp = { vt: 0, driver: 0, trip: 0, night: 0, manual: 0 };
+    // Quem recebeu cada parte (lista ao clicar na fatia da pizza): nome · valor, do maior para o menor.
+    const who: Record<keyof typeof comp, { n: string; v: number }[]> = { vt: [], driver: [], trip: [], night: [], manual: [] };
     for (const r of rows) {
       const v = r.vtAuto + r.vtManual, p = r.prizeAuto + r.prizeManual;
       vt += v; prize += p; meals += r.meals; manual += r.vtManual + r.prizeManual;
       const drv = r.vtRows.filter((x) => x.pays && x.work === "Prêmio Motorista").reduce((a, x) => a + x.value, 0);
       const night = r.prizeRows.filter((x) => x.work.startsWith("Pernoite")).reduce((a, x) => a + x.value, 0);
       comp.driver += drv; comp.vt += r.vtAuto - drv; comp.night += night; comp.trip += r.prizeAuto - night; comp.manual += r.vtManual + r.prizeManual;
+      const nm = shortPersonName(r.name);
+      for (const [k, v] of [["vt", r.vtAuto - drv], ["driver", drv], ["trip", r.prizeAuto - night], ["night", night], ["manual", r.vtManual + r.prizeManual]] as const) if (v > 0.5) who[k].push({ n: nm, v });
       for (const x of r.vtRows) if (x.pays) { const t = days.get(x.date); if (t) t.vt += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
       for (const x of r.prizeRows) { const t = days.get(x.date); if (t) t.prize += x.value; if (x.work) works.set(x.work, (works.get(x.work) ?? 0) + x.value); }
       const vtDays = new Set(r.vtRows.filter((x) => x.pays && x.value > 0).map((x) => x.date));
@@ -121,10 +125,11 @@ function Overview() {
     const alSeries = [...days.keys()].map((k) => ({ date: k, label: brDay(k), value: alDays.get(k) ?? 0, tip: brDay(k) }));
     const alPeople = new Set(alQ.data.map((a: any) => a.collaborator_id)).size;
     const series = [...days.entries()].map(([k, v]) => ({ label: brDay(k), a: v.vt, b: v.prize, tip: brDay(k) }));
+    const names = (k: keyof typeof comp) => who[k].sort((a, b) => b.v - a.v).map((x) => `${x.n} · ${brl(x.v)}`);
     const parts = [
-      { label: "VT diário", value: comp.vt }, { label: "Motorista", value: comp.driver },
-      { label: "Viagem", value: comp.trip, prize: true }, { label: "Pernoite", value: comp.night, prize: true },
-      { label: "Ajustes", value: comp.manual },
+      { label: "VT diário", value: comp.vt, names: names("vt") }, { label: "Motorista", value: comp.driver, names: names("driver") },
+      { label: "Viagem", value: comp.trip, prize: true, names: names("trip") }, { label: "Pernoite", value: comp.night, prize: true, names: names("night") },
+      { label: "Ajustes", value: comp.manual, names: names("manual") },
     ];
     return { parts, vt, prize, meals, manual, people, peopleDays: pplDays, alByClient, byWork, paid, clock, ranking: ranking.slice(0, 6), alSeries, alTotal: alQ.data.length, alPeople, series, va: vaQ.data };
   }, [closeQ.data, vaQ.data, alQ.data, start, end]);
