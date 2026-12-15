@@ -42,29 +42,29 @@ function BenefitDonut({ parts, total, format, avg, paid }: { parts: BenefitPart[
   let acc = 0;
   const h = hover != null ? shown[hover] : null;
   return (
-    <div className="flex min-h-0 shrink-0 flex-col justify-center gap-2 border-t pt-3 lg:w-56 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-      <p className="text-[11px] font-medium text-muted-foreground">Composição do total</p>
-      <div className="flex items-center gap-3">
-      <div className="relative aspect-square w-16 shrink-0">
+    <div className="flex h-full min-h-0 shrink-0 flex-col gap-1.5 border-t pt-3 lg:w-56 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+      {/* Rosca em cima (mesmo tamanho e espessura das da Situação da documentação), legenda embaixo e média/recebem no rodapé. */}
+      <div className="relative mx-auto h-28 w-28 shrink-0">
         <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" onMouseLeave={() => setHover(null)}>
-          {!sum && <circle cx="50" cy="50" r="38" fill="none" strokeWidth="16" className="stroke-muted" />}
+          <circle cx="50" cy="50" r="38" fill="none" strokeWidth="8" className="stroke-muted" />
           {shown.map((p, i) => {
             const len = (p.value / sum) * 2 * Math.PI * 38;
             const off = acc; acc += len;
-            return <circle key={p.label} cx="50" cy="50" r="38" fill="none" strokeWidth={hover === i ? 19 : 16} stroke={colors[i]}
-              strokeDasharray={`${Math.max(0, len - 0.8)} ${2 * Math.PI * 38}`} strokeDashoffset={-off}
+            return <circle key={p.label} cx="50" cy="50" r="38" fill="none" strokeWidth={hover === i ? 10 : 8} stroke={colors[i]}
+              strokeDasharray={`${Math.max(0.6, len - (shown.length > 1 ? 2.2 : 0))} ${2 * Math.PI * 38}`} strokeDashoffset={-off}
               className={cn("ov-fade cursor-default transition-[stroke-width,opacity] duration-300", hover != null && hover !== i && "opacity-40")}
               style={{ animationDelay: `${i * 80}ms` }} onMouseEnter={() => setHover(i)}><title>{`${p.label}: ${format(p.value)}`}</title></circle>;
           })}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="font-display text-xs font-semibold tabular-nums">{sum ? Math.round(((h?.value ?? sum) / sum) * 100) : 0}%</span>
+          <span className="font-display text-sm font-semibold tabular-nums">{sum ? Math.round(((h?.value ?? sum) / sum) * 100) : 0}%</span>
+          <span className="max-w-[70%] truncate text-[10px] text-muted-foreground">{h ? h.label : "do total"}</span>
         </div>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col text-[11px]">
+      <div className="flex shrink-0 flex-col text-[11px]">
         {shown.map((p, i) => (
           <p key={p.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
-            className={cn("flex items-center gap-1.5 leading-5 transition-opacity", hover != null && hover !== i && "opacity-50")}>
+            className={cn("flex items-center gap-1.5 leading-[18px] transition-opacity", hover != null && hover !== i && "opacity-50")}>
             <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: colors[i] }} />
             <span className="min-w-0 flex-1 truncate" title={`${p.label}: ${Math.round((p.value / sum) * 100)}%`}>{p.label}</span>
             <b className="text-right tabular-nums">{format(p.value)}</b>
@@ -72,11 +72,10 @@ function BenefitDonut({ parts, total, format, avg, paid }: { parts: BenefitPart[
         ))}
         {!shown.length && <p className="text-muted-foreground">Nenhum benefício no ciclo.</p>}
       </div>
-      </div>
-      <div className="space-y-0.5 border-t pt-1.5 text-[11px]">
-        <p className="flex justify-between gap-2"><span className="text-muted-foreground">Média por pessoa</span><b className="tabular-nums">{format(avg)}</b></p>
-        <p className="flex justify-between gap-2"><span className="text-muted-foreground">Recebem</span><b className="tabular-nums">{paid} pessoas</b></p>
-      </div>
+      <p className="mt-auto flex shrink-0 justify-between gap-2 border-t pt-1.5 text-[11px]" title="Média por pessoa · pessoas que recebem">
+        <span><span className="text-muted-foreground">Média </span><b className="tabular-nums">{format(avg)}</b></span>
+        <span><b className="tabular-nums">{paid}</b><span className="text-muted-foreground"> pessoas</span></span>
+      </p>
     </div>
   );
 }
