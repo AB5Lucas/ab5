@@ -1,7 +1,7 @@
 /**
  * Gráficos do dashboard de Remuneração (01/12, a pedido):
- * - BenefitStrip: faixa preta com os dias do ciclo em colunas de quadradinhos quadrados (claro = VT, meio-tom = prêmios)
- *   e, à direita, uma rosca com a composição do total (VT diário, motorista, viagem, pernoite, ajustes).
+ * - BenefitStrip: faixa preta com os dias do ciclo em colunas de quadradinhos (claro = VT, meio-tom = prêmios)
+ *   e, à direita, uma rosca pequena com a composição do total (VT diário, motorista, viagem, pernoite, ajustes).
  * - AllocTreemap (02/12, no lugar do "VT × prêmios por dia", que repetia a faixa): diárias por cliente em mapa de blocos.
  * - SegmentRing: anel dividido por obra (top 5 + outras), lista ao lado.
  * - RadialRank: arcos concêntricos com os maiores prêmios (cada arco = uma pessoa).
@@ -20,9 +20,9 @@ export function BenefitStrip({ days, people, format, total, paid, parts }: {
   const avg = paid ? total / paid : 0;
   return (
     <div className="invert-scope flex h-full min-h-0 flex-col gap-4 lg:flex-row">
-      {/* Quadradinhos = pessoas que receberam no dia (claro = VT, meio-tom = só prêmio); colunas de largura fixa, quadradinhos quadrados. */}
-      <div className="h-full min-h-0 lg:shrink-0">
-        <DayMoneyTiles days={people} format={(n) => `${Math.round(n)} ${Math.round(n) === 1 ? "pessoa" : "pessoas"}`} labels={["Com VT", "Só prêmio"]} large square />
+      {/* Quadradinhos = pessoas que receberam no dia (claro = VT, meio-tom = só prêmio); as colunas esticam na largura. */}
+      <div className="h-full min-h-0 min-w-0 flex-1">
+        <DayMoneyTiles days={people} format={(n) => `${Math.round(n)} ${Math.round(n) === 1 ? "pessoa" : "pessoas"}`} labels={["Com VT", "Só prêmio"]} large />
       </div>
       <BenefitDonut parts={parts} total={total} format={format} avg={avg} paid={paid} />
     </div>
@@ -42,8 +42,10 @@ function BenefitDonut({ parts, total, format, avg, paid }: { parts: BenefitPart[
   let acc = 0;
   const h = hover != null ? shown[hover] : null;
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 items-center gap-4 border-t pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
-      <div className="relative aspect-square w-24 shrink-0">
+    <div className="flex min-h-0 shrink-0 flex-col justify-center gap-2 border-t pt-3 lg:w-56 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+      <p className="text-[11px] font-medium text-muted-foreground">Composição do total</p>
+      <div className="flex items-center gap-3">
+      <div className="relative aspect-square w-16 shrink-0">
         <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" onMouseLeave={() => setHover(null)}>
           {!sum && <circle cx="50" cy="50" r="38" fill="none" strokeWidth="16" className="stroke-muted" />}
           {shown.map((p, i) => {
@@ -56,25 +58,24 @@ function BenefitDonut({ parts, total, format, avg, paid }: { parts: BenefitPart[
           })}
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="font-display text-sm font-semibold tabular-nums">{sum ? Math.round(((h?.value ?? sum) / sum) * 100) : 0}%</span>
-          <span className="max-w-[70%] truncate text-[10px] text-muted-foreground">{h ? h.label : "do ciclo"}</span>
+          <span className="font-display text-xs font-semibold tabular-nums">{sum ? Math.round(((h?.value ?? sum) / sum) * 100) : 0}%</span>
         </div>
       </div>
-      <div className="flex min-w-[11rem] flex-1 flex-col gap-1 text-xs">
-        <p className="mb-0.5 text-[11px] font-medium text-muted-foreground">Composição do total</p>
+      <div className="flex min-w-0 flex-1 flex-col text-[11px]">
         {shown.map((p, i) => (
           <p key={p.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
-            className={cn("flex items-center gap-2 rounded px-1 py-0.5 transition-opacity", hover != null && hover !== i && "opacity-50")}>
-            <span className="h-2.5 w-2.5 shrink-0 rounded-sm" style={{ background: colors[i] }} />
+            className={cn("flex items-center gap-1.5 leading-5 transition-opacity", hover != null && hover !== i && "opacity-50")}>
+            <span className="h-2 w-2 shrink-0 rounded-sm" style={{ background: colors[i] }} />
             <span className="min-w-0 flex-1 truncate" title={`${p.label}: ${Math.round((p.value / sum) * 100)}%`}>{p.label}</span>
             <b className="text-right tabular-nums">{format(p.value)}</b>
           </p>
         ))}
         {!shown.length && <p className="text-muted-foreground">Nenhum benefício no ciclo.</p>}
-        <div className="mt-1.5 space-y-1 border-t pt-1.5">
-          <p className="flex justify-between gap-2 px-1"><span className="text-muted-foreground">Média por pessoa</span><b className="tabular-nums">{format(avg)}</b></p>
-          <p className="flex justify-between gap-2 px-1"><span className="text-muted-foreground">Recebem</span><b className="tabular-nums">{paid} pessoas</b></p>
-        </div>
+      </div>
+      </div>
+      <div className="space-y-0.5 border-t pt-1.5 text-[11px]">
+        <p className="flex justify-between gap-2"><span className="text-muted-foreground">Média por pessoa</span><b className="tabular-nums">{format(avg)}</b></p>
+        <p className="flex justify-between gap-2"><span className="text-muted-foreground">Recebem</span><b className="tabular-nums">{paid} pessoas</b></p>
       </div>
     </div>
   );
