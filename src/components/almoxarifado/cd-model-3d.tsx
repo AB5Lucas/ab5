@@ -73,6 +73,7 @@ export default function CdModel3D({ selectedBox = null, onSelectBox, marks = [],
     const BOX = track(new THREE.BoxGeometry(1, 1, 1));
     const coilGeo = track(new THREE.CylinderGeometry(0.3, 0.3, 0.32, 18)), galGeo = track(new THREE.CylinderGeometry(0.14, 0.14, 0.48, 14)), cableGeo = track(new THREE.TorusGeometry(0.2, 0.025, 8, 24));
     const layers: Record<CdLevel, THREE.Object3D[]> = { 1: [], 2: [], 3: [] };
+    const walls: { mat: THREE.MeshStandardMaterial; c: THREE.Vector3; n: THREE.Vector3; o: number }[] = [];
     let L: CdLevel = 1; // andar em que as peças novas entram
     // Caixas (o que é guardado) ficam marcadas: viram peças selecionáveis; o resto é estrutura.
     let asItem: string | null = null; const I = (f: () => void, kind = "Caixa") => { asItem = kind; f(); asItem = null; };
@@ -85,9 +86,15 @@ export default function CdModel3D({ selectedBox = null, onSelectBox, marks = [],
     // Piso, paredes e janelas
     L = 1;
     box(0, -0.06, 0, 16, 0.06, 12, "#d3cfc8");
-    box(-0.2, 0, -0.2, 16.4, 1.8, 0.2, "#c9c6c1");               // parede de blocos do fundo
-    box(-0.2, 0, -0.2, 0.2, H3, 12.2, "#c9c6c1");                // parede de blocos à esquerda
-    box(16, 0, -0.2, 0.2, 3.2, 12.2, "#c9c6c1");                 // lateral direita (baixa)
+    // Paredes com material próprio: quando a câmera gira para o lado de fora de uma delas, ela fica quase transparente
+    // e deixa de bloquear o clique (o raycast ignora material transparente), para alcançar as caixas que ela tampa.
+    const wall = (x: number, y: number, z: number, w: number, h: number, d: number, n: [number, number, number], name: string) => {
+      const m = box(x, y, z, w, h, d, "#c9c6c1", { name });
+      walls.push({ mat: m.material as THREE.MeshStandardMaterial, c: new THREE.Vector3(x + w / 2, y + h / 2, z + d / 2), n: new THREE.Vector3(...n), o: 1 });
+    };
+    wall(-0.2, 0, -0.2, 16.4, 1.8, 0.2, [0, 0, -1], "parede-fundo");   // parede de blocos do fundo
+    wall(-0.2, 0, -0.2, 0.2, H3, 12.2, [-1, 0, 0], "parede-esquerda"); // parede de blocos à esquerda
+    wall(16, 0, -0.2, 0.2, 3.2, 12.2, [1, 0, 0], "parede-direita");    // lateral direita (baixa)
     for (let i = 0; i < 6; i++) box(6.6 + i * 1.6, 2.2, -0.18, 1.2, HR - 2.6, 0.04, "#e8eef0", { transparent: true, opacity: 0.55, roughness: 0.3 });
     for (let i = 0; i <= 6; i++) box(6.3 + i * 1.6, 1.8, -0.2, 0.18, HR - 1.8, 0.22, "#9aa0a6");
   
@@ -384,13 +391,23 @@ export default function CdModel3D({ selectedBox = null, onSelectBox, marks = [],
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!reduce) { cam.position.copy(HOME.t).add(new THREE.Vector3(-12, 12, 15)); fly = { t0: performance.now() + 150, fromP: cam.position.clone(), fromT: ctl.target.clone(), toT: HOME.t.clone(), toP: HOME.p.clone(), dur: 1800 }; }
     const ease = (t: number) => 1 - Math.pow(1 - t, 3);
-    let raf = 0;
+    let raf = 0; const tmpV = new THREE.Vector3();
     const loop = (now: number) => {
       raf = requestAnimationFrame(loop);
       if (!onScreen || document.hidden) return;
       const f = fly as Fly | null;
       if (f) { const k = Math.min(1, Math.max(0, (now - f.t0) / (reduce ? 1 : f.dur ?? 900))), e = ease(k); cam.position.lerpVectors(f.fromP, f.toP, e); ctl.target.lerpVectors(f.fromT, f.toT, e); if (k >= 1) fly = null; dirty = true; }
       if (ctl.update()) dirty = true;
+      // Parede entre a câmera e o galpão: some aos poucos (opacidade 0,12); voltando para dentro, reaparece.
+      for (const w of walls) {
+        const out = tmpV.copy(cam.position).sub(root.position).sub(w.c).dot(w.n) > 0.3;
+        const to = out ? 0.12 : 1;
+        if (Math.abs(w.o - to) < 0.01) continue;
+        w.o += (to - w.o) * 0.2; if (Math.abs(w.o - to) < 0.01) w.o = to;
+        const tr = w.o < 1;
+        if (w.mat.transparent !== tr) { w.mat.transparent = tr; w.mat.depthWrite = !tr; w.mat.needsUpdate = true; }
+        w.mat.opacity = w.o; dirty = true;
+      }
       if (dirty) { renderer.render(scene, cam); dirty = false; }
     };
     // Shaders compilados antes do 1º desenho, em paralelo quando o navegador permite (KHR_parallel_shader_compile):

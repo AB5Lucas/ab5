@@ -366,3 +366,4 @@
 - 2026-12-14 — Atividades, RDOs por dia: finalizados em preto e rascunho em vermelho (inverteu o ajuste anterior).
 - 2026-12-14 — Resultado do período: na barra, Impostos em vermelho e MO em branco (cor do texto). Os Resultados mudam junto.
 - 14/12 Veículos, calendário de manutenções (pedido do usuário): as placas voltaram a etiqueta preenchida como antes do f9738a6 — manutenção em vermelho claro (bg-destructive/15, texto vermelho) e revisão em vermelho cheio (texto branco), legenda igual; não usar contorno pontilhado.
+- 2026-12-15 — Maquete 3D do CD (`cd-model-3d.tsx`): as três paredes de blocos (fundo, esquerda e direita) têm material próprio (`wall()`). Quando a câmera fica do lado de fora de uma delas (posição − centro, projetada na normal, > 0,3), a parede vai aos poucos para opacidade 0,12 e `depthWrite` falso. Como o raycast ignora material transparente, dá para clicar nas caixas que ela tampava. Voltando para dentro, ela reaparece.
