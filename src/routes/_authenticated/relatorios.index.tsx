@@ -126,10 +126,12 @@ async function fetchHours(from: string, to: string): Promise<{ records: HourRow[
 
 /** Informações de cliente e nome de cada serviço que aparece nas alocações. */
 function workInfoOf(data: AllocRow[]) {
-  const m = new Map<string, { client: string; clientKey: string; name: string }>();
+  const m = new Map<string, { client: string; clientKey: string; name: string; cc: string }>();
   for (const a of data) if (a.works) {
     const client = a.works.clients?.name ?? a.works.client ?? "Sem cliente";
-    m.set(a.works.id, { client, clientKey: a.works.client_id ?? client, name: a.works.name });
+    const pre = a.works.clients?.cc_prefix?.trim();
+    // Centro de custo = prefixo do cliente + sufixo do serviço (sem sufixo = rateio 999), como na aba Diário.
+    m.set(a.works.id, { client, clientKey: a.works.client_id ?? client, name: a.works.name, cc: pre ? pre + (a.works.cc_suffix?.trim() || "999") : "" });
   }
   return m;
 }
@@ -694,8 +696,8 @@ function LaborShareTab() {
             disabled={!rows.length}
             onClick={() =>
               downloadCsv(`rateio-mo-${by}-${month}.csv`, [
-                by === "cliente" ? ["Cliente", "Pessoas", "Horas", "% da MO"] : ["Cliente", "Serviço", "Pessoas", "Horas", "% da MO"],
-                ...rows.map((r) => (by === "cliente" ? [r.label, r.people, fmtH(r.hours), pct(r.pct)] : [r.client, r.label, r.people, fmtH(r.hours), pct(r.pct)])),
+                by === "cliente" ? ["Cliente", "Centro de custo", "Pessoas", "Horas", "% da MO"] : ["Cliente", "Serviço", "Centro de custo", "Pessoas", "Horas", "% da MO"],
+                ...rows.map((r) => (by === "cliente" ? [r.label, r.cc, r.people, fmtH(r.hours), pct(r.pct)] : [r.client, r.label, r.cc, r.people, fmtH(r.hours), pct(r.pct)])),
               ])
             }
           >
@@ -712,6 +714,7 @@ function LaborShareTab() {
           <TableRow>
             {by === "servico" && <TableHead>Cliente</TableHead>}
             <TableHead>{label}</TableHead>
+            <TableHead>Centro de custo</TableHead>
             <TableHead className="text-right">Pessoas</TableHead>
             <TableHead className="text-right">Horas</TableHead>
             <TableHead className="w-[40%]">% da MO</TableHead>
@@ -722,6 +725,7 @@ function LaborShareTab() {
             <TableRow key={r.key}>
               {by === "servico" && <TableCell className="text-muted-foreground">{r.client}</TableCell>}
               <TableCell className="font-medium">{r.label}</TableCell>
+              <TableCell className="tabular-nums">{r.cc || "—"}</TableCell>
               <TableCell className="text-right">{r.people}</TableCell>
               <TableCell className="text-right">{fmtH(r.hours)}</TableCell>
               <TableCell>
@@ -739,11 +743,12 @@ function LaborShareTab() {
               {by === "servico" && <TableCell />}
               <TableCell>Total</TableCell>
               <TableCell />
+              <TableCell />
               <TableCell className="text-right">{fmtH(total)}</TableCell>
               <TableCell className="text-right tabular-nums">100%</TableCell>
             </TableRow>
           )}
-          {!loading && !error && rows.length === 0 && <EmptyRow cols={by === "servico" ? 5 : 4} />}
+          {!loading && !error && rows.length === 0 && <EmptyRow cols={by === "servico" ? 6 : 5} />}
         </TableBody>
       </Table>
     </div>
