@@ -258,16 +258,17 @@ export function VehicleCellEditor(props: {
               onChange={(e) => setForm((f) => ({ ...f, km: e.target.value.replace(/[^\d,.]/g, "") }))} />
           </div>
         )}
-        {/* Caminhão/pickup: toggle Motorista embaixo dos seletores; ligado, a lista fica na 2ª coluna. */}
+        {/* Caminhão/pickup: o toggle Motorista é o título do campo e a lista fica embaixo dele, alinhada aos outros seletores. */}
         {byWork && (
-          <div className="flex min-h-10 items-center gap-2 sm:col-start-1">
-            <Switch id={`freight-driver-${i}`} checked={fr.toggle} onCheckedChange={(v) => patchFreight(i, { toggle: v, driver: v ? fr.driver : NONE })} />
-            <Label htmlFor={`freight-driver-${i}`}>Motorista</Label>
-            {!fr.toggle && <span className="text-xs text-muted-foreground">(sem marcar, vale o solicitante)</span>}
+          <div className="space-y-1">
+            <div className="flex h-5 items-center gap-2">
+              <Switch id={`freight-driver-${i}`} checked={fr.toggle} onCheckedChange={(v) => patchFreight(i, { toggle: v, driver: v ? fr.driver : NONE })} />
+              <Label htmlFor={`freight-driver-${i}`}>Motorista</Label>
+            </div>
+            {fr.toggle
+              ? <SearchSelect value={fr.driver} onChange={(v) => patchFreight(i, { driver: v })} options={pickDriverOptions} placeholder="Definir" searchPlaceholder="Buscar motorista" />
+              : <p className="flex h-10 items-center text-xs text-muted-foreground">Sem marcar, vale o solicitante</p>}
           </div>
-        )}
-        {byWork && fr.toggle && (
-          <SearchSelect value={fr.driver} onChange={(v) => patchFreight(i, { driver: v })} options={pickDriverOptions} placeholder="Definir" searchPlaceholder="Buscar motorista" />
         )}
         </div>
         {warnings.length > 0 && (
