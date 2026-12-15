@@ -2,7 +2,6 @@
  * Gráficos do dashboard de Remuneração (01/12, a pedido):
  * - BenefitStrip: faixa preta com os dias do ciclo em colunas de quadradinhos quadrados (claro = VT, meio-tom = prêmios)
  *   e, à direita, uma rosca com a composição do total (VT diário, motorista, viagem, pernoite, ajustes).
- *   claro = VT, meio-tom = prêmios; passar o mouse mostra o dia no resumo da esquerda.
  * - AllocTreemap (02/12, no lugar do "VT × prêmios por dia", que repetia a faixa): diárias por cliente em mapa de blocos.
  * - SegmentRing: anel dividido por obra (top 5 + outras), lista ao lado.
  * - RadialRank: arcos concêntricos com os maiores prêmios (cada arco = uma pessoa).
