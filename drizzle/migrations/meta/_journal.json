@@ -2080,6 +2080,13 @@
       "when": 1797352961849,
       "tag": "0296_escala_5x2_folga_17_mars_19",
       "breakpoints": true
+    },
+    {
+      "idx": 297,
+      "version": "7",
+      "when": 1797353387975,
+      "tag": "0297_edivaldo_luis_claudio_trabalham_17",
+      "breakpoints": true
     }
   ]
 }
