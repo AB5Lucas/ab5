@@ -60,8 +60,23 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, pp
     </div>
   );
   return (
-    // Duas colunas, cada uma em cima de um quadro de baixo (Benefícios por obra e Maiores prêmios), com as mesmas proporções.
+    // Duas colunas, cada uma em cima de um quadro de baixo: resumo do ciclo ao lado das colunas de dias, rosca à direita.
     <div className="grid min-h-0 gap-8 border-t pt-3 md:grid-cols-2 md:border-l md:border-t-0 md:pl-4 md:pt-0">
+      {/* Números do ciclo; com um dia escolhido nas colunas, os do dia. */}
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <p className="text-[11px] text-muted-foreground">{day ? `Dia ${day.label}` : "No ciclo"}</p>
+        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-3">
+          <Stat label="Com VT" value={ppl(people.vt)} />
+          <Stat label="Só prêmio" value={ppl(people.prize)} red={people.prize > 0} />
+          {day
+            ? <Stat label="Valor do dia" value={format((money?.vt ?? 0) + (money?.prize ?? 0))} />
+            : <Stat label="Média por pessoa" value={format(avg)} />}
+          <Stat label="Recebem no ciclo" value={`${paid} pessoas`} />
+        </div>
+        <p className="mt-auto border-t pt-2 text-[11px] text-muted-foreground">
+          1 quadradinho = {ppl(people.unit)} · {day ? "clique de novo no dia para voltar" : "clique num dia para ver só ele"}
+        </p>
+      </div>
       {/* Rosca no canto, legenda ao lado (como o anel de Benefícios por obra). */}
       <div className="grid min-h-0 grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-3">
         <div className="relative aspect-square w-full max-h-full">
@@ -93,21 +108,6 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, pp
           ))}
           {!shown.length && <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
         </div>
-      </div>
-      {/* Números do ciclo; com um dia escolhido nas colunas, os do dia. */}
-      <div className="flex min-h-0 min-w-0 flex-col">
-        <p className="text-[11px] text-muted-foreground">{day ? `Dia ${day.label}` : "No ciclo"}</p>
-        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-3">
-          <Stat label="Com VT" value={ppl(people.vt)} />
-          <Stat label="Só prêmio" value={ppl(people.prize)} red={people.prize > 0} />
-          {day
-            ? <Stat label="Valor do dia" value={format((money?.vt ?? 0) + (money?.prize ?? 0))} />
-            : <Stat label="Média por pessoa" value={format(avg)} />}
-          <Stat label="Recebem no ciclo" value={`${paid} pessoas`} />
-        </div>
-        <p className="mt-auto border-t pt-2 text-[11px] text-muted-foreground">
-          1 quadradinho = {ppl(people.unit)} · {day ? "clique de novo no dia para voltar" : "clique num dia para ver só ele"}
-        </p>
       </div>
     </div>
   );
