@@ -6,13 +6,13 @@ import { Button } from "@/components/ui/button";
 const KEY = "theme";
 
 /** Script curto no <head> que aplica o tema antes de a página aparecer (sem piscar claro → escuro).
- *  Vale a escolha salva ("dark"/"light"); sem escolha, segue o tema do aparelho (prefers-color-scheme). */
-export const THEME_BOOT_SCRIPT = `try{var t=localStorage.getItem("${KEY}");if(t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.classList.add("dark")}catch(e){}`;
+ *  O padrão é o modo claro: só fica escuro se o usuário escolheu ("dark" salvo). Não segue o tema do Windows/aparelho (15/12). */
+export const THEME_BOOT_SCRIPT = `try{if(localStorage.getItem("${KEY}")==="dark")document.documentElement.classList.add("dark")}catch(e){}`;
 
 /** Botão do cabeçalho que alterna modo claro/escuro (por navegador). */
 export function ThemeToggle() {
   const [dark, setDark] = useState(false);
-  // Estado inicial = tema realmente aplicado pelo script do <head> (salvo ou do aparelho).
+  // Estado inicial = tema realmente aplicado pelo script do <head> (o salvo; sem escolha, claro).
   useEffect(() => { setDark(document.documentElement.classList.contains("dark")); }, []);
   const apply = (next: boolean) => {
     setDark(next);
