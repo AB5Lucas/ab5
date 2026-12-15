@@ -474,8 +474,8 @@ export function Donut({ frac, center, sub, size = "h-28 w-28" }: { frac: number;
 }
 
 /** Anel em faixas (ex.: válidos / a vencer / vencidos), com um vão entre elas; entra varrendo como o Donut. */
-export function SegDonut({ parts, center, sub, size = "h-28 w-28" }: {
-  parts: { value: number; className: string }[]; center: string; sub?: string; size?: string;
+export function SegDonut({ parts, center, sub, size = "h-28 w-28", centerClass = "text-[1.35rem]" }: {
+  parts: { value: number; className: string }[]; center: string; sub?: string; size?: string; /** tamanho da fonte do centro */ centerClass?: string;
 }) {
   const id = useId().replace(/:/g, "");
   const r = 38, c = 2 * Math.PI * r;
@@ -506,7 +506,7 @@ export function SegDonut({ parts, center, sub, size = "h-28 w-28" }: {
         </g>
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="font-display text-[1.35rem] font-semibold leading-none tabular-nums">{center}</span>
+        <span className={cn("font-display font-semibold leading-none tabular-nums", centerClass)}>{center}</span>
         {sub && <span className="mt-1 text-[11px] text-muted-foreground">{sub}</span>}
       </div>
     </div>

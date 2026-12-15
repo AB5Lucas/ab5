@@ -42,6 +42,14 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
 }) {
   const avg = paid ? total / paid : 0;
   const day = people.day;
+  // Altura da grade de números: a borda visível do anel (84% da caixa do SVG) usa a mesma, para alinhar em cima e embaixo.
+  const gridRef = useRef<HTMLDivElement>(null);
+  const [gh, setGh] = useState(0);
+  useEffect(() => {
+    const el = gridRef.current; if (!el) return;
+    const ro = new ResizeObserver(() => setGh(el.offsetHeight)); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   // Cores: VT em tons de preto; prêmios em tons de vermelho (classes do anel e da bolinha da legenda).
   let vi = 0, pi = 0;
   const VT_T = [["stroke-foreground", "bg-foreground"], ["stroke-foreground/60", "bg-foreground/60"], ["stroke-foreground/30", "bg-foreground/30"]] as const;
@@ -63,11 +71,12 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
   return (
     // Números à esquerda, anel da composição encostado à direita e, embaixo, a nota.
     <div className="flex h-full min-h-0 flex-col border-t pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0">
-      {/* Resumo ocupa o espaço entre a divisória e o anel; o anel fica encostado à direita. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-6 md:flex-row md:items-center">
-        <div className="min-w-0 flex-1">
-          <p className="text-[11px] text-muted-foreground">{day ? `Dia ${day.label}` : "No ciclo"}</p>
-          <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-4">
+      {/* Resumo ocupa o espaço entre a divisória e o anel. O anel tem a altura da grade de números (topo de "Com VT" ao pé da
+          última linha), então os dois ficam alinhados em cima e embaixo. */}
+      <div className="flex min-h-0 flex-1 flex-col justify-center">
+        <p className="text-[11px] text-muted-foreground">{day ? `Dia ${day.label}` : "No ciclo"}</p>
+        <div className="mt-2 flex flex-col gap-6 md:flex-row md:items-center">
+          <div ref={gridRef} className="grid min-w-0 flex-1 grid-cols-2 gap-x-6 gap-y-4">
             <Stat label="Com VT" value={ppl(people.vt)} />
             <Stat label="Só prêmio" value={ppl(people.prize)} red={people.prize > 0} />
             {day
@@ -79,21 +88,24 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
               : <><Stat label={peak && peak.vt + peak.prize > 0 ? `Maior dia · ${peak.label}` : "Maior dia"} value={peak && peak.vt + peak.prize > 0 ? format(peak.vt + peak.prize) : "—"} />
                 <Stat label="Média por dia" value={format(withMoney.length ? total / withMoney.length : 0)} /></>}
           </div>
-        </div>
-        {/* Anel da composição (maior que os da Situação da documentação), legenda com o valor de cada parte ao lado. */}
-        <div className="flex shrink-0 items-center gap-5 md:mr-10">
-          {total > 0 ? <>
-            <div className="shrink-0"><SegDonut parts={rows.map((r) => ({ value: r.value, className: r.stroke }))} center={center} sub={big ? "mil reais" : "reais"} size="h-36 w-36 xl:h-44 xl:w-44" /></div>
-            <ul className="w-44 space-y-2 text-xs">
-              {rows.map((r) => (
-                <li key={r.label} className="flex items-center gap-2" title={r.names?.length ? r.names.join("\n") : undefined}>
-                  <i className={cn("h-2 w-2 shrink-0 rounded-full", r.dot)} />
-                  <span className="min-w-0 flex-1 truncate">{r.label}</span>
-                  <b className="tabular-nums">{format(r.value)}</b>
-                </li>
-              ))}
-            </ul>
-          </> : <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
+          {/* Anel da composição e legenda com o valor de cada parte, um pouco afastados da borda direita. */}
+          <div className="flex shrink-0 items-center gap-6 md:mr-20">
+            {total > 0 ? <>
+              <div className="h-36 w-36 shrink-0" style={gh > 80 ? { width: gh / 0.84, height: gh / 0.84, marginBlock: -(gh / 0.84 - gh) / 2 } : undefined}>
+                <SegDonut parts={rows.map((r) => ({ value: r.value, className: r.stroke }))} center={center} sub={big ? "mil reais" : "reais"}
+                  size="h-full w-full" centerClass="text-[1.9rem] xl:text-[2.2rem]" />
+              </div>
+              <ul className="w-44 space-y-2 text-xs">
+                {rows.map((r) => (
+                  <li key={r.label} className="flex items-center gap-2" title={r.names?.length ? r.names.join("\n") : undefined}>
+                    <i className={cn("h-2 w-2 shrink-0 rounded-full", r.dot)} />
+                    <span className="min-w-0 flex-1 truncate">{r.label}</span>
+                    <b className="tabular-nums">{format(r.value)}</b>
+                  </li>
+                ))}
+              </ul>
+            </> : <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
+          </div>
         </div>
       </div>
       <p className="mt-3 text-[11px] text-muted-foreground">
