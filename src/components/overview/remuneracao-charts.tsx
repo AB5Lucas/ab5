@@ -73,25 +73,29 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
   return (
     // Números à esquerda, anel da composição encostado à direita e, embaixo, a nota.
     <div className="flex h-full min-h-0 flex-col border-t pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0">
-      {/* Resumo ocupa o espaço entre a divisória e o anel. O anel tem a altura da grade de números (topo de "Com VT" ao pé da
-          última linha), então os dois ficam alinhados em cima e embaixo. */}
-      <div className="flex min-h-0 flex-1 flex-col justify-center">
+      {/* Três blocos com o mesmo espaço entre si (justify-between): coluna de números, coluna de números, anel + legenda.
+          As margens da divisória e da borda direita são iguais (md:px-4 aqui + o recuo do painel e do quadro). */}
+      <div className="flex min-h-0 flex-1 flex-col justify-center md:px-4">
         <p className="text-[11px] text-muted-foreground">{day ? `Dia ${day.label}` : "No ciclo"}</p>
-        <div className="mt-2 flex flex-col gap-6 md:flex-row md:items-center">
-          <div ref={gridRef} className="grid min-w-0 flex-1 grid-cols-2 gap-x-6 gap-y-4">
+        <div className="mt-2 flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          <div ref={gridRef} className="flex min-w-0 flex-col gap-4">
             <Stat label="Com VT" value={ppl(people.vt)} />
-            <Stat label="Só prêmio" value={ppl(people.prize)} red={people.prize > 0} />
             {day
               ? <Stat label="Valor do dia" value={format((money?.vt ?? 0) + (money?.prize ?? 0))} />
               : <Stat label="Média por pessoa" value={format(avg)} />}
+            {day
+              ? <Stat label="VT do dia" value={format(money?.vt ?? 0)} />
+              : <Stat label={peak && peak.vt + peak.prize > 0 ? `Maior dia · ${peak.label}` : "Maior dia"} value={peak && peak.vt + peak.prize > 0 ? format(peak.vt + peak.prize) : "—"} />}
+          </div>
+          <div className="flex min-w-0 flex-col gap-4">
+            <Stat label="Só prêmio" value={ppl(people.prize)} red={people.prize > 0} />
             <Stat label="Recebem no ciclo" value={`${paid} pessoas`} />
             {day
-              ? <><Stat label="VT do dia" value={format(money?.vt ?? 0)} /><Stat label="Prêmios do dia" value={format(money?.prize ?? 0)} red={(money?.prize ?? 0) > 0} /></>
-              : <><Stat label={peak && peak.vt + peak.prize > 0 ? `Maior dia · ${peak.label}` : "Maior dia"} value={peak && peak.vt + peak.prize > 0 ? format(peak.vt + peak.prize) : "—"} />
-                <Stat label="Média por dia" value={format(withMoney.length ? total / withMoney.length : 0)} /></>}
+              ? <Stat label="Prêmios do dia" value={format(money?.prize ?? 0)} red={(money?.prize ?? 0) > 0} />
+              : <Stat label="Média por dia" value={format(withMoney.length ? total / withMoney.length : 0)} />}
           </div>
-          {/* Anel da composição e legenda com o valor de cada parte, um pouco afastados da borda direita. */}
-          <div className="flex shrink-0 items-center gap-6 md:mr-20">
+          {/* Anel da composição e legenda com o valor de cada parte. */}
+          <div className="flex shrink-0 items-center gap-6">
             {total > 0 ? <>
               <div className="h-32 w-32 shrink-0" style={{ ...(gh > 80 ? { width: ring, height: ring, marginBlock: -(ring - gh) / 2 } : {}), ["--ring-fs" as string]: `${gh > 80 ? Math.round(ring * 0.17) : 24}px` }}>
                 <SegDonut parts={rows.map((r) => ({ value: r.value, className: r.stroke }))} center={center} sub={big ? "mil reais" : "reais"}
@@ -110,7 +114,7 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
           </div>
         </div>
       </div>
-      <p className="mt-3 text-[11px] text-muted-foreground">
+      <p className="mt-3 text-[11px] text-muted-foreground md:px-4">
         1 quadradinho = {ppl(people.unit)} · {day ? "clique de novo no dia para voltar" : "clique num dia para ver só ele"}
       </p>
     </div>
