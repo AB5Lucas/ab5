@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod";
 import { toast } from "sonner";
 import ab5Logo from "@/assets/ab5-logo.png.asset.json";
@@ -196,10 +196,6 @@ function AuthPage() {
             </form>
           </TabsContent>
         </Tabs>
-
-        <p className="mt-6 text-center text-xs text-muted-foreground">
-          <Link to="/">Voltar à página inicial</Link>
-        </p>
       </div>
     </div>
   );
