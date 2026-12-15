@@ -42,50 +42,68 @@ export function BenefitStrip({ days, people, format, total, paid, parts }: {
 }
 
 /** Pizza (rosca) com a composição do total do ciclo: VT diário, prêmio motorista, prêmio viagem, pernoite e ajustes. */
-function BenefitDonut({ parts, total, format, avg, paid }: { parts: BenefitPart[]; total: number; format: (v: number) => string; avg: number; paid: number }) {
-  const [hover, setHover] = useState<number | null>(null);
+function BenefitDonut({ parts, format, avg, paid }: { parts: BenefitPart[]; total: number; format: (v: number) => string; avg: number; paid: number }) {
   const shown = parts.filter((p) => p.value > 0);
   const sum = shown.reduce((a, p) => a + p.value, 0);
   const tones = [0.95, 0.6, 0.35];
   let vi = 0, pi = 0;
-  const colors = shown.map((p) => p.prize
+  const items = shown.map((p) => ({ label: p.label, value: p.value, color: p.prize
     ? `color-mix(in oklab, var(--destructive) ${[100, 65, 40][Math.min(pi++, 2)]}%, var(--card))`
-    : `color-mix(in oklab, var(--foreground) ${Math.round(tones[Math.min(vi++, 2)]! * 100)}%, var(--card))`);
-  let acc = 0;
-  const h = hover != null ? shown[hover] : null;
+    : `color-mix(in oklab, var(--foreground) ${Math.round(tones[Math.min(vi++, 2)]! * 100)}%, var(--card))` }));
   return (
-    <div className="flex h-full min-h-0 shrink-0 flex-col gap-1.5 border-t pt-3 lg:w-60 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-      {/* Rosca em cima (mesmo tamanho e espessura das da Situação da documentação), legenda embaixo e média/recebem no rodapé. */}
+    <div className="flex h-full min-h-0 shrink-0 flex-col border-t pt-3 lg:w-60 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+      <StripRing items={items} format={format} empty="Nenhum benefício no ciclo."
+        center={(h) => `${sum ? Math.round(((h?.value ?? sum) / sum) * 100) : 0}%`} sub={(h) => h ? h.label : "do total"}
+        footer={<><span>Média <b className="tabular-nums text-foreground">{format(avg)}</b></span><span><b className="tabular-nums text-foreground">{paid}</b> pessoas</span></>}
+        footerTitle="Média por pessoa · pessoas que recebem" />
+    </div>
+  );
+}
+
+type RingItem = { label: string; value: number; color: string };
+/**
+ * Coluna da faixa da Remuneração: rosca em cima (mesmo tamanho e espessura das da Situação da documentação, encolhe se faltar
+ * altura), legenda embaixo e rodapé com linha. Usada no resumo do ciclo (pessoas) e na Composição do total (R$).
+ */
+function StripRing({ items, format, center, sub, footer, footerTitle, empty }: {
+  items: RingItem[]; format: (v: number) => string; center: (h: RingItem | null) => string; sub: (h: RingItem | null) => string;
+  footer: React.ReactNode; footerTitle?: string; empty?: string;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
+  const shown = items.filter((p) => p.value > 0);
+  const sum = shown.reduce((a, p) => a + p.value, 0);
+  const C = 2 * Math.PI * 38;
+  let acc = 0;
+  const h = hover != null ? shown[hover] ?? null : null;
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-1.5">
       <div className="flex min-h-0 flex-1 items-center justify-center">
-      <div className="relative aspect-square h-full max-h-32 max-w-full">
-        <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" onMouseLeave={() => setHover(null)}>
-          <circle cx="50" cy="50" r="38" fill="none" strokeWidth="8" className="stroke-muted" />
-          {shown.map((p, i) => {
-            const len = (p.value / sum) * 2 * Math.PI * 38;
-            const off = acc; acc += len;
-            return <circle key={p.label} cx="50" cy="50" r="38" fill="none" strokeWidth={hover === i ? 10 : 8} stroke={colors[i]}
-              strokeDasharray={`${Math.max(0.6, len - (shown.length > 1 ? 2.2 : 0))} ${2 * Math.PI * 38}`} strokeDashoffset={-off}
-              className={cn("ov-fade cursor-default transition-[stroke-width,opacity] duration-300", hover != null && hover !== i && "opacity-40")}
-              style={{ animationDelay: `${i * 80}ms` }} onMouseEnter={() => setHover(i)}><title>{`${p.label}: ${format(p.value)}`}</title></circle>;
-          })}
-        </svg>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="font-display text-[1.35rem] font-semibold leading-none tabular-nums">{sum ? Math.round(((h?.value ?? sum) / sum) * 100) : 0}%</span>
-          <span className="mt-1 max-w-[70%] truncate text-[11px] text-muted-foreground">{h ? h.label : "do total"}</span>
+        <div className="relative aspect-square h-full max-h-32 max-w-full">
+          <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" onMouseLeave={() => setHover(null)}>
+            <circle cx="50" cy="50" r="38" fill="none" strokeWidth="8" className="stroke-muted" />
+            {shown.map((p, i) => {
+              const len = (p.value / sum) * C;
+              const off = acc; acc += len;
+              return <circle key={p.label} cx="50" cy="50" r="38" fill="none" strokeWidth={hover === i ? 10 : 8} stroke={p.color}
+                strokeDasharray={`${Math.max(0.6, len - (shown.length > 1 ? 2.2 : 0))} ${C}`} strokeDashoffset={-off}
+                className={cn("ov-fade cursor-default transition-[stroke-width,opacity] duration-300", hover != null && hover !== i && "opacity-40")}
+                style={{ animationDelay: `${i * 80}ms` }} onMouseEnter={() => setHover(i)}><title>{`${p.label}: ${format(p.value)}`}</title></circle>;
+            })}
+          </svg>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+            <span className="font-display text-[1.35rem] font-semibold leading-none tabular-nums">{center(h)}</span>
+            <span className="mt-1 max-w-[70%] truncate text-[11px] text-muted-foreground">{sub(h)}</span>
+          </div>
         </div>
-      </div>
       </div>
       <div className="mt-1 flex shrink-0 flex-col">
         {shown.map((p, i) => (
-          <LegendRow key={p.label} style={{ background: colors[i] }} label={p.label} value={format(p.value)} dim={hover != null && hover !== i}
-            title={`${p.label}: ${Math.round((p.value / sum) * 100)}%`} onEnter={() => setHover(i)} onLeave={() => setHover(null)} />
+          <LegendRow key={p.label} style={{ background: p.color }} label={p.label} value={format(p.value)} dim={hover != null && hover !== i}
+            title={`${p.label}: ${sum ? Math.round((p.value / sum) * 100) : 0}%`} onEnter={() => setHover(i)} onLeave={() => setHover(null)} />
         ))}
-        {!shown.length && <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
+        {!shown.length && empty && <p className="text-xs text-muted-foreground">{empty}</p>}
       </div>
-      <p className="flex shrink-0 justify-between gap-2 border-t pt-1.5 text-[11px] text-muted-foreground" title="Média por pessoa · pessoas que recebem">
-        <span>Média <b className="tabular-nums text-foreground">{format(avg)}</b></span>
-        <span><b className="tabular-nums text-foreground">{paid}</b> pessoas</span>
-      </p>
+      <p className="flex shrink-0 justify-between gap-2 border-t pt-1.5 text-[11px] text-muted-foreground" title={footerTitle}>{footer}</p>
     </div>
   );
 }
@@ -320,14 +338,12 @@ export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], total
         })}
       </div>
       {strip ? (
-        <div className="flex w-full flex-col gap-1.5 border-t pt-3 md:w-60 md:shrink-0 md:border-l md:border-t-0 md:pl-5 md:pt-0">
-          <p className="text-[11px] font-medium text-muted-foreground">{d0 ? d0.label : totalLabel}</p>
-          <p className="font-display text-3xl font-semibold tabular-nums"><CountUp value={format(vt + prize)} /></p>
-          <div className="mt-2 flex flex-col">
-            <LegendRow color="bg-foreground" label={labels[0]} value={format(vt)} />
-            <LegendRow color="bg-destructive" label={labels[1]} value={format(prize)} />
-          </div>
-          <p className="mt-auto border-t pt-1.5 text-[11px] text-muted-foreground" title={d0 ? "Clique de novo no dia para voltar ao ciclo" : "Clique num dia para ver só ele"}>1 quadradinho = {format(unit)}{d0 ? " · clique de novo para voltar" : ""}</p>
+        <div className="flex h-full min-h-0 w-full flex-col border-t pt-3 md:w-60 md:shrink-0 md:border-l md:border-t-0 md:pl-5 md:pt-0">
+          {/* Rosca de pessoas (com VT × só prêmio), igual à da Composição do total ao lado; total de pessoas no centro. */}
+          <StripRing format={format}
+            items={[{ label: labels[0], value: vt, color: "var(--foreground)" }, { label: labels[1], value: prize, color: "var(--destructive)" }]}
+            center={(h) => String(Math.round(h ? h.value : vt + prize))} sub={(h) => h ? h.label : d0 ? d0.label : `pessoas · ${totalLabel.toLowerCase()}`}
+            footer={<span title={d0 ? "Clique de novo no dia para voltar ao ciclo" : "Clique num dia para ver só ele"}>1 quadradinho = {format(unit)}{d0 ? ` · ${d0.label}` : ""}</span>} />
         </div>
       ) : (
       <div className={cn("flex w-full flex-col border-t pt-3 md:border-l md:border-t-0 md:pt-0", large ? "gap-3 text-sm md:w-64 md:pl-6" : "gap-2 text-xs md:w-44 md:pl-4")}>
