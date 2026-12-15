@@ -1,7 +1,7 @@
 /**
  * Gráficos do dashboard de Remuneração (01/12, a pedido):
  * - BenefitStrip: faixa preta com os dias do ciclo em colunas de quadradinhos (claro = VT, meio-tom = prêmios)
- *   e, à direita, uma rosca pequena com a composição do total (VT diário, motorista, viagem, pernoite, ajustes).
+ *   na metade esquerda e, na direita, um painel com a rosca da composição do total e os números do ciclo ou do dia.
  * - AllocTreemap (02/12, no lugar do "VT × prêmios por dia", que repetia a faixa): diárias por cliente em mapa de blocos.
  * - SegmentRing: anel dividido por obra (top 5 + outras), lista ao lado.
  * - RadialRank: arcos concêntricos com os maiores prêmios (cada arco = uma pessoa).
@@ -13,97 +13,96 @@ import { CountUp } from "@/components/count-up";
 type Day = { date: string; label: string; vt: number; prize: number };
 const WD = ["D", "S", "T", "Q", "Q", "S", "S"];
 
-/** Linha de legenda da faixa da Remuneração (resumo do dia e Composição do total usam a mesma). */
-function LegendRow({ color, style, label, value, dim, title, onEnter, onLeave }: { color?: string; style?: React.CSSProperties; label: string; value: string; dim?: boolean; title?: string; onEnter?: () => void; onLeave?: () => void }) {
-  return (
-    <p onMouseEnter={onEnter} onMouseLeave={onLeave} title={title}
-      className={cn("flex items-center gap-2 text-xs leading-5 transition-opacity", dim && "opacity-50")}>
-      <span className={cn("h-2.5 w-2.5 shrink-0 rounded-[3px]", color)} style={style} />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
-      <b className="tabular-nums">{value}</b>
-    </p>
-  );
-}
-
 export type BenefitPart = { label: string; value: number; prize?: boolean };
-export function BenefitStrip({ days, people, format, total, paid, parts }: {
+export function BenefitStrip({ days, people, format, total, vt, prize, paid, parts }: {
   days: Day[]; people: Day[]; format: (v: number) => string; total: number; vt: number; prize: number; paid: number; parts: BenefitPart[];
 }) {
-  const avg = paid ? total / paid : 0;
+  const ppl = (n: number) => `${Math.round(n)} ${Math.round(n) === 1 ? "pessoa" : "pessoas"}`;
   return (
     <div className="invert-scope flex h-full min-h-0 flex-col gap-4 lg:flex-row">
       {/* Quadradinhos = pessoas que receberam no dia (claro = VT, meio-tom = só prêmio); as colunas esticam na largura. */}
       <div className="h-full min-h-0 min-w-0 flex-1">
-        <DayMoneyTiles days={people} format={(n) => `${Math.round(n)} ${Math.round(n) === 1 ? "pessoa" : "pessoas"}`} labels={["Com VT", "Só prêmio"]} large strip />
+        <DayMoneyTiles days={people} format={ppl} labels={["Com VT", "Só prêmio"]} large
+          aside={(s) => <BenefitPanel parts={parts} format={format} total={total} vt={vt} prize={prize} paid={paid} people={s}
+            money={s.day ? days.find((d) => d.date === s.day!.date) ?? null : null} ppl={ppl} />} />
       </div>
-      <BenefitDonut parts={parts} total={total} format={format} avg={avg} paid={paid} />
     </div>
   );
 }
 
-/** Pizza (rosca) com a composição do total do ciclo: VT diário, prêmio motorista, prêmio viagem, pernoite e ajustes. */
-function BenefitDonut({ parts, format, avg, paid }: { parts: BenefitPart[]; total: number; format: (v: number) => string; avg: number; paid: number }) {
+/**
+ * Painel da direita da faixa, na metade direita (alinhado aos quadros Benefícios por obra e Maiores prêmios, embaixo), um só, no lugar das duas roscas que repetiam VT × prêmios): rosca grande com a composição do
+ * total em R$ (VT diário, motorista, viagem, pernoite, ajustes), tabela com % e valor, e números do ciclo ou do dia escolhido
+ * nas colunas (pessoas com VT, só prêmio, valor do dia), mais média por pessoa e quantos recebem.
+ */
+function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, ppl }: {
+  parts: BenefitPart[]; format: (v: number) => string; total: number; vt: number; prize: number; paid: number;
+  people: { day: Day | null; vt: number; prize: number; unit: number }; money: Day | null; ppl: (n: number) => string;
+}) {
+  const [hover, setHover] = useState<number | null>(null);
   const shown = parts.filter((p) => p.value > 0);
   const sum = shown.reduce((a, p) => a + p.value, 0);
   const tones = [0.95, 0.6, 0.35];
   let vi = 0, pi = 0;
-  const items = shown.map((p) => ({ label: p.label, value: p.value, color: p.prize
+  const colors = shown.map((p) => p.prize
     ? `color-mix(in oklab, var(--destructive) ${[100, 65, 40][Math.min(pi++, 2)]}%, var(--card))`
-    : `color-mix(in oklab, var(--foreground) ${Math.round(tones[Math.min(vi++, 2)]! * 100)}%, var(--card))` }));
-  return (
-    <div className="flex h-full min-h-0 shrink-0 flex-col border-t pt-3 lg:w-60 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-      <StripRing items={items} format={format} empty="Nenhum benefício no ciclo."
-        center={(h) => `${sum ? Math.round(((h?.value ?? sum) / sum) * 100) : 0}%`} sub={(h) => h ? h.label : "do total"}
-        footer={<><span>Média <b className="tabular-nums text-foreground">{format(avg)}</b></span><span><b className="tabular-nums text-foreground">{paid}</b> pessoas</span></>}
-        footerTitle="Média por pessoa · pessoas que recebem" />
-    </div>
-  );
-}
-
-type RingItem = { label: string; value: number; color: string };
-/**
- * Coluna da faixa da Remuneração: rosca em cima (mesmo tamanho e espessura das da Situação da documentação, encolhe se faltar
- * altura), legenda embaixo e rodapé com linha. Usada no resumo do ciclo (pessoas) e na Composição do total (R$).
- */
-function StripRing({ items, format, center, sub, footer, footerTitle, empty }: {
-  items: RingItem[]; format: (v: number) => string; center: (h: RingItem | null) => string; sub: (h: RingItem | null) => string;
-  footer: React.ReactNode; footerTitle?: string; empty?: string;
-}) {
-  const [hover, setHover] = useState<number | null>(null);
-  const shown = items.filter((p) => p.value > 0);
-  const sum = shown.reduce((a, p) => a + p.value, 0);
+    : `color-mix(in oklab, var(--foreground) ${Math.round(tones[Math.min(vi++, 2)]! * 100)}%, var(--card))`);
   const C = 2 * Math.PI * 38;
   let acc = 0;
   const h = hover != null ? shown[hover] ?? null : null;
+  const pct = (v: number) => (sum ? Math.round((v / sum) * 100) : 0);
+  const avg = paid ? total / paid : 0;
+  const day = people.day;
+  const Stat = ({ label, value, red }: { label: string; value: string; red?: boolean }) => (
+    <div className="min-w-0"><p className="truncate text-[11px] text-muted-foreground">{label}</p><p className={cn("font-display text-base font-semibold leading-tight tabular-nums", red && "text-destructive")}>{value}</p></div>
+  );
   return (
-    <div className="flex h-full min-h-0 flex-col gap-1.5">
-      <div className="flex min-h-0 flex-1 items-center justify-center">
-        <div className="relative aspect-square h-full max-h-32 max-w-full">
+    <div className="flex w-full min-h-0 gap-6 border-t pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0">
+      {/* Rosca: composição do total em R$; o centro mostra o total ou a fatia sob o mouse. */}
+      <div className="flex min-h-0 shrink-0 items-center">
+        <div className="relative aspect-square h-full max-h-44 min-h-28">
           <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" onMouseLeave={() => setHover(null)}>
             <circle cx="50" cy="50" r="38" fill="none" strokeWidth="8" className="stroke-muted" />
             {shown.map((p, i) => {
               const len = (p.value / sum) * C;
               const off = acc; acc += len;
-              return <circle key={p.label} cx="50" cy="50" r="38" fill="none" strokeWidth={hover === i ? 10 : 8} stroke={p.color}
+              return <circle key={p.label} cx="50" cy="50" r="38" fill="none" strokeWidth={hover === i ? 10 : 8} stroke={colors[i]}
                 strokeDasharray={`${Math.max(0.6, len - (shown.length > 1 ? 2.2 : 0))} ${C}`} strokeDashoffset={-off}
                 className={cn("ov-fade cursor-default transition-[stroke-width,opacity] duration-300", hover != null && hover !== i && "opacity-40")}
-                style={{ animationDelay: `${i * 80}ms` }} onMouseEnter={() => setHover(i)}><title>{`${p.label}: ${format(p.value)}`}</title></circle>;
+                style={{ animationDelay: `${i * 80}ms` }} onMouseEnter={() => setHover(i)}><title>{`${p.label}: ${format(p.value)} · ${pct(p.value)}%`}</title></circle>;
             })}
           </svg>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span className="font-display text-[1.35rem] font-semibold leading-none tabular-nums">{center(h)}</span>
-            <span className="mt-1 max-w-[70%] truncate text-[11px] text-muted-foreground">{sub(h)}</span>
+            <span className="text-[11px] text-muted-foreground">{h ? h.label : "Total do ciclo"}</span>
+            <span className="font-display text-xl font-semibold leading-tight tabular-nums">{format(h ? h.value : total)}</span>
+            <span className="text-[11px] text-muted-foreground">{h ? `${pct(h.value)}% do total` : "VT + prêmios"}</span>
           </div>
         </div>
       </div>
-      <div className="mt-1 flex shrink-0 flex-col">
-        {shown.map((p, i) => (
-          <LegendRow key={p.label} style={{ background: p.color }} label={p.label} value={format(p.value)} dim={hover != null && hover !== i}
-            title={`${p.label}: ${sum ? Math.round((p.value / sum) * 100) : 0}%`} onEnter={() => setHover(i)} onLeave={() => setHover(null)} />
-        ))}
-        {!shown.length && empty && <p className="text-xs text-muted-foreground">{empty}</p>}
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <p className="mb-1 text-[11px] font-medium text-muted-foreground">Composição do total</p>
+        <div className="flex shrink-0 flex-col">
+          {shown.map((p, i) => (
+            <p key={p.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
+              className={cn("flex items-center gap-2 text-xs leading-5 transition-opacity", hover != null && hover !== i && "opacity-50")}>
+              <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: colors[i] }} />
+              <span className="min-w-0 flex-1 truncate">{p.label}</span>
+              <span className="w-9 text-right tabular-nums text-muted-foreground">{pct(p.value)}%</span>
+              <b className="w-20 text-right tabular-nums">{format(p.value)}</b>
+            </p>
+          ))}
+          {!shown.length && <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
+        </div>
+        {/* Números do ciclo; com um dia escolhido nas colunas, os do dia. */}
+        <div className="mt-auto grid grid-cols-3 gap-x-3 gap-y-1.5 border-t pt-2">
+          <Stat label={day ? `Com VT · ${day.label}` : "Diárias com VT"} value={String(Math.round(people.vt))} />
+          <Stat label={day ? `Só prêmio · ${day.label}` : "Diárias só prêmio"} value={String(Math.round(people.prize))} red={people.prize > 0} />
+          <Stat label={day ? `Valor · ${day.label}` : "Média por pessoa"} value={day ? format((money?.vt ?? 0) + (money?.prize ?? 0)) : format(avg)} />
+        </div>
+        <p className="mt-1.5 truncate text-[11px] text-muted-foreground" title={day ? "Clique de novo no dia para voltar ao ciclo" : "Clique num dia para ver só ele"}>
+          {paid} pessoas recebem · 1 quadradinho = {ppl(people.unit)}{day ? " · clique de novo para voltar" : " · clique num dia"}
+        </p>
       </div>
-      <p className="flex shrink-0 justify-between gap-2 border-t pt-1.5 text-[11px] text-muted-foreground" title={footerTitle}>{footer}</p>
     </div>
   );
 }
@@ -294,11 +293,11 @@ const niceStep = (v: number) => {
  * o resto fica tracejado. 1 quadradinho = um valor "redondo" (R$ 50, 100, 250…) que faz o maior dia caber na altura.
  * Clicar num dia mostra o resumo dele; sem dia escolhido, o do ciclo.
  */
-export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], totalLabel = "Ciclo", large, strip }: { days: Day[]; format: (v: number) => string; labels?: [string, string]; /** título do resumo sem dia escolhido */ totalLabel?: string;
+export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], totalLabel = "Ciclo", large, aside }: { days: Day[]; format: (v: number) => string; labels?: [string, string]; /** título do resumo sem dia escolhido */ totalLabel?: string;
   /** Resumo da direita maior e quadradinhos menores (faixa preta da Remuneração). */
   large?: boolean;
-  /** Faixa da Remuneração: resumo da direita com a mesma largura, letras e legendas da Composição do total. */
-  strip?: boolean }) {
+  /** Faixa da Remuneração: troca o resumo da direita por um painel próprio (recebe o dia escolhido e o tamanho do quadradinho). */
+  aside?: (s: { day: Day | null; vt: number; prize: number; unit: number }) => React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null);
   const [rows, setRows] = useState(8);
   const [sel, setSel] = useState<number | null>(null);
@@ -320,7 +319,7 @@ export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], total
   const prize = d0 ? d0.prize : days.reduce((a, d) => a + d.prize, 0);
   const step = days.length > 16 ? 2 : 1;
   return (
-    <div className="flex h-full min-h-0 flex-col gap-4 md:flex-row">
+    <div className={cn("h-full min-h-0", aside ? "grid gap-3 md:grid-cols-2" : "flex flex-col gap-4 md:flex-row")}>
       <div ref={box} className="flex h-full min-h-0 min-w-0 flex-1 items-end gap-[3px] overflow-hidden">
         {days.map((d, ci) => {
           const v = Math.round(d.vt / unit), p = Math.min(rows - v, Math.round(d.prize / unit));
@@ -337,15 +336,7 @@ export function DayMoneyTiles({ days, format, labels = ["VT", "Prêmios"], total
           );
         })}
       </div>
-      {strip ? (
-        <div className="flex h-full min-h-0 w-full flex-col border-t pt-3 md:w-60 md:shrink-0 md:border-l md:border-t-0 md:pl-5 md:pt-0">
-          {/* Rosca de pessoas (com VT × só prêmio), igual à da Composição do total ao lado; total de pessoas no centro. */}
-          <StripRing format={format}
-            items={[{ label: labels[0], value: vt, color: "var(--foreground)" }, { label: labels[1], value: prize, color: "var(--destructive)" }]}
-            center={(h) => String(Math.round(h ? h.value : vt + prize))} sub={(h) => h ? h.label : d0 ? d0.label : `pessoas · ${totalLabel.toLowerCase()}`}
-            footer={<span title={d0 ? "Clique de novo no dia para voltar ao ciclo" : "Clique num dia para ver só ele"}>1 quadradinho = {format(unit)}{d0 ? ` · ${d0.label}` : ""}</span>} />
-        </div>
-      ) : (
+      {aside ? aside({ day: d0 ?? null, vt, prize, unit }) : (
       <div className={cn("flex w-full flex-col border-t pt-3 md:border-l md:border-t-0 md:pt-0", large ? "gap-3 text-sm md:w-64 md:pl-6" : "gap-2 text-xs md:w-44 md:pl-4")}>
         <div>
           <p className={cn("font-medium text-muted-foreground", large ? "text-xs" : "text-[11px]")}>{d0 ? d0.label : totalLabel}</p>
