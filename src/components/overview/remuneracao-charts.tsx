@@ -54,13 +54,17 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, pp
   const avg = paid ? total / paid : 0;
   const day = people.day;
   const Stat = ({ label, value, red }: { label: string; value: string; red?: boolean }) => (
-    <div className="min-w-0"><p className="truncate text-[11px] text-muted-foreground">{label}</p><p className={cn("font-display text-base font-semibold leading-tight tabular-nums", red && "text-destructive")}>{value}</p></div>
+    <div className="min-w-0">
+      <p className="truncate text-[11px] text-muted-foreground">{label}</p>
+      <p className={cn("font-display text-lg font-semibold leading-tight tabular-nums", red && "text-destructive")}>{value}</p>
+    </div>
   );
   return (
-    <div className="flex w-full min-h-0 gap-6 border-t pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0">
-      {/* Rosca: composição do total em R$; o centro mostra o total ou a fatia sob o mouse. */}
-      <div className="flex min-h-0 shrink-0 items-center">
-        <div className="relative aspect-square h-full max-h-44 min-h-28">
+    // Duas colunas, cada uma em cima de um quadro de baixo (Benefícios por obra e Maiores prêmios), com as mesmas proporções.
+    <div className="grid min-h-0 gap-8 border-t pt-3 md:grid-cols-2 md:border-l md:border-t-0 md:pl-4 md:pt-0">
+      {/* Rosca no canto, legenda ao lado (como o anel de Benefícios por obra). */}
+      <div className="grid min-h-0 grid-cols-[minmax(0,8rem)_minmax(0,1fr)] items-center gap-3">
+        <div className="relative aspect-square w-full max-h-full">
           <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" onMouseLeave={() => setHover(null)}>
             <circle cx="50" cy="50" r="38" fill="none" strokeWidth="8" className="stroke-muted" />
             {shown.map((p, i) => {
@@ -68,39 +72,41 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, pp
               const off = acc; acc += len;
               return <circle key={p.label} cx="50" cy="50" r="38" fill="none" strokeWidth={hover === i ? 10 : 8} stroke={colors[i]}
                 strokeDasharray={`${Math.max(0.6, len - (shown.length > 1 ? 2.2 : 0))} ${C}`} strokeDashoffset={-off}
-                className={cn("ov-fade cursor-default transition-[stroke-width,opacity] duration-300", hover != null && hover !== i && "opacity-40")}
-                style={{ animationDelay: `${i * 80}ms` }} onMouseEnter={() => setHover(i)}><title>{`${p.label}: ${format(p.value)} · ${pct(p.value)}%`}</title></circle>;
+                className={cn("ov-fade cursor-default transition-[stroke-width,opacity] duration-150", hover != null && hover !== i && "opacity-40")}
+                style={{ animationDelay: `${i * 60}ms` }} onMouseEnter={() => setHover(i)}><title>{`${p.label}: ${format(p.value)} · ${pct(p.value)}%`}</title></circle>;
             })}
           </svg>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-            <span className="text-[11px] text-muted-foreground">{h ? h.label : "Total do ciclo"}</span>
-            <span className="font-display text-xl font-semibold leading-tight tabular-nums">{format(h ? h.value : total)}</span>
-            <span className="text-[11px] text-muted-foreground">{h ? `${pct(h.value)}% do total` : "VT + prêmios"}</span>
+            <span className="font-display text-base font-semibold leading-tight tabular-nums">{format(h ? h.value : total)}</span>
+            <span className="max-w-[5.5rem] truncate text-[11px] text-muted-foreground">{h ? `${pct(h.value)}% do total` : "total do ciclo"}</span>
           </div>
         </div>
-      </div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <p className="mb-1 text-[11px] font-medium text-muted-foreground">Composição do total</p>
-        <div className="flex shrink-0 flex-col">
+        <div className="min-w-0">
+          <p className="mb-1 text-[11px] text-muted-foreground">Composição do total</p>
           {shown.map((p, i) => (
-            <p key={p.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}
-              className={cn("flex items-center gap-2 text-xs leading-5 transition-opacity", hover != null && hover !== i && "opacity-50")}>
-              <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: colors[i] }} />
+            <p key={p.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} title={`${pct(p.value)}% do total`}
+              className={cn("flex items-center gap-1.5 text-[11px] leading-6 transition-opacity duration-150", hover != null && hover !== i && "opacity-50")}>
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: colors[i] }} />
               <span className="min-w-0 flex-1 truncate">{p.label}</span>
-              <span className="w-9 text-right tabular-nums text-muted-foreground">{pct(p.value)}%</span>
-              <b className="w-20 text-right tabular-nums">{format(p.value)}</b>
+              <b className="tabular-nums">{format(p.value)}</b>
             </p>
           ))}
           {!shown.length && <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
         </div>
-        {/* Números do ciclo; com um dia escolhido nas colunas, os do dia. */}
-        <div className="mt-auto grid grid-cols-3 gap-x-3 gap-y-1.5 border-t pt-2">
-          <Stat label={day ? `Com VT · ${day.label}` : "Diárias com VT"} value={String(Math.round(people.vt))} />
-          <Stat label={day ? `Só prêmio · ${day.label}` : "Diárias só prêmio"} value={String(Math.round(people.prize))} red={people.prize > 0} />
-          <Stat label={day ? `Valor · ${day.label}` : "Média por pessoa"} value={day ? format((money?.vt ?? 0) + (money?.prize ?? 0)) : format(avg)} />
+      </div>
+      {/* Números do ciclo; com um dia escolhido nas colunas, os do dia. */}
+      <div className="flex min-h-0 min-w-0 flex-col">
+        <p className="text-[11px] text-muted-foreground">{day ? `Dia ${day.label}` : "No ciclo"}</p>
+        <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-3">
+          <Stat label="Com VT" value={ppl(people.vt)} />
+          <Stat label="Só prêmio" value={ppl(people.prize)} red={people.prize > 0} />
+          {day
+            ? <Stat label="Valor do dia" value={format((money?.vt ?? 0) + (money?.prize ?? 0))} />
+            : <Stat label="Média por pessoa" value={format(avg)} />}
+          <Stat label="Recebem no ciclo" value={`${paid} pessoas`} />
         </div>
-        <p className="mt-1.5 truncate text-[11px] text-muted-foreground" title={day ? "Clique de novo no dia para voltar ao ciclo" : "Clique num dia para ver só ele"}>
-          {paid} pessoas recebem · 1 quadradinho = {ppl(people.unit)}{day ? " · clique de novo para voltar" : " · clique num dia"}
+        <p className="mt-auto border-t pt-2 text-[11px] text-muted-foreground">
+          1 quadradinho = {ppl(people.unit)} · {day ? "clique de novo no dia para voltar" : "clique num dia para ver só ele"}
         </p>
       </div>
     </div>
