@@ -51,7 +51,7 @@ function rangeOf(p: Period, today: string) {
 const BOX_KIND: Record<string, AbsKind> = { folga: "folga", ferias: "ferias", atestado: "atestado", medico: "atestado", afastado: "atestado", licenca: "atestado", falta: "falta" };
 type AbsKind = "folga" | "ferias" | "atestado" | "falta";
 const ABS_PARTS: [AbsKind, string][] = [["folga", "Folgas"], ["ferias", "Férias"], ["atestado", "Atestados"], ["falta", "Faltas"]];
-const CONTRACT: [string, string, string][] = [["efetivo", "Efetivo", "bg-destructive"], ["intermitente", "Intermitente", "bg-background/55"], ["pj", "PJ", "bg-background/25"]];
+const CONTRACT: [string, string, string][] = [["efetivo", "Efetivo", "bg-background"], ["intermitente", "Intermitente", "bg-destructive"], ["pj", "PJ", "bg-background/25"]];
 const TYPE_LABEL: Record<string, string> = { aso: "ASO", integracao: "Integração", treinamento: "Treinamento" };
 const HIRING_OPEN = new Set(["aberta", "analise", "aguardando", "processo", "parcial"]);
 
@@ -271,7 +271,7 @@ function Overview() {
                 {d.contract.map((p) => (
                   <div key={p.label}>
                     <div className="flex items-center gap-1.5 text-[11px] text-background/60"><span className={cn("h-2 w-2 rounded-full", p.className)} />{p.label}</div>
-                    <div className={cn("font-display text-xl font-semibold tabular-nums", p.label === "Efetivo" && "text-destructive")}><CountUp value={p.value} /></div>
+                    <div className={cn("font-display text-xl font-semibold tabular-nums", p.label === "Intermitente" && "text-destructive")}><CountUp value={p.value} /></div>
                   </div>
                 ))}
               </div>
