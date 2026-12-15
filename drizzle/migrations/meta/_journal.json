@@ -2066,6 +2066,13 @@
       "when": 1797330550938,
       "tag": "0294_attendance_wagner_nr33_16h",
       "breakpoints": true
+    },
+    {
+      "idx": 295,
+      "version": "7",
+      "when": 1797339588264,
+      "tag": "0295_trainings_wagner_miranda",
+      "breakpoints": true
     }
   ]
 }
