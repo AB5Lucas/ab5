@@ -74,7 +74,7 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
       {/* Pizza: no centro com a legenda; com fatia escolhida, encolhe para o canto de cima. */}
       <div className={cn("absolute flex items-center gap-4 transition-all duration-700 [transition-timing-function:cubic-bezier(0.32,0.72,0,1)]",
         "left-0 top-0", listSide && "items-start", cur && !listSide ? "h-16 w-16" : "h-full w-full")}>
-        <div className={cn("relative aspect-[100/82] shrink-0 transition-all duration-700", cur && !listSide ? "h-14 max-w-16 cursor-pointer" : listSide ? cn("h-[80%] max-w-[48%] self-center", cur && "cursor-pointer") : compact ? "h-[68%] max-w-[42%]" : "h-full max-w-[60%]")}
+        <div className={cn("relative aspect-[100/82] shrink-0 transition-all duration-700", cur && !listSide ? "h-14 max-w-16 cursor-pointer" : listSide ? cn("h-[80%] max-w-[48%] self-center", cur && "cursor-pointer") : compact ? "h-[68%] max-w-[42%]" : "h-[76%] max-w-[46%]")}
           title={cur ? "Clique para voltar à pizza" : undefined} onClick={cur ? (e) => { stop(e); setSel(null); } : undefined}>
           {!sum ? (
             <div className="flex h-full items-center justify-center rounded-full border border-dashed text-xs text-muted-foreground">Ninguém fora</div>
@@ -106,7 +106,7 @@ export function Pie3D({ total, totalLabel, parts, unit = ["pessoa", "pessoas"], 
             </svg>
           )}
         </div>
-        <div className={cn("min-w-0 transition-opacity duration-300", listSide ? cn("flex flex-1 flex-col justify-start gap-2 self-stretch pr-1", bare ? "min-h-0 pb-1" : "pb-6") : "space-y-2", cur ? "pointer-events-none opacity-0" : "opacity-100 delay-300")}>
+        <div className={cn("min-w-0 transition-opacity duration-300", listSide ? cn("flex flex-1 flex-col justify-start gap-2 self-stretch pr-1", bare ? "min-h-0 pb-1" : "pb-6") : "flex-1 space-y-2 pr-1", cur ? "pointer-events-none opacity-0" : "opacity-100 delay-300")}>
           {!bare && <div><span className="font-display text-3xl font-semibold tabular-nums"><CountUp value={total} /></span><p className="text-xs text-muted-foreground">{totalLabel}</p></div>}
           {(() => {
             const items = parts.map((p, i) => (
