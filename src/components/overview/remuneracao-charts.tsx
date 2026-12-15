@@ -56,17 +56,18 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
   const center = big ? (total / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) : String(Math.round(total));
   const Stat = ({ label, value, red }: { label: string; value: string; red?: boolean }) => (
     <div className="min-w-0">
-      <p className="truncate text-[11px] text-muted-foreground">{label}</p>
-      <p className={cn("font-display text-lg font-semibold leading-tight tabular-nums", red && "text-destructive")}>{value}</p>
+      <p className="truncate text-xs text-muted-foreground">{label}</p>
+      <p className={cn("font-display text-xl font-semibold leading-tight tabular-nums xl:text-2xl", red && "text-destructive")}>{value}</p>
     </div>
   );
   return (
-    // Duas colunas (números | anel da composição) e, embaixo, a nota de ponta a ponta.
+    // Números à esquerda, anel da composição encostado à direita e, embaixo, a nota.
     <div className="flex h-full min-h-0 flex-col border-t pt-3 md:border-l md:border-t-0 md:pl-4 md:pt-0">
-      <div className="grid min-h-0 flex-1 gap-8 md:grid-cols-2">
-        <div className="min-w-0">
+      {/* Resumo ocupa o espaço entre a divisória e o anel; o anel fica encostado à direita. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-6 md:flex-row md:items-center">
+        <div className="min-w-0 flex-1">
           <p className="text-[11px] text-muted-foreground">{day ? `Dia ${day.label}` : "No ciclo"}</p>
-          <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-3">
+          <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-4">
             <Stat label="Com VT" value={ppl(people.vt)} />
             <Stat label="Só prêmio" value={ppl(people.prize)} red={people.prize > 0} />
             {day
@@ -75,15 +76,15 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
             <Stat label="Recebem no ciclo" value={`${paid} pessoas`} />
             {day
               ? <><Stat label="VT do dia" value={format(money?.vt ?? 0)} /><Stat label="Prêmios do dia" value={format(money?.prize ?? 0)} red={(money?.prize ?? 0) > 0} /></>
-              : <><Stat label="Maior dia" value={peak && peak.vt + peak.prize > 0 ? `${peak.label} · ${format(peak.vt + peak.prize)}` : "—"} />
+              : <><Stat label={peak && peak.vt + peak.prize > 0 ? `Maior dia · ${peak.label}` : "Maior dia"} value={peak && peak.vt + peak.prize > 0 ? format(peak.vt + peak.prize) : "—"} />
                 <Stat label="Média por dia" value={format(withMoney.length ? total / withMoney.length : 0)} /></>}
           </div>
         </div>
-        {/* Anel do mesmo tamanho dos da Situação da documentação (Documentos), legenda com o valor de cada parte ao lado. */}
-        <div className="flex min-w-0 items-center gap-5">
+        {/* Anel da composição (maior que os da Situação da documentação), legenda com o valor de cada parte ao lado. */}
+        <div className="flex shrink-0 items-center gap-5">
           {total > 0 ? <>
-            <div className="shrink-0"><SegDonut parts={rows.map((r) => ({ value: r.value, className: r.stroke }))} center={center} sub={big ? "mil reais" : "reais"} size="h-28 w-28 xl:h-32 xl:w-32" /></div>
-            <ul className="min-w-0 flex-1 space-y-1.5 text-xs">
+            <div className="shrink-0"><SegDonut parts={rows.map((r) => ({ value: r.value, className: r.stroke }))} center={center} sub={big ? "mil reais" : "reais"} size="h-36 w-36 xl:h-44 xl:w-44" /></div>
+            <ul className="w-44 space-y-2 text-xs">
               {rows.map((r) => (
                 <li key={r.label} className="flex items-center gap-2" title={r.names?.length ? r.names.join("\n") : undefined}>
                   <i className={cn("h-2 w-2 shrink-0 rounded-full", r.dot)} />
@@ -95,7 +96,7 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
           </> : <p className="text-xs text-muted-foreground">Nenhum benefício no ciclo.</p>}
         </div>
       </div>
-      <p className="mt-3 border-t pt-2 text-[11px] text-muted-foreground">
+      <p className="mt-3 text-[11px] text-muted-foreground">
         1 quadradinho = {ppl(people.unit)} · {day ? "clique de novo no dia para voltar" : "clique num dia para ver só ele"}
       </p>
     </div>
