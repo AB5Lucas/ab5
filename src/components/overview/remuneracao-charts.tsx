@@ -45,8 +45,8 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
   // Altura da grade de números: a borda visível do anel (84% da caixa do SVG) usa a mesma, para alinhar em cima e embaixo.
   const gridRef = useRef<HTMLDivElement>(null);
   const [gh, setGh] = useState(0);
-  // 10% menor que a altura da grade (pedido de 15/12), centrado nela.
-  const ring = (gh / 0.84) * 0.9;
+  // 19% menor que a altura da grade (dois pedidos de -10% em 15/12), centrado nela. A fonte do centro acompanha o tamanho.
+  const ring = (gh / 0.84) * 0.81;
   useEffect(() => {
     const el = gridRef.current; if (!el) return;
     const ro = new ResizeObserver(() => setGh(el.offsetHeight)); ro.observe(el);
@@ -93,9 +93,9 @@ function BenefitPanel({ parts, format, total, vt, prize, paid, people, money, da
           {/* Anel da composição e legenda com o valor de cada parte, um pouco afastados da borda direita. */}
           <div className="flex shrink-0 items-center gap-6 md:mr-20">
             {total > 0 ? <>
-              <div className="h-32 w-32 shrink-0" style={gh > 80 ? { width: ring, height: ring, marginBlock: -(ring - gh) / 2 } : undefined}>
+              <div className="h-32 w-32 shrink-0" style={{ ...(gh > 80 ? { width: ring, height: ring, marginBlock: -(ring - gh) / 2 } : {}), ["--ring-fs" as string]: `${gh > 80 ? Math.round(ring * 0.17) : 24}px` }}>
                 <SegDonut parts={rows.map((r) => ({ value: r.value, className: r.stroke }))} center={center} sub={big ? "mil reais" : "reais"}
-                  size="h-full w-full" centerClass="text-[1.9rem] xl:text-[2.2rem]" />
+                  size="h-full w-full" centerClass="text-[length:var(--ring-fs)]" />
               </div>
               <ul className="w-44 space-y-2 text-xs">
                 {rows.map((r) => (
