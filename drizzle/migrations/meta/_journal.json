@@ -2115,6 +2115,13 @@
       "when": 1797429949098,
       "tag": "0301_finance_backfill_2025",
       "breakpoints": true
+    },
+    {
+      "idx": 302,
+      "version": "7",
+      "when": 1797430035343,
+      "tag": "0302_mars_mm_gestor_rikelme",
+      "breakpoints": true
     }
   ]
 }
