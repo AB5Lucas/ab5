@@ -180,7 +180,8 @@ export function BandGauge({ pct, alert }: { pct: number | null; alert?: boolean 
   const pt = (v: number, rr: number) => { const a = Math.PI * (1 - Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX); return [cx + rr * Math.cos(a), cy - rr * Math.sin(a)] as const; };
   const arc = (a: number, b: number) => { const [x1, y1] = pt(a, r), [x2, y2] = pt(b, r); return `M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}`; };
   const v = pct ?? 0;
-  const low = !!alert && pct != null && pct < MARGIN_GOAL;
+  // Com alerta (Fluxo de caixa), o arco do valor muda de cor: vermelho até 10%, laranja até a meta (23%), verde acima.
+  const arcCls = !alert || pct == null ? "stroke-foreground/70" : pct < 10 ? "stroke-destructive" : pct < MARGIN_GOAL ? "stroke-orange-500" : "stroke-success";
   const ang = -90 + (Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX) * 180;
   return (
     <div className="relative">
@@ -188,9 +189,9 @@ export function BandGauge({ pct, alert }: { pct: number | null; alert?: boolean 
         {GAUGE_BANDS.map((b, i) => <path key={b.label} d={arc(b.from + 1.6, b.to - 1.6)} pathLength={1} fill="none" strokeWidth="11" strokeLinecap="round" className={cn("ov-draw", b.stroke)} style={{ animationDelay: `${i * 140}ms` }} />)}
         {Array.from({ length: 26 }, (_, i) => i * 2).map((t) => { const [x1, y1] = pt(t, r - 11), [x2, y2] = pt(t, r - (t % 10 ? 14 : 17)); return <line key={t} x1={x1} y1={y1} x2={x2} y2={y2} className="stroke-foreground/30" strokeWidth={t % 10 ? 0.6 : 1} />; })}
         {[0, 10, MARGIN_GOAL, 35, GAUGE_MAX].map((t) => { const [x, y] = pt(t, r + 12); return <text key={t} x={x} y={y + 2} textAnchor="middle" className="fill-muted-foreground text-[7.5px]">{t}%</text>; })}
-        {/* Arco do valor (de 0 até o %), por dentro das marcas, na cor do ponteiro. */}
+        {/* Arco do valor (de 0 até o %), por dentro das marcas. */}
         {v > 0 && (() => { const ri = r - 24, e = Math.max(0.5, Math.min(GAUGE_MAX, v)); const [x1, y1] = pt(0, ri), [x2, y2] = pt(e, ri);
-          return <path d={`M ${x1} ${y1} A ${ri} ${ri} 0 0 1 ${x2} ${y2}`} pathLength={1} fill="none" strokeWidth="3" strokeLinecap="round" className={cn("ov-draw", low ? "stroke-destructive" : "stroke-foreground/70")} />; })()}
+          return <path d={`M ${x1} ${y1} A ${ri} ${ri} 0 0 1 ${x2} ${y2}`} pathLength={1} fill="none" strokeWidth="3" strokeLinecap="round" className={cn("ov-draw", arcCls)} />; })()}
         <g className="gauge-needle" style={{ transform: `rotate(${ang}deg)`, transformOrigin: `${cx}px ${cy}px` }}>
           {/* Ponteiro afilado: base larga no cubo, ponta fina chegando às marcas. */}
           <path d={`M ${cx - 3.6} ${cy} Q ${cx - 1.2} ${cy - r * 0.55} ${cx} ${cy - r + 14} Q ${cx + 1.2} ${cy - r * 0.55} ${cx + 3.6} ${cy} Z`}
