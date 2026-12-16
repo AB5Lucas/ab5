@@ -37,6 +37,11 @@ type NewDoc = { kind: Doc["kind"]; training_id: string | null; label: string | n
 
 const NONE = "__all__";
 
+
+/** Vínculo do colaborador: Efetivo, Intermitente ou PJ. */
+const contractLabel = (t: string | null | undefined) =>
+  t === "pj" ? "PJ" : t === "intermitente" ? "Intermitente" : t === "efetivo" ? "Efetivo" : "";
+
 export function NewClientDocsPage() {
   const { canWrite, user } = useCurrentUser();
   const qc = useQueryClient();
@@ -62,10 +67,10 @@ export function NewClientDocsPage() {
     queryFn: async () => (await fetchAll<any>((a, b) => supabase.from("client_onboarding_docs").select("id, onboarding_id, kind, training_id, label, approved, approved_at").order("created_at").range(a, b))) as Doc[],
   });
   const people = useQuery({
-    queryKey: ["onboarding-people"],
+    queryKey: ["onboarding-people", "contract_type"],
     staleTime: 10 * 60_000,
-    queryFn: () => fetchAll<{ id: string; full_name: string; registration_number: string | null; status: string }>((a, b) => supabase.from("collaborators")
-      .select("id, full_name, registration_number, status").order("full_name").range(a, b)),
+    queryFn: () => fetchAll<{ id: string; full_name: string; registration_number: string | null; status: string; contract_type: string | null }>((a, b) => supabase.from("collaborators")
+      .select("id, full_name, registration_number, status, contract_type").order("full_name").range(a, b)),
   });
   const clients = useQuery({
     queryKey: ["clients-min"],
@@ -152,6 +157,7 @@ export function NewClientDocsPage() {
       return {
         Colaborador: p?.full_name ?? "",
         "Matrícula": p?.registration_number ?? "",
+        "Vínculo": contractLabel(p?.contract_type),
         Cliente: clientById.get(o.client_id) ?? "",
         "Situação": o.status === "liberado" ? "Liberado para integrar" : o.status === "concluido" ? "Concluído" : "Pendente",
         "Enviado em": o.sent_at ? formatDateBR(o.sent_at) : "",
@@ -258,6 +264,7 @@ export function NewClientDocsPage() {
             <TableRow>
               <TableHead>Colaborador</TableHead>
               <TableHead>Matrícula</TableHead>
+              <TableHead>Vínculo</TableHead>
               <TableHead>Cliente</TableHead>
               <TableHead>Enviado em</TableHead>
               <TableHead>Documentos</TableHead>
@@ -267,9 +274,9 @@ export function NewClientDocsPage() {
           </TableHeader>
           <TableBody>
             {onboardings.isLoading ? (
-              <TableRow><TableCell colSpan={7} className="text-center text-sm text-muted-foreground">Carregando...</TableCell></TableRow>
+              <TableRow><TableCell colSpan={8} className="text-center text-sm text-muted-foreground">Carregando...</TableCell></TableRow>
             ) : rows.length === 0 ? (
-              <TableRow><TableCell colSpan={7} className="text-center text-sm text-muted-foreground">{history ? "Nada no histórico." : "Nenhum acompanhamento aberto. Use Incluir para começar."}</TableCell></TableRow>
+              <TableRow><TableCell colSpan={8} className="text-center text-sm text-muted-foreground">{history ? "Nada no histórico." : "Nenhum acompanhamento aberto. Use Incluir para começar."}</TableCell></TableRow>
             ) : rows.map((o) => {
               const p = personById.get(o.collaborator_id);
               const list = docsBy.get(o.id) ?? [];
@@ -279,6 +286,7 @@ export function NewClientDocsPage() {
                 <TableRow key={o.id}>
                   <TableCell className="text-xs">{p?.full_name ?? "—"}</TableCell>
                   <TableCell className="text-xs">{p?.registration_number ?? "—"}</TableCell>
+                  <TableCell className="text-xs">{contractLabel(p?.contract_type) || "—"}</TableCell>
                   <TableCell className="text-xs">{clientById.get(o.client_id) ?? "—"}</TableCell>
                   <TableCell className="text-xs">{o.sent_at ? formatDateBR(o.sent_at) : "—"}</TableCell>
                   <TableCell className="text-xs">
