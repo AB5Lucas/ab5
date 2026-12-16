@@ -69,8 +69,9 @@ export async function executeFleetNotesSync(ym: string, c: Credentials) {
   const errors: string[] = [];
   const rows = (await pool(files, 6, async (f): Promise<FuelNoteRow[]> => {
     const old = byFile.get(f.name);
-    // XML sem mudança é reaproveitado; o que ainda tem dois combustíveis numa linha só (" + ") é lido de novo.
-    if (old?.length && f.lastModifiedDateTime && old.every((o) => Date.parse(o.synced_at) >= Date.parse(f.lastModifiedDateTime!)) && !old.some((o) => (o.fuel ?? "").includes(" + "))) {
+    // XML sem mudança é reaproveitado; o que ainda tem dois combustíveis numa linha só (" + ") ou está sem placa é lido de novo
+    // (sem placa e sem combustível = compra que não é do posto, parseFuelXml devolve nenhuma linha e ela sai da lista).
+    if (old?.length && f.lastModifiedDateTime && old.every((o) => Date.parse(o.synced_at) >= Date.parse(f.lastModifiedDateTime!)) && !old.some((o) => (o.fuel ?? "").includes(" + ") || !o.plate)) {
       return strip(old);
     }
     try {

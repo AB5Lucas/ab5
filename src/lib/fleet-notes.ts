@@ -131,7 +131,8 @@ const PLACA_FALLBACK = new RegExp(PLATE.source);
 const FUEL = /DIESEL|GASOLINA|ETANOL|ALCOOL|GNV|ARLA|S-?10|S-?500/i;
 /**
  * Lê um XML do posto: um abastecimento por item de combustível da nota (ex.: Diesel S10 + Arla viram duas linhas,
- * cada uma pode ir para uma placa). Sem item de combustível, uma linha com a nota toda. Null se não for NF-e/NFC-e.
+ * cada uma pode ir para uma placa). Sem item de combustível, uma linha com a nota toda; sem combustível e sem placa, nenhuma
+ * linha (compra que não é do posto). Null se não for NF-e/NFC-e.
  */
 export function parseFuelXml(xml: string, fileName: string): FuelNoteRow[] | null {
   if (!/<(?:\w+:)?infNFe\b/.test(xml)) return null;
@@ -148,6 +149,9 @@ export function parseFuelXml(xml: string, fileName: string): FuelNoteRow[] | nul
     .map((m) => `${decode(m[1]!)}: ${tag(m[2]!, "xTexto") ?? ""}`);
   const info = [tag(xml, "infCpl"), ...obs].filter(Boolean).join(" | ");
   const fields = infoFields(info);
+  // Sem combustível e sem placa na nota: é compra que caiu na pasta do posto por engano (ex.: alicate da ARS NET, NF 656823,
+  // 16/12/2026), não abastecimento. Fica de fora; nota do posto sem combustível mas com placa (óleo, lavagem) continua.
+  if (!combItems.length && !named.length && !fields.plate) return [];
   const nf = (tag(xml, "nNF") ?? "").replace(/\D/g, "") || null;
   const noteTotal = num(tag(xml, "vNF")) ?? (fuels.reduce((s, i) => s + (i.value ?? 0), 0) || null);
   const base = {

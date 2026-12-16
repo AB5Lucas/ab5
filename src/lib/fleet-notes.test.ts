@@ -35,6 +35,11 @@ describe("XML do posto", () => {
   it("arquivo que não é NF-e é ignorado", () => {
     expect(parseFuelXml("<evento/>", "x.xml")).toBeNull();
   });
+  it("compra sem combustível e sem placa não vira abastecimento; com placa continua", () => {
+    const compra = XML.replace(/<det nItem="1">[\s\S]*?<\/det>/, '<det nItem="1"><prod><xProd>Alicate De Pressao Garra</xProd><qCom>2</qCom><vUnCom>55.40</vUnCom><vProd>110.80</vProd></prod></det>');
+    expect(parseFuelXml(compra.replace(/<infAdic>[\s\S]*?<\/infAdic>/, ""), `${KEY}.xml`)).toEqual([]);
+    expect(parseFuelXml(compra, `${KEY}.xml`)).toHaveLength(1);
+  });
 });
 
 describe("notas reais do posto", () => {
