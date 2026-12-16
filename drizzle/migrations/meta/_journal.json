@@ -2150,6 +2150,13 @@
       "when": 1797432372950,
       "tag": "0306_finance_backfill_adm",
       "breakpoints": true
+    },
+    {
+      "idx": 307,
+      "version": "7",
+      "when": 1797432637356,
+      "tag": "0307_finance_backfill_adm_sem_combustivel",
+      "breakpoints": true
     }
   ]
 }
