@@ -168,7 +168,9 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
   // Envio ao comprador pelo estado dos itens em aprovação (o que vale é o item, não só o dropdown Decisão).
   const faItems = (data.data?.items ?? []).filter((i) => ["APROVAÇÃO PENDENTE", "APROVADO", "RECUSADO"].includes(i.status));
   const faCount = {
-    approved: faItems.filter((i) => i.status === "APROVADO").length,
+    // Item já comprado (COMPRADO/ALMOXARIFADO antes da aprovação) conta como aprovado: sem isso a SC não podia ser aprovada.
+    approved: faItems.filter((i) => i.status === "APROVADO").length
+      + (data.data?.items ?? []).filter((i) => i.status === "COMPRADO" || i.status === "ALMOXARIFADO").length,
     rejected: faItems.filter((i) => i.status === "RECUSADO").length,
     pending: faItems.filter((i) => i.status === "APROVAÇÃO PENDENTE").length,
   };

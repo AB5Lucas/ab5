@@ -2129,6 +2129,13 @@
       "when": 1797430077592,
       "tag": "0303_mars_mm_pendentes_rikelme",
       "breakpoints": true
+    },
+    {
+      "idx": 304,
+      "version": "7",
+      "when": 1797430618888,
+      "tag": "0304_fa_decide_itens_comprados",
+      "breakpoints": true
     }
   ]
 }
