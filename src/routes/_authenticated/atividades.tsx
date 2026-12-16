@@ -503,8 +503,10 @@ function ClientBars({ rows, limit = 99 }: { rows: { label: string; value: number
   if (!rows.length) return <p className="py-8 text-center text-xs text-muted-foreground">Nenhuma nota lançada no período.</p>;
   return (
     <div className="flex flex-1 flex-col">
-      <div className="flex gap-3 text-[11px] text-muted-foreground">
-        <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-destructive" />Faturado {brl(tot)}</span>
+      {/* Total no mesmo formato dos quadros Faturado e Despesas (número grande), legenda embaixo. */}
+      <Big value={brl(tot)} />
+      <div className="mt-1 flex gap-3 text-[11px] text-muted-foreground">
+        <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-destructive" />Faturado</span>
       </div>
       {/* Mesmo formato das barras de Agendamentos (Documentos): nome, barra h-1.5 e valor. */}
       <div className="mt-auto space-y-1.5 pt-2">
