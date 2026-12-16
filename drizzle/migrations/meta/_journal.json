@@ -2157,6 +2157,13 @@
       "when": 1797432637356,
       "tag": "0307_finance_backfill_adm_sem_combustivel",
       "breakpoints": true
+    },
+    {
+      "idx": 308,
+      "version": "7",
+      "when": 1797432986069,
+      "tag": "0308_benedito_leonardo_patio_para_industria_manutencao",
+      "breakpoints": true
     }
   ]
 }
