@@ -2136,6 +2136,13 @@
       "when": 1797430618888,
       "tag": "0304_fa_decide_itens_comprados",
       "breakpoints": true
+    },
+    {
+      "idx": 302,
+      "version": "7",
+      "when": 1797430730409,
+      "tag": "0302_finance_backfill_empilhadeira",
+      "breakpoints": true
     }
   ]
 }
