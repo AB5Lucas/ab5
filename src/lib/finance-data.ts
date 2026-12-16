@@ -283,6 +283,43 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
   return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, compBilled), total, full, raw, hours, realized, compBilled };
 }
 
+/**
+ * Histórico de 2026 antes do sistema (finance_backfill, 16/12): faturamento das planilhas (VENDAS SERVIÇOS e DADOS 2026,
+ * só o que falta além dos lançamentos), MO do efetivo do WhatsApp, transporte das escalações de carros e materiais dos
+ * relatórios de compras, por cliente e mês. Vira uma linha "Histórico" por cliente, sem serviço, só para o resultado do ano.
+ */
+export type FinanceBackfillRow = { ym: string; client_id: string | null; client_name: string; category: string; amount: number | string };
+export const HIST_LINE_NAME = "Histórico (planilhas)";
+export async function loadFinanceBackfill(year: string): Promise<FinanceBackfillRow[]> {
+  const { data, error } = await supabase.from("finance_backfill" as never).select("ym, client_id, client_name, category, amount").gte("ym", `${year}-01`).lte("ym", `${year}-12`);
+  if (error) return []; // sem permissão (só admin) ou tabela ausente: segue sem histórico
+  return (data ?? []) as FinanceBackfillRow[];
+}
+export const isHistLine = (l: { work?: any } | null | undefined) => !!l?.work?.hist;
+function histPairs(rows: FinanceBackfillRow[] | undefined, sel: Set<string>): [any, FinanceLine][] {
+  const by = new Map<string, { w: any; fat: number; mo: number; transport: number; materials: number }>();
+  for (const r of rows ?? []) {
+    if (!sel.has(r.ym)) continue;
+    const key = r.client_id ?? `n:${r.client_name}`;
+    let g = by.get(key);
+    if (!g) {
+      g = { w: { id: `hist:${key}`, hist: true, name: HIST_LINE_NAME, client_id: r.client_id, client: r.client_name, clients: { name: r.client_name }, orders: [], order_value: 0 }, fat: 0, mo: 0, transport: 0, materials: 0 };
+      by.set(key, g);
+    }
+    const v = Number(r.amount) || 0;
+    if (r.category === "faturamento") g.fat += v;
+    else if (r.category === "mao_obra") g.mo += v;
+    else if (r.category === "transporte") g.transport += v;
+    else if (r.category === "materiais") g.materials += v;
+  }
+  return [...by.values()].map(({ w, fat, mo, transport, materials }) => {
+    const margin = fat * (1 - FIN_TAX) - mo - transport - materials;
+    const pct = marginPercent(margin, fat);
+    // Sem andamento: o realizado é o próprio faturado (fluxo de caixa = margem).
+    return [w, { work: w, billed: fat, tax: fat * FIN_TAX, mo, transport, materials, margin, progress: 0, monthPct: pct, total: { margin, pct }, full: null, raw: { entries: [] }, realized: fat, compBilled: fat, hours: { normal: 0, extra: 0 } }];
+  });
+}
+
 type FinanceGroup = { key: string; name: string; lines: FinanceLine[] };
 function groupLines(pairs: [any, FinanceLine][]): FinanceGroup[] {
   const by = new Map<string, FinanceGroup>();
@@ -292,11 +329,12 @@ function groupLines(pairs: [any, FinanceLine][]): FinanceGroup[] {
     g.lines.push(line);
     by.set(key, g);
   }
+  for (const g of by.values()) g.lines.sort((a, b) => Number(isHistLine(a)) - Number(isHistLine(b)));
   return [...by.values()].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 }
 
 /** Linhas do Fechamento por cliente (mesma regra que estava na página). */
-export function buildFinanceGroups(list: any[], rawByWork: Map<string, any>, yms: string[], year: string, holidays: string[], allWorks: any[]) {
+export function buildFinanceGroups(list: any[], rawByWork: Map<string, any>, yms: string[], year: string, holidays: string[], allWorks: any[], hist?: FinanceBackfillRow[]) {
   const sel = new Set(yms);
   const lastYm = yms[yms.length - 1] ?? `${year}-12`;
   const pairs: [any, FinanceLine][] = [];
@@ -306,12 +344,13 @@ export function buildFinanceGroups(list: any[], rawByWork: Map<string, any>, yms
     const line = financeLineOf(w, raw, sel, lastYm, holidays, allWorks);
     if (line) pairs.push([w, line]);
   }
+  pairs.push(...histPairs(hist, sel));
   return groupLines(pairs);
 }
 
 /** Mesmo resultado de buildFinanceGroups, mas em pedaços de ~12 ms, devolvendo a vez ao navegador
  *  entre eles para a tela (e o menu) nunca travarem. Retorna null se cancelado. */
-export async function buildFinanceGroupsAsync(list: any[], rawByWork: Map<string, any>, yms: string[], year: string, holidays: string[], allWorks: any[], isCancelled: () => boolean) {
+export async function buildFinanceGroupsAsync(list: any[], rawByWork: Map<string, any>, yms: string[], year: string, holidays: string[], allWorks: any[], isCancelled: () => boolean, hist?: FinanceBackfillRow[]) {
   const sel = new Set(yms);
   const lastYm = yms[yms.length - 1] ?? `${year}-12`;
   const pairs: [any, FinanceLine][] = [];
@@ -327,5 +366,6 @@ export async function buildFinanceGroupsAsync(list: any[], rawByWork: Map<string
     const line = financeLineOf(w, raw, sel, lastYm, holidays, allWorks);
     if (line) pairs.push([w, line]);
   }
+  pairs.push(...histPairs(hist, sel));
   return groupLines(pairs);
 }

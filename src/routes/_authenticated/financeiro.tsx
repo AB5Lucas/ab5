@@ -18,7 +18,7 @@ import { MarginPercent } from "@/components/margin-percent";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { loadResultShared, monthEnd } from "@/lib/results-engine";
-import { buildFinanceGroupsAsync, FIN_TAX, financeBatches, financeList, loadFinanceActive, loadFinanceRaws, type FinanceLine } from "@/lib/finance-data";
+import { buildFinanceGroupsAsync, FIN_TAX, financeBatches, financeList, isHistLine, loadFinanceActive, loadFinanceBackfill, loadFinanceRaws, type FinanceLine } from "@/lib/finance-data";
 import { MARGIN_GOAL } from "@/lib/director-overview";
 import { marginPercent } from "@/lib/result-labor";
 import { cn } from "@/lib/utils";
@@ -102,6 +102,8 @@ function Overview() {
   const active = useQuery({ queryKey: ["fin-active", yStart, yEnd], meta: BG, staleTime: 10 * 60_000, placeholderData: (prev) => prev, queryFn: () => loadFinanceActive(yStart, yEnd) });
   const scope = useWorkScope();
   const list = useMemo(() => financeList(works.data ?? [], active.data, yStart, yEnd).filter((w: any) => scope.allowLinkedWork(w)), [works.data, active.data, yStart, yEnd, scope.allowLinkedWork]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Histórico do ano antes do sistema (finance_backfill; só admin lê): linha "Histórico (planilhas)" por cliente.
+  const hist = useQuery({ queryKey: ["fin-backfill", year], meta: BG, staleTime: 30 * 60_000, queryFn: () => loadFinanceBackfill(year) });
   const shared = useQuery({ queryKey: ["fin-shared"], meta: BG, staleTime: 10 * 60_000, queryFn: loadResultShared });
   const batches = useMemo(() => financeBatches(list), [list]);
   const batchKey = useMemo(() => batches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [batches]);
@@ -116,7 +118,7 @@ function Overview() {
   const [computing, setComputing] = useState(false);
   const [groupsKey, setGroupsKey] = useState("");
   // Último cálculo guardado por pessoa e seleção de meses (finance_dash_cache): abre na hora e refaz por trás.
-  const cacheKey = `v2:${yms.join(",")}`; // v2 (09/12): linhas com realized/compBilled do fluxo de caixa
+  const cacheKey = `v3:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico
   const cached = useQuery({
     queryKey: ["fin-dash-cache", cacheKey], staleTime: Infinity,
     queryFn: async () => {
@@ -127,10 +129,10 @@ function Overview() {
   const fromCache = groupsKey !== cacheKey && !!cached.data?.length;
   const groupsShown = fromCache ? cached.data! : groups;
   useEffect(() => {
-    if (!raws.data) return;
+    if (!raws.data || !hist.data) return;
     let cancelled = false;
     setComputing(true);
-    void buildFinanceGroupsAsync(list, raws.data, yms, year, holidays.data ?? NO_DATES, works.data ?? NO_WORKS, () => cancelled).then((g) => {
+    void buildFinanceGroupsAsync(list, raws.data, yms, year, holidays.data ?? NO_DATES, works.data ?? NO_WORKS, () => cancelled, hist.data).then((g) => {
       if (!cancelled && g) {
         setGroups(g); setGroupsKey(cacheKey); setComputing(false);
         // Guarda só o que a tela usa (sem o cálculo pesado "full" e só os faturamentos do raw).
@@ -140,7 +142,7 @@ function Overview() {
       }
     });
     return () => { cancelled = true; };
-  }, [list, raws.data, yms, year, holidays.data, works.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [list, raws.data, yms, year, holidays.data, works.data, hist.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = useMemo(() => groupsShown.filter((g) => !hidden.includes(g.key)), [groupsShown, hidden]);
 
   const d = useMemo(() => {
@@ -258,7 +260,7 @@ function Overview() {
                       const tog = () => setClosed((s) => { const n = new Set(s); n.has(g.key) ? n.delete(g.key) : n.add(g.key); return n; });
                       return (
                         <Fragment key={g.key}>
-                          <tr className="h-10 cursor-pointer border-t bg-muted/40 transition-colors hover:bg-muted/70" onClick={() => setDetail({ line: g.lines[0]!, client: true })}>
+                          <tr className="h-10 cursor-pointer border-t bg-muted/40 transition-colors hover:bg-muted/70" onClick={() => { const real = g.lines.find((l) => !isHistLine(l)); if (real) setDetail({ line: real, client: true }); }}>
                             <td className="px-3">
                               <span className="flex items-center gap-1.5">
                                 <button type="button" aria-label={isOpen ? "Recolher" : "Abrir"} onClick={(e) => { e.stopPropagation(); tog(); }} className="rounded p-0.5 text-muted-foreground/60 hover:text-foreground">
@@ -277,7 +279,7 @@ function Overview() {
                             <td /><td />
                           </tr>
                           {isOpen && g.lines.map((l) => (
-                            <tr key={l.work.id} className="h-9 cursor-pointer border-t border-border/40 transition-colors hover:bg-muted/30" onClick={() => setDetail({ line: l, client: false })}>
+                            <tr key={l.work.id} className="h-9 cursor-pointer border-t border-border/40 transition-colors hover:bg-muted/30" onClick={() => !isHistLine(l) && setDetail({ line: l, client: false })}>
                               <td className="truncate pl-9 pr-3 text-muted-foreground hover:text-foreground" title={l.work.name}>{l.work.name}</td>
                               <td className="px-3 text-right tabular-nums">{brl(l.billed)}</td>
                               <td className="px-3"><OrderBar o={orderOf(l, end)} /></td>

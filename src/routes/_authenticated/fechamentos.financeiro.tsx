@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { loadResultShared, monthEnd } from "@/lib/results-engine";
-import { FIN_TAX, buildFinanceGroupsAsync, financeBatches, financeList, loadFinanceActive, loadFinanceRaws, type FinanceLine } from "@/lib/finance-data";
+import { FIN_TAX, buildFinanceGroupsAsync, financeBatches, financeList, isHistLine, loadFinanceActive, loadFinanceBackfill, loadFinanceRaws, type FinanceLine } from "@/lib/finance-data";
 
 export const Route = createFileRoute("/_authenticated/fechamentos/financeiro")({
   head: () => ({
@@ -72,6 +72,8 @@ function FinanceiroPage() {
   // Só os clientes/serviços liberados para a pessoa (coordenador: clientes vinculados; encarregado/cliente: obras vinculadas).
   const scope = useWorkScope();
   const list = useMemo(() => financeList(works.data ?? [], active.data, start, end).filter((w: any) => scope.allowWork(w)), [works.data, active.data, start, end, scope.allowWork]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Histórico do ano antes do sistema (finance_backfill; só admin lê).
+  const hist = useQuery({ queryKey: ["fin-backfill", year], staleTime: 30 * 60_000, queryFn: () => loadFinanceBackfill(year) });
   const shared = useQuery({ queryKey: ["fin-shared"], staleTime: 60_000, queryFn: loadResultShared });
   const qc = useQueryClient();
   const clientBatches = useMemo(() => financeBatches(list), [list]);
@@ -90,12 +92,12 @@ function FinanceiroPage() {
 
   // Conta em pedaços para não travar a tela; mantém o resultado anterior enquanto refaz.
   const [groups, setGroups] = useState<NonNullable<Awaited<ReturnType<typeof buildFinanceGroupsAsync>>>>([]);
-  const hol = holidays.data, wk = works.data;
+  const hol = holidays.data, wk = works.data, hd = hist.data;
   useEffect(() => {
     let cancelled = false;
-    void buildFinanceGroupsAsync(list, rawByWork, yms, year, hol ?? NO_DATES_FC, wk ?? NO_WORKS_FC, () => cancelled).then((g) => { if (!cancelled && g) setGroups(g); });
+    void buildFinanceGroupsAsync(list, rawByWork, yms, year, hol ?? NO_DATES_FC, wk ?? NO_WORKS_FC, () => cancelled, hd).then((g) => { if (!cancelled && g) setGroups(g); });
     return () => { cancelled = true; };
-  }, [list, rawByWork, yms, year, hol, wk]);
+  }, [list, rawByWork, yms, year, hol, wk, hd]);
 
   const allGroups = groups;
   const shown = useMemo(() => allGroups.filter((g) => !hidden.includes(g.key)), [allGroups, hidden]);
@@ -164,7 +166,7 @@ function FinanceiroPage() {
                   <TableCell colSpan={10} className="font-display font-semibold">{g.name}</TableCell>
                 </TableRow>
                 {g.lines.map((l) => (
-                  <TableRow key={l.work.id} className="cursor-pointer hover:bg-muted/30" onClick={() => setDetail(l)}>
+                  <TableRow key={l.work.id} className="cursor-pointer hover:bg-muted/30" onClick={() => !isHistLine(l) && setDetail(l)}>
                     <TableCell className="pl-6 underline-offset-2 hover:underline">{l.work.name}</TableCell>
                     <TableCell className="text-right">{brl(l.billed)}</TableCell>
                     <TableCell className="text-right">{brl(l.tax)}</TableCell>

@@ -2101,6 +2101,13 @@
       "when": 1797418962424,
       "tag": "0299_julio_cesar_ribeiro_admissao",
       "breakpoints": true
+    },
+    {
+      "idx": 300,
+      "version": "7",
+      "when": 1797428792014,
+      "tag": "0300_finance_backfill_2026",
+      "breakpoints": true
     }
   ]
 }
