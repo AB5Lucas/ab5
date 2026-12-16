@@ -2143,6 +2143,13 @@
       "when": 1797430730409,
       "tag": "0305_finance_backfill_empilhadeira",
       "breakpoints": true
+    },
+    {
+      "idx": 306,
+      "version": "7",
+      "when": 1797432372950,
+      "tag": "0306_finance_backfill_adm",
+      "breakpoints": true
     }
   ]
 }
