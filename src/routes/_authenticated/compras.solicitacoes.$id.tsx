@@ -33,6 +33,7 @@ import { useActionHistory, useUndoRedoKeys } from "@/hooks/use-action-history";
 import { QuotesAttachDialog } from "@/components/compras/quotes";
 import { ReturnScDialog } from "@/components/compras/return-dialog";
 import { RecommendationView, useFaPerms } from "@/components/compras/recommendation-view";
+import { exportScPdf, exportScXlsx, scExportFileBase, type ScExportHeader, type ScExportRow } from "@/lib/sc-export";
 
 const SC_FROM = ["solicitacoes", "validacao", "comprador", "aprovador"] as const;
 type ScFrom = (typeof SC_FROM)[number];
@@ -577,6 +578,32 @@ function Page() {
       ["Etapa / status", <span key="s" className="space-x-1">{STAGE_LABEL[r.stage as ScStage]} <Pill className={statusClass(r.status)}>{r.status}</Pill> <span className="text-xs text-muted-foreground">{brDate(r.status_at)}</span></span>],
     ],
   ];
+  // Exportar a SC para conferência (PDF ou Excel), com a coluna "Conferência / observação" em branco. Todos os níveis.
+  const exportSc = async (kind: "pdf" | "xlsx") => {
+    const head: ScExportHeader = {
+      title: `Solicitação de compra ${r.number}`,
+      lines: [
+        ["Requisitante", r.requester_name ?? "—"], ["Data da SC", brDate(r.request_date)], ["Cliente", cName],
+        ["Categoria", r.category ?? "—"], ["Natureza", r.nature ?? "—"], ["Prioridade", r.priority ?? "—"],
+        ["Prazo de entrega", brDate(r.due_date)], ["Local de entrega", deliveryLabel(r, cName)], ["Status", `${r.status} ${brDate(r.status_at)}`.trim()],
+        ["Verba total", brl(r.total_budget)],
+      ],
+      justification: r.justification ?? "",
+    };
+    const out: ScExportRow[] = indexedRows.map(({ x, i }) => {
+      const sv = savedStatus(x);
+      return {
+        item: String(itemNo(x, i)), qty: String(x.quantity ?? ""), unit: x.unit ?? "", description: x.description ?? "",
+        budget: num(x.budget) != null ? brl(num(x.budget)) : "", notes: x.notes ?? "", work: workText(x), cc: x.cc || ccOf(x.work_id),
+        status: sv?.status ?? "", statusAt: sv?.status_at ? brDate(sv.status_at) : "", order: sv?.order_number ?? "",
+      };
+    });
+    try {
+      const base = scExportFileBase(r.number);
+      if (kind === "pdf") await exportScPdf(head, out, `${base}.pdf`);
+      else await exportScXlsx(head, out, `${base}.xlsx`);
+    } catch (e) { toast.error(`Não foi possível exportar: ${e instanceof Error ? e.message : String(e)}`); }
+  };
 
   return (
     <div className="space-y-4">
@@ -841,6 +868,15 @@ function Page() {
             : <p className="text-sm font-medium">{brl(r.total_budget)}</p>}
         </div>
         <div className="flex items-center gap-1">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="sm" title="Baixar a SC com uma coluna para conferir o recebimento"><Download className="h-4 w-4" /> Exportar</Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-56 p-1" align="start">
+              <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => void exportSc("pdf")}><FileText className="h-4 w-4" /> PDF para conferência</Button>
+              <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => void exportSc("xlsx")}><FileText className="h-4 w-4" /> Planilha (Excel)</Button>
+            </PopoverContent>
+          </Popover>
           {r.quote_path && <Button variant="outline" size="sm" onClick={() => openPhoto(r.quote_path!)}><FileText className="h-4 w-4" /> Cotação/Orçamento</Button>}
           {editable && (
             <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input px-3 text-sm hover:bg-accent" title="Foto ou PDF">
