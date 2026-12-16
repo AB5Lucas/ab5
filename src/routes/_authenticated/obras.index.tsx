@@ -59,10 +59,10 @@ type WorkStatus = Work["status"];
 
 const NONE = "__none__";
 
-/** Horário padrão de todos os serviços. */
-export const DEFAULT_ENTRY = "07:00";
+/** Horário padrão dos serviços (16/12/2026: 07:36 às 17:00 todos os dias; INDUSTRIA, PATIO e CRISTÁLIA ITA ficam 07:00 às 16:24 pelo trigger do banco). */
+export const DEFAULT_ENTRY = "07:36";
 export const DEFAULT_EXIT = "17:00";
-export const DEFAULT_EXIT_WEEKEND = "16:00";
+export const DEFAULT_EXIT_WEEKEND = "17:00";
 
 export const WORK_STATUS_LABEL: Record<WorkStatus, string> = {
   planned: "Planejada",

@@ -2199,6 +2199,13 @@
       "when": 1797441188068,
       "tag": "0313_dry_mars_trabalham_17_sem_folga",
       "breakpoints": true
+    },
+    {
+      "idx": 314,
+      "version": "7",
+      "when": 1797442386533,
+      "tag": "0314_horario_rdo_0736_1700_e_0700_1624",
+      "breakpoints": true
     }
   ]
 }
