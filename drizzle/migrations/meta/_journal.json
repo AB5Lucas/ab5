@@ -2108,6 +2108,13 @@
       "when": 1797428792014,
       "tag": "0300_finance_backfill_2026",
       "breakpoints": true
+    },
+    {
+      "idx": 301,
+      "version": "7",
+      "when": 1797429949098,
+      "tag": "0301_finance_backfill_2025",
+      "breakpoints": true
     }
   ]
 }
