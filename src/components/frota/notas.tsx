@@ -18,7 +18,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fetchAll } from "@/lib/fetch-all";
 import { normalizePlate } from "@/lib/fleet-costs";
-import { baseFolderPath, closestPlate, fixedRateio, fuelRateio, isoDay, matchDriverName, plateRuleSplit, titleCase, FIXED_PLATE_CC, type CcSplitItem, monthLabel, noteStatus, otherPlates, photoTime, type ItemAccount, type Rateio, type RateioClient, type RateioWork } from "@/lib/fleet-notes";
+import { baseFolderPath, closestPlate, fixedRateio, fuelRateio, isoDay, matchDriverName, plateRuleSplit, plateRuleTarget, titleCase, FIXED_PLATE_CC, type CcSplitItem, monthLabel, noteStatus, otherPlates, photoTime, type ItemAccount, type Rateio, type RateioClient, type RateioWork } from "@/lib/fleet-notes";
 import { fleetNoteLink, fleetNoteThumbnails, syncFleetNotesNow } from "@/lib/fleet-notes.functions";
 import { DriverRanking } from "./ranking";
 import { PlateFilter } from "./plate-filter";
@@ -439,7 +439,8 @@ function EditDialog({ row, accounts, onClose }: { row: Row | null; accounts: Tab
     const each = Math.floor(10000 / s.length) / 100;
     return s.map((l, i) => ({ ...l, pct: String(i === s.length - 1 ? Math.round((100 - each * (s.length - 1)) * 100) / 100 : each) }));
   });
-  const plateRule = FIXED_PLATE_CC[normalizePlate(form.plate || row.plate || "")];
+  const plateKey = normalizePlate(form.plate || row.plate || "");
+  const plateRule = FIXED_PLATE_CC[plateKey] ? plateRuleTarget(plateKey) : undefined;
   const toSave: CcSplitItem[] = split.map((l) => {
     const a = accounts.find((x) => x.id === l.account);
     return { cc_code: a?.cc_code ?? "", item_account: a?.item_account ?? null, label: a?.description ?? null, pct: pctNum(l.pct) };
@@ -473,7 +474,7 @@ function EditDialog({ row, accounts, onClose }: { row: Row | null; accounts: Tab
           <Label className="block">Centros de custo</Label>
           {!split.length ? (
             <p className="rounded-md border border-dashed border-border p-2 text-xs text-muted-foreground">
-              {plateRule ? `Automático: esta placa vai sempre para o CC ${plateRule}.` : "Automático: rateio pelos dias do veículo em cada cliente na Transporte."}
+              {plateRule ? `Automático: esta placa vai sempre para ${plateRule}.` : "Automático: rateio pelos dias do veículo em cada cliente na Transporte."}
             </p>
           ) : split.map((l, i) => {
             const value = Number(row.total ?? 0) * ((pctNum(l.pct) || 0) / 100);

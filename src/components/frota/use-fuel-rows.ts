@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
 import { fetchFleetBalanceParts } from "@/lib/fleet-balance-data";
 import { normalizePlate, registeredPlate } from "@/lib/fleet-costs";
-import { canonicalDriver, closestPlate, fillItemAccounts, fixedRateio, scaleRateio, fuelRateio, isoDay, withDateFix, matchDriverName, nameKey, plateRuleSplit, titleCase, type CcSplitItem, noteStatus, otherPlates, type ItemAccount, type Rateio, type RateioClient, type RateioWork } from "@/lib/fleet-notes";
+import { canonicalDriver, closestPlate, fillItemAccounts, fixedRateio, scaleRateio, fuelRateio, isoDay, withDateFix, matchDriverName, nameKey, plateRuleSplit, plateRuleTarget, titleCase, type CcSplitItem, noteStatus, otherPlates, type ItemAccount, type Rateio, type RateioClient, type RateioWork } from "@/lib/fleet-notes";
 import { monthsInRange, type DayRange } from "@/lib/day-range";
 import { useCnhPeople, useFleetRelease } from "./liberacao";
 import { GUACU_CNPJ } from "@/lib/fleet-balance";
@@ -121,7 +121,7 @@ export function useFuelRows(range: DayRange) {
         : split.length ? fixedRateio(split, Number(n.total ?? 0), day, "CC informado à mão", acc)
         : n.cc_fix ? fixedRateio([{ cc_code: n.cc_fix, item_account: n.item_account_fix, label: n.cc_label_fix, pct: 100 }], Number(n.total ?? 0), day, "CC informado à mão", acc)
         // Placa com CC fixo (ex.: DAJ5I66 → 2004221).
-        : plateSplit ? fixedRateio(plateSplit, Number(n.total ?? 0), day, `placa ${p} vai sempre para o CC ${plateSplit[0]!.cc_code}`, acc)
+        : plateSplit ? fixedRateio(plateSplit, Number(n.total ?? 0), day, `placa ${p} vai sempre para ${plateRuleTarget(p!)}`, acc)
         : day && schedules.data ? fuelRateio({ vehicleId: v?.id ?? null, day, prevDay: isoDay(prev?.issued_at ?? null), total: Number(n.total ?? 0), schedules: schedules.data, clients: clientMap, works: works.data ?? [], accounts: (accounts.data ?? []) as ItemAccount[] })
         : null;
       const kmShown = n.km_fix ?? n.km;

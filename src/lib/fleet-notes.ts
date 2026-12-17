@@ -407,6 +407,15 @@ export const FIXED_PLATE_CC: Record<string, string> = {
   // Diretoria (CC 2000, item conta 010)
   FOY5H15: "2000", GEH0D16: "2000", RNT3F19: "2000", STW1E26: "2000", UQG2H16: "2000",
 };
+/**
+ * Rateio (nome na aba Item Conta) da placa com CC fixo, quando o CC tem mais de uma linha: o CC 2000 tem DIRETORIA e ADM,
+ * e sem o nome a regra ficava "sem equivalência" (17/12). As placas da Diretoria vão sempre para DIRETORIA (item conta 010).
+ */
+export const FIXED_PLATE_LABEL: Record<string, string> = {
+  FOY5H15: "DIRETORIA", GEH0D16: "DIRETORIA", RNT3F19: "DIRETORIA", STW1E26: "DIRETORIA", UQG2H16: "DIRETORIA",
+};
+/** Texto da regra da placa: "DIRETORIA" ou "o CC 2004221". */
+export const plateRuleTarget = (plate: string) => FIXED_PLATE_LABEL[plate] ?? (FIXED_PLATE_CC[plate] ? `o CC ${FIXED_PLATE_CC[plate]}` : "");
 
 /** Rateio fixo a partir de CCs informados (à mão ou pela regra da placa): divide o valor pelas % (o último fecha os centavos). */
 export function fixedRateio(split: CcSplitItem[], total: number, day: string | null, rule: string, accounts: ItemAccount[]): Rateio {
@@ -424,12 +433,14 @@ export function fixedRateio(split: CcSplitItem[], total: number, day: string | n
   return { from: day ?? "", to: day ?? "", fallback: false, parts };
 }
 
-/** CC fixo da placa (FIXED_PLATE_CC), com rateio e item conta da tabela Item Conta quando o CC tem uma linha só. */
+/** CC fixo da placa (FIXED_PLATE_CC), com rateio e item conta da tabela Item Conta: a linha única do CC ou a do rateio da placa (FIXED_PLATE_LABEL). */
 export function plateRuleSplit(plate: string | null, accounts: ItemAccount[]): CcSplitItem[] | null {
   const cc = plate ? FIXED_PLATE_CC[plate] : undefined;
   if (!cc) return null;
   const rows = accounts.filter((a) => a.cc_code.trim() === cc);
-  return [{ cc_code: cc, item_account: rows.length === 1 ? rows[0]!.item_account : null, label: rows.length === 1 ? rows[0]!.description ?? null : null, pct: 100 }];
+  const label = plate ? FIXED_PLATE_LABEL[plate] : undefined;
+  const row = rows.length === 1 ? rows[0]! : label ? rows.find((a) => sameName(a.description, label)) : undefined;
+  return [{ cc_code: cc, item_account: row?.item_account ?? null, label: row?.description ?? label ?? null, pct: 100 }];
 }
 
 /** Situação de uma linha para os filtros. */

@@ -186,6 +186,8 @@ describe("CC à mão e placa com CC fixo", () => {
   it("DAJ5I66 vai sempre para o 2004221", () => {
     expect(plateRuleSplit("DAJ5I66", acc)).toEqual([{ cc_code: "2004221", item_account: "018", label: "ADM MARS", pct: 100 }]);
     expect(plateRuleSplit("TDJ9B39", acc)).toBeNull();
+    const dir = [{ cc_code: "2000", item_account: "010", description: "DIRETORIA" }, { cc_code: "2000", item_account: "010", description: "ADM" }];
+    expect(plateRuleSplit("STW1E26", dir)).toEqual([{ cc_code: "2000", item_account: "010", label: "DIRETORIA", pct: 100 }]);
   });
 });
 
