@@ -10,6 +10,8 @@
  *   (collaborator_changes, gravado pelo gatilho; linhas de salário só chegam para quem vê salário — RLS can_see_salary).
  * - Experiência (migração 0269): quadro no topo com o período atual; quem edita colaboradores pode renovar
  *   (1º → 2º período, mais 45 dias) ou dispensar (inativa com a data de demissão escolhida).
+ * - Integrações (client_integrations): todos os clientes em que a pessoa tem integração, inclusive as marcadas
+ *   como Documentação, com data, validade e situação (ativos e inativos).
  * Filtro de tipos com seleção múltipla (MultiFilter) e período (DateRangePicker).
  */
 import { useMemo, useState } from "react";
@@ -22,6 +24,7 @@ import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import type { Tables } from "@/integrations/supabase/types";
 import { fetchAll } from "@/lib/fetch-all";
+import { docStatus } from "@/lib/doc-status";
 import { MultiFilter } from "@/components/multi-filter";
 import { DateRangePicker, type DayRange } from "@/components/date-range-picker";
 import { Badge } from "@/components/ui/badge";
@@ -99,6 +102,21 @@ export function CollaboratorHistoryDialog({
   const [types, setTypes] = useState<string[]>([]);
   const [range, setRange] = useState<DayRange | null>(null);
   const id = collaborator?.id ?? "";
+
+  /** Integrações por cliente (inclusive as marcadas como Documentação). */
+  const integrations = useQuery({
+    queryKey: ["collaborator-history", id, "integrations"],
+    enabled: !!id,
+    queryFn: async () => {
+      const { data: rows, error } = await supabase
+        .from("client_integrations")
+        .select("id, integration_date, expires_at, documentation, notes, clients(name)")
+        .eq("collaborator_id", id!)
+        .order("integration_date", { ascending: false });
+      if (error) throw error;
+      return (rows ?? []).sort((a, b) => (a.clients?.name ?? "").localeCompare(b.clients?.name ?? "", "pt-BR"));
+    },
+  });
 
   const data = useQuery({
     queryKey: ["collaborator-history", id],
@@ -305,6 +323,40 @@ export function CollaboratorHistoryDialog({
             )}
           </div>
         )}
+
+        <div className="rounded-md border p-3">
+          <div className="mb-2 text-sm font-medium">
+            Integrações por cliente{integrations.data ? ` (${integrations.data.length})` : ""}
+          </div>
+          {integrations.isLoading ? (
+            <div className="text-sm text-muted-foreground">Carregando...</div>
+          ) : !integrations.data?.length ? (
+            <div className="text-sm text-muted-foreground">Nenhuma integração registrada.</div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {integrations.data.map((i) => {
+                const st = i.documentation ? "documentation" : docStatus(i.expires_at, todaySP());
+                const look = {
+                  valid: { label: "Válida", tone: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200" },
+                  expiring: { label: "Vencendo", tone: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200" },
+                  expired: { label: "Vencida", tone: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-200" },
+                  documentation: { label: "Documentação", tone: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200" },
+                }[st];
+                return (
+                  <div key={i.id} className="rounded-md border px-2.5 py-1.5 text-xs" title={i.notes ?? undefined}>
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium">{i.clients?.name ?? "—"}</span>
+                      <Badge variant="outline" className={`border-0 ${look.tone}`}>{look.label}</Badge>
+                    </div>
+                    <div className="text-muted-foreground">
+                      Integração {br(i.integration_date)}{i.expires_at ? ` · validade ${br(i.expires_at)}` : ""}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         <div className="flex flex-wrap items-end gap-3">
           <MultiFilter title="Tipos" options={options} values={types} onChange={setTypes} noun="tipos" className="w-56" />
