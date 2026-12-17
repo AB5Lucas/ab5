@@ -370,7 +370,7 @@ function MaintCalendar({ ym, calFrom, calTo, range, today, maintDays, suggestion
                           inRange && "outline outline-1 outline-border", dt === today && "bg-foreground/10")}>
                         <span className={cn("text-[11px] tabular-nums", dt === today ? "font-semibold" : "text-muted-foreground")}>{Number(dt.slice(8, 10))}</span>
                         {ev.slice(0, 2).map((e, i) => (
-                          <span key={i} className={cn("truncate rounded px-1 text-[11px] font-semibold leading-tight", e.kind === "rev" ? "bg-destructive text-white" : "bg-destructive/15 text-destructive")}>{e.plate}</span>
+                          <span key={i} className={cn("truncate rounded px-1 text-[11px] font-semibold leading-tight", e.kind === "rev" ? "bg-destructive text-foreground" : "bg-destructive/15 text-foreground")}>{e.plate}</span>
                         ))}
                         {ev.length > 2 && <span className="text-[11px] text-muted-foreground">+{ev.length - 2}</span>}
                       </Button>
@@ -401,8 +401,8 @@ function MaintCalendar({ ym, calFrom, calTo, range, today, maintDays, suggestion
         </div>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-        <span className="flex items-center gap-1"><span className="rounded bg-destructive/15 px-1 font-semibold text-destructive">ABC</span> manutenção</span>
-        <span className="flex items-center gap-1"><span className="rounded bg-destructive px-1 font-semibold text-white">ABC</span> revisão</span>
+        <span className="flex items-center gap-1"><span className="rounded bg-destructive/15 px-1 font-semibold text-foreground">ABC</span> manutenção</span>
+        <span className="flex items-center gap-1"><span className="rounded bg-destructive px-1 font-semibold text-foreground">ABC</span> revisão</span>
         <span className="flex items-center gap-1"><span className="h-2.5 w-4 rounded-sm bg-muted ring-1 ring-border" /> semana sugerida para marcar a revisão</span>
         {outside.length > 0 && <span className="ml-auto truncate">Depois: {outside.slice(0, 3).map((s) => `${s.plate} (sem. ${brDay(s.week)})`).join(", ")}</span>}
       </div>
