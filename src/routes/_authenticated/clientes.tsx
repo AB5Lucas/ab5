@@ -214,8 +214,7 @@ function ClientsPage() {
       return data;
     },
   });
-  // Responsável comercial: as opções são quem está escalado no cliente COMERCIAL na Programação
-  // do dia (ou do último dia com escala, para fins de semana e feriados).
+  // Responsável comercial: as opções são as pessoas do cliente COMERCIAL na Programação.
   const commercialClientId = (clients.data ?? []).find((c) => c.name.trim().toUpperCase() === "COMERCIAL")?.id ?? null;
   const commercialPeople = useQuery({
     queryKey: ["clients-commercial-people", commercialClientId, todaySP()],
@@ -226,16 +225,25 @@ function ClientsPage() {
       from.setDate(from.getDate() - 30);
       const { data, error } = await supabase
         .from("daily_allocations")
-        .select("collaborator_id, collaborators(full_name), works!inner(client_id), daily_schedules!inner(schedule_date)")
+        .select("collaborator_id, collaborators(full_name, status), works!inner(client_id), daily_schedules!inner(schedule_date)")
         .eq("works.client_id", commercialClientId!)
         .lte("daily_schedules.schedule_date", today)
         .gte("daily_schedules.schedule_date", from.toISOString().slice(0, 10));
       if (error) throw error;
-      const rows = (data ?? []) as unknown as { collaborator_id: string; collaborators: { full_name: string } | null; daily_schedules: { schedule_date: string } }[];
-      const last = rows.reduce((m, a) => (a.daily_schedules.schedule_date > m ? a.daily_schedules.schedule_date : m), "");
-      const byId = new Map<string, string>();
-      for (const a of rows) if (a.daily_schedules.schedule_date === last) byId.set(a.collaborator_id, a.collaborators?.full_name ?? "—");
-      return [...byId].map(([id, full_name]) => ({ id, full_name })).sort((x, y) => x.full_name.localeCompare(y.full_name, "pt-BR"));
+      const rows = (data ?? []) as unknown as { collaborator_id: string; collaborators: { full_name: string; status: string } | null; daily_schedules: { schedule_date: string } }[];
+      // Entra quem está no COMERCIAL hoje ou esteve lá em pelo menos 5 dias nos últimos 30 dias
+      // (um dia emprestado a outro cliente não tira a pessoa da lista; quem foi só de passagem não entra).
+      const days = new Map<string, { name: string; dates: Set<string> }>();
+      for (const a of rows) {
+        if (a.collaborators?.status !== "active") continue;
+        const d = days.get(a.collaborator_id) ?? { name: a.collaborators.full_name, dates: new Set<string>() };
+        d.dates.add(a.daily_schedules.schedule_date);
+        days.set(a.collaborator_id, d);
+      }
+      return [...days]
+        .filter(([, d]) => d.dates.has(today) || d.dates.size >= 5)
+        .map(([id, d]) => ({ id, full_name: d.name }))
+        .sort((x, y) => x.full_name.localeCompare(y.full_name, "pt-BR"));
     },
   });
   const commercialOptions = useMemo(() => {
