@@ -116,7 +116,7 @@ export function ResultadoPage({ embedded, ...props }: ResultadoProps & { embedde
   return <>{!embedded && <MoneyGuard />}<ResultadoDashboard {...props} embedded={!!embedded} onClassic={() => choose("anterior")} /></>;
 }
 
-/** embedded: dentro de um quadro (Financeiro, Clientes › Serviços) não ocupa a tela inteira (sem FitScreen). */
+/** embedded: dentro de um popup (Fechamento, Financeiro, Clientes › Serviços): FitScreen pela altura do popup, sem anotar esqueleto. */
 function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAll, onClassic, embedded = false }: ResultadoProps & { onClassic?: () => void; embedded?: boolean }) {
   const { canWrite, role, user, loading: userLoading } = useCurrentUser();
   const qc = useQueryClient();
@@ -1066,7 +1066,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const tall = cn("min-h-[17rem]", fitCls, embedded ? "max-xl:max-h-[calc(100dvh-7rem)]" : "max-lg:max-h-[calc(100dvh-7rem)]");
 
   const body = (
-    <div className={cn("flex flex-col gap-3", embedded ? "xl:h-[calc(96vh-5.5rem)]" : "lg:h-full")}>
+    <div className={cn("flex flex-col gap-3", embedded ? "xl:h-full" : "lg:h-full")}>
       {/* Topo: título, filtros e ações (títulos sempre em cima dos campos) */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
@@ -1274,7 +1274,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
 
   return (
     <div>
-      {embedded ? body : <FitScreen>{body}</FitScreen>}
+      {/* Embutido (popup): o painel inteiro é desenhado no tamanho da tela de referência e reduzido por igual até caber no
+          popup, como os dashboards de tela cheia. Todos os quadros mantêm a proporção; só letras e gráficos mudam de tamanho. */}
+      {embedded ? <div className="xl:h-[calc(96vh-5.5rem)]"><FitScreen fill minWindow={1280} noSave>{body}</FitScreen></div> : <FitScreen>{body}</FitScreen>}
 
       {/* Diálogos */}
       <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
@@ -1838,9 +1840,9 @@ function ResCard({ title, hint, dark, onClick, className, bodyClassName, extra, 
 }
 
 /**
- * Corpo do quadro que nunca transborda: se o conteúdo não cabe na altura (ou largura) do quadro naquela tela, ele encolhe
- * inteiro na mesma proporção (CSS zoom) até caber. Assim, em qualquer resolução, texto e gráficos ficam dentro do quadro e
- * a página não precisa rolar. Corpos com rolagem própria (overflow-auto, ex.: listas) ficam como estão.
+ * Ajuste fino do corpo do quadro: a proporção vem do FitScreen (painel inteiro reduzido por igual). Se ainda sobrar um
+ * pouco de conteúdo para fora, ele encolhe só um pouco (CSS zoom, no mínimo 0,85) para caber, sem desproporcionar o quadro.
+ * Corpos com rolagem própria (overflow-auto, ex.: listas) ficam como estão.
  * Telas estreitas (< 1024 px, layout empilhado) não encolhem.
  */
 function FitBody({ className, children }: { className?: string; children: React.ReactNode }) {
@@ -1855,7 +1857,7 @@ function FitBody({ className, children }: { className?: string; children: React.
       raf = requestAnimationFrame(() => {
         el.style.zoom = "";
         if (window.innerWidth < 1024) return;
-        const z = Math.max(0.55, Math.min(1, el.clientHeight / Math.max(1, el.scrollHeight), el.clientWidth / Math.max(1, el.scrollWidth)));
+        const z = Math.max(0.85, Math.min(1, el.clientHeight / Math.max(1, el.scrollHeight), el.clientWidth / Math.max(1, el.scrollWidth)));
         if (z < 0.995) el.style.zoom = String(Math.floor(z * 100) / 100);
       });
     };

@@ -17,7 +17,15 @@ const BOTTOM = 24; // margem de baixo da página (p-6)
  * Também segura as animações dos gráficos até o dashboard terminar de carregar (motion-gate.tsx; classe ov-hold)
  * e, com tudo carregado, anota o formato dos quadros para o esqueleto da próxima visita (dashboard-skeleton.tsx).
  */
-export function FitScreen({ children }: { children: ReactNode }) {
+export function FitScreen({ children, fill, minWindow = 1024, noSave }: {
+  children: ReactNode;
+  /** Mede o espaço pela altura do elemento pai (ex.: popup), não pela janela. */
+  fill?: boolean;
+  /** Abaixo desta largura de janela volta ao layout normal (padrão 1024 px). */
+  minWindow?: number;
+  /** Não anota o formato para o esqueleto (dashboard embutido em outra página). */
+  noSave?: boolean;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [fit, setFit] = useState<{ scale: number; w: number; h: number; ml: number } | null>(null);
   const ready = useMotionGate(ref);
@@ -26,7 +34,7 @@ export function FitScreen({ children }: { children: ReactNode }) {
   const pathRef = useRef(path);
   pathRef.current = path;
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || noSave) return;
     const el = ref.current;
     // Montado escondido pelo aquecimento (dashboard-warmup, div inert fora da tela): não anota, pois o caminho é o da
     // página aberta, não o deste dashboard (gravava o formato de um dashboard na chave de outro).
@@ -40,13 +48,13 @@ export function FitScreen({ children }: { children: ReactNode }) {
       if (saveDashLayout(el, pathRef.current)) clearInterval(t);
     }, 1000);
     return () => clearInterval(t);
-  }, [ready, qc]);
+  }, [ready, qc, noSave]);
 
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const update = () => {
-      if (window.innerWidth < 1024) return setFit(null);
+      if (window.innerWidth < minWindow) return setFit(null);
       // Escondido (display: none enquanto a rota carrega, com o esqueleto na frente) a largura é 0: medir assim montava
       // o dashboard numa coluna estreita e minúscula que aparecia por um instante ao abrir (ex.: Remuneração).
       // Nesse caso usa a largura útil da área da página (main sem o padding).
@@ -61,7 +69,8 @@ export function FitScreen({ children }: { children: ReactNode }) {
       const h = REF_H - CHROME_H;
       // Espaço real abaixo do cabeçalho (que também encolhe com a tela) menos a margem de baixo da página.
       const top = el.getBoundingClientRect().top + window.scrollY;
-      const availH = window.innerHeight - (top > 0 ? top + BOTTOM : CHROME_H);
+      const availH = fill ? el.parentElement?.clientHeight ?? 0 : window.innerHeight - (top > 0 ? top + BOTTOM : CHROME_H);
+      if (availH < 1) return;
       // Proporcional: a altura manda (sem rolar); largura mínima virtual de 1280 px para as colunas não espremerem.
       const scale = Math.max(0.4, Math.min(1.6, availH / h, availW / MIN_W));
       const next = { scale, w: availW / scale, h: Math.max(h, availH / scale), ml: 0 };
