@@ -11,7 +11,7 @@ describe("andamento e receita mensal compartilhados", () => {
     expect(b?.last?.progress).toBe(100);
     expect(b?.last?.revenue).toBe(2000);
     expect(b?.last?.cost).toBe(100);
-    expect(b?.last?.margin).toBeCloseTo(1526.6);
+    expect(b?.last?.margin).toBeCloseTo(1530);
     if (!b) throw new Error("Missing base");
     expect(progressUntil(w, b, "2026-10")).toBe(100);
   });
@@ -23,7 +23,7 @@ describe("andamento e receita mensal compartilhados", () => {
   it("margem histórica não inclui pedidos futuros", () => {
     const b = buildBase(w, empty, "", "2026-10", opts);
     if (!b) throw new Error("Missing base");
-    expect(totalMargin(w, b).margin).toBeCloseTo(2439.9);
+    expect(totalMargin(w, b).margin).toBeCloseTo(2445);
   });
   it("mensal sem pedido mantém 100%, sem inventar receita", () => {
     const b = buildBase({ ...w, orders: [] }, { ...empty, entries: [{ work_id: "m", category: "materiais", entry_date: "2026-10-10", amount: 100 }] }, "2026-10", "2026-10", opts);
@@ -52,7 +52,7 @@ describe("lotes financeiros preservam contexto e custos por serviço", () => {
     if (!full) throw new Error('Missing base');
     expect(full.last?.cost).toBe(108360);
     expect(full.items.find((item) => item.key === 'andaimes')?.real).toBe(108360);
-    expect(totalMargin(amcor, full).margin).toBeCloseTo(145681.938685);
+    expect(totalMargin(amcor, full).margin).toBeCloseTo(146212.95175);
     const october = buildBase(amcor, { ...empty, entries }, '2026-10', '2026-10', opts);
     expect(october?.last?.revenue).toBe(0);
     expect(october?.last?.margin).toBe(-4515);
@@ -71,7 +71,7 @@ describe("lotes financeiros preservam contexto e custos por serviço", () => {
     expect(individual?.last?.revenue).toBe(2000);
     expect(accumulated?.last?.cost).toBe(4515);
     if (!accumulated) throw new Error('Missing base');
-    expect(totalMargin(w, accumulated).margin).toBeCloseTo(-2075.1);
+    expect(totalMargin(w, accumulated).margin).toBeCloseTo(-2070);
   });
   it("Amcor concilia os 24 itens com a tabela mesmo com andamento encerrado em setembro", () => {
     const entries = Array.from({ length: 24 }, (_, i) => ({ work_id: 'm', category: 'andaimes', entry_date: new Date(Date.UTC(2024, 11 + i, 1)).toISOString().slice(0, 10), amount: 4515 }));

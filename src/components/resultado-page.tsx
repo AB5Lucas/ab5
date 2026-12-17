@@ -443,7 +443,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     queryFn: () => loadFinanceRaws(aggBatches, aggShared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: aggTo }),
   });
   // Último resultado guardado no navegador (por pessoa, perfil e período): aparece na hora e é atualizado por trás.
-  const aggStoreKey = `resultados-todos:v1:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`;
+  const aggStoreKey = `resultados-todos:v2:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`; // v2 (17/12): imposto 18,5%
   const [agg, setAgg] = useState<{ key: string; data: AggResult; fresh: boolean } | null>(null);
   useEffect(() => {
     if (!aggMode || !user?.id) return;

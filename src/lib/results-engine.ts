@@ -15,7 +15,7 @@ import { effectiveCity, lodgingBlocksBenefits, lodgingBlocksVtAlways, lodgingInd
 import { fetchAll } from "./fetch-all";
 
 /** Motor de cálculo de Resultados — usado pela página Resultados e pelo Financeiro (mesma lógica). */
-export const TAX_RATE = 0.1867;
+export const TAX_RATE = 0.185; // 18,5%, o mesmo do Financeiro (FIN_TAX), a pedido em 17/12 (antes 18,67%)
 export const KM_RATE = 1.35;
 export const DEFAULT_HOURS = 8;
 export const ITEMS = [
