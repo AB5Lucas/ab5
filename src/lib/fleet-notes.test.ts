@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseFolderPath, clientCc, closestPlate, driverRanking, fixedRateio, matchDriverName, plateRuleSplit, folderMonthScore, fuelRateio, infoFields, itemAccountFor, maintenanceState, matchPhotosByTime, otherPlates, parseFuelPdf, parseFuelXml, pdfNoteFields, photoTime, pickMonthFolder, sharepointPath } from "./fleet-notes";
+import { baseFolderPath, clientCc, fillItemAccounts, closestPlate, driverRanking, fixedRateio, matchDriverName, plateRuleSplit, folderMonthScore, fuelRateio, infoFields, itemAccountFor, maintenanceState, matchPhotosByTime, otherPlates, parseFuelPdf, parseFuelXml, pdfNoteFields, photoTime, pickMonthFolder, sharepointPath } from "./fleet-notes";
 
 const KEY = "35261112345678000199550010000482111000482115";
 const XML = `<?xml version="1.0"?><nfeProc><NFe><infNFe Id="NFe${KEY}" versao="4.00">
@@ -358,5 +358,14 @@ describe("cupom em PDF sem XML vira abastecimento", () => {
 
   it("PDF sem itens de cupom não vira linha", () => {
     expect(parseFuelPdf(["Fatura", "3526 1116 5815 8200 0187 6500 1000 1521 3310 4345 4970"], "f.pdf")).toBeNull();
+  });
+});
+
+describe("rateio aprovado sem item conta", () => {
+  it("completa o item conta pelo cadastro atual sem mexer no CC e nos valores", () => {
+    const r = { from: "2026-11-30", to: "2026-12-01", fallback: false, parts: [{ client_id: "m", client: "MANSERV", days: 0, pct: 100, value: 111.87, cc: "2121999", cc_rule: "x", item_account: null }] };
+    const out = fillItemAccounts(r, [{ cc_code: "2121999", item_account: "008", description: "MANSERV" }]);
+    expect(out.parts[0]).toMatchObject({ cc: "2121999", value: 111.87, pct: 100, item_account: "008" });
+    expect(fillItemAccounts(r, [])).toEqual(r);
   });
 });

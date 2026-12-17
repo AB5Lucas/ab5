@@ -554,6 +554,15 @@ export function maintenanceState(plan: MaintenancePlan | null, last: { km: numbe
   return { lastKm, lastDate, nextKm, nextDate, kmLeft, daysLeft, status: over ? "vencida" : near ? "perto" : "em-dia" };
 }
 
+/**
+ * Rateio congelado na aprovação com item conta vazio (o CC entrou na aba Item Conta depois, ex.: MANSERV 2121999 em 04/12,
+ * nota aprovada em 02/12): completa pelo cadastro atual. CC, % e valores aprovados não mudam.
+ */
+export function fillItemAccounts(r: Rateio, accounts: ItemAccount[]): Rateio {
+  if (!r.parts.some((p) => !p.item_account)) return r;
+  return { ...r, parts: r.parts.map((p) => (p.item_account ? p : { ...p, item_account: itemAccountFor(p.cc, accounts, p.client) })) };
+}
+
 /** Rateio congelado na aprovação, ajustado ao valor atual da linha (ex.: nota de dois combustíveis dividida depois). Mantém os %; centavos na maior parte. */
 export function scaleRateio(r: Rateio, total: number): Rateio {
   const sum = r.parts.reduce((s, p) => s + Number(p.value || 0), 0);
