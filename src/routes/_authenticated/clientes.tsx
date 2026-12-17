@@ -104,6 +104,10 @@ type FormState = {
 };
 
 const NONE = "__none__";
+// Pessoas que podem ser Responsável comercial sem estar escaladas no cliente COMERCIAL (pedido do usuário, 17/12/2026).
+const EXTRA_COMMERCIAL_RESPONSIBLES = [
+  "8ff8135e-a34d-43d9-8077-9e24a6f40973", // Felipe Hideki Oki (orçamentista)
+];
 const ref = (v: string) => (v === NONE ? null : v);
 
 const emptyForm: FormState = {
@@ -248,11 +252,13 @@ function ClientsPage() {
   });
   const commercialOptions = useMemo(() => {
     const list = [...(commercialPeople.data ?? [])];
+    const add = (id: string, fallback: string) => {
+      if (!list.some((p) => p.id === id)) list.push({ id, full_name: people.data?.find((p) => p.id === id)?.full_name ?? fallback });
+    };
+    for (const id of EXTRA_COMMERCIAL_RESPONSIBLES) if (people.data?.some((p) => p.id === id)) add(id, "—");
     const cur = form.commercial_responsible_id;
-    if (cur !== NONE && !list.some((p) => p.id === cur)) {
-      list.push({ id: cur, full_name: people.data?.find((p) => p.id === cur)?.full_name ?? "Responsável atual" });
-    }
-    return list;
+    if (cur !== NONE) add(cur, "Responsável atual");
+    return list.sort((x, y) => x.full_name.localeCompare(y.full_name, "pt-BR"));
   }, [commercialPeople.data, form.commercial_responsible_id, people.data]);
   const trainings = useQuery({
     queryKey: ["trainings-active-min"],
