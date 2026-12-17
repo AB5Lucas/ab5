@@ -15,7 +15,7 @@ $ErrorActionPreference = "Stop"
 $cfg = Get-Content -LiteralPath $Config -Raw -Encoding UTF8 | ConvertFrom-Json
 $logFile = Join-Path $PSScriptRoot "atualizar-sc-totvs.log"
 $self = $MyInvocation.MyCommand.Path
-$version = "2026-12-17"
+$version = "2026-12-17b"
 
 # Planilha: "workbook" do config.json; vazio = "SC TOTVS.xlsx" na pasta acima desta (a pasta do script fica dentro de
 # Geral\06 SOLICITACOES DE COMPRAS\TOTVS no OneDrive, entao funciona em qualquer PC que sincroniza essa pasta).
@@ -177,6 +177,23 @@ $mutex = New-Object System.Threading.Mutex($false, "AB5HubAtualizarSCTOTVS")
 $owned = $false
 try { $owned = $mutex.WaitOne(90000) } catch [System.Threading.AbandonedMutexException] { $owned = $true }
 if (-not $owned) { exit 0 }
+# A tarefa agendada criada pelo instalador antigo chama o powershell.exe direto, e no Windows 11 isso abre a janela
+# preta a cada 10 min (o vigia da tarefa). Troca a acao da propria tarefa para o conhost --headless (nenhuma janela),
+# sem precisar rodar o INSTALAR.cmd de novo no PC.
+function Repair-Task {
+  $name = "AB5 Hub - Atualizar SC TOTVS"
+  try {
+    $t = Get-ScheduledTask -TaskName $name -ErrorAction Stop
+    if (-not (Test-Path -LiteralPath $conhost)) { return }
+    if (@($t.Actions | Where-Object { $_.Execute -match 'conhost' -and $_.Arguments -match '--headless' }).Count -gt 0) { return }
+    $new = New-ScheduledTaskAction -Execute $conhost -Argument "--headless powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$self`" -Headless"
+    Set-ScheduledTask -TaskName $name -Action $new -ErrorAction Stop | Out-Null
+    Log "Tarefa agendada ajustada para rodar sem janela (conhost --headless)."
+  } catch {
+    Log "Nao consegui ajustar a tarefa agendada para rodar sem janela: $($_.Exception.Message). Rode o INSTALAR.cmd de novo neste PC."
+  }
+}
+Repair-Task
 Log "Script $version iniciado no PC $env:COMPUTERNAME (planilha: $workbook; diario as $daily; pergunta ao Hub a cada $poll s)."
 
 while ($true) {
