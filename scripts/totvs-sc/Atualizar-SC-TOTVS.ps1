@@ -8,13 +8,14 @@
 # Uso: powershell -ExecutionPolicy Bypass -File Atualizar-SC-TOTVS.ps1 [-Once] [-Config caminho\config.json]
 param(
   [string]$Config = (Join-Path $PSScriptRoot "config.json"),
-  [switch]$Once
+  [switch]$Once,
+  [switch]$Headless
 )
 $ErrorActionPreference = "Stop"
 $cfg = Get-Content -LiteralPath $Config -Raw -Encoding UTF8 | ConvertFrom-Json
 $logFile = Join-Path $PSScriptRoot "atualizar-sc-totvs.log"
 $self = $MyInvocation.MyCommand.Path
-$version = "2026-12-10c"
+$version = "2026-12-17"
 
 # Planilha: "workbook" do config.json; vazio = "SC TOTVS.xlsx" na pasta acima desta (a pasta do script fica dentro de
 # Geral\06 SOLICITACOES DE COMPRAS\TOTVS no OneDrive, entao funciona em qualquer PC que sincroniza essa pasta).
@@ -79,15 +80,31 @@ function Get-Summary($wb) {
   return "?"
 }
 
+# Excel oculto que sobrou de uma atualizacao interrompida (janela do script fechada no meio, 17/12) segura a planilha e
+# todo Open seguinte falha com "O Microsoft Excel nao pode acessar o arquivo". So fecha os Excel abertos por automacao
+# (linha de comando com /automation ou -Embedding); o Excel aberto pela pessoa nao e tocado.
+function Stop-OrphanExcel {
+  try {
+    $orphans = @(Get-CimInstance Win32_Process -Filter "Name='EXCEL.EXE'" | Where-Object { $_.CommandLine -match '/automation|-Embedding' })
+    foreach ($p in $orphans) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction Stop } catch { } }
+    if ($orphans.Count) { Log "Fechado(s) $($orphans.Count) Excel oculto(s) que ficou(aram) de uma atualizacao interrompida."; Start-Sleep -Seconds 3 }
+  } catch { }
+}
+
 function Update-Workbook {
   if (-not (Test-Path -LiteralPath $workbook)) { throw "Planilha nao encontrada: $workbook" }
+  Stop-OrphanExcel
   $excel = New-Object -ComObject Excel.Application
   $excel.Visible = $false
   $excel.DisplayAlerts = $false
   $excel.AskToUpdateLinks = $false
   $wb = $null
   try {
-    $wb = $excel.Workbooks.Open($workbook, 0, $false)
+    # O arquivo pode estar preso pelo OneDrive por alguns segundos: tenta abrir de novo antes de desistir.
+    for ($try = 1; ; $try++) {
+      try { $wb = $excel.Workbooks.Open($workbook, 0, $false); break }
+      catch { if ($try -ge 4) { throw }; Log "Abrir a planilha falhou (tentativa $try): $($_.Exception.Message.Split([char]10)[0]); tentando de novo em 20 s"; Start-Sleep -Seconds 20 }
+    }
     if ($wb.ReadOnly) { throw "A planilha abriu somente leitura (alguem esta com ela aberta?)" }
     $before = Get-Summary $wb
     # Consulta em primeiro plano e uma a uma: o Refresh so volta quando os dados chegaram (o RefreshAll da consulta
@@ -134,6 +151,7 @@ function Run-Refresh([string]$why) {
   } catch {
     $err = $_.Exception.Message
     Log "ERRO ao atualizar: $err"
+    Stop-OrphanExcel
     try { Invoke-Hub "totvs_agent_done" @{ _token = $cfg.token; _ok = $false; _error = $err } | Out-Null } catch { }
   }
 }
@@ -143,6 +161,16 @@ $poll = [int]$(if ($cfg.pollSeconds) { $cfg.pollSeconds } else { 60 })
 $lastDaily = $null
 $stamp = (Get-Item -LiteralPath $self).LastWriteTimeUtc
 if ($Once) { Log "Script $version (manual) no PC $env:COMPUTERNAME (planilha: $workbook)."; Run-Refresh "manual"; exit 0 }
+
+# No Windows 11 o Terminal mostra a janela mesmo com -WindowStyle Hidden, e fechar a janela matava o script no meio da
+# atualizacao (Excel oculto preso). Sem janela de verdade: reabre o script pelo conhost --headless e sai.
+$conhost = Join-Path $env:SystemRoot "System32\conhost.exe"
+function Start-Self {
+  $args2 = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", "`"$self`"", "-Config", "`"$Config`"", "-Headless")
+  if (Test-Path -LiteralPath $conhost) { Start-Process -FilePath $conhost -ArgumentList (@("--headless", "powershell.exe") + $args2) -WindowStyle Hidden }
+  else { Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -ArgumentList $args2 }
+}
+if (-not $Headless) { Start-Self; exit 0 }
 
 # Uma copia so: a tarefa agendada tenta iniciar a cada 10 min (para religar se cair); se ja ha uma rodando, sai.
 $mutex = New-Object System.Threading.Mutex($false, "AB5HubAtualizarSCTOTVS")
@@ -170,7 +198,7 @@ while ($true) {
       Start-Sleep -Seconds 10
       Log "Versao nova do script encontrada; reiniciando."
       $mutex.ReleaseMutex()
-      Start-Process -FilePath "powershell.exe" -WindowStyle Hidden -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", "`"$self`"", "-Config", "`"$Config`"")
+      Start-Self
       exit 0
     }
   } catch {
