@@ -20,7 +20,7 @@ import { filterPurchaseEntries } from "@/lib/purchase-policy";
 import { loadWorkData, loadResultShared, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, DEFAULT_HOURS, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
 import { resplitClient, splitDesc } from "@/lib/resplit";
 import { Switch } from "@/components/ui/switch";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { workedHours, positionLabel } from "@/lib/rdo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -1813,7 +1813,7 @@ function ResCard({ title, hint, dark, onClick, className, bodyClassName, extra, 
           )}
         </div>
       </div>
-      <div className={cn("mt-2 min-h-0 flex-1", bodyClassName)}>{children}</div>
+      <FitBody className={cn("mt-2 min-h-0 flex-1", bodyClassName)}>{children}</FitBody>
     </div>
   );
   return (
@@ -1832,9 +1832,42 @@ function ResCard({ title, hint, dark, onClick, className, bodyClassName, extra, 
           )}
         </div>
       </div>
-      <div className={cn("mt-2 min-h-0 flex-1", bodyClassName)}>{children}</div>
+      <FitBody className={cn("mt-2 min-h-0 flex-1", bodyClassName)}>{children}</FitBody>
     </div>
   );
+}
+
+/**
+ * Corpo do quadro que nunca transborda: se o conteúdo não cabe na altura (ou largura) do quadro naquela tela, ele encolhe
+ * inteiro na mesma proporção (CSS zoom) até caber. Assim, em qualquer resolução, texto e gráficos ficam dentro do quadro e
+ * a página não precisa rolar. Corpos com rolagem própria (overflow-auto, ex.: listas) ficam como estão.
+ * Telas estreitas (< 1024 px, layout empilhado) não encolhem.
+ */
+function FitBody({ className, children }: { className?: string; children: React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const scrolls = /overflow-(y-)?auto/.test(className ?? "");
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el || scrolls) return;
+    let raf = 0;
+    const fit = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        el.style.zoom = "";
+        if (window.innerWidth < 1024) return;
+        const z = Math.max(0.55, Math.min(1, el.clientHeight / Math.max(1, el.scrollHeight), el.clientWidth / Math.max(1, el.scrollWidth)));
+        if (z < 0.995) el.style.zoom = String(Math.floor(z * 100) / 100);
+      });
+    };
+    const ro = new ResizeObserver(fit);
+    const watch = () => { ro.observe(el); for (const c of Array.from(el.children)) ro.observe(c); };
+    watch();
+    const mo = new MutationObserver(() => { watch(); fit(); });
+    mo.observe(el, { childList: true, subtree: true });
+    fit();
+    return () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(raf); };
+  }, [scrolls]);
+  return <div ref={ref} className={className}>{children}</div>;
 }
 
 /** Espaço reservado enquanto o cálculo chega (a página aparece na hora com os dados do cadastro). */
