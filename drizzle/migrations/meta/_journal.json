@@ -2220,6 +2220,13 @@
       "when": 1797447330647,
       "tag": "0316_folgas_17_para_quadro_remanejar",
       "breakpoints": true
+    },
+    {
+      "idx": 317,
+      "version": "7",
+      "when": 1797506231558,
+      "tag": "0317_clients_responsavel_comercial",
+      "breakpoints": true
     }
   ]
 }

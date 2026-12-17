@@ -13,6 +13,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { CadastrosTabs } from "@/components/cadastros-tabs";
 import { PageHeader } from "@/components/page-header";
 import { useCurrentUser } from "@/hooks/use-auth";
+import { todaySP } from "@/lib/experience";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -99,6 +100,7 @@ type FormState = {
   epi_validity_months: string;
   manager_id: string;
   substitute_manager_id: string;
+  commercial_responsible_id: string;
 };
 
 const NONE = "__none__";
@@ -124,6 +126,7 @@ const emptyForm: FormState = {
   epi_validity_months: "",
   manager_id: NONE,
   substitute_manager_id: NONE,
+  commercial_responsible_id: NONE,
 };
 
 const nn = (v: string) => (v.trim() === "" ? null : v.trim());
@@ -211,6 +214,38 @@ function ClientsPage() {
       return data;
     },
   });
+  // Responsável comercial: as opções são quem está escalado no cliente COMERCIAL na Programação
+  // do dia (ou do último dia com escala, para fins de semana e feriados).
+  const commercialClientId = (clients.data ?? []).find((c) => c.name.trim().toUpperCase() === "COMERCIAL")?.id ?? null;
+  const commercialPeople = useQuery({
+    queryKey: ["clients-commercial-people", commercialClientId, todaySP()],
+    enabled: !!commercialClientId,
+    queryFn: async () => {
+      const today = todaySP();
+      const from = new Date(`${today}T12:00:00`);
+      from.setDate(from.getDate() - 30);
+      const { data, error } = await supabase
+        .from("daily_allocations")
+        .select("collaborator_id, collaborators(full_name), works!inner(client_id), daily_schedules!inner(schedule_date)")
+        .eq("works.client_id", commercialClientId!)
+        .lte("daily_schedules.schedule_date", today)
+        .gte("daily_schedules.schedule_date", from.toISOString().slice(0, 10));
+      if (error) throw error;
+      const rows = (data ?? []) as unknown as { collaborator_id: string; collaborators: { full_name: string } | null; daily_schedules: { schedule_date: string } }[];
+      const last = rows.reduce((m, a) => (a.daily_schedules.schedule_date > m ? a.daily_schedules.schedule_date : m), "");
+      const byId = new Map<string, string>();
+      for (const a of rows) if (a.daily_schedules.schedule_date === last) byId.set(a.collaborator_id, a.collaborators?.full_name ?? "—");
+      return [...byId].map(([id, full_name]) => ({ id, full_name })).sort((x, y) => x.full_name.localeCompare(y.full_name, "pt-BR"));
+    },
+  });
+  const commercialOptions = useMemo(() => {
+    const list = [...(commercialPeople.data ?? [])];
+    const cur = form.commercial_responsible_id;
+    if (cur !== NONE && !list.some((p) => p.id === cur)) {
+      list.push({ id: cur, full_name: people.data?.find((p) => p.id === cur)?.full_name ?? "Responsável atual" });
+    }
+    return list;
+  }, [commercialPeople.data, form.commercial_responsible_id, people.data]);
   const trainings = useQuery({
     queryKey: ["trainings-active-min"],
     queryFn: async () => {
@@ -273,6 +308,7 @@ function ClientsPage() {
         epi_validity_months: Number(form.epi_validity_months) > 0 ? Math.round(Number(form.epi_validity_months)) : null,
         manager_id: ref(form.manager_id),
         substitute_manager_id: ref(form.substitute_manager_id),
+        commercial_responsible_id: ref(form.commercial_responsible_id),
       };
       let clientId = editing?.id ?? null;
       if (editing) {
@@ -411,6 +447,7 @@ function ClientsPage() {
       epi_validity_months: c.epi_validity_months != null ? String(c.epi_validity_months) : "",
       manager_id: c.manager_id ?? NONE,
       substitute_manager_id: c.substitute_manager_id ?? NONE,
+      commercial_responsible_id: c.commercial_responsible_id ?? NONE,
     });
     setOpen(true);
   }
@@ -650,6 +687,20 @@ function ClientsPage() {
             <div className="space-y-1">
               <Label>Validade da ficha de EPI (meses)</Label>
               <Input inputMode="numeric" placeholder="Padrão: 12" title="Quem tem integração neste cliente tem a ficha de EPI com esta validade" value={form.epi_validity_months} onChange={(e) => set("epi_validity_months", e.target.value.replace(/\D/g, ""))} />
+            </div>
+            <div className="space-y-1">
+              <Label>Responsável comercial</Label>
+              <Select value={form.commercial_responsible_id} onValueChange={(v) => set("commercial_responsible_id", v)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE}>Nenhum</SelectItem>
+                  {commercialOptions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1 sm:col-span-2">
               <Label>Foto de referência da fachada ou da fábrica (opcional)</Label>

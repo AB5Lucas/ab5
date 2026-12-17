@@ -5425,6 +5425,7 @@ export type Database = {
           cc_alt_prefixes: string[]
           cc_prefix: string | null
           city: string | null
+          commercial_responsible_id: string | null
           created_at: string
           distance_km: number | null
           epi_validity_months: number | null
@@ -5458,6 +5459,7 @@ export type Database = {
           cc_alt_prefixes?: string[]
           cc_prefix?: string | null
           city?: string | null
+          commercial_responsible_id?: string | null
           created_at?: string
           distance_km?: number | null
           epi_validity_months?: number | null
@@ -5490,6 +5492,7 @@ export type Database = {
           cc_alt_prefixes?: string[]
           cc_prefix?: string | null
           city?: string | null
+          commercial_responsible_id?: string | null
           created_at?: string
           distance_km?: number | null
           epi_validity_months?: number | null
@@ -5517,6 +5520,13 @@ export type Database = {
           zip_code?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "clients_commercial_responsible_id_fkey"
+            columns: ["commercial_responsible_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "clients_manager_id_fkey"
             columns: ["manager_id"]
