@@ -110,3 +110,81 @@ export async function exportScXlsx(head: ScExportHeader, rows: ScExportRow[], fi
   XLSX.utils.book_append_sheet(wb, ws, "Conferência");
   XLSX.writeFile(wb, filename);
 }
+
+// ---------- Tabela genérica (Recomendação de compras: as colunas visíveis na tela) ----------
+export type TableExport = { title: string; subtitle: string[]; head: string[]; body: string[][]; foot?: string[] | undefined };
+
+/** Larguras proporcionais ao conteúdo (com mínimo e máximo), somando a largura útil da página. */
+function autoWidths(t: TableExport, total: number) {
+  const est = t.head.map((h, i) => {
+    const lens = [h.length, ...t.body.map((r) => (r[i] ?? "").length)].sort((a, b) => a - b);
+    const p90 = lens[Math.floor(lens.length * 0.9)] ?? h.length;
+    return Math.min(40, Math.max(6, p90));
+  });
+  const sum = est.reduce((s, x) => s + x, 0);
+  return est.map((x) => (x / sum) * total);
+}
+
+export async function exportTablePdf(t: TableExport, filename: string) {
+  const [{ jsPDF }, logoAsset] = await Promise.all([import("jspdf"), import("@/assets/ab5-logo.png.asset.json")]);
+  const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+  let logo: string | null = null;
+  try {
+    const blob = await (await fetch(logoAsset.default.url)).blob();
+    logo = await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(blob); });
+  } catch { logo = null; }
+  const margin = 12, right = 285, bottom = 192;
+  const widths = autoWidths(t, right - margin);
+  let y = 0;
+  const row = (cells: string[], bold: boolean) => {
+    doc.setFont("helvetica", bold ? "bold" : "normal");
+    const lines = cells.map((c, i) => doc.splitTextToSize(c || "—", widths[i]! - 1.5) as string[]);
+    const h = Math.max(6, ...lines.map((l) => l.length * 3 + 2.4));
+    return { lines, h };
+  };
+  const draw = (r: { lines: string[][]; h: number }) => {
+    let x = margin;
+    r.lines.forEach((l, i) => { doc.text(l, x + 0.8, y + 3.4); x += widths[i]!; });
+    y += r.h;
+  };
+  const pageHead = (first: boolean) => {
+    if (logo) { const im = doc.getImageProperties(logo); doc.addImage(logo, "PNG", margin, 8, 22, 22 * im.height / im.width); }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(14); doc.text(t.title, 40, 14);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(8);
+    y = 19;
+    if (first) for (const s of t.subtitle) { const l = doc.splitTextToSize(s, right - 40) as string[]; doc.text(l, 40, y); y += l.length * 3.6; }
+    y = Math.max(y + 2, 30);
+    doc.setFontSize(7);
+    draw(row(t.head, true));
+    doc.setLineWidth(0.25); doc.line(margin, y, right, y);
+  };
+  pageHead(true);
+  for (const b of t.body) {
+    const r = row(b, false);
+    if (y + r.h > bottom) { doc.addPage(); pageHead(false); }
+    draw(r);
+    doc.setDrawColor(200); doc.line(margin, y, right, y); doc.setDrawColor(0);
+  }
+  if (t.foot) {
+    const r = row(t.foot, true);
+    if (y + r.h > bottom) { doc.addPage(); pageHead(false); }
+    draw(r);
+  }
+  const pages = doc.getNumberOfPages();
+  for (let i = 1; i <= pages; i++) {
+    doc.setPage(i); doc.setFont("helvetica", "normal"); doc.setFontSize(7.5);
+    doc.text(`emitido em ${new Date().toLocaleString("pt-BR")}`, margin, 204);
+    doc.text(`Página ${i} de ${pages}`, right, 204, { align: "right" });
+  }
+  doc.save(filename);
+}
+
+export async function exportTableXlsx(t: TableExport, filename: string, sheet = "Recomendação") {
+  const XLSX = await import("xlsx");
+  const aoa = [[t.title], ...t.subtitle.map((s) => [s]), [], t.head, ...t.body, ...(t.foot ? [t.foot] : [])];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  ws["!cols"] = autoWidths(t, t.head.length * 16).map((w) => ({ wch: Math.round(w) }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, sheet);
+  XLSX.writeFile(wb, filename);
+}

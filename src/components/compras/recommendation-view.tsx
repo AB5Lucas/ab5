@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, BadgeCheck, Check, ChevronsLeft, ChevronsRight, Columns3, Eye, FileText, Info, Link2, Loader2, Paperclip, Send, Undo2 } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Check, ChevronsLeft, ChevronsRight, Columns3, Download, Eye, FileText, Info, Link2, Loader2, Paperclip, Send, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useAccess } from "@/hooks/use-access";
@@ -26,6 +26,7 @@ import {
 import { brl, itemStatusClass, statusClass, statusDot } from "@/lib/purchase-requests";
 import { summarizeRecommendation } from "@/lib/purchase-quotes.functions";
 import { cn } from "@/lib/utils";
+import { exportTablePdf, exportTableXlsx, scExportFileBase } from "@/lib/sc-export";
 
 const RATEIO = "Rateio geral do cliente";
 
@@ -349,6 +350,28 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
   ];
   const visible = cols.filter((c) => c.fixed || !hidden.has(c.key));
   const shown = applyColumnFilters(rec.rows, visible, filters, sort);
+  // Exportar a tabela da Recomendação (PDF ou Excel): colunas visíveis (menos Escolha, que são botões) e linhas filtradas.
+  const exportRec = async (kind: "pdf" | "xlsx") => {
+    if (!r) return;
+    const ec = visible.filter((c) => c.key !== "choice");
+    const ti = ec.findIndex((c) => c.key === "best_total");
+    const foot = ti >= 0 ? ec.map((_, i) => (i === ti ? brl(rec.total) : i === ti - 1 ? "Total da melhor escolha" : i === ti + 1 ? `Verba da SC: ${brl(budget)} · ${budgetSignal(rec.total, budget).label}` : "")) : undefined;
+    const t = {
+      title: `Recomendação de compras ${r.number}`,
+      subtitle: [
+        `Cliente: ${clientName.get(r.client_id ?? "") ?? "—"} · Status: ${r.status}`,
+        `Prioridade da melhor escolha: ${critLabel} · ${readQuotes.length} ${readQuotes.length === 1 ? "cotação lida" : "cotações lidas"} · ${rec.covered} de ${rec.rows.length} itens com cotação`,
+      ],
+      head: ec.map((c) => c.label),
+      body: shown.map((x) => ec.map((c) => c.values(x).filter(Boolean).join(", "))),
+      foot,
+    };
+    try {
+      const base = scExportFileBase(r.number).replace("conferência", "recomendação");
+      if (kind === "pdf") await exportTablePdf(t, `${base}.pdf`);
+      else await exportTableXlsx(t, `${base}.xlsx`);
+    } catch (e) { toast.error(`Não foi possível exportar: ${e instanceof Error ? e.message : String(e)}`); }
+  };
   const toggleCol = (k: string) => setHidden((h) => {
     const n = new Set(h);
     if (n.has(k)) n.delete(k); else n.add(k);
@@ -534,7 +557,14 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
         </div>
         <span className="text-xs text-muted-foreground">{readQuotes.length} {readQuotes.length === 1 ? "cotação lida" : "cotações lidas"} · {rec.covered} de {rec.rows.length} itens com cotação</span>
         <Popover>
-          <PopoverTrigger asChild><Button variant="outline" size="sm" className="ml-auto"><Columns3 className="h-4 w-4" /> Colunas</Button></PopoverTrigger>
+          <PopoverTrigger asChild><Button variant="outline" size="sm" className="ml-auto" title="Baixar esta tabela"><Download className="h-4 w-4" /> Exportar</Button></PopoverTrigger>
+          <PopoverContent className="w-48 p-1" align="end">
+            <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => void exportRec("pdf")}><FileText className="h-4 w-4" /> PDF</Button>
+            <Button variant="ghost" size="sm" className="w-full justify-start" onClick={() => void exportRec("xlsx")}><FileText className="h-4 w-4" /> Planilha (Excel)</Button>
+          </PopoverContent>
+        </Popover>
+        <Popover>
+          <PopoverTrigger asChild><Button variant="outline" size="sm"><Columns3 className="h-4 w-4" /> Colunas</Button></PopoverTrigger>
           <PopoverContent className="w-56 space-y-1" align="end">
             {cols.filter((c) => !c.fixed).map((c) => (
               <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted">
