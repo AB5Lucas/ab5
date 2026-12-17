@@ -107,6 +107,7 @@ const NONE = "__none__";
 // Pessoas que podem ser Responsável comercial sem estar escaladas no cliente COMERCIAL (pedido do usuário, 17/12/2026).
 const EXTRA_COMMERCIAL_RESPONSIBLES = [
   "8ff8135e-a34d-43d9-8077-9e24a6f40973", // Felipe Hideki Oki (orçamentista)
+  "011d615e-d8df-4afe-9f11-9cfa0d9304f3", // Marcelo Henrique Nery de Carvalho (analista de processos)
 ];
 const ref = (v: string) => (v === NONE ? null : v);
 
