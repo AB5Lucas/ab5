@@ -8,6 +8,11 @@ import { itemStatusClass, pendingForSc, requestStatus } from "@/lib/almoxarifado
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Pencil } from "lucide-react";
+import { SearchSelect } from "@/components/search-select";
+import { SC_CATEGORIES, SC_NATURES, SC_PRIORITIES } from "@/lib/purchase-requests";
+import { AlmField, AlmSelect } from "./fields";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { almRpc, useAlmPerms, useAlmRequest, useWarehouses } from "./use-alm";
@@ -18,6 +23,12 @@ import { fmtQty } from "@/lib/almoxarifado-stock";
 const br = (d: string | null | undefined) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : "—");
 const brDt = (d: string) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
+// Local de entrega: rótulo na tela ↔ valor gravado (o mesmo do formulário de criação).
+const DELIVERY = { AB5: "ab5", Cliente: "cliente", Retirar: "retirar", Outro: "outro" } as const;
+const deliveryLabel = (v: string) => (Object.keys(DELIVERY) as (keyof typeof DELIVERY)[]).find((k) => DELIVERY[k] === v) ?? "AB5";
+type HeadForm = { category: string; nature: string; priority: string; client: string; delivery: string; place: string; warehouseDue: string; itemsDue: string; justification: string; notes: string };
+type ItemForm = { id: string; quantity: string; unit: string; description: string; notes: string };
+
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => void }) {
   const q = useAlmRequest(id); const qc = useQueryClient(); const whs = useWarehouses(); const users = useScUsers(); const clients = useClientsList();
@@ -26,6 +37,8 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
   const stock = useStock();
   const [cancel, setCancel] = useState<{ id: string | null; reason: string } | null>(null);
   const [confirmSc, setConfirmSc] = useState(false);
+  const [head, setHead] = useState<HeadForm | null>(null);
+  const [editItem, setEditItem] = useState<ItemForm | null>(null);
   const [addItem, setAddItem] = useState<{ quantity: string; unit: string; description: string; budget: string } | null>(null);
   const done = () => { for (const k of ["alm-request", "alm-requests", "alm-stock", "alm-movements", "alm-items"]) qc.invalidateQueries({ queryKey: [k] }); };
   // Diz qual caminho a SC gerada tomou (último registro do histórico da requisição).
@@ -36,7 +49,7 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
     else toast.warning(`${after.sc ?? "SC"} ficou em rascunho do requisitante. Falta: ${after.motivo ?? "revisar a SC"}.`, { duration: 12000 });
   }
   const act = useMutation({ mutationFn: ({ fn, args }: { fn: string; args: Record<string, unknown> }) => almRpc(fn, args),
-    onSuccess: (_d, v) => { done(); setServe(null); setCancel(null); setConfirmSc(false); setAddItem(null); if (v.fn === "alm_generate_sc") void scOutcome(); },
+    onSuccess: (_d, v) => { done(); setServe(null); setCancel(null); setConfirmSc(false); setAddItem(null); setHead(null); setEditItem(null); if (v.fn === "alm_generate_sc") void scOutcome(); },
     onError: (e: Error) => toast.error(e.message) });
   const r = q.data?.request; const items = q.data?.items ?? [];
   if (!r) return <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent><DialogHeader><DialogTitle>Requisição</DialogTitle><DialogDescription>{q.isLoading ? "Carregando…" : "Requisição não encontrada ou sem acesso."}</DialogDescription></DialogHeader></DialogContent></Dialog>;
@@ -57,6 +70,7 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
         ["Observadores", r.observer_ids.map((o) => names.get(o) ?? "…").join(", ") || "—"], ["SCs geradas", ""]].map(([k, v]) => <div key={k}><p className="text-xs text-muted-foreground">{k}</p>
         {k === "SCs geradas" ? <div className="flex flex-wrap gap-2">{r.purchase_request_ids.length ? r.purchase_request_ids.map((s) => <Link key={s} to="/compras/solicitacoes/$id" params={{ id: s }} className="font-medium underline">{scById.get(s)?.number ?? "SC"}</Link>) : "—"}</div> : <p className="font-medium">{v}</p>}</div>)}
       <div className="sm:col-span-3"><p className="text-xs text-muted-foreground">Justificativa</p><p>{r.justification}</p>{r.notes && <p className="mt-1 text-muted-foreground">{r.notes}</p>}{r.cancelled && <p className="mt-1 text-destructive">Cancelada: {r.cancel_reason}</p>}</div>
+      {open && (mine || canServe) && <div className="sm:col-span-3"><Button size="sm" variant="outline" onClick={() => setHead({ category: r.category ?? "", nature: r.nature ?? "", priority: r.priority ?? "", client: r.client_id ?? "", delivery: deliveryLabel(r.delivery_kind), place: r.delivery_place ?? "", warehouseDue: r.warehouse_due ?? "", itemsDue: r.items_due ?? "", justification: r.justification ?? "", notes: r.notes ?? "" })}><Pencil className="h-3.5 w-3.5" /> Editar cabeçalho</Button></div>}
     </div>
     <div className="overflow-x-auto rounded-md border border-border"><Table className="text-xs"><TableHeader><TableRow>{["Item", "Qtd", "Un.", "Descrição", "Verba", "Observações", "Status", "Atendida", "Repor estoque", "Ações"].map((c) => <TableHead key={c} className="whitespace-nowrap">{c}</TableHead>)}</TableRow></TableHeader>
       <TableBody>{items.map((i) => { const sc = i.purchase_item_id ? scItem.get(i.purchase_item_id) : undefined; const locked = !!i.purchase_item_id || i.status === "CANCELADO";
@@ -74,6 +88,7 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
           <TableCell>{i.served_qty != null ? Number(i.served_qty).toLocaleString("pt-BR") : "—"}</TableCell>
           <TableCell>{i.status === "ALMOXARIFADO" ? <Switch checked={i.restock} disabled={!canServe || locked || !open} aria-label="Repor estoque" onCheckedChange={(v) => act.mutate({ fn: "alm_item_set", args: { _id: i.id, _p: { restock: v } } })} /> : "—"}</TableCell>
           <TableCell className="whitespace-nowrap">{open && !locked && <div className="flex gap-1">
+            {(canServe || mine) && i.status !== "ALMOXARIFADO" && <Button size="sm" variant="ghost" aria-label={`Editar item ${i.item_no}`} title="Editar quantidade, unidade, descrição e observações" onClick={() => setEditItem({ id: i.id, quantity: String(i.quantity), unit: i.unit, description: i.description, notes: i.notes ?? "" })}><Pencil className="h-3.5 w-3.5" /></Button>}
             {canServe && <Button size="sm" variant="outline" onClick={() => setServe({ id: i.id, qty: String(i.quantity), restock: i.restock, item: (i as { item_id?: string | null }).item_id ?? "" })}>Almoxarifado</Button>}
             {canServe && i.status !== "COMPRAR" && <Button size="sm" variant="outline" onClick={() => act.mutate({ fn: "alm_item_set", args: { _id: i.id, _p: { status: "COMPRAR" } } })}>Comprar</Button>}
             {(canServe || mine) && <Button size="sm" variant="ghost" onClick={() => setCancel({ id: i.id, reason: "" })}>Cancelar</Button>}
@@ -95,6 +110,34 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
       {open && (mine || canServe) && <Button disabled={!toSc.length} title={toSc.length ? "" : "Nenhum item novo para comprar ou repor"} onClick={() => setConfirmSc(true)}>Enviar ao Validador ({toSc.length})</Button>}
     </DialogFooter>
 
+    {head && (() => { const hMissing = !head.category || !head.nature || !head.priority || !head.client || !head.justification.trim() ? "Preencha os campos obrigatórios (*)"
+        : head.delivery === "Outro" && !head.place.trim() ? "Informe o endereço / local" : !head.warehouseDue || !head.itemsDue ? "Informe os dois prazos" : head.itemsDue < head.warehouseDue ? "O prazo dos itens não pode ser antes do prazo do almoxarifado" : null;
+      const hs = (k: keyof HeadForm, v: string) => setHead({ ...head, [k]: v });
+      return <Dialog open onOpenChange={(o) => !o && setHead(null)}><DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Editar cabeçalho · {r.number}</DialogTitle><DialogDescription>A mudança fica no histórico. SCs já geradas não mudam.</DialogDescription></DialogHeader>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <AlmField label="Categoria *"><AlmSelect id="almh-category" value={head.category} onChange={(v) => hs("category", v)} options={SC_CATEGORIES} /></AlmField>
+          <AlmField label="Natureza da compra *"><AlmSelect id="almh-nature" value={head.nature} onChange={(v) => hs("nature", v)} options={SC_NATURES} /></AlmField>
+          <AlmField label="Prioridade *"><AlmSelect id="almh-priority" value={head.priority} onChange={(v) => hs("priority", v)} options={SC_PRIORITIES.map((p) => p.value)} /></AlmField>
+          <AlmField label="Cliente *" id="almh-client"><SearchSelect id="almh-client" value={head.client} onChange={(v) => hs("client", v)} options={(clients.data ?? []).map((c) => ({ value: c.id, label: c.name }))} placeholder="Selecione o cliente" searchPlaceholder="Digite o cliente" /></AlmField>
+          <AlmField label="Local de entrega *"><AlmSelect id="almh-delivery" value={head.delivery} onChange={(v) => hs("delivery", v)} options={Object.keys(DELIVERY)} /></AlmField>
+          {head.delivery === "Outro" ? <AlmField label="Endereço / local *" id="almh-place"><Input id="almh-place" value={head.place} onChange={(e) => hs("place", e.target.value)} /></AlmField> : <div />}
+          <AlmField label="Data prazo Almoxarifado *" id="almh-due"><Input id="almh-due" type="date" value={head.warehouseDue} onChange={(e) => hs("warehouseDue", e.target.value)} /></AlmField>
+          <AlmField label="Data prazo dos itens *" id="almh-items-due"><Input id="almh-items-due" type="date" min={head.warehouseDue || undefined} value={head.itemsDue} onChange={(e) => hs("itemsDue", e.target.value)} /></AlmField>
+          <div className="sm:col-span-2"><AlmField label="Justificativa *" id="almh-just"><Textarea id="almh-just" value={head.justification} onChange={(e) => hs("justification", e.target.value)} /></AlmField></div>
+          <div className="sm:col-span-2"><AlmField label="Observações" id="almh-notes"><Textarea id="almh-notes" value={head.notes} onChange={(e) => hs("notes", e.target.value)} /></AlmField></div>
+        </div>
+        <DialogFooter className="items-center gap-2">{hMissing && <span className="mr-auto text-xs text-muted-foreground">{hMissing}</span>}<Button variant="outline" onClick={() => setHead(null)}>Cancelar</Button>
+          <Button disabled={!!hMissing || act.isPending} onClick={() => act.mutate({ fn: "alm_request_update", args: { _req: id, _p: { category: head.category, nature: head.nature, priority: head.priority, client_id: head.client, delivery_kind: DELIVERY[head.delivery as keyof typeof DELIVERY], delivery_place: head.place, warehouse_due: head.warehouseDue, items_due: head.itemsDue, justification: head.justification, notes: head.notes } } })}>Salvar</Button></DialogFooter>
+      </DialogContent></Dialog>; })()}
+    {editItem && <Dialog open onOpenChange={(o) => !o && setEditItem(null)}><DialogContent className="max-w-lg"><DialogHeader><DialogTitle>Editar item</DialogTitle><DialogDescription>A mudança fica no histórico. A verba continua na coluna Verba.</DialogDescription></DialogHeader>
+      <div className="grid gap-2 sm:grid-cols-[6rem_6rem_minmax(0,1fr)]">
+        <AlmField label="Qtd *"><Input type="number" min="0" step="any" value={editItem.quantity} onChange={(e) => setEditItem({ ...editItem, quantity: e.target.value })} /></AlmField>
+        <AlmField label="Un. *"><Input value={editItem.unit} onChange={(e) => setEditItem({ ...editItem, unit: e.target.value.toUpperCase() })} /></AlmField>
+        <AlmField label="Descrição *"><Input value={editItem.description} onChange={(e) => setEditItem({ ...editItem, description: e.target.value })} /></AlmField>
+        <div className="sm:col-span-3"><AlmField label="Observações do item"><Input value={editItem.notes} onChange={(e) => setEditItem({ ...editItem, notes: e.target.value })} /></AlmField></div>
+      </div>
+      <DialogFooter><Button variant="outline" onClick={() => setEditItem(null)}>Cancelar</Button><Button disabled={!(Number(editItem.quantity) > 0) || !editItem.unit.trim() || !editItem.description.trim() || act.isPending} onClick={() => act.mutate({ fn: "alm_item_edit", args: { _id: editItem.id, _p: { quantity: Number(editItem.quantity), unit: editItem.unit, description: editItem.description, notes: editItem.notes } } })}>Salvar</Button></DialogFooter>
+    </DialogContent></Dialog>}
     {serve && <Dialog open onOpenChange={(o) => !o && setServe(null)}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>Atender pelo almoxarifado</DialogTitle><DialogDescription>Quantidade menor que a pedida divide o item: o saldo fica como COMPRAR.</DialogDescription></DialogHeader>
       <Input type="number" min="0" step="any" value={serve.qty} onChange={(e) => setServe({ ...serve, qty: e.target.value })} aria-label="Quantidade atendida" />
       <ItemPick label="Item do catálogo (baixa no estoque)" value={serve.item} onChange={(v) => setServe({ ...serve, item: v })} warehouseId={r.warehouse_id} />
@@ -117,5 +160,6 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
 function summary(v: unknown) {
   if (!v || typeof v !== "object") return "—";
   const o = v as Record<string, unknown>;
-  return ["status", "quantity", "served_qty", "budget", "verba", "restock", "cancel_reason", "sc", "itens", "motivo"].filter((k) => k in o && o[k] != null).map((k) => `${k}: ${String(o[k])}`).join(", ") || "—";
+  return ["status", "quantity", "served_qty", "budget", "verba", "restock", "cancel_reason", "sc", "itens", "motivo", "quantidade", "unidade", "descricao", "observacoes",
+    "category", "nature", "priority", "client_id", "delivery_kind", "delivery_place", "warehouse_due", "items_due", "justification", "notes", "observer_ids", "motivo do cancelamento"].filter((k) => k in o && o[k] != null).map((k) => `${k}: ${String(o[k])}`).join(", ") || "—";
 }
