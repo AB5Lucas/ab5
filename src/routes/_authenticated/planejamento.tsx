@@ -5,6 +5,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
+import { countsAsPatio, fetchPatioExclusions } from "@/lib/patio-busy";
 import { useAccess } from "@/hooks/use-access";
 import { Big, Donut, HoverBars, OverviewCard } from "@/components/overview/charts";
 import { PatioCalendar } from "@/components/overview/patio-calendar";
@@ -77,6 +78,8 @@ function Overview() {
     queryFn: () => fetchAll<any>((a, b) => supabase.from("daily_allocations").select("work_id, collaborator_id, service_assigned, daily_schedules!inner(schedule_date)")
       .gte("daily_schedules.schedule_date", qFrom).lte("daily_schedules.schedule_date", qTo).order("id").range(a, b)),
   });
+  // Integração/treinamento no dia: não conta como Pátio.
+  const patioExQ = useQuery({ queryKey: ["overview", "patio-ex", mFrom, mTo], staleTime: 60_000, placeholderData: keepPreviousData, queryFn: () => fetchPatioExclusions(mFrom, mTo) });
   const rangeQ = useQuery({
     queryKey: ["overview", "plan-range", R.from, R.to], staleTime: 60_000, placeholderData: keepPreviousData,
     queryFn: async () => {
@@ -126,7 +129,7 @@ function Overview() {
     for (const a of allocQ.data) {
       const dt = dateOf(a);
       ppl.get(dt)?.add(a.collaborator_id);
-      if (norm(clientOf(a.work_id)) === "PATIO" && patio.has(dt)) { patio.get(dt)!.add(a.collaborator_id); patioAll.add(a.collaborator_id); }
+      if (norm(clientOf(a.work_id)) === "PATIO" && patio.has(dt) && countsAsPatio(patioExQ.data, dt, a.collaborator_id)) { patio.get(dt)!.add(a.collaborator_id); patioAll.add(a.collaborator_id); }
     }
     const series = barDays.map((x) => ({ date: x, label: brDay(x), value: ppl.get(x)?.size ?? 0, tip: `${brDay(x)}: ${ppl.get(x)?.size ?? 0} pessoas` }));
     const rangeDays = daysBetween(R.from, R.to);
@@ -198,7 +201,7 @@ function Overview() {
       kmTotal: vehicles.reduce((a, v) => a + (v.km ?? 0), 0), maint: vehicles.filter((v) => v.maint).length,
       worksCount: worksSet.size, worksByClient, pendTotal: clients.reduce((a, c) => a + c.pend, 0),
     };
-  }, [worksQ.data, allocQ.data, rangeQ.data, cadQ.data, vehOrderQ.data, fleetQ.data, R.from, R.to, single, today, mFrom, mTo, qFrom, qTo]);
+  }, [worksQ.data, allocQ.data, rangeQ.data, cadQ.data, vehOrderQ.data, fleetQ.data, patioExQ.data, R.from, R.to, single, today, mFrom, mTo, qFrom, qTo]);
 
   const pLabel = period === "hoje" ? "hoje" : period === "amanha" ? "amanhã" : period === "semana" ? "esta semana" : "mês atual";
   const when = single ? brDay(R.from) : `${brDay(R.from)} a ${brDay(R.to)}`;

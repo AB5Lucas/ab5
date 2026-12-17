@@ -6,6 +6,7 @@ import { FIN_TAX } from "@/lib/finance-data";
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
+import { countsAsPatio, fetchPatioExclusions } from "@/lib/patio-busy";
 import { useAccess } from "@/hooks/use-access";
 import { MoneyGuard } from "@/components/money-guard";
 import { MENU_GROUPS } from "@/lib/menu";
@@ -129,6 +130,8 @@ function HubOverview() {
     const t = window.setTimeout(() => PERIODS.forEach((p) => p.key !== period && prefetch(p.key)), 600);
     return () => window.clearTimeout(t);
   }, [!!periodQ.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Integração/treinamento no dia: não conta como Pátio.
+  const patioExQ = useQuery({ queryKey: ["overview", "patio-ex", P.from, P.to], staleTime: 60_000, placeholderData: keepPreviousData, queryFn: () => fetchPatioExclusions(P.from, P.to) });
   const q = { data: worksQ.data && billingQ.data && peopleQ.data && holQ.data && periodQ.data
     ? { works: worksQ.data, billing: billingQ.data, people: peopleQ.data, hol: holQ.data, ...periodQ.data } : undefined };
 
@@ -218,7 +221,7 @@ function HubOverview() {
     for (const a of q.data.allocs) {
       if (a.collaborator_id && workBy.has(a.work_id) && isPatio(a.work_id)) {
         const dt0 = String(a.daily_schedules?.schedule_date ?? "").slice(0, 10), k0 = keyOf(dt0);
-        if (patioBy.has(k0)) { patioBy.get(k0)!.add(a.collaborator_id); patioAll.add(a.collaborator_id); }
+        if (patioBy.has(k0) && countsAsPatio(patioExQ.data, dt0, a.collaborator_id)) { patioBy.get(k0)!.add(a.collaborator_id); patioAll.add(a.collaborator_id); }
       }
       if (!workBy.has(a.work_id)) continue;
       const dt = String(a.daily_schedules?.schedule_date ?? "").slice(0, 10); if (!dt) continue;
@@ -352,7 +355,7 @@ function HubOverview() {
       statusBars: [["Planejados", "planned"], ["Ativos", "active"], ["Pausados", "paused"], ["Concluídos", "completed"]].map(([l, s]) => ({ label: l!, value: works.filter((w) => w.status === s).length })),
     };
   };
-  const deps = [worksQ.data, billingQ.data, peopleQ.data, holQ.data, periodQ.data, histQ.data, clientsQ.data, fuelQ.data, scope.ready, P];
+  const deps = [worksQ.data, billingQ.data, peopleQ.data, holQ.data, periodQ.data, histQ.data, clientsQ.data, fuelQ.data, patioExQ.data, scope.ready, P];
   const dAll = useMemo(() => build(null), deps); // eslint-disable-line react-hooks/exhaustive-deps
   const dSel = useMemo(() => (selClient ? build(selClient) : null), [...deps, selClient]); // eslint-disable-line react-hooks/exhaustive-deps
   const d = selClient && dSel ? dSel : dAll;
