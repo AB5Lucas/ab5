@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApproversPanel } from "@/components/compras/approvers";
+import { CronogramaPanel } from "@/components/compras/cronograma";
 import { ReturnScDialog } from "@/components/compras/return-dialog";
 import { ScReportButton } from "@/components/compras/sc-report-dialog";
 import { TotvsSyncBar } from "@/components/compras/totvs";
@@ -52,7 +53,7 @@ function Page() {
     onError: (e: Error) => toast.error(e.message),
   });
   // Recomendação: clipe das cotações em cada SC; a subaba lista as SCs com cotação (ou já enviadas à aprovação).
-  const [tab, setTab] = useState(() => (typeof location !== "undefined" && ["recomendacao", "aprovadores"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "solicitacoes"));
+  const [tab, setTab] = useState(() => (typeof location !== "undefined" && ["recomendacao", "aprovadores", "cronograma"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "solicitacoes"));
   const changeTab = (v: string) => { setTab(v); try { history.replaceState(history.state, "", `${location.pathname}${location.search}#${v}`); } catch { /* ignora */ } };
   const [attachRow, setAttachRow] = useState<ScRow | null>(null);
   const navigate = useNavigate();
@@ -76,6 +77,7 @@ function Page() {
           <TabsTrigger value="solicitacoes">Solicitações</TabsTrigger>
           <TabsTrigger value="recomendacao">Recomendação</TabsTrigger>
           <TabsTrigger value="aprovadores">Solicitantes</TabsTrigger>
+          <TabsTrigger value="cronograma">Cronograma</TabsTrigger>
         </TabsList>
         <TabsContent value="solicitacoes" className="mt-4 space-y-4">
           <div className="flex flex-wrap items-end gap-3">
@@ -121,6 +123,7 @@ function Page() {
           )} />
         </TabsContent>
         <TabsContent value="aprovadores" className="mt-4"><ApproversPanel /></TabsContent>
+        <TabsContent value="cronograma" className="mt-4"><CronogramaPanel /></TabsContent>
       </Tabs>
       <QuotesAttachDialog row={attachRow} onClose={() => setAttachRow(null)} onDone={(id) => openRec(id)} />
       <ReturnScDialog sc={returning} onClose={() => setReturning(null)} />
