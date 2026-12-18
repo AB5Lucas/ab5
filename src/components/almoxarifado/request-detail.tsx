@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { Pencil } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { SearchSelect } from "@/components/search-select";
 import { SC_CATEGORIES, SC_NATURES, SC_PRIORITIES } from "@/lib/purchase-requests";
 import { AlmField, AlmSelect } from "./fields";
@@ -39,6 +39,7 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
   const [confirmSc, setConfirmSc] = useState(false);
   const [head, setHead] = useState<HeadForm | null>(null);
   const [editItem, setEditItem] = useState<ItemForm | null>(null);
+  const [delItem, setDelItem] = useState<{ id: string; label: string } | null>(null);
   const [addItem, setAddItem] = useState<{ quantity: string; unit: string; description: string; budget: string } | null>(null);
   const done = () => { for (const k of ["alm-request", "alm-requests", "alm-stock", "alm-movements", "alm-items"]) qc.invalidateQueries({ queryKey: [k] }); };
   // Diz qual caminho a SC gerada tomou (último registro do histórico da requisição).
@@ -49,7 +50,7 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
     else toast.warning(`${after.sc ?? "SC"} ficou em rascunho do requisitante. Falta: ${after.motivo ?? "revisar a SC"}.`, { duration: 12000 });
   }
   const act = useMutation({ mutationFn: ({ fn, args }: { fn: string; args: Record<string, unknown> }) => almRpc(fn, args),
-    onSuccess: (_d, v) => { done(); setServe(null); setCancel(null); setConfirmSc(false); setAddItem(null); setHead(null); setEditItem(null); if (v.fn === "alm_generate_sc") void scOutcome(); },
+    onSuccess: (_d, v) => { done(); setServe(null); setCancel(null); setConfirmSc(false); setAddItem(null); setHead(null); setEditItem(null); setDelItem(null); if (v.fn === "alm_generate_sc") void scOutcome(); },
     onError: (e: Error) => toast.error(e.message) });
   const r = q.data?.request; const items = q.data?.items ?? [];
   if (!r) return <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent><DialogHeader><DialogTitle>Requisição</DialogTitle><DialogDescription>{q.isLoading ? "Carregando…" : "Requisição não encontrada ou sem acesso."}</DialogDescription></DialogHeader></DialogContent></Dialog>;
@@ -92,6 +93,8 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
             {canServe && <Button size="sm" variant="outline" onClick={() => setServe({ id: i.id, qty: String(i.quantity), restock: i.restock, item: (i as { item_id?: string | null }).item_id ?? "" })}>Almoxarifado</Button>}
             {canServe && i.status !== "COMPRAR" && <Button size="sm" variant="outline" onClick={() => act.mutate({ fn: "alm_item_set", args: { _id: i.id, _p: { status: "COMPRAR" } } })}>Comprar</Button>}
             {(canServe || mine) && <Button size="sm" variant="ghost" onClick={() => setCancel({ id: i.id, reason: "" })}>Cancelar</Button>}
+            {mine && i.status !== "ALMOXARIFADO" && !items.some((x) => x.split_from === i.id) && items.some((x) => x.id !== i.id && x.status !== "CANCELADO") &&
+              <Button size="sm" variant="ghost" className="text-destructive" aria-label={`Excluir item ${i.item_no}`} title="Excluir item" onClick={() => setDelItem({ id: i.id, label: `${i.item_no} · ${Number(i.quantity).toLocaleString("pt-BR")} ${i.unit} ${i.description}` })}><Trash2 className="h-3.5 w-3.5" /></Button>}
           </div>}</TableCell>
         </TableRow>; })}</TableBody></Table></div>
     {open && (mine || canServe) && (addItem ? <div className="grid gap-2 sm:grid-cols-[5rem_5rem_minmax(0,1fr)_auto_auto] sm:items-center">
@@ -137,6 +140,10 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
         <div className="sm:col-span-3"><AlmField label="Observações do item"><Input value={editItem.notes} onChange={(e) => setEditItem({ ...editItem, notes: e.target.value })} /></AlmField></div>
       </div>
       <DialogFooter><Button variant="outline" onClick={() => setEditItem(null)}>Cancelar</Button><Button disabled={!(Number(editItem.quantity) > 0) || !editItem.unit.trim() || !editItem.description.trim() || act.isPending} onClick={() => act.mutate({ fn: "alm_item_edit", args: { _id: editItem.id, _p: { quantity: Number(editItem.quantity), unit: editItem.unit, description: editItem.description, notes: editItem.notes } } })}>Salvar</Button></DialogFooter>
+    </DialogContent></Dialog>}
+    {delItem && <Dialog open onOpenChange={(o) => !o && setDelItem(null)}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Excluir item</DialogTitle><DialogDescription>O item sai da requisição; o histórico guarda o que foi excluído.</DialogDescription></DialogHeader>
+      <p className="text-sm font-medium">{delItem.label}</p>
+      <DialogFooter><Button variant="outline" onClick={() => setDelItem(null)}>Voltar</Button><Button variant="destructive" disabled={act.isPending} onClick={() => act.mutate({ fn: "alm_request_item_delete", args: { _id: delItem.id } })}><Trash2 className="h-4 w-4" /> Excluir</Button></DialogFooter>
     </DialogContent></Dialog>}
     {serve && <Dialog open onOpenChange={(o) => !o && setServe(null)}><DialogContent className="max-w-md"><DialogHeader><DialogTitle>Atender pelo almoxarifado</DialogTitle><DialogDescription>Quantidade menor que a pedida divide o item: o saldo fica como COMPRAR.</DialogDescription></DialogHeader>
       <Input type="number" min="0" step="any" value={serve.qty} onChange={(e) => setServe({ ...serve, qty: e.target.value })} aria-label="Quantidade atendida" />
