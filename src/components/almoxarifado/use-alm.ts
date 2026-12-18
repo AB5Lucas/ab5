@@ -53,3 +53,9 @@ export function useAlmRequest(id: string | null) {
       return { request: r.data, items: items.data ?? [], events: ev.data ?? [], scItems, scs };
     } });
 }
+
+/** Categorias dos itens (Almoxarifado › Cadastros). */
+export function useAlmCategories() {
+  return useQuery({ queryKey: ["alm-categories"], staleTime: 5 * 60_000,
+    queryFn: async () => ((await (supabase as any).from("alm_item_categories").select("id, name, active").order("name")).data ?? []) as { id: string; name: string; active: boolean }[] });
+}

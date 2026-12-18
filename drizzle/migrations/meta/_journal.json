@@ -2276,6 +2276,13 @@
       "when": 1797600522866,
       "tag": "0324_alm_generate_sc_observacao",
       "breakpoints": true
+    },
+    {
+      "idx": 325,
+      "version": "7",
+      "when": 1797601334027,
+      "tag": "0325_alm_items_tag_categorias",
+      "breakpoints": true
     }
   ]
 }
