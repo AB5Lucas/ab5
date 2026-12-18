@@ -134,8 +134,8 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
               <TableCell className="whitespace-nowrap">{i.item_no}</TableCell>
               <TableCell>{ed ? <Input key={`q${i.id}${i.quantity}`} className="h-8 min-w-14 text-sm" inputMode="decimal" aria-label={`Quantidade do item ${i.item_no}`} defaultValue={String(i.quantity).replace(".", ",")} onBlur={(e) => saveEdit(i, { quantity: num(e.target.value) ?? 0 })} /> : Number(i.quantity).toLocaleString("pt-BR")}</TableCell>
               <TableCell>{ed ? <Input key={`u${i.id}${i.unit}`} className="h-8 min-w-20 text-sm" list="alm-units-d" aria-label={`Unidade do item ${i.item_no}`} defaultValue={i.unit} onBlur={(e) => saveEdit(i, { unit: e.target.value.toUpperCase().trim() })} /> : i.unit}</TableCell>
-              <TableCell className="min-w-56 align-top">{ed
-                ? <Textarea key={`d${i.id}${i.description}`} rows={1} aria-label={`Descrição do item ${i.item_no}`} className="min-h-8 resize-none py-1.5 text-sm [field-sizing:content]" defaultValue={i.description} onBlur={(e) => saveEdit(i, { description: e.target.value.trim() })} />
+              <TableCell className="min-w-56">{ed
+                ? <Textarea key={`d${i.id}${i.description}`} rows={1} aria-label={`Descrição do item ${i.item_no}`} className="min-h-8 resize-none py-[5px] text-sm leading-5 [field-sizing:content]" defaultValue={i.description} onBlur={(e) => saveEdit(i, { description: e.target.value.trim() })} />
                 : <span className={`whitespace-pre-wrap break-words ${i.status === "CANCELADO" ? "line-through" : ""}`}>{i.description}</span>}
                 {i.split_from && <span className="block text-[11px] text-muted-foreground">saldo de atendimento parcial</span>}</TableCell>
               <TableCell className="min-w-28">{open && !locked && (mine || canServe)
@@ -144,8 +144,8 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
                     onBlur={(e) => { const n = num(e.target.value); if ((n ?? null) === (i.budget == null ? null : Number(i.budget))) return; if (n != null && !(n > 0)) { toast.error("A verba deve ser maior que zero"); return; } act.mutate({ fn: "alm_item_set", args: { _id: i.id, _p: { budget: n } } }); }} />
                 : <span className="whitespace-nowrap">{brl(i.budget)}</span>}
                 {i.status === "COMPRAR" && i.budget == null && <span className="mt-0.5 block text-[11px] text-destructive">Sem verba</span>}</TableCell>
-              <TableCell className="min-w-44 align-top">{ed
-                ? <Textarea key={`n${i.id}${i.notes ?? ""}`} rows={1} aria-label={`Observações do item ${i.item_no}`} className="min-h-8 resize-none py-1.5 text-sm [field-sizing:content]" defaultValue={i.notes ?? ""} onBlur={(e) => saveEdit(i, { notes: e.target.value.trim() })} />
+              <TableCell className="min-w-44">{ed
+                ? <Textarea key={`n${i.id}${i.notes ?? ""}`} rows={1} aria-label={`Observações do item ${i.item_no}`} className="min-h-8 resize-none py-[5px] text-sm leading-5 [field-sizing:content]" defaultValue={i.notes ?? ""} onBlur={(e) => saveEdit(i, { notes: e.target.value.trim() })} />
                 : <span className="whitespace-pre-wrap break-words">{i.notes || "—"}</span>}
                 {i.cancel_reason && <span className="block text-[11px] text-destructive">{i.cancel_reason}</span>}</TableCell>
               <TableCell className="whitespace-nowrap">{cc.workText(i.work_id)}</TableCell>
@@ -181,9 +181,9 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
             <TableCell className="whitespace-nowrap text-muted-foreground">novo</TableCell>
             <TableCell><Input className="h-8 min-w-14 text-sm" inputMode="decimal" aria-label="Quantidade do item novo" value={addItem.quantity} onChange={(e) => setAddItem({ ...addItem, quantity: e.target.value })} /></TableCell>
             <TableCell><Input className="h-8 min-w-20 text-sm" list="alm-units-d" aria-label="Unidade do item novo" value={addItem.unit} onChange={(e) => setAddItem({ ...addItem, unit: e.target.value.toUpperCase() })} /></TableCell>
-            <TableCell className="min-w-56 align-top"><Textarea rows={1} aria-label="Descrição do item novo" className="min-h-8 resize-none py-1.5 text-sm [field-sizing:content]" value={addItem.description} onChange={(e) => setAddItem({ ...addItem, description: e.target.value })} /></TableCell>
+            <TableCell className="min-w-56"><Textarea rows={1} aria-label="Descrição do item novo" className="min-h-8 resize-none py-[5px] text-sm leading-5 [field-sizing:content]" value={addItem.description} onChange={(e) => setAddItem({ ...addItem, description: e.target.value })} /></TableCell>
             <TableCell><Input className="h-8 min-w-24 text-sm" inputMode="decimal" placeholder="0,00" aria-label="Verba do item novo" value={addItem.budget} onChange={(e) => setAddItem({ ...addItem, budget: e.target.value })} /></TableCell>
-            <TableCell className="min-w-44 align-top"><Textarea rows={1} aria-label="Observações do item novo" className="min-h-8 resize-none py-1.5 text-sm [field-sizing:content]" value={addItem.notes} onChange={(e) => setAddItem({ ...addItem, notes: e.target.value })} /></TableCell>
+            <TableCell className="min-w-44"><Textarea rows={1} aria-label="Observações do item novo" className="min-h-8 resize-none py-[5px] text-sm leading-5 [field-sizing:content]" value={addItem.notes} onChange={(e) => setAddItem({ ...addItem, notes: e.target.value })} /></TableCell>
             <TableCell className="min-w-52"><SearchSelect className="h-8" value={addItem.work_id} onChange={(v) => setAddItem({ ...addItem, work_id: v, cc: "" })} searchPlaceholder="Digite o pedido, serviço ou CC" options={cc.options} /></TableCell>
             <TableCell><Input className="h-8 w-28 font-mono" aria-label="CC do item novo" value={addItem.cc} placeholder={cc.ccOf(addItem.work_id)} title="CC automático; digite para trocar" onChange={(e) => setAddItem({ ...addItem, cc: e.target.value.replace(/[^\w]/g, "") })} /></TableCell>
             <TableCell><PhotoCell path={addItem.photo_path} editable onChange={(p) => setAddItem({ ...addItem, photo_path: p })} /></TableCell>

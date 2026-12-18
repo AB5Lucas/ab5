@@ -130,9 +130,9 @@ export function AlmRequestForm({ onClose, onCreated, prefill }: { onClose: () =>
             <TableCell className="whitespace-nowrap">{i + 1}</TableCell>
             <TableCell><Input className="h-8 min-w-14 text-sm" inputMode="decimal" aria-label={`Quantidade do item ${i + 1}`} value={l.quantity} onChange={(e) => upd(l.k, { quantity: e.target.value })} /></TableCell>
             <TableCell><Input className="h-8 min-w-20 text-sm" list="alm-units" aria-label={`Unidade do item ${i + 1}`} value={l.unit} onChange={(e) => upd(l.k, { unit: e.target.value.toUpperCase() })} /></TableCell>
-            <TableCell className="min-w-48 align-top"><Textarea rows={1} aria-label={`Descrição do item ${i + 1}`} className="min-h-8 resize-none py-1.5 text-sm [field-sizing:content]" value={l.description} onChange={(e) => upd(l.k, { description: e.target.value })} /></TableCell>
+            <TableCell className="min-w-48"><Textarea rows={1} aria-label={`Descrição do item ${i + 1}`} className="min-h-8 resize-none py-[5px] text-sm leading-5 [field-sizing:content]" value={l.description} onChange={(e) => upd(l.k, { description: e.target.value })} /></TableCell>
             <TableCell><Input className="h-8 min-w-24 text-sm" inputMode="decimal" placeholder="0,00" aria-label={`Verba do item ${i + 1}`} value={l.budget} onChange={(e) => upd(l.k, { budget: e.target.value })} /></TableCell>
-            <TableCell className="min-w-36 align-top"><Textarea rows={1} aria-label={`Observações do item ${i + 1}`} className="min-h-8 resize-none py-1.5 text-sm [field-sizing:content]" value={l.notes} onChange={(e) => upd(l.k, { notes: e.target.value })} /></TableCell>
+            <TableCell className="min-w-36"><Textarea rows={1} aria-label={`Observações do item ${i + 1}`} className="min-h-8 resize-none py-[5px] text-sm leading-5 [field-sizing:content]" value={l.notes} onChange={(e) => upd(l.k, { notes: e.target.value })} /></TableCell>
             <TableCell className="min-w-44">{f.client
               ? <SearchSelect className="h-8" value={l.work_id} onChange={(v) => upd(l.k, { work_id: v, cc: "" })} searchPlaceholder="Digite o pedido, serviço ou CC" options={cc.options} />
               : <span className="text-xs text-muted-foreground">Escolha o cliente</span>}</TableCell>
