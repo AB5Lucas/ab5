@@ -2269,6 +2269,13 @@
       "when": 1797593336404,
       "tag": "0323_alm_requisicao_excluir_item_cancelado",
       "breakpoints": true
+    },
+    {
+      "idx": 324,
+      "version": "7",
+      "when": 1797600522866,
+      "tag": "0324_alm_generate_sc_observacao",
+      "breakpoints": true
     }
   ]
 }
