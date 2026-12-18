@@ -190,8 +190,8 @@ function Overview() {
     const vehParts = VEH_PARTS.map(([key, label]) => {
       const list = fleetRows.filter((v) => (vState.get(v.id) ?? "none") === key)
         .sort((x, y) => (rank.get(x.id) ?? 1e9) - (rank.get(y.id) ?? 1e9) || String(x.plate).localeCompare(String(y.plate)));
-      // Manutenção e revisão em vermelho (revisão num tom mais claro, para separar as fatias).
-      const color = key === "man" ? "var(--destructive)" : key === "rev" ? "color-mix(in oklab, var(--destructive) 55%, var(--card))" : undefined;
+      // Sem escala em vermelho; manutenção em cinza; revisão em vermelho claro (18/12).
+      const color = key === "none" ? "var(--destructive)" : key === "man" ? "color-mix(in oklab, var(--foreground) 45%, var(--card))" : key === "rev" ? "color-mix(in oklab, var(--destructive) 55%, var(--card))" : undefined;
       return { key, label, n: list.length, names: list.map(vehLabel), color };
     });
     const worksSet = new Set(inRange.filter((a: any) => a.service_assigned).map((a: any) => a.work_id));
