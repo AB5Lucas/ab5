@@ -95,7 +95,10 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
             {(canServe || mine) && <Button size="sm" variant="ghost" onClick={() => setCancel({ id: i.id, reason: "" })}>Cancelar</Button>}
             {mine && i.status !== "ALMOXARIFADO" && !items.some((x) => x.split_from === i.id) && items.some((x) => x.id !== i.id && x.status !== "CANCELADO") &&
               <Button size="sm" variant="ghost" className="text-destructive" aria-label={`Excluir item ${i.item_no}`} title="Excluir item" onClick={() => setDelItem({ id: i.id, label: `${i.item_no} · ${Number(i.quantity).toLocaleString("pt-BR")} ${i.unit} ${i.description}` })}><Trash2 className="h-3.5 w-3.5" /></Button>}
-          </div>}</TableCell>
+          </div>}
+          {open && mine && i.status === "CANCELADO" && !i.purchase_item_id && !items.some((x) => x.split_from === i.id) && items.some((x) => x.id !== i.id) &&
+            <Button size="sm" variant="ghost" className="text-destructive" aria-label={`Excluir item ${i.item_no}`} title="Excluir item" onClick={() => setDelItem({ id: i.id, label: `${i.item_no} · ${Number(i.quantity).toLocaleString("pt-BR")} ${i.unit} ${i.description}` })}><Trash2 className="h-3.5 w-3.5" /></Button>}
+          </TableCell>
         </TableRow>; })}</TableBody></Table></div>
     {open && (mine || canServe) && (addItem ? <div className="grid gap-2 sm:grid-cols-[5rem_5rem_minmax(0,1fr)_auto_auto] sm:items-center">
       <Input type="number" placeholder="Qtd" value={addItem.quantity} onChange={(e) => setAddItem({ ...addItem, quantity: e.target.value })} />
