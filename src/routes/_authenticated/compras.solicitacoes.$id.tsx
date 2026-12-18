@@ -528,6 +528,15 @@ function Page() {
     change(i, { quote_path: path });
     toast.success("Cotação anexada (salve os itens)");
   };
+  // Miniaturas das fotos dos itens: um link assinado por foto do bucket (PDF e link externo ficam sem miniatura).
+  const thumbPaths = useMemo(() => [...new Set(rows.map((x) => x.photo_path).filter((p): p is string => !!p && !/^https?:\/\//.test(p) && !/\.pdf($|\?)/i.test(p)))].sort(), [rows]);
+  const thumbs = useQuery({
+    queryKey: ["sc-thumbs", thumbPaths],
+    enabled: thumbPaths.length > 0,
+    staleTime: 30 * 60_000,
+    queryFn: async () => new Map(((await supabase.storage.from("purchase-photos").createSignedUrls(thumbPaths, 3600)).data ?? []).filter((d) => d.signedUrl).map((d) => [d.path ?? "", d.signedUrl])),
+  });
+  const thumbOf = (p: string | null) => !p ? null : /^https?:\/\//.test(p) && /\.(png|jpe?g|webp|gif)($|\?)/i.test(p) ? p : thumbs.data?.get(p) ?? null;
   // Print da SC do TOTVS: prévia (link assinado) e troca colando outro (grava no mesmo bucket/coluna).
   const printUrl = useQuery({
     queryKey: ["sc-print-url", r?.photo_path],
@@ -770,7 +779,11 @@ function Page() {
                   </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-1">
-                      {x.photo_path && !editable && <Button variant="ghost" size="icon" className="h-7 w-7" title="Ver foto" onClick={() => openPhoto(x.photo_path!)}><ImageIcon className="h-4 w-4" /></Button>}
+                      {x.photo_path && thumbOf(x.photo_path) &&
+                        <button type="button" className="h-12 w-12 shrink-0 overflow-hidden rounded border hover:ring-2 hover:ring-primary" title="Ver foto" aria-label={`Ver foto do item ${i + 1}`} onClick={() => openPhoto(x.photo_path!)}>
+                          <img src={thumbOf(x.photo_path)!} alt="" loading="lazy" className="h-full w-full object-cover" />
+                        </button>}
+                      {x.photo_path && !thumbOf(x.photo_path) && !editable && <Button variant="ghost" size="icon" className="h-7 w-7" title="Ver foto" onClick={() => openPhoto(x.photo_path!)}><ImageIcon className="h-4 w-4" /></Button>}
                       {editable && (
                         <AttachMenu path={x.photo_path} accept="image/*" icon={Camera} what="foto"
                           onView={() => openPhoto(x.photo_path!)} onPick={(f) => void upload(i, f)} onRemove={() => change(i, { photo_path: null })} />
