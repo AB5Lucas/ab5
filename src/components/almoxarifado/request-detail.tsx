@@ -6,7 +6,7 @@ import { ArrowLeft, Ban, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Pill, useClientsList, useScUsers, todayISO } from "@/components/compras/sc-shared";
 import { itemStatusClass, pendingForSc, requestStatus, deadlineState } from "@/lib/almoxarifado";
-import { SC_CATEGORIES, SC_NATURES, SC_PRIORITIES, SC_UNITS, brDate, priorityClass, statusClass } from "@/lib/purchase-requests";
+import { FIXED_OBSERVERS, SC_CATEGORIES, SC_NATURES, SC_PRIORITIES, SC_UNITS, brDate, priorityClass, statusClass } from "@/lib/purchase-requests";
 import { fmtQty } from "@/lib/almoxarifado-stock";
 import { useAlmItems } from "@/components/epi/use-epi";
 import { Button } from "@/components/ui/button";
@@ -20,13 +20,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { almRpc, useAlmPerms, useAlmRequest, useWarehouses } from "./use-alm";
 import { useStock } from "./use-stock";
-import { deadlinePill, PhotoCell, RATEIO, reqStatusClass, reqStatusDot, useClientCc } from "./req-shared";
+import { deadlinePill, PhotoCell, RATEIO, ReqObserversField, reqStatusClass, reqStatusDot, useClientCc } from "./req-shared";
 
 const brDt = (d: string) => new Date(d).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 const brl = (v: number | null | undefined) => (v == null ? "—" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
 const num = (s: string) => (s.trim() === "" ? null : Number(s.replace(/\./g, "").replace(",", ".")));
 type Delivery = "ab5" | "cliente" | "retirar" | "outro";
-type HeadForm = { category: string; nature: string; priority: string; client: string; delivery: Delivery; place: string; warehouseDue: string; itemsDue: string; justification: string; notes: string };
+type HeadForm = { category: string; nature: string; priority: string; client: string; delivery: Delivery; place: string; warehouseDue: string; itemsDue: string; justification: string; notes: string; observers: string[] };
 type NewItem = { quantity: string; unit: string; description: string; budget: string; notes: string; work_id: string; cc: string; photo_path: string | null };
 
 /** Página da requisição no mesmo visual da página da SC: cabeçalho em colunas e itens em tabela editável. */
@@ -67,6 +67,8 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
   const status = requestStatus(items, r.cancelled);
   const open = !r.cancelled;
   const canEdit = open && (mine || canServe);
+  // Observadores fixos (cadeado): os mesmos da criação — fixos da SC e titular do almoxarifado, nunca o próprio requisitante.
+  const fixedObs = [...FIXED_OBSERVERS, ...(wh?.titular_id ? [wh.titular_id] : [])].filter((u, k, a) => u !== r.requester_id && a.indexOf(u) === k);
   const cName = (clients.data ?? []).find((c) => c.id === r.client_id)?.name ?? "—";
   const dl = deadlinePill(deadlineState(r.warehouse_due, todayISO(), open && items.some((i) => i.status === "REQUISIÇÃO ENVIADA")));
   const delivery = r.delivery_kind === "cliente" ? cName : r.delivery_kind === "outro" ? r.delivery_place ?? "Outro" : r.delivery_kind === "retirar" ? "Retirar" : "AB5";
@@ -95,7 +97,7 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
       <span className={`inline-block h-3 w-3 rounded-full ${reqStatusDot(status)}`} title={status} aria-label={`Status: ${status}`} />
       <h1 className="font-display text-xl font-semibold uppercase">{r.number}</h1>
       <div className="ml-auto flex flex-wrap gap-2">
-        {canEdit && <Button variant="outline" size="sm" onClick={() => setHead({ category: r.category ?? "", nature: r.nature ?? "", priority: r.priority ?? "", client: r.client_id ?? "", delivery: (r.delivery_kind as Delivery) ?? "ab5", place: r.delivery_place ?? "", warehouseDue: r.warehouse_due ?? "", itemsDue: r.items_due ?? "", justification: r.justification ?? "", notes: r.notes ?? "" })}><Pencil className="h-4 w-4" /> Editar cabeçalho</Button>}
+        {canEdit && <Button variant="outline" size="sm" onClick={() => setHead({ category: r.category ?? "", nature: r.nature ?? "", priority: r.priority ?? "", client: r.client_id ?? "", delivery: (r.delivery_kind as Delivery) ?? "ab5", place: r.delivery_place ?? "", warehouseDue: r.warehouse_due ?? "", itemsDue: r.items_due ?? "", justification: r.justification ?? "", notes: r.notes ?? "", observers: r.observer_ids ?? [] })}><Pencil className="h-4 w-4" /> Editar cabeçalho</Button>}
         {canEdit && <Button size="sm" disabled={!toSc.length} title={toSc.length ? "" : "Nenhum item novo para comprar ou repor"} onClick={() => { setScNote(""); setConfirmSc(true); }}><Send className="h-4 w-4" /> Enviar ao Validador ({toSc.length})</Button>}
         {canEdit && !r.purchase_request_ids.length && <Button variant="outline" size="sm" onClick={() => setCancel({ id: null, reason: "" })}><Ban className="h-4 w-4" /> Cancelar requisição</Button>}
       </div>
@@ -204,8 +206,8 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
     <details className="panel p-3 text-xs"><summary className="cursor-pointer font-medium">Histórico ({q.data?.events.length ?? 0})</summary><ul className="mt-2 space-y-1">{(q.data?.events ?? []).map((e) => <li key={e.id} className="border-b border-border pb-1"><span className="text-muted-foreground">{brDt(e.at)} · {names.get(e.actor_id ?? "") ?? "Sistema"}</span> — {e.action}{e.item_id && ` (item ${items.find((x) => x.id === e.item_id)?.item_no ?? "?"})`}
       {e.before != null && <span className="block text-muted-foreground">antes: {summary(e.before)} → depois: {summary(e.after)}</span>}</li>)}</ul></details>
 
-    {head && <HeadDialog r={r} head={head} setHead={setHead} clients={(clients.data ?? [])} pending={act.isPending}
-      onSave={() => act.mutate({ fn: "alm_request_update", args: { _req: id, _p: { category: head.category, nature: head.nature, priority: head.priority, client_id: head.client, delivery_kind: head.delivery, delivery_place: head.delivery === "outro" ? head.place : "", warehouse_due: head.warehouseDue, items_due: head.itemsDue, justification: head.justification, notes: head.notes } }, ok: "Cabeçalho salvo" })} />}
+    {head && <HeadDialog r={r} head={head} fixedObservers={fixedObs} setHead={setHead} clients={(clients.data ?? [])} pending={act.isPending}
+      onSave={() => act.mutate({ fn: "alm_request_update", args: { _req: id, _p: { category: head.category, nature: head.nature, priority: head.priority, client_id: head.client, delivery_kind: head.delivery, delivery_place: head.delivery === "outro" ? head.place : "", warehouse_due: head.warehouseDue, items_due: head.itemsDue, justification: head.justification, notes: head.notes, observer_ids: [...new Set([...fixedObs, ...head.observers])].filter((u) => u !== r.requester_id) } }, ok: "Cabeçalho salvo" })} />}
     {delItem && <Dialog open onOpenChange={(o) => !o && setDelItem(null)}><DialogContent className="max-w-sm"><DialogHeader><DialogTitle>Excluir item</DialogTitle><DialogDescription>O item sai da requisição; o histórico guarda o que foi excluído.</DialogDescription></DialogHeader>
       <p className="text-sm font-medium">{delItem.label}</p>
       <DialogFooter><Button variant="outline" onClick={() => setDelItem(null)}>Voltar</Button><Button variant="destructive" disabled={act.isPending} onClick={() => act.mutate({ fn: "alm_request_item_delete", args: { _id: delItem.id } })}><Trash2 className="h-4 w-4" /> Excluir</Button></DialogFooter>
@@ -223,11 +225,11 @@ export function AlmRequestDetail({ id, onClose }: { id: string; onClose: () => v
 }
 
 /** Editar cabeçalho no mesmo visual do cabeçalho da SC. */
-function HeadDialog({ r, head, setHead, clients, pending, onSave }: { r: { number: string }; head: HeadForm; setHead: (h: HeadForm | null) => void; clients: { id: string; name: string }[]; pending: boolean; onSave: () => void }) {
+function HeadDialog({ r, head, setHead, clients, pending, onSave, fixedObservers }: { r: { number: string; requester_id: string }; head: HeadForm; fixedObservers: string[]; setHead: (h: HeadForm | null) => void; clients: { id: string; name: string }[]; pending: boolean; onSave: () => void }) {
   const miss = [!head.category && "categoria", !head.nature && "natureza", !head.priority && "prioridade", !head.client && "cliente", head.delivery === "outro" && !head.place.trim() && "local de entrega", !head.justification.trim() && "justificativa"].filter(Boolean);
   const hMissing = miss.length ? `Preencha: ${miss.join(", ")}.` : !head.warehouseDue || !head.itemsDue ? "Informe os dois prazos" : head.itemsDue < head.warehouseDue ? "O prazo dos itens não pode ser antes do prazo do almoxarifado" : null;
   const hs = <K extends keyof HeadForm>(k: K, v: HeadForm[K]) => setHead({ ...head, [k]: v });
-  const sel = (label: string, k: keyof HeadForm, options: readonly string[], render?: (v: string) => ReactNode) => <div className="space-y-1"><Label>{label}</Label>
+  const sel = (label: string, k: "category" | "nature" | "priority", options: readonly string[], render?: (v: string) => ReactNode) => <div className="space-y-1"><Label>{label}</Label>
     <Select value={head[k]} onValueChange={(v) => hs(k, v as never)}><SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
       <SelectContent className="max-h-72">{options.map((o) => <SelectItem key={o} value={o}>{render ? render(o) : o}</SelectItem>)}</SelectContent></Select></div>;
   return <Dialog open onOpenChange={(o) => !o && setHead(null)}><DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto"><DialogHeader><DialogTitle>Editar {r.number}</DialogTitle><DialogDescription>A mudança fica no histórico. SCs já geradas não mudam.</DialogDescription></DialogHeader>
@@ -245,6 +247,7 @@ function HeadDialog({ r, head, setHead, clients, pending, onSave }: { r: { numbe
       <div className="space-y-1 sm:col-span-2"><Label htmlFor="almh-just">Justificativa <span className="text-destructive">*</span></Label><Textarea id="almh-just" rows={3} value={head.justification} onChange={(e) => hs("justification", e.target.value)} /></div>
       <div className="space-y-1 sm:col-span-2"><Label htmlFor="almh-notes">Observações</Label><Textarea id="almh-notes" rows={3} value={head.notes} onChange={(e) => hs("notes", e.target.value)} /></div>
     </div>
+    <ReqObserversField value={head.observers.filter((u) => u !== r.requester_id && !fixedObservers.includes(u))} onChange={(v) => hs("observers", v)} fixed={fixedObservers} />
     <DialogFooter className="items-center gap-2">{hMissing && <span className="mr-auto text-xs text-muted-foreground">{hMissing}</span>}<Button variant="outline" onClick={() => setHead(null)}>Cancelar</Button>
       <Button disabled={!!hMissing || pending} onClick={onSave}>Salvar</Button></DialogFooter>
   </DialogContent></Dialog>;
