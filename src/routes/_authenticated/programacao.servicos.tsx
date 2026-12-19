@@ -790,7 +790,7 @@ function ServicesPage() {
             onDragOver={(e) => { e.preventDefault(); setHover(POOL); }}
             onDragLeave={() => setHover((h) => (h === POOL ? null : h))}
             onDrop={(e) => { e.preventDefault(); onDropTo(POOL); }}
-            className={cn("panel flex max-h-[75vh] flex-col overflow-hidden", hover === POOL && "ring-2 ring-emerald-500")}
+            className={cn("panel flex max-h-[75vh] flex-col overflow-hidden lg:sticky lg:top-4 lg:max-h-[calc(100vh-6rem)] lg:self-start", hover === POOL && "ring-2 ring-emerald-500")}
           >
             <header className="space-y-1.5 border-b border-border bg-secondary/60 px-3 py-2">
               <p className="font-display text-xs font-semibold">Adicionar colaborador</p>
