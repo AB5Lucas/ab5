@@ -158,9 +158,29 @@ export function matchWork(r: MarsRow, works: MarsWork[], skip?: Set<string>): Ma
   }
   const name = sameName(r.description);
   if (name) { const w = pool.find((x) => sameName(x.name) === name); if (w) return w; }
+  for (const l of PENDING_MANUAL_LINKS) {
+    if (!l.test(name)) continue;
+    const w = pool.find((x) => x.id === l.workId && !isQuote((x.quote_number ?? "").trim()));
+    if (w) return w;
+  }
   if (/INBOUND/.test(norm(r.description))) return works.find((x) => /INBOU/.test(norm(x.name)));
   return undefined;
 }
+
+/**
+ * Serviços criados à mão antes do item existir na planilha, com nome que não bate exatamente: o item da planilha
+ * cujo nome passa no teste é ligado a esse serviço em vez de criar outro (só enquanto o serviço não tem Nº Orç.).
+ * `test` recebe o nome comparável (sameName).
+ */
+export const PENDING_MANUAL_LINKS: { workId: string; label: string; test: (name: string) => boolean }[] = [
+  {
+    // 19/12/2026 (pedido do usuário): "LIMPEZA DO CICLONE DE SECADOR L2", criado à mão.
+    workId: "3d4eccbe-7dff-47a2-b5d6-bd4b38d0e483",
+    label: "LIMPEZA DO CICLONE DE SECADOR L2",
+    test: (n) => /\bCICLONES?\b/.test(n) && /\bSECADOR(ES)?\b/.test(n) && /\b(L ?2|LINHA 2)\b/.test(n)
+      && !/\b(RESFRIADOR|ADC|DOMINGO|ANDAIME)\b/.test(n),
+  },
+];
 /** Nome comparável (sem acento, pontuação e espaços repetidos). */
 export const sameName = (s: string | null | undefined) => norm(s ?? "").replace(/[^A-Z0-9]+/g, " ").trim();
 

@@ -57,6 +57,15 @@ describe("planilha da MARS", () => {
     expect(matchWork(r!, [{ id: "m", name: ` ${r!.description.toLowerCase()} `, quote_number: null, orders: [] }])?.id).toBe("m");
     expect(matchWork({ ...r!, quote: "Medição", order: "4800321760", description: "Carta de medição Inbound" }, works)?.id).toBe("b");
   });
+  it("liga o item da planilha ao serviço criado à mão com nome parecido (PENDING_MANUAL_LINKS)", () => {
+    const manual: MarsWork = { id: "3d4eccbe-7dff-47a2-b5d6-bd4b38d0e483", name: "LIMPEZA DO CICLONE DE SECADOR L2", quote_number: null, orders: [] };
+    const row = (description: string) => ({ ...rowsToSync(parseMarsSheet(sheet), false)[0]!, quote: "26/713", order: null, description });
+    expect(matchWork(row("LIMPEZA DO SECADOR L2 E CICLONE DO SECADOR L2"), [manual])?.id).toBe(manual.id);
+    expect(matchWork(row("Limpeza ciclone secador - linha 2"), [manual])?.id).toBe(manual.id);
+    expect(matchWork(row("LIMPEZA DO CICLONE DO SECADOR L4"), [manual])).toBeUndefined();
+    expect(matchWork(row("LIMPEZA DO CICLONE DO RESFRIADOR L2"), [manual])).toBeUndefined();
+    expect(matchWork(row("LIMPEZA DO SECADOR L2 E CICLONE DO SECADOR L2"), [{ ...manual, quote_number: "26/700" }])).toBeUndefined();
+  });
   it("serviço do contrato não recebe item comum pelo pedido nem pelo nome", () => {
     const works: MarsWork[] = [{ id: "c", name: "Contrato Sanitation", quote_number: "10 - Carta", orders: [{ number: "4800321874", value: 80000, date: "2026-11-17" }] }];
     const [r] = rowsToSync(parseMarsSheet(sheet), false);
