@@ -37,10 +37,24 @@ async function writeSaldoLists(c: Credentials, file: string, values: (string | n
   // Pelo id do arquivo, como a leitura do faturamento: o endereço pelo caminho (root:/…:/workbook) é recusado (403).
   const info = (await graph(`${DRIVE}/root:/${enc(file)}?$select=id`, c)) as { id?: string };
   if (!info?.id) return `Listas do "Adicional de" não gravadas: arquivo não encontrado`;
-  const wb = `https://connector-gateway.lovable.dev/microsoft_excel${DRIVE}/items/${info.id}/workbook`;
+  // Grava pela conexão do SharePoint (tem permissão de edição na biblioteca); a do Excel só lê (403 EditModeAccessDenied)
+  // e fica de reserva enquanto o SharePoint não estiver ligado ao projeto (MICROSOFT_SHAREPOINT_API_KEY).
+  const spKey = process.env["MICROSOFT_SHAREPOINT_API_KEY"];
+  const conns = [...(spKey ? [{ name: "microsoft_sharepoint", key: spKey }] : []), { name: "microsoft_excel", key: c.excelKey }];
+  let last = "";
+  for (const conn of conns) {
+    const msg = await writeSaldoListsVia(c.lovableKey, conn.name, conn.key, info.id, values);
+    if (!/\((401|403)\)/.test(msg)) return msg;
+    last = msg;
+  }
+  return spKey ? last : `${last} · conexão do SharePoint não configurada no projeto`;
+}
+
+async function writeSaldoListsVia(lovableKey: string, connector: string, key: string, id: string, values: (string | number)[][]): Promise<string> {
+  const wb = `https://connector-gateway.lovable.dev/${connector}${DRIVE}/items/${id}/workbook`;
   const range = `${wb}/worksheets/${encodeURIComponent(SALDO_LISTS_SHEET)}/range(address='${SALDO_LISTS_RANGE}')`;
   const call = (url: string, method: string, body?: unknown) => fetch(url, {
-    method, headers: { Authorization: `Bearer ${c.lovableKey}`, "X-Connection-Api-Key": c.excelKey, "Content-Type": "application/json" },
+    method, headers: { Authorization: `Bearer ${lovableKey}`, "X-Connection-Api-Key": key, "Content-Type": "application/json" },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: AbortSignal.timeout(20000),
   });
   const cell = (v: unknown) => (v == null ? "" : String(v).trim());
