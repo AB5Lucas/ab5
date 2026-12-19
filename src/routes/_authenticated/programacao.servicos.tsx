@@ -16,7 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { useCurrentUser } from "@/hooks/use-auth";
-import { addDays, checkAso, checkIntegration, checkRequirements, fetchScheduleContext, formatBR, pendingForWork, todayISO, workRequiresIntegration } from "@/lib/scheduling";
+import { addDays, checkIntegration, checkRequirements, fetchScheduleContext, formatBR, todayISO } from "@/lib/scheduling";
 import { cn } from "@/lib/utils";
 import { fetchAll } from "@/lib/fetch-all";
 import { SERVICE_BADGE_DATE, useServiceDistribution } from "@/hooks/use-service-distribution";
@@ -415,11 +415,7 @@ function ServicesPage() {
     }
     const ab = w.ctx.absences.get(cid);
     if (ab) return `De ${ab.toLowerCase()} neste dia`;
-    if (workRequiresIntegration(w.ctx, workId)) {
-      const aso = checkAso(w.ctx, cid, date, workId).status;
-      if (aso === "missing") return "Sem ASO";
-      if (aso === "expired") return pendingForWork(w.ctx, cid, workId) ? "ASO vencido — aguardando aceite deste cliente na Conferência" : "ASO vencido";
-    }
+    // Sem ASO ou sem integração não bloqueia (é aviso na Programação).
     const req = checkRequirements(w.ctx, workId, cid, date).filter((x) => x.blocking);
     if (req.length) return `Falta: ${req.map((x) => x.label).join(", ")}`;
     return null;

@@ -376,12 +376,12 @@ export function checkRequirements(
     if (!ok) issues.push({ label, blocking: req.blocking });
   }
 
-  // ASO vencido/ausente bloqueia em todo cliente, menos Pátio, Indústria, Comercial e ADM.
-  // Nos que exigem integração o evaluate da Programação já bloqueia (asoBad); aqui entram os demais.
-  if (asoBlocksWork(ctx, workId) && !workRequiresIntegration(ctx, workId)) {
+  // ASO vencido/ausente em todo cliente, menos Pátio, Indústria, Comercial e ADM: deixa escalar, como aviso
+  // (igual à falta de integração; antes bloqueava).
+  if (asoBlocksWork(ctx, workId)) {
     const aso = checkAso(ctx, collaboratorId, date, workId);
-    if (aso.status === "expired") issues.push({ label: `ASO vencido em ${formatDateBR(aso.expiresAt)}`, blocking: true });
-    if (aso.status === "missing") issues.push({ label: "Não possui ASO válido", blocking: true });
+    if (aso.status === "expired") issues.push({ label: `ASO vencido em ${formatDateBR(aso.expiresAt)}`, blocking: false });
+    if (aso.status === "missing") issues.push({ label: "Não possui ASO válido", blocking: false });
   }
   return issues;
 }

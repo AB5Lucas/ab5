@@ -49,7 +49,6 @@ import {
   formatBR,
   formatDateBR,
   todayISO,
-  workRequiresIntegration,
   ASO_LABEL,
   INTEGRATION_LABEL,
 } from "@/lib/scheduling";
@@ -634,28 +633,14 @@ export function SchedulePlannerBoard({
     const work = worksById.get(workId);
     const clientName = work?.clients?.name ?? "cliente";
     const integ = checkIntegration(c as ScheduleContext, workId, collaboratorId, date);
-    const requiresInt = workRequiresIntegration(c as ScheduleContext, workId);
     const aso = checkAso(c as ScheduleContext, collaboratorId, date, workId);
 
     const intBad = integ.status === "expired" || integ.status === "missing";
-    const asoBad = requiresInt && (aso.status === "expired" || aso.status === "missing");
-
-    // Sem integração (ou vencida) não bloqueia: vira aviso. ASO continua bloqueando.
-    if (asoBad) {
-      const blockers: string[] = [];
-      if (integ.status === "expired")
-        blockers.push(`Integração com ${clientName} vencida em ${formatDateBR(integ.expiresAt)}`);
-      if (integ.status === "missing") blockers.push(`Não possui integração válida com ${clientName}`);
-      if (asoBad)
-        blockers.push(
-          aso.status === "expired"
-            ? `ASO vencido em ${formatDateBR(aso.expiresAt)}`
-            : "Não possui ASO válido",
-        );
-      if (asoBad && pendingForWork(c as ScheduleContext, collaboratorId, workId))
-        blockers.push("Documento aguardando aceite deste cliente na Conferência");
-      return base({ level: "block", integration: integ.status, aso: aso.status, reasons: blockers });
-    }
+    // Sem integração e sem ASO (ou vencidos) não bloqueiam: viram aviso. O ASO entra pelo checkRequirements.
+    const asoPendingDoc =
+      (aso.status === "expired" || aso.status === "missing") &&
+      asoBlocksWork(c as ScheduleContext, workId) &&
+      pendingForWork(c as ScheduleContext, collaboratorId, workId);
 
     const issues = checkRequirements(c as ScheduleContext, workId, collaboratorId, date);
     const blocking = issues.filter((i) => i.blocking);
@@ -672,6 +657,7 @@ export function SchedulePlannerBoard({
       });
 
     const warnings: string[] = issues.map((i) => i.label);
+    if (asoPendingDoc) warnings.push("Documento aguardando aceite deste cliente na Conferência");
     if (integ.status === "expiring")
       warnings.unshift(`Integração com ${clientName} vence em ${formatDateBR(integ.expiresAt)}`);
     if (asoBlocksWork(c as ScheduleContext, workId) && aso.status === "expiring")
@@ -764,10 +750,7 @@ export function SchedulePlannerBoard({
       noticeEnded: (id) => { const n = noticeOf(id); return n?.end && date > n.end ? formatDateBR(n.end) : null; },
       docs: (row) => {
         const out: string[] = [];
-        if (workRequiresIntegration(c as ScheduleContext, row.work_id)) {
-          const aso = checkAso(c as ScheduleContext, row.collaborator_id, date, row.work_id);
-          if (aso.status === "expired") out.push(`ASO vencido em ${formatDateBR(aso.expiresAt)}`);
-        }
+        // ASO vencido não impede mais a cópia: vira aviso, como a integração.
         for (const i of checkRequirements(c, row.work_id, row.collaborator_id, date)) if (i.blocking && !out.includes(i.label)) out.push(i.label);
         return out;
       },
