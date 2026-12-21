@@ -2332,6 +2332,13 @@
       "when": 1797849446992,
       "tag": "0332_security_page_scoped_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 333,
+      "version": "7",
+      "when": 1797849841368,
+      "tag": "0333_security_works_cliente_scope",
+      "breakpoints": true
     }
   ]
 }
