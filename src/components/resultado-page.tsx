@@ -433,15 +433,27 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     [aggMode, scope.ready, scope.allowWork, aggActive.data, works.data, aggFrom, aggTo],
   );
   const aggShared = useQuery({ queryKey: ["fin-shared"], enabled: aggMode, staleTime: 10 * 60_000, meta: { background: true }, queryFn: loadResultShared });
-  const aggBatches = useMemo(() => financeBatches(aggList), [aggList]);
+  // Leitura do ano inteiro (21/12, como o Financeiro): os dados brutos são lidos uma vez para os anos do período, com os
+  // serviços ativos no ano, e reaproveitados ao trocar de período dentro deles (antes cada troca relia todo o histórico
+  // de todas as obras, cortado na data final). O motor corta pelas datas do período (cut/okDate em results-engine).
+  const aggYStart = `${aggFrom.slice(0, 4)}-01-01`, aggYEnd = `${aggTo.slice(0, 4)}-12-31`;
+  const aggActiveYear = useQuery({ queryKey: ["fin-active", aggYStart, aggYEnd], enabled: aggMode, staleTime: 10 * 60_000, meta: { background: true }, queryFn: () => loadFinanceActive(aggYStart, aggYEnd) });
+  const aggYearList = useMemo(() => {
+    if (!aggMode || !scope.ready || !aggActiveYear.data) return [];
+    const year = financeList(works.data ?? [], aggActiveYear.data, aggYStart, aggYEnd).filter((x: any) => scope.allowWork(x));
+    // Garantia: todo serviço do período está no lote (o ano já os contém; isto só cobre exceções).
+    const ids = new Set(year.map((x: any) => x.id));
+    return [...year, ...aggList.filter((x: any) => !ids.has(x.id))];
+  }, [aggMode, scope.ready, scope.allowWork, aggActiveYear.data, works.data, aggYStart, aggYEnd, aggList]);
+  const aggBatches = useMemo(() => financeBatches(aggYearList), [aggYearList]);
   const aggBatchKey = useMemo(() => aggBatches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [aggBatches]);
   const aggRaws = useQuery({
-    queryKey: ["fin-client-raw", aggBatchKey, aggTo],
+    queryKey: ["fin-client-raw", aggBatchKey, aggYEnd],
     // Não espera fin-shared: o lote começa já e só a montagem final aguarda (mesma consulta, deduplicada).
-    enabled: aggMode && aggList.length > 0,
-    staleTime: 60_000,
+    enabled: aggMode && aggYearList.length > 0,
+    staleTime: 10 * 60_000,
     meta: { background: true },
-    queryFn: () => loadFinanceRaws(aggBatches, aggShared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: aggTo }),
+    queryFn: () => loadFinanceRaws(aggBatches, aggShared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: aggYEnd }),
   });
   // Último resultado guardado no navegador (por pessoa, perfil e período): aparece na hora e é atualizado por trás.
   const aggStoreKey = `resultados-todos:v2:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`; // v2 (17/12): imposto 18,5%
@@ -467,7 +479,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   }, [aggMode, aggStoreKey, user?.id, aggDb.data]);
   useEffect(() => {
     if (!aggMode || !aggActive.data || !scope.ready || !holidaysQ.data || !works.data) return;
-    if (aggList.length && !aggRaws.data) return;
+    if (aggList.length && (!aggRaws.data || aggList.some((x: any) => !aggRaws.data!.has(x.id)))) return;
     let cancelled = false;
     const opts = { hasPeriod: true, fromMonth: aggFrom.slice(0, 7), untilMonth: aggTo.slice(0, 7), selectedMonths: [] as string[], fromDate: aggFrom, toDate: aggTo };
     void buildAggregateAsync(aggList, aggRaws.data ?? new Map(), opts, holidaysQ.data as string[], works.data, aggShared.data?.people ?? [], () => cancelled).then((r) => {

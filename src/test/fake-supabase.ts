@@ -9,6 +9,10 @@ type Row = Record<string, any>;
 export type FakeDb = Record<string, Row[]>;
 
 /** Relação embutida → coluna estrangeira na tabela de origem. */
+/** Embeds um-para-muitos: tabela → relação → coluna da relação que aponta para o id desta tabela. */
+const EMBED_MANY: Record<string, Record<string, string>> = {
+  collaborators: { collaborator_rate_history: "collaborator_id" },
+};
 const EMBED_FK: Record<string, Record<string, string>> = {
   daily_allocations: { daily_schedules: "schedule_id" },
   daily_status_entries: { daily_schedules: "schedule_id" },
@@ -76,6 +80,9 @@ export class FakeSupabase {
       const m = c.match(/^(\w+)(?:!inner)?\((.*)\)$/);
       if (m) {
         const rel = m[1]!;
+        // Um-para-muitos (a outra tabela aponta para esta): lista das linhas dela.
+        const back = EMBED_MANY[table]?.[rel];
+        if (back) { out[rel] = (this.db[rel] ?? []).filter((r) => r[back] === row["id"]).map((r) => this.project(rel, r, m[2]!)); continue; }
         const fk = EMBED_FK[table]?.[rel];
         if (!fk) throw new Error(`embed ${table}.${rel}`);
         const target = row[fk] ? this.index(rel).get(row[fk]) : undefined;

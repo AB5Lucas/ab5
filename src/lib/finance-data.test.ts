@@ -150,6 +150,24 @@ describe("Financeiro: carregamento em lote", () => {
   });
 });
 
+describe("Resultados, todos os clientes: leitura do ano inteiro", () => {
+  it("o período dá o mesmo resultado lendo até o fim do período ou até o fim do ano (21/12)", async () => {
+    const { buildAggregateAsync, aggToJSON } = await import("./result-aggregate");
+    fake.setDb(synthetic());
+    const works = (await fake.from("works").select("*, clients(name)").order("name")).data as any[];
+    const holidays = ((await fake.from("holidays").select("date")).data as any[]).map((h) => h.date);
+    const shared = await loadResultShared();
+    const from = "2026-10-01", to = "2026-10-31", yEnd = "2026-12-31";
+    const list = financeList(works, await loadFinanceActive(from, to), from, to);
+    const yearList = financeList(works, await loadFinanceActive("2026-01-01", yEnd), "2026-01-01", yEnd);
+    const opts = { hasPeriod: true, fromMonth: "2026-10", untilMonth: "2026-10", selectedMonths: [] as string[], fromDate: from, toDate: to };
+    const run = async (raws: Map<string, any>) => aggToJSON((await buildAggregateAsync(list, raws, opts, holidays, works, shared.people ?? [], () => false))!);
+    const cut = await run(await loadFinanceRaws(financeBatches(list), shared, { until: to }));
+    const year = await run(await loadFinanceRaws(financeBatches(yearList), shared, { until: yEnd }));
+    expect(JSON.parse(year)).toEqual(JSON.parse(cut));
+  });
+});
+
 describe("Resultados: leitura da página (cache comum em promessa)", () => {
   it("loadWorkData com loadResultSharedLite (promessa) = sem cache = com o lote do Financeiro", async () => {
     fake.setDb(synthetic());
