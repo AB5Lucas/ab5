@@ -743,19 +743,20 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       // Rateio por mês entre todos os serviços com efetivo no mês (inclui concluídos).
       const allByM = new Map<string, number>();
       const myByM = new Map<string, number>();
-      // Base: todos os serviços do cliente com pessoas escaladas (RDO; sem RDO = 8h por escalação)
+      // Base: todos os serviços do cliente com pessoas escaladas (RDO; sem RDO = 8h por escalação). O apoio
+      // (result_support_allocations) fica fora da base: a escalação dele não é atividade do serviço (21/12).
       // Horas por mês e serviço (mesma ordem de soma do cálculo original), reaproveitadas por cliente
       const computeHours = () => {
         const order: [string, string, number][] = [];
         const seen = new Set<string>();
         for (const r of raw.sibRdo ?? []) {
-          if (!r.report_date || !r.collaborator_id) continue;
+          if (!r.report_date || !r.collaborator_id || supportIds.has(r.collaborator_id)) continue;
           seen.add(`${r.work_id}|${r.collaborator_id}|${r.report_date}`);
           if (r.present && !absent(r.collaborator_id, r.report_date)) order.push([r.work_id, String(r.report_date).slice(0, 7), Number(r.worked_hours ?? 0)]);
         }
         for (const a of raw.sibAllocs ?? []) {
           const dt = a.daily_schedules?.schedule_date as string | undefined;
-          if (!dt || !a.work_id || seen.has(`${a.work_id}|${a.collaborator_id}|${dt}`)) continue;
+          if (!dt || !a.work_id || supportIds.has(a.collaborator_id) || seen.has(`${a.work_id}|${a.collaborator_id}|${dt}`)) continue;
           order.push([a.work_id, dt.slice(0, 7), hoursOf(`${a.collaborator_id}|${dt}`, a.work_id)]);
         }
         return order;
@@ -772,7 +773,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       };
       const days = new Map<string, { id: string; date: string; paysVt: boolean; travel?: boolean | null }>();
       for (const a of raw.integAppts ?? []) {
-        if (a.status === "cancelled" || a.status === "canceled") continue;
+        if (a.status === "cancelado" || a.status === "cancelled" || a.status === "canceled") continue;
         const dt = String(a.completed_date ?? a.scheduled_date ?? "").slice(0, 10);
         if (dt && okDate(dt)) days.set(`${a.collaborator_id}|${dt}`, { id: a.collaborator_id, date: dt, paysVt: a.pays_transport_voucher !== false });
       }

@@ -69,7 +69,7 @@ export async function loadBuiltTransport(start: string, end: string): Promise<Bu
   const appts = await pages<any>((a, b) => supabase.from("appointments").select("client_id, collaborator_id, scheduled_date, completed_date, status")
     .eq("type", "integracao").in("client_id", clientIds).gte("scheduled_date", start).lt("scheduled_date", end).order("id").range(a, b));
   for (const ap of appts) {
-    if (ap.status === "cancelled" || ap.status === "canceled") continue;
+    if (ap.status === "cancelado" || ap.status === "cancelled" || ap.status === "canceled") continue;
     ok.add(`${ap.client_id}|${String(ap.completed_date ?? ap.scheduled_date).slice(0, 10)}|${ap.collaborator_id}`);
   }
   return buildTransport(rows, (c, d, p) => ok.has(`${c}|${d}|${p}`));
