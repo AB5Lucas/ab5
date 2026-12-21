@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { useRouterState } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { saveDashLayout } from "@/components/dashboard-skeleton";
+import { markDashQueries } from "@/lib/dash-persist";
 import { MotionReadyProvider, useMotionGate } from "@/components/overview/motion-gate";
 
 /** Tela de referência dos dashboards (área de conteúdo do monitor do Lucas). */
@@ -49,6 +50,15 @@ export function FitScreen({ children, fill, minWindow = 1024, noSave }: {
     }, 1000);
     return () => clearInterval(t);
   }, [ready, qc, noSave]);
+
+  // Anota as consultas deste dashboard para serem guardadas no navegador (lib/dash-persist.ts): na hora e a cada 2 s
+  // por 1 min, para pegar as que começam depois (quadros carregados por partes).
+  useEffect(() => {
+    markDashQueries(qc);
+    let n = 0;
+    const t = window.setInterval(() => { markDashQueries(qc); if (++n >= 30) clearInterval(t); }, 2000);
+    return () => clearInterval(t);
+  }, [qc]);
 
   useLayoutEffect(() => {
     const el = ref.current;

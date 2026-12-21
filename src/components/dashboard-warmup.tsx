@@ -4,7 +4,7 @@
  * (mesmas chaves do React Query), então ao clicar no módulo o código e os dados já estão em memória e o dashboard
  * aparece na hora (as consultas velhas se atualizam por trás). Só monta o que passa no mesmo filtro de acesso da
  * página (senão a página redirecionaria) e nunca o dashboard que já está aberto.
- * Leveza (02/12): só monta com a pessoa parada (8 s sem mexer o mouse/teclado/rolar); qualquer interação desmonta na
+ * Leveza (02/12; 4 s desde 21/12): só monta com a pessoa parada (4 s sem mexer o mouse/teclado/rolar); qualquer interação desmonta na
  * hora e espera de novo; a montagem é em transição (o React interrompe para atender um clique). Antes os dashboards
  * eram calculados por trás enquanto a pessoa trocava de página, e a tela travava.
  */
@@ -15,7 +15,7 @@ import { useAccess } from "@/hooks/use-access";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { MENU_GROUPS } from "@/lib/menu";
 
-const IDLE_MS = 8000, START_MS = 2500, REPEAT_MS = 25 * 60_000, MIN_MS = 3000, MAX_MS = 45_000;
+const IDLE_MS = 4000, START_MS = 2500, REPEAT_MS = 25 * 60_000, MIN_MS = 3000, MAX_MS = 45_000;
 
 export function DashboardWarmup() {
   const router = useRouter();
@@ -52,6 +52,10 @@ export function DashboardWarmup() {
       idle3d = window.setTimeout(() => { if (w.requestIdleCallback) w.requestIdleCallback(load, { timeout: 5000 }); else load(); }, START_MS + 4000);
     }
     if (!list.length) return () => clearTimeout(idle3d);
+    // Código de todos os dashboards baixado logo no início (só o download, sem montar): o clique não espera o arquivo.
+    const chunks = window.setTimeout(() => {
+      for (const path of list) { const route = (router.routesByPath as Record<string, any>)[path]; if (route) void router.loadRouteChunk(route)?.catch(() => {}); }
+    }, START_MS);
     let cancelled = false;
     let lastInput = Date.now();
     const onInput = () => { lastInput = Date.now(); };
@@ -97,7 +101,7 @@ export function DashboardWarmup() {
     };
     const first = setTimeout(() => void run(), START_MS);
     const again = setInterval(() => void run(), REPEAT_MS);
-    return () => { cancelled = true; clearTimeout(idle3d); clearTimeout(first); clearInterval(again); setCurrent(null); for (const ev of evs) window.removeEventListener(ev, onInput, { capture: true }); };
+    return () => { cancelled = true; clearTimeout(idle3d); clearTimeout(chunks); clearTimeout(first); clearInterval(again); setCurrent(null); for (const ev of evs) window.removeEventListener(ev, onInput, { capture: true }); };
   }, [loading, roleLoading, role]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!current) return null;

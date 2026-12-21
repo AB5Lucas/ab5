@@ -19,6 +19,8 @@ import { useAccess } from "@/hooks/use-access";
 import { menuUrlFor, MENU_GROUPS } from "@/lib/menu";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { DashboardWarmup } from "@/components/dashboard-warmup";
+import { DashPersist } from "@/components/dash-persist";
+import { clearDash } from "@/lib/dash-persist";
 import { AppUpdateWatcher } from "@/components/app-update-watcher";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 
@@ -122,6 +124,7 @@ function AuthenticatedSessionLayout() {
   async function handleSignOut() {
     await queryClient.cancelQueries();
     queryClient.clear();
+    await clearDash(); // dados dos dashboards guardados no navegador
     await supabase.auth.signOut();
     navigate({ to: "/auth", replace: true });
   }
@@ -192,6 +195,7 @@ function AuthenticatedSessionLayout() {
             </div>
           </header>
           <main className={`flex-1 p-4 md:p-6 ${rail && !top ? "md:pl-[6.5rem]" : ""}`}>
+            <DashPersist />
             {accessLoading ? <DashboardSkeleton /> : blocked ? (
               <div className="rounded-lg border border-border bg-card p-6 text-center text-sm text-muted-foreground">
                 Você não tem acesso a esta página. Fale com um administrador.
