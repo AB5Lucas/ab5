@@ -26,12 +26,14 @@ export async function downloadDriveItem(id: string, k: DriveKeys): Promise<Uint8
 }
 
 /**
- * Renomeia o arquivo. A conexão Microsoft OneDrive só grava no OneDrive pessoal e a biblioteca do RH é um site do
- * SharePoint; então tenta pela conexão do Excel (que edita planilhas no mesmo drive) e depois pela do OneDrive.
+ * Renomeia o arquivo. As conexões do Excel e do OneDrive recebem 403 na biblioteca do RH; tenta primeiro pela conexão
+ * Microsoft SharePoint (MICROSOFT_SHAREPOINT_API_KEY, a mesma da gravação da MARS) e depois pelas outras duas.
  * Devolve null se renomeou, ou o aviso com o nome sugerido.
  */
+const CONN_LABEL: Record<string, string> = { microsoft_sharepoint: "SharePoint", microsoft_excel: "Excel", microsoft_onedrive: "OneDrive" };
 export async function renameDriveItem(id: string, name: string, k: DriveKeys): Promise<string | null> {
-  const tries: [string, string][] = [["microsoft_excel", k.excelKey]];
+  const spKey = process.env["MICROSOFT_SHAREPOINT_API_KEY"];
+  const tries: [string, string][] = [...(spKey ? [["microsoft_sharepoint", spKey] as [string, string]] : []), ["microsoft_excel", k.excelKey]];
   if (k.onedriveKey) tries.push(["microsoft_onedrive", k.onedriveKey]);
   const fails: string[] = [];
   let denied = true;
@@ -42,9 +44,9 @@ export async function renameDriveItem(id: string, name: string, k: DriveKeys): P
     const body = res instanceof Response ? (await res.text().catch(() => "")).slice(0, 300) : String(res);
     console.error(`Rename via ${conn} [${status}]: ${body}`);
     if (!(status === 401 || status === 403 || /accessDenied|unauthorized/i.test(body))) denied = false;
-    fails.push(`${conn === "microsoft_excel" ? "Excel" : "OneDrive"} ${status || "sem resposta"}`);
+    fails.push(`${CONN_LABEL[conn] ?? conn} ${status || "sem resposta"}`);
   }
   return denied
-    ? `as conexões do HUB (Excel e OneDrive) não têm permissão de gravação na biblioteca do RH — arquivo não renomeado (nome sugerido: ${name}) [${fails.join(", ")}]`
+    ? `as conexões do HUB (${spKey ? "SharePoint, " : "conexão do SharePoint não configurada; "}Excel e OneDrive) não têm permissão de gravação na biblioteca do RH — arquivo não renomeado (nome sugerido: ${name}) [${fails.join(", ")}]`
     : `erro ao renomear [${fails.join(", ")}] (nome sugerido: ${name})`;
 }
