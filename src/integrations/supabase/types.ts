@@ -133,6 +133,31 @@ export type Database = {
           },
         ]
       }
+      alm_item_categories: {
+        Row: {
+          active: boolean
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name: string
+        }
+        Update: {
+          active?: boolean
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
       alm_items: {
         Row: {
           active: boolean
@@ -151,6 +176,7 @@ export type Database = {
           min_qty: number | null
           name: string
           replace_days: number | null
+          tag: string | null
           unit: string
           updated_at: string
         }
@@ -172,6 +198,7 @@ export type Database = {
           min_qty?: number | null
           name: string
           replace_days?: number | null
+          tag?: string | null
           unit?: string
           updated_at?: string
         }
@@ -192,6 +219,7 @@ export type Database = {
           min_qty?: number | null
           name?: string
           replace_days?: number | null
+          tag?: string | null
           unit?: string
           updated_at?: string
         }
@@ -1933,6 +1961,241 @@ export type Database = {
           new_data?: Json | null
           old_data?: Json | null
           user_id?: string | null
+        }
+        Relationships: []
+      }
+      backup_alm_items_20261216: {
+        Row: {
+          active: boolean | null
+          avg_cost: number | null
+          ca_number: string | null
+          ca_valid_until: string | null
+          category: string | null
+          cd_spot: Json | null
+          code: string | null
+          created_at: string | null
+          created_by: string | null
+          id: string | null
+          is_epi: boolean | null
+          kind: string | null
+          last_cost: number | null
+          min_qty: number | null
+          name: string | null
+          replace_days: number | null
+          unit: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean | null
+          avg_cost?: number | null
+          ca_number?: string | null
+          ca_valid_until?: string | null
+          category?: string | null
+          cd_spot?: Json | null
+          code?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          id?: string | null
+          is_epi?: boolean | null
+          kind?: string | null
+          last_cost?: number | null
+          min_qty?: number | null
+          name?: string | null
+          replace_days?: number | null
+          unit?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          active?: boolean | null
+          avg_cost?: number | null
+          ca_number?: string | null
+          ca_valid_until?: string | null
+          category?: string | null
+          cd_spot?: Json | null
+          code?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          id?: string | null
+          is_epi?: boolean | null
+          kind?: string | null
+          last_cost?: number | null
+          min_qty?: number | null
+          name?: string | null
+          replace_days?: number | null
+          unit?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      backup_alm_items_20261216b: {
+        Row: {
+          active: boolean | null
+          avg_cost: number | null
+          ca_number: string | null
+          ca_valid_until: string | null
+          category: string | null
+          cd_spot: Json | null
+          code: string | null
+          created_at: string | null
+          created_by: string | null
+          id: string | null
+          is_epi: boolean | null
+          kind: string | null
+          last_cost: number | null
+          min_qty: number | null
+          name: string | null
+          replace_days: number | null
+          unit: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean | null
+          avg_cost?: number | null
+          ca_number?: string | null
+          ca_valid_until?: string | null
+          category?: string | null
+          cd_spot?: Json | null
+          code?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          id?: string | null
+          is_epi?: boolean | null
+          kind?: string | null
+          last_cost?: number | null
+          min_qty?: number | null
+          name?: string | null
+          replace_days?: number | null
+          unit?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          active?: boolean | null
+          avg_cost?: number | null
+          ca_number?: string | null
+          ca_valid_until?: string | null
+          category?: string | null
+          cd_spot?: Json | null
+          code?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          id?: string | null
+          is_epi?: boolean | null
+          kind?: string | null
+          last_cost?: number | null
+          min_qty?: number | null
+          name?: string | null
+          replace_days?: number | null
+          unit?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
+      backup_alm_movements_20261216b: {
+        Row: {
+          actor_id: string | null
+          at: string | null
+          balance_after: number | null
+          client_id: string | null
+          collaborator_id: string | null
+          delta: number | null
+          doc: string | null
+          epi_delivery_id: string | null
+          id: string | null
+          item_id: string | null
+          kind: string | null
+          loss_id: string | null
+          maintenance_id: string | null
+          notes: string | null
+          origin: string | null
+          purchase_item_id: string | null
+          request_item_id: string | null
+          toolbox_id: string | null
+          total: number | null
+          transfer_id: string | null
+          unit_cost: number | null
+          warehouse_id: string | null
+          work_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          at?: string | null
+          balance_after?: number | null
+          client_id?: string | null
+          collaborator_id?: string | null
+          delta?: number | null
+          doc?: string | null
+          epi_delivery_id?: string | null
+          id?: string | null
+          item_id?: string | null
+          kind?: string | null
+          loss_id?: string | null
+          maintenance_id?: string | null
+          notes?: string | null
+          origin?: string | null
+          purchase_item_id?: string | null
+          request_item_id?: string | null
+          toolbox_id?: string | null
+          total?: number | null
+          transfer_id?: string | null
+          unit_cost?: number | null
+          warehouse_id?: string | null
+          work_id?: string | null
+        }
+        Update: {
+          actor_id?: string | null
+          at?: string | null
+          balance_after?: number | null
+          client_id?: string | null
+          collaborator_id?: string | null
+          delta?: number | null
+          doc?: string | null
+          epi_delivery_id?: string | null
+          id?: string | null
+          item_id?: string | null
+          kind?: string | null
+          loss_id?: string | null
+          maintenance_id?: string | null
+          notes?: string | null
+          origin?: string | null
+          purchase_item_id?: string | null
+          request_item_id?: string | null
+          toolbox_id?: string | null
+          total?: number | null
+          transfer_id?: string | null
+          unit_cost?: number | null
+          warehouse_id?: string | null
+          work_id?: string | null
+        }
+        Relationships: []
+      }
+      backup_alm_stock_20261216b: {
+        Row: {
+          item_id: string | null
+          location_id: string | null
+          min_qty: number | null
+          qty: number | null
+          updated_at: string | null
+          warehouse_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          item_id?: string | null
+          location_id?: string | null
+          min_qty?: number | null
+          qty?: number | null
+          updated_at?: string | null
+          warehouse_id?: string | null
+        }
+        Update: {
+          item_id?: string | null
+          location_id?: string | null
+          min_qty?: number | null
+          qty?: number | null
+          updated_at?: string | null
+          warehouse_id?: string | null
         }
         Relationships: []
       }
@@ -6723,6 +6986,48 @@ export type Database = {
           },
         ]
       }
+      finance_backfill: {
+        Row: {
+          amount: number
+          category: string
+          client_id: string | null
+          client_name: string
+          created_at: string
+          id: number
+          source: string | null
+          ym: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          category: string
+          client_id?: string | null
+          client_name: string
+          created_at?: string
+          id?: number
+          source?: string | null
+          ym: string
+        }
+        Update: {
+          amount?: number
+          category?: string
+          client_id?: string | null
+          client_name?: string
+          created_at?: string
+          id?: number
+          source?: string | null
+          ym?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "finance_backfill_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       finance_dash_cache: {
         Row: {
           computed_at: string
@@ -9475,6 +9780,34 @@ export type Database = {
         }
         Relationships: []
       }
+      purchase_schedules: {
+        Row: {
+          events: NonNullable<Json>
+          exceptions: NonNullable<Json>
+          message: string | null
+          month: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          events?: NonNullable<Json>
+          exceptions?: NonNullable<Json>
+          message?: string | null
+          month: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          events?: NonNullable<Json>
+          exceptions?: NonNullable<Json>
+          message?: string | null
+          month?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       purchase_sync_files: {
         Row: {
           debug: Json | null
@@ -10933,6 +11266,40 @@ export type Database = {
           },
         ]
       }
+      transport_passengers_parked: {
+        Row: {
+          client_id: string
+          collaborator_id: string
+          created_at: string
+          driver_id: string
+          id: string
+          schedule_date: string
+          sort_order: number
+          trip: number
+        }
+        ComputedFields: never
+        Insert: {
+          client_id: string
+          collaborator_id: string
+          created_at?: string
+          driver_id: string
+          id?: string
+          schedule_date: string
+          sort_order?: number
+          trip?: number
+        }
+        Update: {
+          client_id?: string
+          collaborator_id?: string
+          created_at?: string
+          driver_id?: string
+          id?: string
+          schedule_date?: string
+          sort_order?: number
+          trip?: number
+        }
+        Relationships: []
+      }
       transport_trips: {
         Row: {
           client_id: string
@@ -12170,16 +12537,24 @@ export type Database = {
         Returns: undefined
       }
       alm_can_serve: { Args: { _wh: string }; Returns: boolean }
+      alm_category_save: {
+        Args: { _active: boolean; _id: string; _name: string }
+        Returns: string
+      }
       alm_check_work: {
         Args: { _client: string; _work: string }
         Returns: undefined
       }
       alm_general: { Args: { _edit: boolean }; Returns: boolean }
-      alm_generate_sc: { Args: { _req: string }; Returns: string }
+      alm_generate_sc: {
+        Args: { _note?: string; _req: string }
+        Returns: string
+      }
       alm_is_manager: { Args: Record<PropertyKey, never>; Returns: boolean }
       alm_is_resp: { Args: { _wh: string }; Returns: boolean }
       alm_item_add: { Args: { _i: Json; _req: string }; Returns: string }
       alm_item_delete: { Args: { _id: string }; Returns: undefined }
+      alm_item_edit: { Args: { _id: string; _p: Json }; Returns: undefined }
       alm_item_insert: {
         Args: { _i: Json; _no: number; _req: string }
         Returns: string
@@ -12235,6 +12610,11 @@ export type Database = {
         Returns: undefined
       }
       alm_request_create: { Args: { _items: Json; _p: Json }; Returns: string }
+      alm_request_item_delete: { Args: { _id: string }; Returns: undefined }
+      alm_request_update: {
+        Args: { _p: Json; _req: string }
+        Returns: undefined
+      }
       alm_stock_apply: {
         Args: {
           _delta: number
@@ -13045,8 +13425,16 @@ export type Database = {
         Args: { _client_id: string; _vs_id: string }
         Returns: number
       }
+      transport_park_passengers: {
+        Args: { _driver: string; _vs: string }
+        Returns: undefined
+      }
       transport_remove_trip: {
         Args: { _client_id: string; _trip: number; _vs_id: string }
+        Returns: undefined
+      }
+      transport_restore_passengers: {
+        Args: { _date: string; _driver: string; _except: string }
         Returns: undefined
       }
       transport_set_trip_label: {
