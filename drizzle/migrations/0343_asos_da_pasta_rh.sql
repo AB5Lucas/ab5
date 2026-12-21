@@ -1,8 +1,8 @@
 -- ASO dos ativos que estavam sem ASO no HUB, lidos das pastas do RH (OneDrive RH/01 DEPARTAMENTO PESSOAL/00 FUNCIONARIOS ATIVOS)
--- em 21/12/2026 a pedido do usuário. Data do exame = data do ASO; vencimento = exame + 12 meses − 1 dia (doc-status.ts asoExpiry).
+-- em 21/12/2026 a pedido do usuário. Data do exame = data do ASO; o vencimento é coluna gerada no banco.
 -- Só entra quem continua sem ASO. Gustavo Rodrigues de Lima ficou de fora (pasta sem ASO).
-INSERT INTO public.asos (collaborator_id, exam_date, expires_at, notes)
-SELECT v.id, v.d, (v.d + interval '12 months' - interval '1 day')::date, 'Lançado da pasta do RH: ' || v.f
+INSERT INTO public.asos (collaborator_id, exam_date, notes)
+SELECT v.id, v.d, 'Lançado da pasta do RH: ' || v.f
 FROM (VALUES
   ('20c2618f-e37c-4b9c-8ea2-32a02cc89863'::uuid, DATE '2026-12-02', 'ASO - ALESSANDRO MARQUES.pdf'),
   ('a17a242b-a6c0-44d7-b064-36a18b5f65bf'::uuid, DATE '2026-12-03', 'ASO 03.12.2026  - ANDRE GOMES.pdf'),
