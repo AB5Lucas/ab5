@@ -238,6 +238,8 @@ export function AppointmentDialog({ type, iconOnly, initialValues, open: openPro
         work_id: null,
         notes: form.notes.trim() || null,
         needs_transport: type === "integracao" ? form.needs_transport !== false : true,
+        // Sem transporte da empresa = vai por conta própria: já recebe VT (bolinha verde na Programação).
+        pays_transport_voucher: type === "integracao" && form.needs_transport === false,
       };
       // Integração com transporte: o banco monta o transporte; aqui só mostra o resultado.
       const transport = () => type === "integracao" && payload.needs_transport && payload.client_id

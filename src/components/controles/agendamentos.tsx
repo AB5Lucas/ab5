@@ -443,7 +443,7 @@ export function AppointmentsPage() {
   const toggleTransport = useMutation({
     mutationFn: async (row: Row) => {
       const next = !row.needs_transport;
-      const { error } = await supabase.from("appointments").update({ needs_transport: next }).eq("id", row.id);
+      const { error } = await supabase.from("appointments").update({ needs_transport: next, pays_transport_voucher: !next }).eq("id", row.id);
       if (error) throw error;
       if (next && row.client_id && row.status === "agendado")
         await notifyIntegrationTransport(row.scheduled_date, row.client_id, clientById.get(row.client_id) ?? "cliente");
@@ -901,7 +901,7 @@ export function AppointmentsPage() {
                     </SelectContent>
                   </Select>
                 </div>
-                <IntegrationTransportField value={form.needs_transport} onChange={(v) => set("needs_transport", v)} />
+                <IntegrationTransportField value={form.needs_transport} onChange={(v) => setForm((f) => ({ ...f, needs_transport: v, pays_transport_voucher: !v }))} />
                 <OnboardingPendingNotice collaboratorId={form.collaborator_id} clientId={form.client_id} />
                 <label className="flex items-center justify-between gap-2 rounded-md border border-border px-3 py-2 text-sm">
                   <span>Pagar VT para a pessoa</span>
