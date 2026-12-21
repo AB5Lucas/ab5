@@ -20,7 +20,7 @@ const minFromCell = (v: unknown): number => {
 export const loadVASheets = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator((d: { ym: string }) => { if (!/^\d{4}-\d{2}$/.test(d?.ym ?? "")) throw new Error("Mês inválido"); return { ym: d.ym }; })
   .handler(async ({ context, data }) => {
-    const { data: ok } = await context.supabase.rpc("can_access_page", { _path: "/relatorios/vale-alimentacao" });
+    const { data: ok } = await context.supabase.rpc("can_access_page_strict", { _path: "/relatorios/vale-alimentacao" });
     if (!ok) throw new Error("Você não tem acesso ao Vale Alimentação");
     const lovableKey = process.env["LOVABLE_API_KEY"], excelKey = process.env["MICROSOFT_EXCEL_API_KEY"];
     if (!lovableKey || !excelKey) throw new Error("Conexão do Excel indisponível");

@@ -28,7 +28,7 @@ export const listMirrorFiles = createServerFn({ method: "POST" }).middleware([re
     return { month: d.month };
   })
   .handler(async ({ context, data }) => {
-    const { data: ok } = await context.supabase.rpc("can_access_page", { _path: PAGE });
+    const { data: ok } = await context.supabase.rpc("can_access_page_strict", { _path: PAGE });
     if (!ok) throw new Error("Você não tem acesso ao Comparativo");
     const headers = keys();
     const files: MirrorFile[] = [];
@@ -53,7 +53,7 @@ export const downloadMirrorFile = createServerFn({ method: "POST" }).middleware(
     return { id: d.id };
   })
   .handler(async ({ context, data }) => {
-    const { data: ok } = await context.supabase.rpc("can_access_page", { _path: PAGE });
+    const { data: ok } = await context.supabase.rpc("can_access_page_strict", { _path: PAGE });
     if (!ok) throw new Error("Você não tem acesso ao Comparativo");
     const meta = await fetch(`${GW}${DRIVE}/items/${data.id}?$select=name,parentReference,file`, { headers: keys(), signal: AbortSignal.timeout(15000) });
     const m: any = meta.ok ? await meta.json() : null;

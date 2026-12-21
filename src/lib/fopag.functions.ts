@@ -11,7 +11,7 @@ const toB64 = (u: Uint8Array) => { let s = ""; for (let i = 0; i < u.length; i +
 export const loadFopagSources = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator(ymOk)
   .handler(async ({ context, data }) => {
-    const { data: ok } = await context.supabase.rpc("can_access_page", { _path: "/fechamento" });
+    const { data: ok } = await context.supabase.rpc("can_access_page_strict", { _path: "/fechamento" });
     if (!ok) throw new Error("Sem acesso às Premiações");
     const lk = process.env["LOVABLE_API_KEY"], ek = process.env["MICROSOFT_EXCEL_API_KEY"];
     if (!lk || !ek) throw new Error("Conexão com o servidor de arquivos indisponível");
@@ -30,7 +30,7 @@ export const loadFopagSources = createServerFn({ method: "POST" }).middleware([r
 export const saveApontamento = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator((d: { ym: string; b64: string }) => { ymOk(d); if (typeof d.b64 !== "string" || d.b64.length > 15_000_000) throw new Error("Arquivo inválido"); return d; })
   .handler(async ({ context, data }) => {
-    const { data: ok } = await context.supabase.rpc("can_access_page", { _path: "/fechamento" });
+    const { data: ok } = await context.supabase.rpc("can_access_page_strict", { _path: "/fechamento" });
     if (!ok) throw new Error("Sem acesso às Premiações");
     const lk = process.env["LOVABLE_API_KEY"], ok2 = process.env["MICROSOFT_ONEDRIVE_API_KEY"];
     const p = fopagPaths(data.ym);
