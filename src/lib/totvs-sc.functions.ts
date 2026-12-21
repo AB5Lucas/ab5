@@ -30,6 +30,12 @@ export const totvsSyncNow = createServerFn({ method: "POST" })
   .inputValidator((d: { onlyIfChanged?: boolean } | undefined) => ({ onlyIfChanged: !!d?.onlyIfChanged }))
   .handler(async ({ data, context }) => {
     await requireActive(context.supabase);
+    // Só quem usa Compras (Solicitações ou Comprador) lê a planilha e aplica nas SCs.
+    const [a, b] = await Promise.all([
+      context.supabase.rpc("can_access_page_strict", { _path: "/compras/solicitacoes" }),
+      context.supabase.rpc("can_access_page_strict", { _path: "/compras/comprador" }),
+    ]);
+    if (!a.data && !b.data) throw new Error("Você não tem acesso a Compras");
     const { executeTotvsSync } = await import("./totvs-sc.server");
     return executeTotvsSync(credentials(), { onlyIfChanged: data.onlyIfChanged });
   });

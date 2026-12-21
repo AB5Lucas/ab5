@@ -12677,6 +12677,7 @@ export type Database = {
         }
         Returns: undefined
       }
+      andam_any_page: { Args: Record<PropertyKey, never>; Returns: boolean }
       andam_can: { Args: { _page: string }; Returns: boolean }
       andam_client_ok: { Args: { _client: string }; Returns: boolean }
       andam_finalize_inventory: { Args: { _inv: string }; Returns: undefined }
@@ -12794,6 +12795,7 @@ export type Database = {
         Args: { _collab: string; _date: string }
         Returns: boolean
       }
+      conference_editor: { Args: Record<PropertyKey, never>; Returns: boolean }
       copy_service_split: {
         Args: { _client_id: string; _date: string }
         Returns: number
@@ -12810,6 +12812,7 @@ export type Database = {
         Args: { _collaborator_id: string; _date: string; _whole?: boolean }
         Returns: undefined
       }
+      docs_editor: { Args: Record<PropertyKey, never>; Returns: boolean }
       driver_bonus_default: { Args: { _driver_id: string }; Returns: boolean }
       easter_date: { Args: { y: number }; Returns: string }
       ensure_schedule: { Args: { _date: string }; Returns: string }
@@ -12848,6 +12851,7 @@ export type Database = {
           to_emails: string[]
         }[]
       }
+      holiday_editor: { Args: Record<PropertyKey, never>; Returns: boolean }
       holiday_move: {
         Args: { _client_id?: string; _date: string; _new_date: string }
         Returns: undefined

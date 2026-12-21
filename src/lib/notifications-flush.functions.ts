@@ -8,7 +8,9 @@ import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
  */
 export const flushNotifications = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .handler(async () => {
+  .handler(async ({ context }) => {
+    const { data: active } = await context.supabase.rpc("is_active_user");
+    if (!active) return {};
     const origin = (process.env["APP_PUBLIC_URL"] ?? "").trim().replace(/\/+$/, "") || "https://ab5.lovable.app";
     const { processDeliveries } = await import("./notifications.server");
     try {
