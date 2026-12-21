@@ -2339,6 +2339,13 @@
       "when": 1797849841368,
       "tag": "0333_security_works_cliente_scope",
       "breakpoints": true
+    },
+    {
+      "idx": 334,
+      "version": "7",
+      "when": 1797855289162,
+      "tag": "0334_finance_backfill_materiais_dez25",
+      "breakpoints": true
     }
   ]
 }
