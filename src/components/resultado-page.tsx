@@ -427,12 +427,12 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const nowYm = (() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; })();
   const aggFrom = range?.from ?? `${nowYm}-01`;
   const aggTo = range?.to ?? monthEnd(nowYm);
-  const aggActive = useQuery({ queryKey: ["fin-active", aggFrom, aggTo], enabled: aggMode, staleTime: 5 * 60_000, queryFn: () => loadFinanceActive(aggFrom, aggTo) });
+  const aggActive = useQuery({ queryKey: ["fin-active", aggFrom, aggTo], enabled: aggMode, staleTime: 5 * 60_000, meta: { background: true }, queryFn: () => loadFinanceActive(aggFrom, aggTo) });
   const aggList = useMemo(
     () => (aggMode && scope.ready && aggActive.data ? financeList(works.data ?? [], aggActive.data, aggFrom, aggTo).filter((x: any) => scope.allowWork(x)) : []),
     [aggMode, scope.ready, scope.allowWork, aggActive.data, works.data, aggFrom, aggTo],
   );
-  const aggShared = useQuery({ queryKey: ["fin-shared"], enabled: aggMode, staleTime: 10 * 60_000, queryFn: loadResultShared });
+  const aggShared = useQuery({ queryKey: ["fin-shared"], enabled: aggMode, staleTime: 10 * 60_000, meta: { background: true }, queryFn: loadResultShared });
   const aggBatches = useMemo(() => financeBatches(aggList), [aggList]);
   const aggBatchKey = useMemo(() => aggBatches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [aggBatches]);
   const aggRaws = useQuery({
@@ -440,17 +440,31 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     // Não espera fin-shared: o lote começa já e só a montagem final aguarda (mesma consulta, deduplicada).
     enabled: aggMode && aggList.length > 0,
     staleTime: 60_000,
+    meta: { background: true },
     queryFn: () => loadFinanceRaws(aggBatches, aggShared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: aggTo }),
   });
   // Último resultado guardado no navegador (por pessoa, perfil e período): aparece na hora e é atualizado por trás.
   const aggStoreKey = `resultados-todos:v2:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`; // v2 (17/12): imposto 18,5%
   const [agg, setAgg] = useState<{ key: string; data: AggResult; fresh: boolean } | null>(null);
+  // Mesmo processo do Financeiro (21/12): o último cálculo também fica no banco (finance_dash_cache, por pessoa, chave
+  // "res:…"), então abre na hora em qualquer computador, mesmo sem nada no navegador; o recálculo roda por trás
+  // (as consultas do lote têm meta.background e não seguram as animações).
+  const aggDbKey = `res:${aggStoreKey}`;
+  const aggDb = useQuery({
+    queryKey: ["res-dash-cache", aggDbKey], enabled: aggMode && !!user?.id, staleTime: Infinity, meta: { background: true },
+    queryFn: async () => {
+      const { data } = await supabase.from("finance_dash_cache" as never).select("data").eq("key", aggDbKey).maybeSingle();
+      const t = (data as { data?: { s?: string } } | null)?.data?.s;
+      return t ? aggFromJSON(t) : null;
+    },
+  });
   useEffect(() => {
     if (!aggMode || !user?.id) return;
     let stored: AggResult | null = null;
     try { const t = window.localStorage.getItem(aggStoreKey); stored = t ? aggFromJSON(t) : null; } catch { stored = null; }
+    stored ??= aggDb.data ?? null;
     setAgg((cur) => (cur?.key === aggStoreKey ? cur : stored ? { key: aggStoreKey, data: stored, fresh: false } : null));
-  }, [aggMode, aggStoreKey, user?.id]);
+  }, [aggMode, aggStoreKey, user?.id, aggDb.data]);
   useEffect(() => {
     if (!aggMode || !aggActive.data || !scope.ready || !holidaysQ.data || !works.data) return;
     if (aggList.length && !aggRaws.data) return;
@@ -459,7 +473,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     void buildAggregateAsync(aggList, aggRaws.data ?? new Map(), opts, holidaysQ.data as string[], works.data, aggShared.data?.people ?? [], () => cancelled).then((r) => {
       if (cancelled || !r) return;
       setAgg({ key: aggStoreKey, data: r, fresh: true });
-      try { window.localStorage.setItem(aggStoreKey, aggToJSON(r)); } catch { /* sem espaço: só não guarda */ }
+      const json = aggToJSON(r);
+      try { window.localStorage.setItem(aggStoreKey, json); } catch { /* sem espaço: só não guarda */ }
+      void supabase.from("finance_dash_cache" as never).upsert({ key: `res:${aggStoreKey}`, data: { s: json }, computed_at: new Date().toISOString() } as never, { onConflict: "user_id,key" }).then(() => undefined);
     });
     return () => { cancelled = true; };
   }, [aggMode, aggList, aggRaws.data, aggActive.data, scope.ready, holidaysQ.data, works.data, aggShared.data, aggFrom, aggTo, aggStoreKey]);
