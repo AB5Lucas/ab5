@@ -1,3 +1,4 @@
+import { saturdayMultiplier } from "./labor-cost";
 export function prizePeriod(month: string) {
   const [year, number] = month.split("-").map(Number);
   const start = new Date(Date.UTC(year ?? 2026, (number ?? 1) - 2, 26));
@@ -5,11 +6,11 @@ export function prizePeriod(month: string) {
   return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
 }
 
-/** Domingo e feriado = 100% (× 2); sábado = 60% (× 1,6); dia de semana = hora normal (× 1). */
+/** Domingo e feriado = 100% (× 2); sábado = 60% (× 1,6) até 15/12/2026 e 100% (× 2) a partir de 16/12/2026; dia de semana = hora normal (× 1). */
 export function prizeMultiplier(date: string, holidays: string[]): number {
   const day = new Date(`${date}T12:00:00Z`).getUTCDay();
   if (day === 0 || holidays.includes(date)) return 2;
-  return day === 6 ? 1.6 : 1;
+  return day === 6 ? saturdayMultiplier(date) : 1;
 }
 
 export const prizeDayLabel = (date: string, holidays: string[]) =>

@@ -1,7 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "./fetch-all";
 import { resultAbsenceCheck } from "./result-labor";
-import { standardHours } from "./labor-cost";
+import { SATURDAY_100_FROM, standardHours } from "./labor-cost";
 import { periodOf } from "./closing";
 
 /**
@@ -21,7 +21,7 @@ import { periodOf } from "./closing";
  *  - Fim de semana: sábado ou domingo.
  * Entram na diferença: o resto do espelho, inclusive os "dias soltos" (dia útil sem escala nem RDO, também somados à
  * parte para mostrar). Diferença = espelho comparável − apontado (positivo: pagamos mais).
- * Divisão: dia útil sem feriado → normais até a jornada, excedente HE 60%; sábado HE 60%; domingo/feriado HE 100%.
+ * Divisão: dia útil sem feriado → normais até a jornada, excedente HE 60%; sábado HE 60% (HE 100% a partir de 16/12/2026); domingo/feriado HE 100%.
  * No espelho: Horas Normais = normais; Horas Extras = HE 60% (HE 100% no domingo/feriado); HE Feriado = HE 100%.
  * Espelho importado antes da tabela diária: usa só o resumo (sem separar abonos/sem apontamento além das horas abonadas).
  */
@@ -193,7 +193,7 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
     if (!h) return;
     s.days += 1;
     const w = dowOf(date);
-    if (w === 0 || holidays.has(date)) s.he100 += h;
+    if (w === 0 || holidays.has(date) || (w === 6 && date >= SATURDAY_100_FROM)) s.he100 += h;
     else if (w === 6) s.he60 += h;
     else { const std = standardHours(date); s.normal += Math.min(h, std); s.he60 += Math.max(0, h - std); }
   };

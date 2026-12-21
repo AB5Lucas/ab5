@@ -1,6 +1,6 @@
 /** Custo de mão de obra com adicionais.
  * Dia útil: até a jornada normal × 1 (standardHours: 9 h de segunda a quinta, 8 h na sexta = 44 h); acima, × 1,6.
- * Sábado: todas as horas × 1,6. Domingo/feriado: todas × 2.
+ * Sábado: todas as horas × 1,6 até 15/12/2026; a partir de 16/12/2026, × 2 (100%, como domingo). Domingo/feriado: todas × 2.
  * Adicional noturno (serviço noturno): +50% sobre as horas entre 22h e 05h.
  * Depois × encargos (2,6; PJ × 1). */
 /** Jornada da sexta (e base antiga de todos os dias úteis). */
@@ -9,6 +9,10 @@ export const STANDARD_HOURS = 8;
 export function standardHours(date: string): number {
   return new Date(date + "T12:00:00").getDay() === 5 ? STANDARD_HOURS : 9;
 }
+/** A partir deste dia o sábado é pago a 100% (× 2), como o domingo; antes, 60% (× 1,6). */
+export const SATURDAY_100_FROM = "2026-12-16";
+/** Multiplicador das horas do sábado na data. */
+export const saturdayMultiplier = (date: string) => (date >= SATURDAY_100_FROM ? 2 : 1.6);
 export const ENCARGOS = 2.6;
 export const NIGHT_PREMIUM = 0.5;
 
@@ -36,7 +40,7 @@ export function laborCost(hours: number, rate: number, isPj: boolean, date: stri
   let eq: number;
   if (noPremium) eq = hours;
   else if (dow === 0 || holidays.has(date)) eq = hours * 2;
-  else if (dow === 6) eq = hours * 1.6;
+  else if (dow === 6) eq = hours * saturdayMultiplier(date);
   else { const std = standardHours(date); eq = Math.min(hours, std) + Math.max(0, hours - std) * 1.6; }
   eq += Math.min(nightH, hours) * NIGHT_PREMIUM;
   return eq * rate * (isPj ? 1 : ENCARGOS);

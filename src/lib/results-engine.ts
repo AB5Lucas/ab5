@@ -6,7 +6,7 @@ import { activeFinancialEntries } from "./billing-sync";
 import { supabase } from "@/integrations/supabase/client";
 import { billedUntil, contractValueFraction } from "@/lib/contract";
 import { resplitClient } from "@/lib/resplit";
-import { laborCost, nightHours, ENCARGOS, standardHours } from "@/lib/labor-cost";
+import { laborCost, nightHours, ENCARGOS, standardHours, SATURDAY_100_FROM } from "@/lib/labor-cost";
 import { buildDistanceLookup } from "@/lib/city-distance";
 import { buildTransport, driverBonusFor, travelOnFor, vtForDay, type PassengerRow } from "@/lib/transport-rules";
 import { driverBonusDays, freightShares, type BonusFreight } from "@/lib/driver-bonus";
@@ -543,7 +543,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const laborHours = { normal: 0, extra: 0 };
     // Mesmas horas, por mês (dashboard do Financeiro soma só os meses escolhidos).
     const laborHoursYm = new Map<string, { normal: number; extra: number }>();
-    // Só para exibir (dashboard dos Resultados): horas por dia (normais, extras 60% em dia útil/sábado, 100% domingo/feriado)
+    // Só para exibir (dashboard dos Resultados): horas por dia (normais, extras 60% em dia útil/sábado, 100% domingo/feriado e sábado desde 16/12/2026)
     // e pessoas com horas no dia. Não entra em nenhum cálculo.
     const laborHoursDay = new Map<string, { normal: number; he60: number; he100: number; people: Set<string> }>();
     const addHoursYm = (date: string, normal: number, extra: number) => { const k = date.slice(0, 7); const h = laborHoursYm.get(k) ?? { normal: 0, extra: 0 }; h.normal += normal; h.extra += extra; laborHoursYm.set(k, h); };
@@ -609,7 +609,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       addHoursYm(date, normal * frac, (hours - normal) * frac);
       const hd = laborHoursDay.get(date) ?? { normal: 0, he60: 0, he100: 0, people: new Set<string>() };
       hd.normal += normal * frac;
-      if (weekend === 0 || hol.has(date)) hd.he100 += (hours - normal) * frac; else hd.he60 += (hours - normal) * frac;
+      if (weekend === 0 || hol.has(date) || (weekend === 6 && date >= SATURDAY_100_FROM)) hd.he100 += (hours - normal) * frac; else hd.he60 += (hours - normal) * frac;
       hd.people.add(id);
       laborHoursDay.set(date, hd);
       addLabor(id, hours, cost, frac);

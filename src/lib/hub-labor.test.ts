@@ -10,6 +10,7 @@ describe("laborSplit", () => {
     const r = laborSplit(10, 10, false, "2026-11-27", H);
     expect(r.normal).toBeCloseTo(208); expect(r.extra).toBeCloseTo(83.2);
   });
+  it("sábado a partir de 16/12/2026: HE × 2", () => expect(laborSplit(8, 10, true, "2026-12-19", H).extra).toBeCloseTo(160));
   it("sábado: todas as horas HE × 1,6", () => expect(laborSplit(8, 10, false, "2026-11-21", H)).toMatchObject({ normal: 0, extraH: 8 }));
   it("feriado: × 2", () => expect(laborSplit(8, 10, true, "2026-11-20", H).extra).toBeCloseTo(160));
 });
