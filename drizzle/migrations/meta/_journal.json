@@ -2360,6 +2360,13 @@
       "when": 1797872195234,
       "tag": "0336_valor_hora_210h_desde_16_12",
       "breakpoints": true
+    },
+    {
+      "idx": 337,
+      "version": "7",
+      "when": 1797873242668,
+      "tag": "0337_funcoes_conforme_fr",
+      "breakpoints": true
     }
   ]
 }
