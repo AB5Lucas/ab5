@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   AlertDialog,
@@ -50,6 +51,15 @@ const exportRdoPdf = (id: string) => import("@/lib/rdo-pdf").then((m) => m.expor
 /** Horário padrão do turno noturno (entra num dia, sai no outro). */
 const NIGHT_ENTRY = "21:30";
 const NIGHT_EXIT = "05:30";
+/** Horário do turno do dia (mesma regra de rdo_day_times no banco): sábado e domingo 07:00–16:00; de segunda a sexta o
+ *  toggle do RDO (day_hours) escolhe 07:36–17:00 ou 07:00–16:24; sem escolha, o do serviço. */
+type DayHours = "0736" | "0700";
+const workDayHours = (work: { entry_time: string | null }): DayHours => (work.entry_time?.slice(0, 5) === "07:00" ? "0700" : "0736");
+function dayTimes(work: { entry_time: string | null }, date: string, mode?: string | null): { entry: string; exit: string } {
+  const wd = new Date(date + "T12:00:00").getDay();
+  if (wd === 0 || wd === 6) return { entry: "07:00", exit: "16:00" };
+  return (mode ?? workDayHours(work)) === "0700" ? { entry: "07:00", exit: "16:24" } : { entry: "07:36", exit: "17:00" };
+}
 
 const STEPS = ["Efetivo", "Atividades", "Fotos e vídeos", "Observações", "Assinaturas", "Finalizar"] as const;
 
@@ -182,10 +192,8 @@ export function RdoEditor({ work, date }: { work: WorkRow; date: string }) {
 
   const defaultTimes = useMemo(() => {
     if (r?.shift === "night") return { entry: NIGHT_ENTRY, exit: NIGHT_EXIT };
-    const wd = new Date(date + "T12:00:00").getDay();
-    const exit = (wd === 0 || wd === 5 || wd === 6) && work.exit_time_weekend ? work.exit_time_weekend : work.exit_time;
-    return { entry: work.entry_time?.slice(0, 5) ?? "07:00", exit: exit?.slice(0, 5) ?? "17:00" };
-  }, [date, work, r?.shift]);
+    return dayTimes(work, date, r?.day_hours);
+  }, [date, work, r?.shift, r?.day_hours]);
 
   const team = useQuery({
     queryKey: ["rdo-team", r?.id],
@@ -247,6 +255,19 @@ export function RdoEditor({ work, date }: { work: WorkRow; date: string }) {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  const setDayHours = useMutation({
+    mutationFn: async (mode: DayHours) => {
+      const { error } = await supabase.rpc("rdo_set_day_hours" as never, { _rdo_id: r!.id, _mode: mode } as never);
+      if (error) throw error;
+    },
+    onSuccess: (_d, mode) => {
+      toast.success(`Horário de todos: ${mode === "0700" ? "07:00 às 16:24" : "07:36 às 17:00"}`);
+      qc.invalidateQueries({ queryKey: ["rdo", work.id, date] });
+      qc.invalidateQueries({ queryKey: ["rdo-team", r!.id] });
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
   if (rdo.isLoading || planned.isLoading) return <p className="p-4 text-sm text-muted-foreground">Carregando...</p>;
 
   if (!r) {
@@ -272,9 +293,8 @@ export function RdoEditor({ work, date }: { work: WorkRow; date: string }) {
         <Badge variant={r.status === "draft" ? "secondary" : "default"}>{RDO_STATUS_LABEL[r.status] ?? r.status}</Badge>
         <Select value={r.shift ?? "day"} onValueChange={async (v) => {
           updateRdo.mutate({ shift: v });
-          const wd = new Date(date + "T12:00:00").getDay();
-          const dayExit = (wd === 0 || wd === 5 || wd === 6) && work.exit_time_weekend ? work.exit_time_weekend : work.exit_time;
-          const t = v === "night" ? { entry_time: NIGHT_ENTRY, exit_time: NIGHT_EXIT } : { entry_time: work.entry_time?.slice(0, 5) ?? "07:00", exit_time: dayExit?.slice(0, 5) ?? "17:00" };
+          const d = dayTimes(work, date, r.day_hours);
+          const t = v === "night" ? { entry_time: NIGHT_ENTRY, exit_time: NIGHT_EXIT } : { entry_time: d.entry, exit_time: d.exit };
           await supabase.from("rdo_workforce").update(t).eq("rdo_id", r.id);
           qc.invalidateQueries({ queryKey: ["rdo-team", r.id] });
         }} disabled={!editable}>
@@ -284,6 +304,23 @@ export function RdoEditor({ work, date }: { work: WorkRow; date: string }) {
             <SelectItem value="night">Turno Noturno</SelectItem>
           </SelectContent>
         </Select>
+        {r.shift !== "night" && (() => {
+          const wd = new Date(date + "T12:00:00").getDay();
+          if (wd === 0 || wd === 6) return <span className="text-xs text-muted-foreground">Fim de semana: 07:00 às 16:00</span>;
+          const mode = (r.day_hours as DayHours | null) ?? workDayHours(work);
+          return (
+            <label className="flex items-center gap-2 rounded-md border border-border px-2 py-1 text-xs" title="Muda o horário de todos os colaboradores deste RDO">
+              <span className={cn(mode === "0736" && "font-medium")}>07:36 às 17:00</span>
+              <Switch
+                checked={mode === "0700"}
+                disabled={!editable || setDayHours.isPending}
+                onCheckedChange={(on) => setDayHours.mutate(on ? "0700" : "0736")}
+                aria-label="Horário 07:00 às 16:24"
+              />
+              <span className={cn(mode === "0700" && "font-medium")}>07:00 às 16:24</span>
+            </label>
+          );
+        })()}
         {r.responsible_name && <span className="text-xs text-muted-foreground">Responsável: {r.responsible_name}</span>}
         <Button
           variant="outline"
@@ -318,7 +355,7 @@ export function RdoEditor({ work, date }: { work: WorkRow; date: string }) {
       )}
 
       <div className="panel p-3 sm:p-4">
-        {step === 0 && <TeamStep rdoId={r.id} night={r.shift === "night"} work={work} date={date} rows={team.data ?? []} editable={editable} />}
+        {step === 0 && <TeamStep rdoId={r.id} night={r.shift === "night"} dayHours={r.day_hours} work={work} date={date} rows={team.data ?? []} editable={editable} />}
         {step === 1 && (
           <div className="space-y-4">
             <TextStep
@@ -383,11 +420,10 @@ type TeamRow = {
   split_from_id?: string | null;
 };
 
-function AddWorker({ rdoId, night, work, date, existing }: { rdoId: string; night?: boolean; work: WorkRow; date: string; existing: string[] }) {
+function AddWorker({ rdoId, night, dayHours, work, date, existing }: { rdoId: string; night?: boolean; dayHours?: string | null | undefined; work: WorkRow; date: string; existing: string[] }) {
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
-  const wd = new Date(date + "T12:00:00").getDay();
   // Encarregado também adiciona em qualquer dia (como na Programação → Serviços), pedido do usuário em 10/12/2026.
   const allowed = true;
   const people = useQuery({
@@ -418,11 +454,11 @@ function AddWorker({ rdoId, night, work, date, existing }: { rdoId: string; nigh
   const integList = (integ.data ?? []).filter((p) => !existing.includes(p.id));
   const addInteg = useMutation({
     mutationFn: async (id: string) => {
-      const exit = (wd === 0 || wd === 5 || wd === 6) && work.exit_time_weekend ? work.exit_time_weekend : work.exit_time;
+      const d = dayTimes(work, date, dayHours);
       const { error } = await supabase.rpc("rdo_add_integration" as never, {
         _rdo_id: rdoId, _collaborator_id: id,
-        _entry: night ? NIGHT_ENTRY : work.entry_time?.slice(0, 5) ?? "07:00",
-        _exit: night ? NIGHT_EXIT : exit?.slice(0, 5) ?? "17:00",
+        _entry: night ? NIGHT_ENTRY : d.entry,
+        _exit: night ? NIGHT_EXIT : d.exit,
       } as never);
       if (error) throw error;
     },
@@ -436,7 +472,7 @@ function AddWorker({ rdoId, night, work, date, existing }: { rdoId: string; nigh
   });
   const add = useMutation({
     mutationFn: async (p: { id: string; position_id: string | null }) => {
-      const exit = (wd === 0 || wd === 5 || wd === 6) && work.exit_time_weekend ? work.exit_time_weekend : work.exit_time;
+      const d = dayTimes(work, date, dayHours);
       // Uma escala por pessoa/dia: se já está em outro serviço no dia, leva a escala para este (se não está no RDO de lá).
       const { data: other } = await supabase.from("daily_allocations")
         .select("id, work_id, works(name), daily_schedules!inner(schedule_date)")
@@ -452,8 +488,8 @@ function AddWorker({ rdoId, night, work, date, existing }: { rdoId: string; nigh
         _rdo_id: rdoId,
         _collaborator_id: p.id,
         _position_id: p.position_id,
-        _entry: night ? NIGHT_ENTRY : work.entry_time?.slice(0, 5) ?? "07:00",
-        _exit: night ? NIGHT_EXIT : exit?.slice(0, 5) ?? "17:00",
+        _entry: night ? NIGHT_ENTRY : d.entry,
+        _exit: night ? NIGHT_EXIT : d.exit,
       } as never);
       if (error) throw error;
     },
@@ -514,7 +550,7 @@ function AddWorker({ rdoId, night, work, date, existing }: { rdoId: string; nigh
   );
 }
 
-function TeamStep({ rdoId, night, work, date, rows, editable }: { rdoId: string; night?: boolean; work: WorkRow; date: string; rows: TeamRow[]; editable: boolean }) {
+function TeamStep({ rdoId, night, dayHours, work, date, rows, editable }: { rdoId: string; night?: boolean; dayHours?: string | null | undefined; work: WorkRow; date: string; rows: TeamRow[]; editable: boolean }) {
   const qc = useQueryClient();
   const { isCliente } = useCurrentUser();
   const [absent, setAbsent] = useState<TeamRow | null>(null);
@@ -587,7 +623,7 @@ function TeamStep({ rdoId, night, work, date, rows, editable }: { rdoId: string;
           {present.length} presentes de {rows.length} previstos · {total.toFixed(2).replace(".", ",")} h · intervalo 1h
         </p>
       </div>
-      {editable && <AddWorker rdoId={rdoId} night={!!night} work={work} date={date} existing={rows.map((r) => r.collaborator_id)} />}
+      {editable && <AddWorker rdoId={rdoId} night={!!night} dayHours={dayHours} work={work} date={date} existing={rows.map((r) => r.collaborator_id)} />}
       {rows.length === 0 && (
         <p className="py-6 text-center text-sm text-muted-foreground">Ninguém escalado nesta obra na Programação deste dia.</p>
       )}

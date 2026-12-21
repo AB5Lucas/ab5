@@ -10254,6 +10254,7 @@ export type Database = {
           activities: string | null
           client_id: string | null
           created_at: string
+          day_hours: string | null
           finalized_at: string | null
           id: string
           notes: string | null
@@ -10272,6 +10273,7 @@ export type Database = {
           activities?: string | null
           client_id?: string | null
           created_at?: string
+          day_hours?: string | null
           finalized_at?: string | null
           id?: string
           notes?: string | null
@@ -10289,6 +10291,7 @@ export type Database = {
           activities?: string | null
           client_id?: string | null
           created_at?: string
+          day_hours?: string | null
           finalized_at?: string | null
           id?: string
           notes?: string | null
