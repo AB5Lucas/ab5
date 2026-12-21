@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCanPrizeHours } from "@/hooks/use-can-prize-hours";
 import { prizeAmount, prizeDates, prizeDayLabel, prizeMultiplier, prizePeriod } from "@/lib/prize-hours";
+import { rateOn } from "@/lib/rate-history";
 
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const br = (date: string) => `${date.slice(8, 10)}/${date.slice(5, 7)}`;
@@ -38,7 +39,7 @@ export function PrizeHoursPage() {
     queryKey: ["prize-hours", month], enabled: allowed,
     queryFn: async () => {
       const [people, holidays, entries] = await Promise.all([
-        supabase.from("collaborators").select("id, full_name, registration_number, salary").order("full_name"),
+        supabase.from("collaborators").select("id, full_name, registration_number, salary, collaborator_rate_history(valid_until, salary)").order("full_name"),
         supabase.from("holidays").select("date, name").gte("date", start).lte("date", end),
         supabase.from("prize_hours").select("*").gte("entry_date", start).lte("entry_date", end),
       ]);
@@ -62,7 +63,7 @@ export function PrizeHoursPage() {
         const person = people.find((person) => person.id === row.id);
         const hours = Number(row.hours.replace(",", "."));
         if (!Number.isFinite(hours) || hours <= 0) throw new Error("Informe horas maiores que zero para cada colaborador.");
-        if (!person?.salary || Number(person.salary) <= 0) throw new Error(`${person?.full_name ?? "Colaborador"} está sem valor hora cadastrado.`);
+        if (rateOn(person, date) <= 0) throw new Error(`${person?.full_name ?? "Colaborador"} está sem valor hora cadastrado.`);
         return { collaborator_id: row.id, entry_date: date, hours };
       });
       const { error } = await supabase.from("prize_hours").upsert(payload, { onConflict: "collaborator_id,entry_date" });
@@ -131,7 +132,7 @@ export function PrizeHoursPage() {
         <div className="divide-y divide-border">{selected.map((row) => {
           const person = people.find((person) => person.id === row.id);
           const existing = entryMap.get(`${row.id}:${date}`);
-          return <div key={row.id} className="flex flex-wrap items-center gap-2 py-3"><div className="min-w-40 flex-1 text-sm"><div className="font-medium">{person?.full_name}</div><div className="text-muted-foreground">{person?.salary ? `${money(Number(person.salary))}/h` : "Sem valor hora cadastrado"}</div></div><Input className="w-24" aria-label={`Horas de ${person?.full_name}`} type="number" min="0.01" step="0.25" value={row.hours} disabled={save.isPending} onChange={(event) => setSelected((current) => current.map((item) => item.id === row.id ? { ...item, hours: event.target.value } : item))} /><span className="w-28 text-right text-sm">{money(prizeAmount(Number(row.hours) || 0, Number(person?.salary) || 0, multiplier))}</span><Button variant="ghost" size="icon" aria-label={`Retirar ${person?.full_name}`} disabled={save.isPending || remove.isPending} onClick={() => { if (existing) { if (window.confirm("Excluir as horas salvas deste funcionário neste dia?")) remove.mutate(existing.id); } else setSelected((current) => current.filter((item) => item.id !== row.id)); }}><Trash2 className="h-4 w-4" /></Button></div>;
+          return <div key={row.id} className="flex flex-wrap items-center gap-2 py-3"><div className="min-w-40 flex-1 text-sm"><div className="font-medium">{person?.full_name}</div><div className="text-muted-foreground">{rateOn(person, date) ? `${money(rateOn(person, date))}/h` : "Sem valor hora cadastrado"}</div></div><Input className="w-24" aria-label={`Horas de ${person?.full_name}`} type="number" min="0.01" step="0.25" value={row.hours} disabled={save.isPending} onChange={(event) => setSelected((current) => current.map((item) => item.id === row.id ? { ...item, hours: event.target.value } : item))} /><span className="w-28 text-right text-sm">{money(prizeAmount(Number(row.hours) || 0, rateOn(person, date), multiplier))}</span><Button variant="ghost" size="icon" aria-label={`Retirar ${person?.full_name}`} disabled={save.isPending || remove.isPending} onClick={() => { if (existing) { if (window.confirm("Excluir as horas salvas deste funcionário neste dia?")) remove.mutate(existing.id); } else setSelected((current) => current.filter((item) => item.id !== row.id)); }}><Trash2 className="h-4 w-4" /></Button></div>;
         })}</div>
       </>}
       <DialogFooter><Button variant="outline" onClick={() => setOpen(false)}>Cancelar</Button><Button disabled={!multiplier || !selected.length || save.isPending || remove.isPending} onClick={() => save.mutate()}>{save.isPending ? "Salvando..." : "Salvar HP"}</Button></DialogFooter>

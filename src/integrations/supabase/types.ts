@@ -5884,6 +5884,38 @@ export type Database = {
           },
         ]
       }
+      collaborator_rate_history: {
+        Row: {
+          collaborator_id: string
+          created_at: string
+          id: string
+          salary: number
+          valid_until: string
+        }
+        Insert: {
+          collaborator_id: string
+          created_at?: string
+          id?: string
+          salary: number
+          valid_until: string
+        }
+        Update: {
+          collaborator_id?: string
+          created_at?: string
+          id?: string
+          salary?: number
+          valid_until?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "collaborator_rate_history_collaborator_id_fkey"
+            columns: ["collaborator_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       collaborator_changes: {
         Row: {
           changed_by: string | null

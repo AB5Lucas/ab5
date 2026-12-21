@@ -1,5 +1,6 @@
 import { resultHours, resultAbsenceCheck, marginPercent, supportDailyWeights, supportShare, supportWeightsFor, rdoByPersonDay, splitShare } from "./result-labor";
 import { withIntegrationTravel } from "@/lib/integration-travel";
+import { RATE_HISTORY_EMBED, rateOn } from "@/lib/rate-history";
 import { integrationTravelOn } from "@/lib/schedule-box-benefits";
 import { isResultMonth } from "./result-period";
 import { activeFinancialEntries } from "./billing-sync";
@@ -84,7 +85,7 @@ export async function loadApptDays(): Promise<string[]> {
   return rows.filter((r) => r.collaborator_id && r.scheduled_date && r.status !== "cancelado").map((r) => `${r.collaborator_id}|${String(r.scheduled_date).slice(0, 10)}`);
 }
 
-const PEOPLE_COLS = "id, salary, full_name, contract_type, no_overtime_premium, city, vt_enabled, vt_always_full, travel_bonus_enabled, positions(name)";
+const PEOPLE_COLS = `id, salary, ${RATE_HISTORY_EMBED}, full_name, contract_type, no_overtime_premium, city, vt_enabled, vt_always_full, travel_bonus_enabled, positions(name)`;
 
 /** Clientes Indústria (frete extra com local digitado = viagem fora, sem prêmio motorista). */
 export async function loadIndustryIds(): Promise<string[]> {
@@ -504,6 +505,8 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const idSet = new Set(workIds);
     const rate = new Map<string, number>(d.people.map((p: any) => [p.id, Number(p.salary ?? 0)]));
     const person = new Map<string, any>(d.people.map((p: any) => [p.id, p]));
+    /** Valor hora do colaborador na data (histórico: valor 210h desde 16/12/2026). */
+    const rateAt = (id: string, date: string) => rateOn(person.get(id), date);
     const pj = new Set<string>(d.people.filter((p: any) => p.contract_type === "pj").map((p: any) => p.id));
     const noPrem = new Set<string>(d.people.filter((p: any) => p.no_overtime_premium).map((p: any) => p.id));
     const enc = (id: string) => (pj.has(id) ? 1 : ENCARGOS);
@@ -601,7 +604,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       const r = rdoKey.get(`${id}|${date}`);
       const isNight = r?.present && (r.rdos?.shift === "night" || nightWorks.has(r.work_id));
       const nh = isNight ? nightHours(r.entry_time?.slice(0, 5), r.exit_time?.slice(0, 5), r.break_minutes ?? 60) : 0;
-      const cost = laborCost(hours, rate.get(id) ?? 0, pj.has(id), date, hol, nh, noPrem.has(id));
+      const cost = laborCost(hours, rateAt(id, date), pj.has(id), date, hol, nh, noPrem.has(id));
       const weekend = new Date(`${date}T12:00:00Z`).getUTCDay();
       const normal = weekend === 0 || weekend === 6 || hol.has(date) ? 0 : Math.min(hours, standardHours(date));
       laborHours.normal += normal * frac;
@@ -629,7 +632,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       const key = `${a.collaborator_id}|${date}`;
       if (!rdoKey.has(key) && !elsewhere.has(key) && !apptDay.has(key) && workRdoDays.has(`${a.work_id}|${date}`) && idSet.has(a.work_id) && !missingSeen.has(key)) {
         missingSeen.add(key);
-        missingRdo.push({ id: a.collaborator_id, workId: a.work_id, date, name: person.get(a.collaborator_id)?.full_name ?? "—", hours: 0, removedHours: DEFAULT_HOURS, removedCost: laborCost(DEFAULT_HOURS, rate.get(a.collaborator_id) ?? 0, pj.has(a.collaborator_id), date, hol, 0, noPrem.has(a.collaborator_id)) });
+        missingRdo.push({ id: a.collaborator_id, workId: a.work_id, date, name: person.get(a.collaborator_id)?.full_name ?? "—", hours: 0, removedHours: DEFAULT_HOURS, removedCost: laborCost(DEFAULT_HOURS, rateAt(a.collaborator_id, date), pj.has(a.collaborator_id), date, hol, 0, noPrem.has(a.collaborator_id)) });
       }
       if (seen.has(key)) continue;
       seen.add(key);
@@ -800,7 +803,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         const chosenWork = integChoice.get(`${id}|${date}`);
         const shareF = chosenWork ? (idSet.has(chosenWork) ? 1 : 0) : shareOf(date);
         if (!shareF) continue;
-        const mo = hours * (rate.get(id) ?? 0) * enc(id) * shareF;
+        const mo = hours * rateAt(id, date) * enc(id) * shareF;
         const p = person.get(id);
         const blockedL = lodgingBlocked(id, date);
         const vt = !paysVt || p?.vt_enabled === false || blockedL || vtNever(id, date) ? 0 : vtCost * shareF;

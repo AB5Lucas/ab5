@@ -18,6 +18,7 @@ import { CountUp } from "@/components/count-up";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { isInternalClient } from "@/lib/fleet-budget";
 import { KM_RATE } from "@/lib/results-engine";
+import { RATE_HISTORY_EMBED, rateOn } from "@/lib/rate-history";
 
 // Mapa (Leaflet/animação) carregado à parte: os outros quadros não esperam por ele.
 const ClientsMap = lazy(() => import("@/components/overview/clients-map").then((m) => ({ default: m.ClientsMap })));
@@ -116,7 +117,7 @@ function HubOverview() {
   const qc = useQueryClient();
   const worksQ = useQuery({ queryKey: ["overview", "works"], staleTime: STATIC, queryFn: () => fetchAll<any>((a, b) => supabase.from("works").select("id, name, client_id, status, active, order_value, orders, clients(name)").order("id").range(a, b)) });
   const billingQ = useQuery({ queryKey: ["overview", "billing"], staleTime: 2 * 60_000, queryFn: () => fetchAll<any>((a, b) => supabase.from("work_entries").select("work_id, entry_date, amount").eq("category", "faturamento").eq("sync_cancelled", false).order("id").range(a, b)) });
-  const peopleQ = useQuery({ queryKey: ["overview", "people-rates"], staleTime: STATIC, queryFn: () => fetchAll<any>((a, b) => supabase.from("collaborators").select("id, salary, contract_type").order("id").range(a, b)) });
+  const peopleQ = useQuery({ queryKey: ["overview", "people-rates"], staleTime: STATIC, queryFn: () => fetchAll<any>((a, b) => supabase.from("collaborators").select(`id, salary, contract_type, ${RATE_HISTORY_EMBED}`).order("id").range(a, b)) });
   const holQ = useQuery({ queryKey: ["overview", "holidays"], staleTime: STATIC, queryFn: () => fetchAll<any>((a, b) => supabase.from("holidays").select("id, date").order("id").range(a, b)) });
   const periodQ = useQuery({
     queryKey: periodKey(P.from, P.to), placeholderData: keepPreviousData,
@@ -277,7 +278,7 @@ function HubOverview() {
     for (const a of q.data.allocs) {
       const w = workBy.get(a.work_id); if (!w || !a.collaborator_id) continue;
       const dt = String(a.daily_schedules?.schedule_date ?? "").slice(0, 10); if (!dt) continue;
-      const p = person.get(a.collaborator_id); const rate = Number(p?.salary) || 0; if (!rate) continue;
+      const p = person.get(a.collaborator_id); const rate = rateOn(p, dt); if (!rate) continue;
       const h = wfH.get(`${a.collaborator_id}|${a.work_id}|${dt}`) ?? wfDay.get(`${a.collaborator_id}|${dt}`) ?? 8;
       const sp = laborSplit(h, rate, p?.contract_type === "pj", dt, hol);
       const k = keyOf(dt); if (costBy.has(k)) { costBy.set(k, costBy.get(k)! + sp.normal + sp.extra); laborBy.set(k, (laborBy.get(k) ?? 0) + sp.normal + sp.extra); }
