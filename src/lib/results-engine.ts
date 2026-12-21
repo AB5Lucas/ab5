@@ -336,7 +336,9 @@ export async function loadWorkData(work: any, workIds: string[], canWrite: boole
 }
 
 /** fromDate/toDate (AAAA-MM-DD): período por dias da aba Resultados. Sem eles o cálculo é por mês inteiro, como sempre. */
-export type BaseOpts = { isAll: boolean; workIds: string[]; holidays: string[]; allWorks: any[]; selectedMonths?: readonly string[]; accumulated?: boolean; fromDate?: string | undefined; toDate?: string | undefined };
+export type BaseOpts = { isAll: boolean; workIds: string[]; holidays: string[]; allWorks: any[]; selectedMonths?: readonly string[]; accumulated?: boolean; fromDate?: string | undefined; toDate?: string | undefined;
+  /** Hoje (AAAA-MM-DD, horário de Brasília); só para testes. Pedido de serviço mensal com data depois de hoje não é receita. */
+  today?: string };
 
 /** Contrato: work_id → último dia do mês do último faturamento (custos depois disso não entram). */
 export function contractCutoffs(work: any, entries: any[], isAll: boolean, allWorks?: any[]) {
@@ -975,11 +977,14 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const months = [...new Set([...monthly.keys(), ...progMap.keys()])].filter((ym) => isResultMonth(ym, fromMonth, "", opts.selectedMonths)).sort();
     // Valor do pedido: sempre o informado em Dados do Cliente (HH ou não)
     // Pedidos mensais no período; por dias, o mês parcial entra proporcional (monthShare).
-    const ordersUntil = (until: string) => byDays
+    // Mensal (21/12): na receita (realizado), só os pedidos com data até hoje; o pedido da semana que ainda não foi
+    // feita não tem MO nem transporte. O total do pedido (orçado) continua com todos.
+    const today = opts.today ?? new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+    const ordersUntil = (until: string, upTo?: string) => byDays
       ? ((Array.isArray(work.orders) ? work.orders : []) as any[])
-          .filter((o) => o?.date && isResultMonth(String(o.date).slice(0, 7), fromMonth, until, opts.selectedMonths))
+          .filter((o) => o?.date && (!upTo || String(o.date).slice(0, 10) <= upTo) && isResultMonth(String(o.date).slice(0, 7), fromMonth, until, opts.selectedMonths))
           .reduce((sum, o) => sum + Number(o.value ?? 0) * share(String(o.date).slice(0, 7)), 0)
-      : monthlyOrderRevenue(work, fromMonth, until, opts.selectedMonths);
+      : monthlyOrderRevenue(work, fromMonth, until, opts.selectedMonths, upTo);
     const order = monthlyWork ? ordersUntil(untilMonth) : Number(work.order_value ?? 0);
     const biRaw = ((work as any).budget_items ?? {}) as Record<string, number>;
     const bdiOn = !isAll && Number(biRaw["bdi"] ?? 0) === 1;
@@ -1005,7 +1010,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       accAdvance += (lastPct - prev) * share(ym);
       const fbNow = monthlyWork ? 0 : fb.at(ym, false);
       const revenue = monthlyWork
-        ? ordersUntil(ym)
+        ? ordersUntil(ym, today)
         : Math.max(0, (byDays ? (order * Math.max(0, accAdvance)) / 100 : (order * Math.max(0, lastPct - basePct)) / 100) + fbNow - fbBase);
       const margin = revenue - revenue * TAX_RATE - accCost;
       const marginPct = marginPercent(margin, revenue);
@@ -1158,6 +1163,6 @@ export function progressUntil(work: any, full: NonNullable<ReturnType<typeof bui
   return r?.progress ?? 0;
 }
 
-export function monthlyOrderRevenue(work: any, from = "", until = "", selected?: readonly string[]): number {
-  return ((Array.isArray(work.orders) ? work.orders : []) as any[]).filter((o) => o?.date && isResultMonth(String(o.date).slice(0, 7), from, until, selected)).reduce((sum, o) => sum + Number(o.value ?? 0), 0);
+export function monthlyOrderRevenue(work: any, from = "", until = "", selected?: readonly string[], upTo?: string): number {
+  return ((Array.isArray(work.orders) ? work.orders : []) as any[]).filter((o) => o?.date && (!upTo || String(o.date).slice(0, 10) <= upTo) && isResultMonth(String(o.date).slice(0, 7), from, until, selected)).reduce((sum, o) => sum + Number(o.value ?? 0), 0);
 }

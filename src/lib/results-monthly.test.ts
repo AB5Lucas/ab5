@@ -31,6 +31,12 @@ describe("andamento e receita mensal compartilhados", () => {
     expect(b?.last?.revenue).toBe(0);
     expect(b?.last?.cost).toBe(100);
   });
+  it("pedido mensal com data futura não entra no realizado", () => {
+    const b = buildBase(w, empty, "2026-11", "2026-11", { ...opts, today: "2026-11-29" });
+    expect(b?.last?.revenue).toBe(0);
+    const c = buildBase(w, empty, "2026-11", "2026-11", { ...opts, today: "2026-11-30" });
+    expect(c?.last?.revenue).toBe(3000);
+  });
   it("receita respeita meses não consecutivos", () => expect(monthlyOrderRevenue(w, "", "", ["2026-09", "2026-11"])).toBe(4000));
   it("resultado geral com todos mensais também é 100% e usa pedidos", () => {
     const b = buildBase(w, empty, "2026-10", "2026-10", { ...opts, isAll: true });

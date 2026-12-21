@@ -2367,6 +2367,13 @@
       "when": 1797873242668,
       "tag": "0337_funcoes_conforme_fr",
       "breakpoints": true
+    },
+    {
+      "idx": 338,
+      "version": "7",
+      "when": 1797876159286,
+      "tag": "0338_tc_lavadoras_manual_duplicado",
+      "breakpoints": true
     }
   ]
 }

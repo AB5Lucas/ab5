@@ -34,7 +34,7 @@ describe("receita pelo faturado sem andamento", () => {
   });
   it("mensal não muda", () => {
     const m = { id: "m", monthly_enabled: true, orders: [{ date: "2026-12-31", value: 2000 }] };
-    const b = buildBase(m, { ...empty, entries: [{ ...bill("2026-12-01", 9000), work_id: "m" }] }, "2026-12", "2026-12", { ...opts, workIds: ["m"], allWorks: [m] })!;
+    const b = buildBase(m, { ...empty, entries: [{ ...bill("2026-12-01", 9000), work_id: "m" }] }, "2026-12", "2026-12", { ...opts, workIds: ["m"], allWorks: [m], today: "2026-12-31" })!;
     expect(b.last?.revenue).toBe(2000);
   });
 });
