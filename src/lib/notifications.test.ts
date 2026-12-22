@@ -44,10 +44,10 @@ describe("preferências", () => {
     expect(normalizeWhatsApp("019993763387")).toBe("5519993763387");
     expect(normalizeWhatsApp("12345")).toBeNull();
   });
-  it("obriga pelo menos um canal além do app", () => {
-    expect(validatePrefs({ ...DEFAULT_PREFS, email_enabled: false })).toMatch(/pelo menos um canal/);
+  it("só o aplicativo já basta (e-mail desligado)", () => {
+    expect(DEFAULT_PREFS.email_enabled).toBe(false);
     expect(validatePrefs(DEFAULT_PREFS)).toBeNull();
-    expect(validatePrefs({ ...DEFAULT_PREFS, email_enabled: false, push_enabled: true })).toBeNull();
+    expect(validatePrefs({ ...DEFAULT_PREFS, push_enabled: true })).toBeNull();
   });
   it("WhatsApp e resumo precisam de telefone (o do cadastro serve)", () => {
     expect(validatePrefs({ ...DEFAULT_PREFS, whatsapp_enabled: true })).toMatch(/WhatsApp/);

@@ -54,7 +54,7 @@ export type NotificationPrefs = {
 };
 
 export const DEFAULT_PREFS: NotificationPrefs = {
-  push_enabled: false, email_enabled: true, whatsapp_enabled: false, whatsapp_phone: null,
+  push_enabled: false, email_enabled: false, whatsapp_enabled: false, whatsapp_phone: null,
   digest_enabled: false, digest_days: [1, 2, 3, 4, 5], digest_time: "07:30",
 };
 
@@ -70,7 +70,6 @@ export function normalizeWhatsApp(phone: string | null | undefined): string | nu
 
 /** Erro da preferência (o banco também barra sem canal: notification_prefs_one_channel); null = ok. */
 export function validatePrefs(p: NotificationPrefs, fallbackPhone?: string | null): string | null {
-  if (!p.push_enabled && !p.email_enabled && !p.whatsapp_enabled) return "Ligue pelo menos um canal além do aplicativo (Push, E-mail ou WhatsApp)";
   const phone = (p.whatsapp_phone ?? "").trim() || (fallbackPhone ?? "");
   if ((p.whatsapp_enabled || p.digest_enabled) && !normalizeWhatsApp(phone)) return "Informe um WhatsApp válido com DDD";
   if (p.whatsapp_phone?.trim() && !normalizeWhatsApp(p.whatsapp_phone)) return "WhatsApp inválido: use DDD + número";

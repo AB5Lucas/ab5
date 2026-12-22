@@ -18,7 +18,7 @@ const STATUS_LABEL: Record<string, string> = {
 };
 const CHANNEL_LABEL: Record<string, string> = { push: "Push", email: "E-mail", whatsapp: "WhatsApp" };
 
-/** Preferências do próprio usuário: app sempre ligado; Push/E-mail/WhatsApp (pelo menos um); resumo diário pelo WhatsApp. */
+/** Preferências do próprio usuário: app sempre ligado; Push e WhatsApp opcionais (e-mail desligado em 22/12/2026, mig 0359); resumo diário pelo WhatsApp. */
 export function NotificationPrefsForm() {
   const { user } = useSession();
   const uid = user?.id;
@@ -48,7 +48,6 @@ export function NotificationPrefsForm() {
   useEffect(() => { currentPushSubscription().then((s) => setPushHere(!!s)).catch(() => setPushHere(false)); }, []);
 
   const collabPhone = prefs.data?.contact?.collaborator_phone ?? null;
-  const email = prefs.data?.contact?.email ?? user?.email ?? null;
   const error = validatePrefs(v, collabPhone);
   const cfg = channels.data?.configured;
 
@@ -108,7 +107,6 @@ export function NotificationPrefsForm() {
             )}
           </div>
         } />
-        <ChannelRow icon={Mail} title="E-mail" desc={email ? `Para ${email}` : "E-mail do seu usuário"} checked={v.email_enabled} onChange={(c) => set("email_enabled", c)} extra={notConfigured(cfg?.email)} />
         <ChannelRow icon={MessageCircle} title="WhatsApp" desc="Mensagem para o seu WhatsApp." checked={v.whatsapp_enabled} onChange={(c) => set("whatsapp_enabled", c)} extra={notConfigured(cfg?.whatsapp)} />
         <div className="space-y-1 sm:max-w-xs">
           <Label htmlFor="wa-phone">WhatsApp (DDD + número)</Label>

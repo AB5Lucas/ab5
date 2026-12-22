@@ -2514,6 +2514,13 @@
       "when": 1797964244586,
       "tag": "0358_compras_cronograma_resposta_whatsapp",
       "breakpoints": true
+    },
+    {
+      "idx": 359,
+      "version": "7",
+      "when": 1797964495441,
+      "tag": "0359_notificacoes_sem_email",
+      "breakpoints": true
     }
   ]
 }
