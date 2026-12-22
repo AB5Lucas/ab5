@@ -166,7 +166,33 @@ export type PayrollTotals = {
 };
 export type PayrollSummary = { ym: string; calc: string; people: PayrollPerson[]; totals: PayrollTotals; checks: { proventos: number; parsed: number } };
 
-export function payrollSummary(ex: Extrato): PayrollSummary {
+/**
+ * 13º real (pedido do usuário, 22/12/2026): extrato do 13º do ano na pasta FOPAG/AAAA/13AAAA.
+ * Integral (2ª parcela): 13º bruto pago (rubricas de provento, sem troco). Só o adiantamento (1ª parcela, rubrica 13 =
+ * metade do 13º com médias): 2 × o adiantamento. O valor do mês = 13º do ano ÷ avos (quantidade da rubrica do 13º),
+ * isto é, o proporcional de cada mês trabalhado pelo valor realmente pago. Chave: CPF (só dígitos).
+ */
+export function decimoMonthly(ex: Extrato): Map<string, number> {
+  const out = new Map<string, number>();
+  const integral = /integral/i.test(ex.calc);
+  if (!integral && !/13/.test(ex.calc)) return out;
+  for (const e of ex.employees) {
+    const main = e.rubrics.find((r) => r.code === 13) ?? e.rubrics.find((r) => /13/.test(r.name) && r.qty > 0 && r.qty <= 12);
+    const avos = main && main.qty >= 1 && main.qty <= 12 ? main.qty : 12;
+    const paid = integral ? e.rubrics.filter((r) => !/TROCO/i.test(r.name)).reduce((a, r) => a + r.value, 0) : 2 * (main?.value ?? 0);
+    if (paid > 0 && e.cpf) out.set(e.cpf, r2(paid / avos));
+  }
+  return out;
+}
+
+/** Extratos do 13º do ano, na ordem de preferência (integral antes do adiantamento). */
+export function decimoPaths(ym: string): string[] {
+  const y = ym.slice(0, 4);
+  const base = `RH/01 DEPARTAMENTO PESSOAL/01  FOPAG/${y}/13${y}`;
+  return [`${base}/2 PARCELA/114-Extrato Mensal.pdf`, `${base}/2 PARCELA/114-Extrato Mensal 13º integral.pdf`, `${base}/114-Extrato Mensal 13º integral.pdf`, `${base}/1 PARCELA/114-Extrato Mensal.pdf`];
+}
+
+export function payrollSummary(ex: Extrato, decimo?: Map<string, number>): PayrollSummary {
   const c = ex.company;
   const inssRate = c.baseInss > 0 ? (c.inssEmpresa + c.rat + c.terceiros) / c.baseInss : 0;
   const t: PayrollTotals = { workPay: 0, ferias: 0, afastamentos: 0, rescisoes: 0, comissoes: 0, outros: 0, inss: c.inssEmpresa + c.rat + c.terceiros, fgts: c.fgts + c.fgtsResc, prov13: 0, total: 0, workCost: 0, paidEqHours: 0, inssRate, people: 0 };
@@ -184,10 +210,12 @@ export function payrollSummary(ex: Extrato): PayrollSummary {
       otherPay += r.value;
       t[otherKind(r.name)] += r.value;
     }
-    const prov = intermitente ? 0 : workPay * (PROV_13 + PROV_FERIAS);
+    // 13º do mês: o valor pago no 13º do ano (decimoMonthly) quando o extrato do 13º já existe; senão a provisão de 1/12.
+    const d13 = intermitente ? 0 : decimo?.get(e.cpf) ?? workPay * PROV_13;
+    const prov = intermitente ? 0 : d13 + workPay * PROV_FERIAS;
     const workCost = (workPay + prov) * (1 + inssRate + FGTS_RATE);
     t.workPay += workPay;
-    t.prov13 += intermitente ? 0 : workPay * PROV_13 * (1 + inssRate + FGTS_RATE);
+    t.prov13 += d13 * (1 + inssRate + FGTS_RATE);
     t.workCost += workCost;
     t.paidEqHours += eq;
     t.people += 1;

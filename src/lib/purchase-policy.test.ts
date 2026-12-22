@@ -75,3 +75,14 @@ describe("parcelas agendadas", () => {
   });
   it("mês em Brasília", () => { expect(_cur(new Date("2027-01-01T02:00:00Z"))).toBe("2026-12"); });
 });
+
+import { segmentPlan } from "./purchase-policy";
+describe("segmentPlan (Kombi, 0362)", () => {
+  it("dez–mar R$ 5 mil na PG, depois o saldo em parcelas no rateio", () => {
+    const p = segmentPlan(55000, [{ start: "2026-12", months: 4, monthly: 5000, target_work_id: "pg" }, { start: "2027-04", monthly: 4583.33 }]);
+    expect(p.slice(0, 4).map((x) => [x.month, x.amount, x.target_work_id])).toEqual([["2026-12", 5000, "pg"], ["2027-01", 5000, "pg"], ["2027-02", 5000, "pg"], ["2027-03", 5000, "pg"]]);
+    expect(p[4]).toMatchObject({ month: "2027-04", amount: 4583.33, target_work_id: null });
+    expect(Math.round(p.reduce((a, x) => a + x.amount, 0) * 100) / 100).toBe(55000);
+    expect(p.at(-1)?.month).toBe("2027-11");
+  });
+});

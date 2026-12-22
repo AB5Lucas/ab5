@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
 import { STOCK_REASON, STOCK_WORK_NAME, allocatePurchase, clientFromCcName, isIndustryClient, parsePurchaseReportChecked, purchaseFileMonth, purchaseItemEntries, type CcItem, type PClient, type PWork } from "./purchases";
-import { assetCategory, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, installmentPlan, splitInstallmentsDue, currentMonthSP, purchaseItemKeys, purchaseDecisionRequired, matchPurchaseDecisions, adjustDecisionAmount, type AssetDecision, type ExclusionRule, type PurchaseItemState } from "./purchase-policy";
+import { assetCategory, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, installmentPlan, segmentPlan, hoursSplitBenefit, splitInstallmentsDue, currentMonthSP, purchaseItemKeys, purchaseDecisionRequired, matchPurchaseDecisions, adjustDecisionAmount, type AssetDecision, type ExclusionRule, type PurchaseItemState } from "./purchase-policy";
 import { purchaseMonthHours } from "./purchase-hours";
 import { resolvePurchaseAssetAllocation } from "./purchase-asset-allocation";
 
@@ -27,7 +27,7 @@ function monthRange(ym: string) {
 }
 
 /** Resolve each person/day using the same attendance rules as Results. */
-async function monthHours(ym: string) {
+export async function monthHours(ym: string) {
   const { from, to } = monthRange(ym);
   async function all<T>(query: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
     const rows: T[] = [];
@@ -52,6 +52,13 @@ async function monthHours(ym: string) {
   return purchaseMonthHours(works, allocations, rows, headers, supports, { daysOff, vacations, leaves, noVtRows });
 }
 
+type PjCode = { code: string; kind: string; desc_match: string | null; target_client_id: string | null };
+function pjMatch(r: { pjCodes: Map<string, PjCode>; pjByDesc: PjCode[] }, code: string, desc: string): PjCode | undefined {
+  const c = code.trim().toUpperCase();
+  const d = desc.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  return r.pjCodes.get(c) ?? (/^S[AP]/.test(c) ? r.pjByDesc.find((x) => d.includes(x.desc_match!.toUpperCase())) : undefined);
+}
+
 async function loadRefs() {
   const [c, w, rules, redirects, saldoIn, pjCodes] = await Promise.all([
     supabaseAdmin.from("clients").select("id, name, cc_prefix, cc_alt_prefixes"),
@@ -61,7 +68,7 @@ async function loadRefs() {
     // Serviços que guardam entrada de saldo do cliente (MARS, chaves SC:): fora do rateio.
     supabaseAdmin.from("mars_sync_items").select("work_id").like("key", "SC:%").not("work_id", "is", null),
     // PJ pela nota (0361): código do relatório → serviço ou reembolso do PJ.
-    supabaseAdmin.from("pj_purchase_codes" as never).select("code, kind"),
+    supabaseAdmin.from("pj_purchase_codes" as never).select("code, kind, desc_match, target_client_id"),
   ]);
   const noSplit = new Set((saldoIn.data ?? []).map((x) => x.work_id as string));
   if (c.error) throw c.error;
@@ -73,7 +80,9 @@ async function loadRefs() {
   const industryClients = new Set((c.data ?? []).filter((x) => isIndustryClient(x.name)).map((x) => x.id));
   const industryWorkIds = new Set(works.filter((x) => industryClients.has(x.client_id)).map((x) => x.id));
   return { clients, works, clientNames: new Map((c.data ?? []).map((x) => [x.id, x.name])), industryWorkIds, rules: rules.data as ExclusionRule[], redirects: redirects.data,
-    pjCodes: new Map(((pjCodes.data ?? []) as { code: string; kind: string }[]).map((x) => [x.code.trim().toUpperCase(), x.kind] as const)) };
+    pjCodes: new Map(((pjCodes.data ?? []) as PjCode[]).filter((x) => x.code !== "*").map((x) => [x.code.trim().toUpperCase(), x] as const)),
+    // Código ainda não criado (0362): reconhece o PJ pelo nome na descrição de um serviço (SA/SP…).
+    pjByDesc: ((pjCodes.data ?? []) as PjCode[]).filter((x) => x.code === "*" && x.desc_match) };
 }
 
 /** Almoxarifado do cliente: serviço fictício (is_stock, inativo, fora da aba Serviços) que recebe as compras
@@ -184,20 +193,26 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
     }
     const asset = decision ? decision.is_asset : !!detectPurchaseAsset(item);
     const needsDecision = purchaseDecisionRequired(item, decision);
-    const controlled = asset || !!decision || needsDecision;
     const targetWork = decision?.target_work_id ?? direction.work_id;
     const targetClient = targetWork ? r.works.find((w) => w.id === targetWork)?.client_id : decision?.target_client_id ?? direction.client_id ?? r.clients.find((c) => c.prefix === cc.slice(0, 4))?.id;
     // PJ pela nota (0361): de out/2026 em diante a nota do PJ (serviço e reembolso) entra nas obras pelo centro de custo;
     // a escala dele deixa de cobrar hora × valor hora no mês com nota (results-engine). Antes disso, regras de sempre.
-    const pjKind = line.ref_month >= PAYROLL_FROM ? r.pjCodes.get(item.code.trim().toUpperCase()) : undefined;
-    const reason = pjKind ? null : clientPurchaseExclusionReason(item.code, targetClient ? r.clientNames.get(targetClient) ?? "" : "") ?? (asset || decision ? null : exclusionReason(item.code, r.rules));
+    const pj = line.ref_month >= PAYROLL_FROM ? pjMatch(r, item.code, item.desc ?? "") : undefined;
+    const pjKind = pj?.kind;
+    // PJ com cliente fixo (ex.: Cristiano e Julio → MARS): a nota vai para o cliente, rateada pelas horas dos serviços dele.
+    const controlled = asset || !!decision || needsDecision || !!pj?.target_client_id;
+    const benefit = hoursSplitBenefit(item.code, line.cc_code, line.ref_month, PAYROLL_FROM);
+    const reason = pjKind || benefit ? null : clientPurchaseExclusionReason(item.code, targetClient ? r.clientNames.get(targetClient) ?? "" : "") ?? (asset || decision ? null : exclusionReason(item.code, r.rules));
     const state: PurchaseItemState = { key, index, asset, status: "launched", reason: null, category: decision?.category ?? (asset ? assetCategory(item) : null), excluded: 0, pending: 0, launched: 0 };
     if (reason) { Object.assign(state, { status: "excluded", reason, excluded: item.amount }); }
     else if (needsDecision || decision?.mode === "pending") {
       Object.assign(state, { status: "pending", reason: decision ? "Decisão do usuário pendente" : "EPI ≥ R$ 20.000: decisão necessária", pending: item.amount });
     } else {
-      const plan = decision?.mode === "installments" ? installmentPlan(item.amount, line.ref_month, decision.months, decision.monthly_amount) : [{ month: line.ref_month, amount: item.amount }];
-      const itemDirection = decision?.target_work_id || decision?.target_client_id ? { client_id: decision.target_client_id ?? null, work_id: decision.target_work_id ?? null } : direction;
+      const plan: { month: string; amount: number; target_work_id?: string | null; target_client_id?: string | null }[] = decision?.mode === "installments"
+        ? (decision.segments?.length ? segmentPlan(item.amount, decision.segments) : installmentPlan(item.amount, line.ref_month, decision.months, decision.monthly_amount))
+        : [{ month: line.ref_month, amount: item.amount }];
+      const itemDirection = decision?.target_work_id || decision?.target_client_id ? { client_id: decision.target_client_id ?? null, work_id: decision.target_work_id ?? null }
+        : pj?.target_client_id ? { client_id: pj.target_client_id, work_id: null } : direction;
       const itemCc = effectivePurchaseCc(line.cc_code, r.redirects, !!(itemDirection.client_id || itemDirection.work_id));
       const planned: typeof entries = [];
       let pendingReason: string | null = null;
@@ -205,11 +220,17 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
       const split = decision?.mode === "installments" ? splitInstallmentsDue(plan, currentMonthSP()) : { due: plan.map((p, i) => ({ ...p, n: i + 1 })), scheduled: 0, next: null };
       for (const part of split.due) {
         const partIndex = part.n - 1;
-        const resolved = controlled ? await assetAllocation(part.month, part.amount, itemDirection, itemCc) : { allocation: alloc, hours };
+        // Trecho com destino próprio (segments) passa por cima do destino da decisão.
+        const partDirection = part.target_work_id || part.target_client_id ? { client_id: part.target_client_id ?? null, work_id: part.target_work_id ?? null } : itemDirection;
+        const partCc = partDirection === itemDirection ? itemCc : effectivePurchaseCc(line.cc_code, r.redirects, true);
+        const resolved = benefit
+          ? await (async () => { const h = await cachedHours(part.month); return { allocation: { status: "launched" as const, reason: null, parts: [...h].filter(([, v]) => v > 0).map(([work_id]) => ({ work_id, amount: 0 })) }, hours: h }; })()
+          : controlled ? await assetAllocation(part.month, part.amount, partDirection, partCc) : { allocation: alloc, hours };
         if (!resolved.allocation.parts.length) { pendingReason = resolved.allocation.reason; break; }
         const portion: CcItem = { ...item, amount: part.amount, date: controlled ? null : item.date ?? null };
         const rows = purchaseItemEntries([portion], part.amount, resolved.allocation, resolved.hours, r.industryWorkIds, monthRange(part.month).from);
-        planned.push(...rows.map((row) => ({ ...row, category: decision ? (decision.category === "transporte" ? "terceiros" : decision.category === "mo" ? "mao_obra" : decision.category) as typeof row.category : pjKind === "servico" ? "mao_obra" as typeof row.category : row.category, description: plan.length > 1 ? `${row.description} · Parcela ${partIndex + 1}/${plan.length}` : row.description, purchase_item_key: key, competence_month: part.month })));
+        const bRows = benefit ? rows.map((row) => ({ ...row, category: "mao_obra" as typeof row.category, description: `Benefício rateado pelas horas trabalhadas em todos os serviços: ${benefit} · ${row.description}`, split_note: "Rateio pelas horas trabalhadas de todos os serviços no mês" })) : rows;
+        planned.push(...bRows.map((row) => ({ ...row, category: benefit ? row.category : decision ? (decision.category === "transporte" ? "terceiros" : decision.category === "mo" ? "mao_obra" : decision.category) as typeof row.category : pjKind === "servico" ? "mao_obra" as typeof row.category : row.category, description: plan.length > 1 ? `${row.description} · Parcela ${partIndex + 1}/${plan.length}` : row.description, purchase_item_key: key, competence_month: part.month })));
       }
       if (pendingReason || (!planned.length && split.due.length)) Object.assign(state, { status: "pending", reason: pendingReason ?? "Sem destino", pending: item.amount });
       else {

@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { findPayrollExtrato, downloadPayrollExtrato } from "@/lib/payroll.functions";
-import { PAYROLL_FROM, parseExtrato, payrollSummary, readExtratoPdf } from "@/lib/payroll-extrato";
+import { findPayrollExtrato, downloadPayrollExtrato, downloadDecimoExtrato, applyPayrollCafe } from "@/lib/payroll.functions";
+import { PAYROLL_FROM, parseExtrato, payrollSummary, readExtratoPdf, decimoMonthly } from "@/lib/payroll-extrato";
 import { buildFinanceGroupsAsync, financeBatches, financeList, loadFinanceActive, loadFinanceRaws, loadPayrollMonths, type FinanceLine, type PayrollMonthRow } from "@/lib/finance-data";
 import { loadResultShared } from "@/lib/results-engine";
 import { cn } from "@/lib/utils";
@@ -28,13 +28,17 @@ type PersonRow = {
   salary: number; work_cost: number; other_pay: number; paid_eq_hours: number; hourly_cost: number | null;
 };
 
-async function importMonth(ym: string, file: { name: string; modified: string | null }, download: (a: { data: { ym: string } }) => Promise<{ base64: string }>) {
+type Dl = (a: { data: { ym: string } }) => Promise<{ base64: string }>;
+async function importMonth(ym: string, file: { name: string; modified: string | null }, download: Dl, download13: Dl) {
   const { base64 } = await download({ data: { ym } });
   const bin = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
   const ex = parseExtrato(await readExtratoPdf(bin));
   if (ex.calc !== "Folha Mensal") throw new Error(`${label(ym)}: o arquivo é do cálculo "${ex.calc || "?"}", não da Folha Mensal`);
   if (ex.ym !== ym) throw new Error(`${label(ym)}: o extrato é da competência ${ex.ym || "?"}`);
-  const s = payrollSummary(ex);
+  // 13º real do ano (adiantamento ou integral), quando o RH já gravou o extrato; sem ele, provisão de 1/12.
+  const d13 = await download13({ data: { ym } }).catch(() => ({ base64: "" }));
+  const decimo = d13.base64 ? decimoMonthly(parseExtrato(await readExtratoPdf(Uint8Array.from(atob(d13.base64), (c) => c.charCodeAt(0))))) : undefined;
+  const s = payrollSummary(ex, decimo);
   if (Math.abs(s.checks.parsed - s.checks.proventos) > 1) throw new Error(`${label(ym)}: leitura incompleta (proventos lidos ${brl(s.checks.parsed)} × total do extrato ${brl(s.checks.proventos)})`);
   const payload = {
     ym, calc: ex.calc, file_name: file.name, file_modified: file.modified ?? "", totals: s.totals, checks: s.checks,
@@ -91,6 +95,8 @@ export function usePayrollImport(ym: string, enabled: boolean) {
   const qc = useQueryClient();
   const find = useServerFn(findPayrollExtrato);
   const download = useServerFn(downloadPayrollExtrato);
+  const download13 = useServerFn(downloadDecimoExtrato);
+  const cafe = useServerFn(applyPayrollCafe);
   const on = enabled && ym >= PAYROLL_FROM;
   const payrollQ = useQuery({ queryKey: ["fin-payroll", ym.slice(0, 4)], enabled: on, staleTime: 30 * 60_000, queryFn: () => loadPayrollMonths(ym.slice(0, 4)) });
   const payroll = payrollQ.data ?? [];
@@ -106,8 +112,10 @@ export function usePayrollImport(ym: string, enabled: boolean) {
     if (!file) return;
     setBusy(`Lendo o extrato da folha de ${label(ym)}…`);
     try {
-      const r = await importMonth(ym, file, download);
-      toast.success(`Folha de ${label(ym)} lida: ${r.people} pessoas, ${r.matched} no cadastro, ${r.hourly} com custo real/h nas obras.`);
+      const r = await importMonth(ym, file, download, download13);
+      // Café da manhã da folha: rateado nos serviços pelas horas do mês (lançamentos com descrição própria).
+      const c = await cafe({ data: { ym } });
+      toast.success(`Folha de ${label(ym)} lida: ${r.people} pessoas, ${r.matched} no cadastro, ${r.hourly} com custo real/h nas obras. Café da manhã: ${brl(c.total)} em ${c.works} serviços.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
     }

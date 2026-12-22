@@ -162,3 +162,14 @@ describe("folha real (custo real/h importado, 0357)", () => {
     expect(pj?.rows[0]?.laborClt).toBe(0);
   });
 });
+
+import { laborYm } from "./payroll-cost";
+describe("ciclo da folha 26–25", () => {
+  it("dia 26 em diante é da folha do mês seguinte, só a partir de 26/09/2026", () => {
+    expect(laborYm("2026-10-25")).toBe("2026-10");
+    expect(laborYm("2026-10-26")).toBe("2026-11");
+    expect(laborYm("2026-12-31")).toBe("2027-01");
+    expect(laborYm("2026-09-26")).toBe("2026-10");
+    expect(laborYm("2026-08-27")).toBe("2026-08");
+  });
+});

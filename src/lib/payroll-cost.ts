@@ -21,6 +21,19 @@ export const PAYROLL_FROM = "2026-10";
 /** Parte da folha (salário, 13º, férias, INSS, FGTS) no 2,6 da planilha Custo MDO: 2,20 × o valor hora. */
 export const FOLHA_FACTOR = 2.2;
 
+/**
+ * Ciclo da folha (pedido do usuário, 22/12/2026): de 26/09/2026 em diante a hora trabalhada é paga na folha do ciclo
+ * de 26 a 25 (folha de outubro = 26/09 a 25/10), então o custo real/h de um dia vem da folha do ciclo dele (dia 26 em
+ * diante → folha do mês seguinte). Os meses do Fechamento continuam no calendário (ver AGENTS.md).
+ */
+export const LABOR_CYCLE_FROM = "2026-09-26";
+export function laborYm(date: string): string {
+  const d = date.slice(0, 10);
+  if (d < LABOR_CYCLE_FROM || Number(d.slice(8, 10)) < 26) return d.slice(0, 7);
+  const [y = 0, m = 1] = d.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+}
+
 type Person = { id: string; payroll_hourly?: PayrollHourlyRow[] | null; pj_invoice_months?: { ym: string }[] | null };
 const monthLastDay = (ym: string) => {
   const [y, m] = ym.split("-").map(Number);
@@ -69,7 +82,7 @@ export function payrollRates(people: Person[] | null | undefined, rateOn: (perso
   for (const p of people ?? []) for (const m of p.pj_invoice_months ?? []) pjPaid.add(`${p.id}|${m.ym}`);
   return (id: string, date: string, isPj: boolean): number | null => {
     if (isPj) return pjPaid.has(`${id}|${date.slice(0, 7)}`) ? 0 : null;
-    const ym = date.slice(0, 7);
+    const ym = laborYm(date);
     const v = exact.get(`${id}|${ym}`);
     if (v != null) return v;
     if (ym < PAYROLL_FROM) return null;

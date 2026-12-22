@@ -3,8 +3,21 @@ import type { CcItem, PurchaseCategory } from "./purchases";
 export const normalizePurchaseText = (text: string) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/\s+/g, " ").trim();
 export type ExclusionRule = { id?: string; match_type: "code" | "prefix"; value: string; reason: string; active: boolean };
 export type CcRedirect = { id?: string; source_cc: string; target_cc: string; active: boolean };
-export type AssetDecision = { item_key: string; is_asset: boolean; mode: "pending" | "integral" | "installments"; months: number; monthly_amount: number | null; category: string; decided_amount: number; target_client_id?: string | null; target_work_id?: string | null };
+export type AssetDecision = { item_key: string; is_asset: boolean; mode: "pending" | "integral" | "installments"; months: number; monthly_amount: number | null; category: string; decided_amount: number; target_client_id?: string | null; target_work_id?: string | null; segments?: PlanSegment[] | null };
+/** Trecho de um parcelamento com destino próprio (0362, ex.: Kombi). months nulo = até acabar o saldo.
+ * Sem target, a parcela segue o destino da decisão/centro de custo (rateio pelas horas do mês). */
+export type PlanSegment = { start: string; months?: number | null; monthly: number; target_work_id?: string | null; target_client_id?: string | null };
 export type PurchaseItemState = { key: string; index: number; status: "excluded" | "pending" | "launched"; reason: string | null; asset: boolean; category: string | null; excluded: number; pending: number; launched: number; scheduled?: number; parts_launched?: number; parts_total?: number; next_month?: string | null };
+
+/** Benefícios do pessoal lançados no ADM (CCs 2000…): de out/2026 em diante vão para todos os serviços, rateados pelas
+ * horas trabalhadas no mês (pedido do usuário, 22/12/2026). Lançados direto no CC de um cliente, ficam nele. */
+export const HOURS_SPLIT_BENEFITS: Record<string, string> = {
+  RH00026: "Assistência médica", RH00064: "Benefício saúde e bem-estar", RH00029: "Seguro de vida dos funcionários",
+  RH00013: "Exames dos funcionários", SA00030: "Treinamentos, cursos e exames", RH00023: "Serviços de segurança e medicina do trabalho",
+};
+export function hoursSplitBenefit(code: string, ccCode: string, ym: string, from: string): string | null {
+  return ym >= from && ccCode.startsWith("2000") ? HOURS_SPLIT_BENEFITS[normalizePurchaseText(code)] ?? null : null;
+}
 
 export const DEFAULT_EXCLUSION_RULES: ExclusionRule[] = [
   { match_type: "prefix", value: "VC", reason: "Incluso no km rodado", active: true },
@@ -119,6 +132,26 @@ export function splitInstallmentsDue<T extends { month: string; amount: number }
   const due = plan.map((p, i) => ({ ...p, n: i + 1 })).filter((p) => p.month <= current);
   const future = plan.filter((p) => p.month > current);
   return { due, scheduled: future.reduce((a, p) => a + Math.round(p.amount * 100), 0) / 100, next: future[0]?.month ?? null };
+}
+
+/** Parcelas por trechos: cada trecho tem início, valor mensal e destino; o último trecho sem "months" vai até o saldo.
+ * Meses entre trechos ficam sem parcela. A soma fecha exatamente no total. */
+export function segmentPlan(total: number, segments: PlanSegment[]): { month: string; amount: number; target_work_id: string | null; target_client_id: string | null }[] {
+  let left = Math.round(total * 100);
+  const out: { month: string; amount: number; target_work_id: string | null; target_client_id: string | null }[] = [];
+  for (const [si, seg] of segments.entries()) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(seg.start) || !(seg.monthly > 0)) throw new Error("Trecho de parcelas inválido");
+    const [y = 0, m = 1] = seg.start.split("-").map(Number);
+    const monthly = Math.round(seg.monthly * 100);
+    const last = si === segments.length - 1;
+    for (let i = 0; left > 0 && (seg.months == null ? i < 120 : i < seg.months); i++) {
+      const cents = Math.min(monthly, left);
+      out.push({ month: new Date(Date.UTC(y, m - 1 + i, 1)).toISOString().slice(0, 7), amount: cents / 100, target_work_id: seg.target_work_id ?? null, target_client_id: seg.target_client_id ?? null });
+      left -= cents;
+    }
+    if (last && left > 0 && out.length) { const o = out[out.length - 1]!; o.amount = Math.round(o.amount * 100 + left) / 100; left = 0; }
+  }
+  return out;
 }
 
 export function installmentPlan(total: number, startMonth: string, months = 12, monthlyAmount?: number | null): { month: string; amount: number }[] {
