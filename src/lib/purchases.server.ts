@@ -1,3 +1,4 @@
+import { PAYROLL_FROM } from "./payroll-cost";
 import * as XLSX from "xlsx";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -52,13 +53,15 @@ async function monthHours(ym: string) {
 }
 
 async function loadRefs() {
-  const [c, w, rules, redirects, saldoIn] = await Promise.all([
+  const [c, w, rules, redirects, saldoIn, pjCodes] = await Promise.all([
     supabaseAdmin.from("clients").select("id, name, cc_prefix, cc_alt_prefixes"),
     supabaseAdmin.from("works").select("id, client_id, cc_suffix, is_stock"),
     supabaseAdmin.from("purchase_exclusion_rules").select("*"),
     supabaseAdmin.from("purchase_cc_redirects").select("*"),
     // Serviços que guardam entrada de saldo do cliente (MARS, chaves SC:): fora do rateio.
     supabaseAdmin.from("mars_sync_items").select("work_id").like("key", "SC:%").not("work_id", "is", null),
+    // PJ pela nota (0361): código do relatório → serviço ou reembolso do PJ.
+    supabaseAdmin.from("pj_purchase_codes" as never).select("code, kind"),
   ]);
   const noSplit = new Set((saldoIn.data ?? []).map((x) => x.work_id as string));
   if (c.error) throw c.error;
@@ -69,7 +72,8 @@ async function loadRefs() {
   const works: PWork[] = (w.data ?? []).flatMap((x) => x.client_id ? [{ id: x.id, client_id: x.client_id, suffix: x.cc_suffix, stock: !!(x as { is_stock?: boolean }).is_stock, noSplit: noSplit.has(x.id) }] : []);
   const industryClients = new Set((c.data ?? []).filter((x) => isIndustryClient(x.name)).map((x) => x.id));
   const industryWorkIds = new Set(works.filter((x) => industryClients.has(x.client_id)).map((x) => x.id));
-  return { clients, works, clientNames: new Map((c.data ?? []).map((x) => [x.id, x.name])), industryWorkIds, rules: rules.data as ExclusionRule[], redirects: redirects.data };
+  return { clients, works, clientNames: new Map((c.data ?? []).map((x) => [x.id, x.name])), industryWorkIds, rules: rules.data as ExclusionRule[], redirects: redirects.data,
+    pjCodes: new Map(((pjCodes.data ?? []) as { code: string; kind: string }[]).map((x) => [x.code.trim().toUpperCase(), x.kind] as const)) };
 }
 
 /** Almoxarifado do cliente: serviço fictício (is_stock, inativo, fora da aba Serviços) que recebe as compras
@@ -183,7 +187,10 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
     const controlled = asset || !!decision || needsDecision;
     const targetWork = decision?.target_work_id ?? direction.work_id;
     const targetClient = targetWork ? r.works.find((w) => w.id === targetWork)?.client_id : decision?.target_client_id ?? direction.client_id ?? r.clients.find((c) => c.prefix === cc.slice(0, 4))?.id;
-    const reason = clientPurchaseExclusionReason(item.code, targetClient ? r.clientNames.get(targetClient) ?? "" : "") ?? (asset || decision ? null : exclusionReason(item.code, r.rules));
+    // PJ pela nota (0361): de out/2026 em diante a nota do PJ (serviço e reembolso) entra nas obras pelo centro de custo;
+    // a escala dele deixa de cobrar hora × valor hora no mês com nota (results-engine). Antes disso, regras de sempre.
+    const pjKind = line.ref_month >= PAYROLL_FROM ? r.pjCodes.get(item.code.trim().toUpperCase()) : undefined;
+    const reason = pjKind ? null : clientPurchaseExclusionReason(item.code, targetClient ? r.clientNames.get(targetClient) ?? "" : "") ?? (asset || decision ? null : exclusionReason(item.code, r.rules));
     const state: PurchaseItemState = { key, index, asset, status: "launched", reason: null, category: decision?.category ?? (asset ? assetCategory(item) : null), excluded: 0, pending: 0, launched: 0 };
     if (reason) { Object.assign(state, { status: "excluded", reason, excluded: item.amount }); }
     else if (needsDecision || decision?.mode === "pending") {
@@ -202,7 +209,7 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
         if (!resolved.allocation.parts.length) { pendingReason = resolved.allocation.reason; break; }
         const portion: CcItem = { ...item, amount: part.amount, date: controlled ? null : item.date ?? null };
         const rows = purchaseItemEntries([portion], part.amount, resolved.allocation, resolved.hours, r.industryWorkIds, monthRange(part.month).from);
-        planned.push(...rows.map((row) => ({ ...row, category: decision ? (decision.category === "transporte" ? "terceiros" : decision.category === "mo" ? "mao_obra" : decision.category) as typeof row.category : row.category, description: plan.length > 1 ? `${row.description} · Parcela ${partIndex + 1}/${plan.length}` : row.description, purchase_item_key: key, competence_month: part.month })));
+        planned.push(...rows.map((row) => ({ ...row, category: decision ? (decision.category === "transporte" ? "terceiros" : decision.category === "mo" ? "mao_obra" : decision.category) as typeof row.category : pjKind === "servico" ? "mao_obra" as typeof row.category : row.category, description: plan.length > 1 ? `${row.description} · Parcela ${partIndex + 1}/${plan.length}` : row.description, purchase_item_key: key, competence_month: part.month })));
       }
       if (pendingReason || (!planned.length && split.due.length)) Object.assign(state, { status: "pending", reason: pendingReason ?? "Sem destino", pending: item.amount });
       else {

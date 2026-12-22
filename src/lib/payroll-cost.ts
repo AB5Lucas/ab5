@@ -14,14 +14,14 @@
 export type PayrollHourlyRow = { ym: string; hourly_cost: number | string | null };
 
 /** Colunas para embutir no select de collaborators (PostgREST). */
-export const PAYROLL_HOURLY_EMBED = "payroll_hourly(ym, hourly_cost)" as const;
+export const PAYROLL_HOURLY_EMBED = "payroll_hourly(ym, hourly_cost), pj_invoice_months(ym)" as const;
 
 /** A partir deste mês a MO dos serviços usa a folha (real ou provisória pela folha); antes, valor hora × 2,6. */
 export const PAYROLL_FROM = "2026-10";
 /** Parte da folha (salário, 13º, férias, INSS, FGTS) no 2,6 da planilha Custo MDO: 2,20 × o valor hora. */
 export const FOLHA_FACTOR = 2.2;
 
-type Person = { id: string; payroll_hourly?: PayrollHourlyRow[] | null };
+type Person = { id: string; payroll_hourly?: PayrollHourlyRow[] | null; pj_invoice_months?: { ym: string }[] | null };
 const monthLastDay = (ym: string) => {
   const [y, m] = ym.split("-").map(Number);
   return new Date(Date.UTC(y!, m!, 0)).toISOString().slice(0, 10);
@@ -63,8 +63,12 @@ export function payrollRates(people: Person[] | null | undefined, rateOn: (perso
     return { ym, f: a[Math.floor(a.length / 2)]! };
   }).sort((a, b) => a.ym.localeCompare(b.ym));
   const factorFor = (ym: string) => [...factors].reverse().find((x) => x.ym < ym)?.f ?? factors[0]?.f ?? FOLHA_FACTOR;
+  // PJ pela nota (0361): no mês em que a nota de serviço do PJ está nas compras, ela é a MO dele (lançada nas obras pelo
+  // centro de custo) e a escala não cobra mais nada: custo/h 0. Sem nota, hora × valor hora (regra antiga).
+  const pjPaid = new Set<string>();
+  for (const p of people ?? []) for (const m of p.pj_invoice_months ?? []) pjPaid.add(`${p.id}|${m.ym}`);
   return (id: string, date: string, isPj: boolean): number | null => {
-    if (isPj) return null;
+    if (isPj) return pjPaid.has(`${id}|${date.slice(0, 7)}`) ? 0 : null;
     const ym = date.slice(0, 7);
     const v = exact.get(`${id}|${ym}`);
     if (v != null) return v;

@@ -156,6 +156,9 @@ describe("folha real (custo real/h importado, 0357)", () => {
     // PJ: sem encargos e fora da MO de CLT
     const pj = calc({ ...raw, people: [{ id: "p", salary: 10, contract_type: "pj", payroll_hourly: [{ ym: "2026-10", hourly_cost: 21.5 }] }] });
     expect(pj?.tot.labor).toBe(80);
+    // PJ com nota de serviço do mês nas compras (0361): a nota é a MO dele; a escala não cobra
+    expect(calc({ ...raw, people: [{ id: "p", salary: 10, contract_type: "pj", pj_invoice_months: [{ ym: "2026-10" }] }] })?.tot.labor).toBe(0);
+    expect(calc({ ...raw, people: [{ id: "p", salary: 10, contract_type: "pj", pj_invoice_months: [{ ym: "2026-09" }] }] })?.tot.labor).toBe(80);
     expect(pj?.rows[0]?.laborClt).toBe(0);
   });
 });
