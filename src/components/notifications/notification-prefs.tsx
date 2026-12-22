@@ -58,7 +58,7 @@ export function NotificationPrefsForm() {
       const { error: e } = await supabase.from("notification_prefs").upsert({
         user_id: uid!, ...next, whatsapp_phone: next.whatsapp_phone?.trim() || null, updated_at: new Date().toISOString(),
       });
-      if (e) throw new Error(e.message.includes("notification_prefs_one_channel") ? "Ligue pelo menos um canal além do aplicativo" : e.message);
+      if (e) throw new Error(e.message);
     },
     onSuccess: () => { toast.success("Preferências salvas"); qc.invalidateQueries({ queryKey: ["notification-prefs"] }); },
     onError: (e: Error) => toast.error(e.message),
@@ -93,7 +93,7 @@ export function NotificationPrefsForm() {
       <div className="panel space-y-3 p-4">
         <div>
           <h2 className="font-display text-lg">Canais</h2>
-          <p className="text-sm text-muted-foreground">Você só recebe o que depende de você (SCs para validar, comprar, devolvidas, prazos). Escolha pelo menos um canal além do aplicativo.</p>
+          <p className="text-sm text-muted-foreground">Você só recebe o que depende de você (SCs para validar, comprar, devolvidas, prazos). O aviso no aplicativo é sempre enviado; Push e WhatsApp são opcionais.</p>
         </div>
         <ChannelRow icon={BellRing} title="No aplicativo (sino)" desc="Sempre ligado." checked disabled locked />
         <ChannelRow icon={Smartphone} title="Push (navegador/celular)" desc="Aviso do sistema mesmo com o AB5 Hub fechado." checked={v.push_enabled} onChange={(c) => set("push_enabled", c)} extra={

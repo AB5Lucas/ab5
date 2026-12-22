@@ -26,11 +26,18 @@ export async function currentPushSubscription(): Promise<PushSubscription | null
 /** Pede permissão, inscreve e grava. Devolve mensagem de erro em português ou null. */
 export async function subscribePush(vapidPublicKey: string): Promise<string | null> {
   if (!pushSupported()) return "Este navegador não aceita notificações push (no iPhone, instale o site na tela de início).";
-  const perm = await Notification.requestPermission();
-  if (perm !== "granted") return "Permissão de notificação negada no navegador.";
-  const reg = await registration();
-  await navigator.serviceWorker.ready;
-  const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidPublicKey) }));
+  // Já liberado nas permissões do site: não pede de novo (alguns navegadores respondem "default" ao pedido repetido).
+  const perm = Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+  if (perm === "denied") return "O navegador está bloqueando as notificações deste site. Libere em Permissões do site (cadeado ao lado do endereço) e recarregue a página (F5).";
+  if (perm !== "granted") return "O navegador não mostrou o pedido de permissão. Se as notificações já estão liberadas no cadeado ao lado do endereço, recarregue a página (F5) e tente de novo.";
+  let sub: PushSubscription;
+  try {
+    const reg = await registration();
+    await navigator.serviceWorker.ready;
+    sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidPublicKey) }));
+  } catch (e) {
+    return `O navegador não conseguiu ativar o push: ${(e as Error).message || "erro desconhecido"}. Recarregue a página (F5) e tente de novo.`;
+  }
   const j = sub.toJSON();
   const p256dh = j.keys?.["p256dh"], auth = j.keys?.["auth"];
   if (!j.endpoint || !p256dh || !auth) return "Inscrição inválida.";
