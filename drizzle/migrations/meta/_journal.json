@@ -2416,6 +2416,13 @@
       "when": 1797882394315,
       "tag": "0344_atestados_renomeados_21_12",
       "breakpoints": true
+    },
+    {
+      "idx": 345,
+      "version": "7",
+      "when": 1797936101648,
+      "tag": "0345_security_allocations_cliente_scope",
+      "breakpoints": true
     }
   ]
 }
