@@ -2486,6 +2486,13 @@
       "when": 1797962193111,
       "tag": "0354_compras_cronograma_cor_evento",
       "breakpoints": true
+    },
+    {
+      "idx": 355,
+      "version": "7",
+      "when": 1797963028878,
+      "tag": "0355_compras_cronograma_so_comprador_categoria",
+      "breakpoints": true
     }
   ]
 }

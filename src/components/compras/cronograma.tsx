@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Bell, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Copy, CopyPlus, Plus, Trash2, X } from "lucide-react";
+import { Bell, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Copy, CopyPlus, Filter, Plus, Trash2, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
-import { useAccess } from "@/hooks/use-access";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,11 +24,11 @@ type Participant = { user_id: string; required: boolean };
 type Reminder = { days: number; time: string };
 type EventRow = {
   id: string; month: string; kind: ScheduleKind; label: string; dates: string[]; due: string | null; note: string | null; guidance: string | null;
-  participants: Participant[]; reminders: Reminder[]; reminders_sent: string[]; color: string | null; reminded_at: string | null; auto: boolean; moved_from: string[] | null;
+  participants: Participant[]; reminders: Reminder[]; reminders_sent: string[]; color: string | null; category: string | null; reminded_at: string | null; auto: boolean; moved_from: string[] | null;
 };
 type EventForm = {
   id?: string | undefined; month: string; kind: ScheduleKind; label: string; dates: string[]; guidance: string; participants: Participant[];
-  reminders: { days: string; time: string }[]; sent: string[]; color: string | null; auto: boolean; moved_from: string[] | null; note: string | null;
+  reminders: { days: string; time: string }[]; sent: string[]; color: string | null; category: string; auto: boolean; moved_from: string[] | null; note: string | null;
 };
 
 const KIND_CLASS: Record<ScheduleKind, string> = {
@@ -52,6 +53,13 @@ const COLORS: { key: string; label: string; chip: string; dot: string }[] = [
   { key: "cinza", label: "Cinza", chip: "bg-zinc-500/20 text-zinc-700 dark:text-zinc-300", dot: "bg-zinc-500" },
 ];
 const chipClass = (kind: ScheduleKind, color: string | null | undefined) => COLORS.find((c) => c.key === color)?.chip ?? KIND_CLASS[kind] ?? KIND_CLASS.manual;
+/** Categoria do evento (filtro e popup); o padrão vem do tipo gerado pelas regras. */
+const CATEGORIES = [{ v: "inventario", l: "Inventário" }, { v: "envio_sc", l: "Envio de SC" }, { v: "comprar", l: "Comprar" }];
+const NO_CAT = "__sem__";
+const categoryOf = (kind: ScheduleKind): string | null =>
+  kind === "inventario" || kind === "mars" ? "inventario" : REQUEST_KINDS.includes(kind) ? "envio_sc" : kind === "compra" || kind === "mars-compra" ? "comprar" : null;
+const FILTER_KEY = "ab5.cronograma.filtro";
+type ScheduleFilter = { cats: string[] | null; people: string[] | null }; // null = todos
 const REMIND = [
   { v: "0", l: "No dia" }, { v: "1", l: "1 dia antes" }, { v: "2", l: "2 dias antes" },
   { v: "3", l: "3 dias antes" }, { v: "7", l: "1 semana antes" },
@@ -67,9 +75,22 @@ const reminderKey = (days: string | number, time: string, dates: string[]) => `$
  *  abre com data, orientação, participantes e lembrete (enviado pelas notificações do HUB); dá para incluir evento à mão. */
 export function CronogramaPanel() {
   const qc = useQueryClient();
-  const { isAdmin } = useCurrentUser();
-  const { canAccess } = useAccess();
-  const canEdit = isAdmin || canAccess("/compras/comprador");
+  const { user } = useCurrentUser();
+  // Só quem tem a alçada Comprador programa e altera (purchase_schedule_can_edit, o mesmo teste das políticas); os demais só veem.
+  const editor = useQuery({
+    queryKey: ["purchase-schedule-can-edit", user?.id],
+    staleTime: 10 * 60_000,
+    queryFn: async () => !!(await supabase.rpc("purchase_schedule_can_edit" as never)).data,
+  });
+  const canEdit = editor.data === true;
+  // Filtro do calendário (categoria e participante), guardado no navegador.
+  const [filter, setFilterState] = useState<ScheduleFilter>(() => {
+    try { return { cats: null, people: null, ...JSON.parse(localStorage.getItem(FILTER_KEY) ?? "{}") }; } catch { return { cats: null, people: null }; }
+  });
+  const setFilter = (f: ScheduleFilter) => { setFilterState(f); try { localStorage.setItem(FILTER_KEY, JSON.stringify(f)); } catch { /* ignora */ } };
+  const visible = (e: EventRow) =>
+    (!filter.cats || filter.cats.includes(e.category ?? NO_CAT)) &&
+    (!filter.people || (e.participants ?? []).some((p) => filter.people!.includes(p.user_id)) || (filter.people.includes(NO_CAT) && !(e.participants ?? []).length));
   const today = todaySP();
   const [cur, setCur] = useState(() => ({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }));
   const shift = (n: number) => setCur(({ y, m }) => { const t = y * 12 + (m - 1) + n; return { y: Math.floor(t / 12), m: (t % 12) + 1 }; });
@@ -108,10 +129,20 @@ export function CronogramaPanel() {
   }, [cur]);
   const byDay = useMemo(() => {
     const map = new Map<string, EventRow[]>();
-    for (const e of events.data ?? []) for (const d of e.dates) map.set(d, [...(map.get(d) ?? []), e]);
+    for (const e of (events.data ?? []).filter(visible)) for (const d of e.dates) map.set(d, [...(map.get(d) ?? []), e]);
     for (const list of map.values()) list.sort((a, b) => a.dates[0]!.localeCompare(b.dates[0]!) || a.label.localeCompare(b.label));
     return map;
-  }, [events.data]);
+  }, [events.data, filter]); // eslint-disable-line react-hooks/exhaustive-deps
+  const peopleInEvents = useMemo(() => {
+    const ids = new Set((events.data ?? []).flatMap((e) => (e.participants ?? []).map((p) => p.user_id)));
+    return [...ids].map((id) => ({ id, name: userName.get(id) ?? "Usuário" })).sort((a, b) => a.name.localeCompare(b.name));
+  }, [events.data, userName]);
+  const toggle = (list: string[] | null, all: string[], v: string, on: boolean) => {
+    const cur = list ?? all;
+    const next = on ? [...new Set([...cur, v])] : cur.filter((x) => x !== v);
+    return next.length === all.length && all.every((x) => next.includes(x)) ? null : next;
+  };
+  const filtered = !!filter.cats || !!filter.people;
   const excByDay = useMemo(() => expandExceptions(saved.data?.exceptions ?? []), [saved.data]);
 
   /** Refaz a mensagem do WhatsApp do mês a partir dos eventos gravados (datas mudadas e eventos manuais entram). */
@@ -161,7 +192,7 @@ export function CronogramaPanel() {
         const o = prev.get(e.label);
         return {
           month, kind: e.kind, label: e.label, dates: e.dates, due: e.due ?? null, note: e.note ?? null, auto: true,
-          guidance: o?.guidance ?? (REQUEST_KINDS.includes(e.kind) ? DEFAULT_GUIDANCE : null), color: o?.color ?? null,
+          guidance: o?.guidance ?? (REQUEST_KINDS.includes(e.kind) ? DEFAULT_GUIDANCE : null), color: o?.color ?? null, category: o?.category ?? categoryOf(e.kind),
           participants: o?.participants ?? [], reminders: o?.reminders ?? [],
         };
       });
@@ -181,11 +212,11 @@ export function CronogramaPanel() {
   const openEvent = (e: EventRow) => setEv({
     id: e.id, month: e.month, kind: e.kind, label: e.label, dates: e.dates.slice().sort(), guidance: e.guidance ?? "", participants: e.participants ?? [],
     reminders: (e.reminders ?? []).map((r) => ({ days: String(r.days), time: r.time.slice(0, 5) })), sent: e.reminders_sent ?? [], auto: e.auto, moved_from: e.moved_from,
-    note: e.note, color: e.color ?? null,
+    note: e.note, color: e.color ?? null, category: e.category ?? categoryOf(e.kind) ?? "",
   });
   const newEvent = (date?: string) => {
     const d = date ?? (today.slice(0, 7) === curMonth.slice(0, 7) ? today : curMonth);
-    setEv({ month: monthKey(d), kind: "manual", label: "", dates: [d], guidance: "", participants: [], reminders: [{ days: "1", time: "08:00" }], sent: [], auto: false, moved_from: null, note: null, color: null });
+    setEv({ month: monthKey(d), kind: "manual", label: "", dates: [d], guidance: "", participants: [], reminders: [{ days: "1", time: "08:00" }], sent: [], auto: false, moved_from: null, note: null, color: null, category: "" });
   };
   const setDate = (i: number, v: string) => setEv((f) => f && { ...f, dates: f.dates.map((d, j) => (j === i ? v : d)) });
   const saveEvent = useMutation({
@@ -199,7 +230,7 @@ export function CronogramaPanel() {
       const month = f.id ? f.month : monthKey(dates[0]!);
       const row = {
         month, kind: f.kind, label: f.label.trim(), dates, guidance: f.guidance.trim() || null, participants: f.participants,
-        color: f.color,
+        color: f.color, category: f.category || null,
         reminders: [...new Map(f.reminders.map((r) => [`${r.days}|${r.time || "08:00"}`, { days: Number(r.days), time: r.time || "08:00" }])).values()],
         remind_days: null, auto: f.auto,
         moved_from: f.auto && changed ? orig!.moved_from ?? orig!.dates.slice().sort() : f.moved_from,
@@ -235,12 +266,45 @@ export function CronogramaPanel() {
           <Button variant="outline" size="icon" className="h-8 w-8" aria-label="Próximo mês" onClick={() => shift(1)}><ChevronRight className="h-4 w-4" /></Button>
           <Button variant="ghost" size="sm" onClick={() => setCur({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) })}>Hoje</Button>
         </div>
-        {canEdit && <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant={filtered ? "secondary" : "outline"}><Filter className="h-4 w-4" /> Filtrar{filtered ? " (ativo)" : ""}</Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-72 space-y-3">
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium">Categorias</p>
+                {[...CATEGORIES, { v: NO_CAT, l: "Sem categoria" }].map((c) => (
+                  <label key={c.v} className="flex cursor-pointer items-center gap-2 text-sm">
+                    <Checkbox checked={!filter.cats || filter.cats.includes(c.v)}
+                      onCheckedChange={(on) => setFilter({ ...filter, cats: toggle(filter.cats, [...CATEGORIES.map((x) => x.v), NO_CAT], c.v, on === true) })} />
+                    {c.l}
+                  </label>
+                ))}
+              </div>
+              <div className="space-y-1.5">
+                <p className="text-sm font-medium">Participantes</p>
+                <div className="max-h-48 space-y-1.5 overflow-y-auto">
+                  {user && peopleInEvents.some((x) => x.id === user.id) && <button type="button" className="text-xs text-primary underline" onClick={() => setFilter({ ...filter, people: [user.id] })}>Só os meus</button>}
+                  {[...peopleInEvents, { id: NO_CAT, name: "Sem participantes" }].map((u) => (
+                    <label key={u.id} className="flex cursor-pointer items-center gap-2 text-sm">
+                      <Checkbox checked={!filter.people || filter.people.includes(u.id)}
+                        onCheckedChange={(on) => setFilter({ ...filter, people: toggle(filter.people, [...peopleInEvents.map((x) => x.id), NO_CAT], u.id, on === true) })} />
+                      <span className="truncate">{u.name}</span>
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setFilter({ cats: null, people: null })}>Exibir tudo</Button>
+            </PopoverContent>
+          </Popover>
+          {canEdit && <>
           <Button variant="outline" onClick={() => newEvent()}><CalendarPlus className="h-4 w-4" /> Novo evento</Button>
           <Button onClick={openForm}><CalendarClock className="h-4 w-4" /> Programar compras</Button>
-        </div>}
+          </>}
+        </div>
       </div>
-      <p className="text-sm text-muted-foreground">Orientação para as solicitações do mês: nenhuma compra é travada por este cronograma. Clique num evento para mudar a data, escrever a orientação e escolher quem recebe o lembrete{canEdit ? "; clique num dia vazio para incluir um evento" : ""}.</p>
+      <p className="text-sm text-muted-foreground">Orientação para as solicitações do mês: nenhuma compra é travada por este cronograma. {canEdit ? "Clique num evento para mudar a data, escrever a orientação e escolher quem recebe o lembrete; clique num dia vazio para incluir um evento." : "Clique num evento para ver os detalhes. Só os compradores alteram o cronograma."}</p>
 
       <div className="overflow-x-auto rounded-md border">
         <div className="grid min-w-[760px] grid-cols-7">
@@ -337,6 +401,16 @@ export function CronogramaPanel() {
             <div className="space-y-1">
               <Label htmlFor="ev-title">Título</Label>
               <Input id="ev-title" value={ev.label} disabled={!canEdit} placeholder="Ex.: Enviar SC de itens de papelaria" onChange={(e) => setEv({ ...ev, label: e.target.value })} />
+            </div>
+            <div className="space-y-1">
+              <Label>Categoria</Label>
+              <Select value={ev.category || NO_CAT} disabled={!canEdit} onValueChange={(v) => setEv({ ...ev, category: v === NO_CAT ? "" : v })}>
+                <SelectTrigger className="w-56" aria-label="Categoria do evento"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_CAT}>Sem categoria</SelectItem>
+                  {CATEGORIES.map((c) => <SelectItem key={c.v} value={c.v}>{c.l}</SelectItem>)}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1">
               <Label>Cor</Label>
