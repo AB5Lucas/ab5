@@ -173,3 +173,14 @@ describe("ciclo da folha 26–25", () => {
     expect(laborYm("2026-08-27")).toBe("2026-08");
   });
 });
+
+import { cycleHours, payrollRates } from "./payroll-cost";
+describe("hora provisória", () => {
+  it("ajusta o custo lido às horas do ciclo", () => {
+    const hol = ["2026-11-02", "2026-11-20", "2026-12-08", "2026-12-24", "2026-12-25"];
+    const f = payrollRates([{ id: "p", payroll_hourly: [{ ym: "2026-11", hourly_cost: 20 }] }], () => 10);
+    expect(f("p", "2026-12-10", false)).toBe(20);
+    expect(f("p", "2026-12-10", false, hol)).toBeCloseTo(20 * cycleHours("2026-11", hol) / cycleHours("2026-12", hol), 6);
+    expect(f("p", "2026-11-10", false, hol)).toBe(20); // mês lido: valor exato
+  });
+});

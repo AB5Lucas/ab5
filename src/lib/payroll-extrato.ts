@@ -18,7 +18,7 @@
  * VT, prêmios, café da manhã e reembolsos ficam fora: o sistema já os lança à parte. Pró-labore (Diretor) fica fora.
  */
 
-import { standardHours } from "./labor-cost";
+import { cycleHours } from "./payroll-cost";
 
 export type ExtratoRubric = { code: number; name: string; qty: number; value: number };
 export type ExtratoEmployee = {
@@ -201,33 +201,19 @@ export type PayrollTotals = {
 };
 export type PayrollSummary = { ym: string; calc: string; people: PayrollPerson[]; totals: PayrollTotals; checks: { proventos: number; parsed: number } };
 
-/** Dias úteis do ciclo da folha (26 do mês anterior a 25) → horas da jornada do sistema, sem os feriados. */
-export function cycleHours(ym: string, holidays: Iterable<string> = []): number {
-  const hol = new Set(holidays);
-  const [y = 0, m = 1] = ym.split("-").map(Number);
-  let h = 0;
-  for (let t = Date.UTC(y, m - 2, 26); t <= Date.UTC(y, m - 1, 25); t += 86400000) {
-    const d = new Date(t).toISOString().slice(0, 10), dow = new Date(t).getUTCDay();
-    if (dow === 0 || dow === 6 || hol.has(d)) continue;
-    h += standardHours(d);
-  }
-  return h;
-}
-
 /**
  * 13º real (pedido do usuário, 22/12/2026): extrato do 13º do ano na pasta FOPAG/AAAA/13AAAA.
- * Integral (2ª parcela): 13º bruto pago (rubricas de provento, sem troco). Só o adiantamento (1ª parcela, rubrica 13 =
- * metade do 13º com médias): 2 × o adiantamento. O valor do mês = 13º do ano ÷ avos (quantidade da rubrica do 13º),
- * isto é, o proporcional de cada mês trabalhado pelo valor realmente pago. Chave: CPF (só dígitos).
+ * Só vale o integral (2ª parcela): 13º bruto pago (proventos, sem troco) ÷ avos = o proporcional de cada mês trabalhado
+ * pelo valor realmente pago. O adiantamento (1ª parcela) é metade do salário sem as médias de extras, noturno e comissões;
+ * dobrá-lo deixava o custo uns R$ 20 mil/mês abaixo. Até sair o integral vale 1/11 do pagamento. Chave: CPF (só dígitos).
  */
 export function decimoMonthly(ex: Extrato): Map<string, number> {
   const out = new Map<string, number>();
-  const integral = /integral/i.test(ex.calc);
-  if (!integral && !/13/.test(ex.calc)) return out;
+  if (!/13/.test(ex.calc) || !/integral/i.test(ex.calc)) return out;
   for (const e of ex.employees) {
     const main = e.rubrics.find((r) => r.code === 13) ?? e.rubrics.find((r) => /13/.test(r.name) && r.qty > 0 && r.qty <= 12);
     const avos = main && main.qty >= 1 && main.qty <= 12 ? main.qty : 12;
-    const paid = integral ? e.rubrics.filter((r) => !/TROCO/i.test(r.name)).reduce((a, r) => a + r.value, 0) : 2 * (main?.value ?? 0);
+    const paid = e.rubrics.filter((r) => !/TROCO/i.test(r.name)).reduce((a, r) => a + r.value, 0);
     if (paid > 0 && e.cpf) out.set(e.cpf, r2(paid / avos));
   }
   return out;
@@ -349,7 +335,7 @@ export function extratoPath(ym: string): string {
   const [y, m] = ym.split("-");
   return `RH/01 DEPARTAMENTO PESSOAL/01  FOPAG/${y}/${m}${y}/114-Extrato Mensal.pdf`;
 }
-export { PAYROLL_FROM } from "./payroll-cost";
+export { PAYROLL_FROM, cycleHours } from "./payroll-cost";
 
 /** Lê o PDF no navegador (pdfjs) e devolve as linhas de todas as páginas. */
 export async function readExtratoPdf(data: ArrayBuffer | Uint8Array, onPage?: (n: number, total: number) => void): Promise<string[]> {

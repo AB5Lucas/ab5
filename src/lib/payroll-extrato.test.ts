@@ -146,9 +146,9 @@ describe("linha da folha no Financeiro", () => {
 import { decimoMonthly, decimoPaths } from "./payroll-extrato";
 describe("13º real (extrato do 13º)", () => {
   const emp = (cpf: string, rubrics: { code: number; name: string; qty: number; value: number }[]) => ({ code: 1, name: "X", situacao: "", cpf, vinculo: "Celetista", cc: null, cargo: "", salary: 0, proventos: 0, baseInss: 0, fgts: 0, rubrics });
-  it("adiantamento: 2 × rubrica 13 ÷ avos; integral: bruto ÷ avos", () => {
+  it("adiantamento não vale (sem as médias); integral: bruto ÷ avos", () => {
     const ad = decimoMonthly({ calc: "13o Adiantamento", ym: "2026-11", employees: [emp("1", [{ code: 13, name: "13 SALARIO ADIANTADO", qty: 11, value: 1375.37 }, { code: 860, name: "TROCO DO ADIANTAMENTO 13o", qty: 0, value: 0.63 }])], company: {} as never });
-    expect(ad.get("1")).toBeCloseTo(250.07, 2);
+    expect(ad.size).toBe(0);
     const it = decimoMonthly({ calc: "13o Integral", ym: "2026-12", employees: [emp("2", [{ code: 12, name: "13o SALARIO INTEGRAL", qty: 12, value: 3600 }])], company: {} as never });
     expect(it.get("2")).toBe(300);
     expect(decimoPaths("2026-10").at(-1)).toBe("RH/01 DEPARTAMENTO PESSOAL/01  FOPAG/2026/132026/1 PARCELA/114-Extrato Mensal.pdf");

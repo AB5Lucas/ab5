@@ -11,6 +11,8 @@
  * - sem nenhum extrato lido: valor hora × FOLHA_FACTOR (parte da folha na planilha, 2,20).
  * Antes de PAYROLL_FROM (meses fechados pelo histórico) e PJ seguem a regra antiga.
  */
+import { standardHours } from "./labor-cost";
+
 export type PayrollHourlyRow = { ym: string; hourly_cost: number | string | null };
 
 /** Colunas para embutir no select de collaborators (PostgREST). */
@@ -34,6 +36,19 @@ export function laborYm(date: string): string {
   return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
 }
 
+/** Dias úteis do ciclo da folha (26 do mês anterior a 25) → horas da jornada do sistema, sem os feriados. */
+export function cycleHours(ym: string, holidays: Iterable<string> = []): number {
+  const hol = new Set(holidays);
+  const [y = 0, m = 1] = ym.split("-").map(Number);
+  let h = 0;
+  for (let t = Date.UTC(y, m - 2, 26); t <= Date.UTC(y, m - 1, 25); t += 86400000) {
+    const d = new Date(t).toISOString().slice(0, 10), dow = new Date(t).getUTCDay();
+    if (dow === 0 || dow === 6 || hol.has(d)) continue;
+    h += standardHours(d);
+  }
+  return h;
+}
+
 type Person = { id: string; payroll_hourly?: PayrollHourlyRow[] | null; pj_invoice_months?: { ym: string }[] | null };
 const monthLastDay = (ym: string) => {
   const [y, m] = ym.split("-").map(Number);
@@ -55,6 +70,7 @@ export function payrollHourlyMap(people: Person[] | null | undefined): Map<strin
 /**
  * Custo por hora equivalente do CLT na data: o real do mês (extrato lido) ou o provisório pela folha.
  * null = regra antiga (PJ, mês antes de PAYROLL_FROM ou sem valor hora).
+ * holidays: com os feriados, o provisório é ajustado às horas do ciclo (o salário do mês é o mesmo: ciclo curto, hora mais cara).
  */
 export function payrollRates(people: Person[] | null | undefined, rateOn: (person: any, date: string) => number) {
   const exact = payrollHourlyMap(people);
@@ -75,12 +91,23 @@ export function payrollRates(people: Person[] | null | undefined, rateOn: (perso
     a.sort((x, y) => x - y);
     return { ym, f: a[Math.floor(a.length / 2)]! };
   }).sort((a, b) => a.ym.localeCompare(b.ym));
-  const factorFor = (ym: string) => [...factors].reverse().find((x) => x.ym < ym)?.f ?? factors[0]?.f ?? FOLHA_FACTOR;
+  const factorFor = (ym: string, adj: (from: string) => number) => {
+    const x = [...factors].reverse().find((f) => f.ym < ym) ?? factors[0];
+    return x ? x.f * adj(x.ym) : FOLHA_FACTOR;
+  };
+  const cycles = new WeakMap<string[], Map<string, number>>();
+  const cycleOf = (hol: string[], ym: string) => {
+    const m = cycles.get(hol) ?? new Map<string, number>();
+    cycles.set(hol, m);
+    let h = m.get(ym);
+    if (h === undefined) { h = cycleHours(ym, hol); m.set(ym, h); }
+    return h;
+  };
   // PJ pela nota (0361): no mês em que a nota de serviço do PJ está nas compras, ela é a MO dele (lançada nas obras pelo
   // centro de custo) e a escala não cobra mais nada: custo/h 0. Sem nota, hora × valor hora (regra antiga).
   const pjPaid = new Set<string>();
   for (const p of people ?? []) for (const m of p.pj_invoice_months ?? []) pjPaid.add(`${p.id}|${m.ym}`);
-  return (id: string, date: string, isPj: boolean): number | null => {
+  return (id: string, date: string, isPj: boolean, holidays?: string[]): number | null => {
     if (isPj) return pjPaid.has(`${id}|${date.slice(0, 7)}`) ? 0 : null;
     const ym = laborYm(date);
     const v = exact.get(`${id}|${ym}`);
@@ -88,10 +115,12 @@ export function payrollRates(people: Person[] | null | undefined, rateOn: (perso
     if (ym < PAYROLL_FROM) return null;
     const rate = rateOn(byId.get(id), date);
     if (!(rate > 0)) return null;
-    // Média de até 3 meses lidos: o custo/h varia com os dias úteis do ciclo (mês curto, hora mais cara).
+    const now = holidays?.length ? cycleOf(holidays, ym) : 0;
+    const adj = (from: string) => (now > 0 ? cycleOf(holidays!, from) / now : 1);
+    // Média de até 3 meses lidos, cada um ajustado às horas do ciclo da data.
     const past = (hist.get(id) ?? []).filter((h) => h.ym < ym).slice(-3)
-      .map((h) => { const then = rateOn(byId.get(id), monthLastDay(h.ym)); return then > 0 ? h.v / then : 0; }).filter((x) => x > 0);
+      .map((h) => { const then = rateOn(byId.get(id), monthLastDay(h.ym)); return then > 0 ? (h.v / then) * adj(h.ym) : 0; }).filter((x) => x > 0);
     if (past.length) return rate * (past.reduce((a, b) => a + b, 0) / past.length);
-    return rate * factorFor(ym);
+    return rate * factorFor(ym, adj);
   };
 }

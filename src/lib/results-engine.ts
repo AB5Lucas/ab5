@@ -582,7 +582,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const enc = (id: string) => (pj.has(id) ? 1 : ENCARGOS);
     // Custo por hora equivalente pela folha (payroll-cost.ts): o real do extrato lido ou, sem extrato ainda, o
     // provisório só de folha e encargos (refeição, EPI, transporte e VT já entram pelo valor exato). Sem o × 2,6.
-    const realHourly = (id: string, date: string) => payRate(id, date, pj.has(id));
+    const realHourly = (id: string, date: string) => payRate(id, date, pj.has(id), opts.holidays as string[] | undefined);
     // Horas vêm do RDO de qualquer serviço do cliente (um RDO pode cobrir a equipe toda)
     const ctx = clientContext(raw);
     const rdoKey = ctx?.rdoKey ?? rdoByPersonDay([...(raw.sibRdo ?? []), ...raw.rdoWf]);
