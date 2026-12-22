@@ -2570,6 +2570,13 @@
       "when": 1797982962428,
       "tag": "0366_compras_sincronizacao_propria",
       "breakpoints": true
+    },
+    {
+      "idx": 367,
+      "version": "7",
+      "when": 1797983711291,
+      "tag": "0367_permissao_por_lista",
+      "breakpoints": true
     }
   ]
 }
