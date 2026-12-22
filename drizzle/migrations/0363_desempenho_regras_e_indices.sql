@@ -1,0 +1,67 @@
+-- Desempenho (22/12): regras de leitura calculavam a permissão do usuário em cada linha da tabela.
+-- "( SELECT função() )" calcula uma vez por consulta. Quem vê o quê não muda.
+ALTER POLICY access_group_pages_select ON public.access_group_pages USING ((( SELECT is_admin()) OR (group_id = ( SELECT up.access_group_id FROM users_profiles up WHERE (up.id = ( SELECT auth.uid()))))));
+ALTER POLICY access_group_pages_write ON public.access_group_pages USING (( SELECT has_role(auth.uid(), 'admin'::app_role)));
+ALTER POLICY access_groups_select ON public.access_groups USING ((( SELECT is_admin()) OR (id = ( SELECT up.access_group_id FROM users_profiles up WHERE (up.id = ( SELECT auth.uid()))))));
+ALTER POLICY access_groups_write ON public.access_groups USING (( SELECT has_role(auth.uid(), 'admin'::app_role)));
+ALTER POLICY alm_access_read ON public.alm_access USING (((user_id = ( SELECT auth.uid())) OR ( SELECT alm_is_manager())));
+ALTER POLICY alm_item_categories_read ON public.alm_item_categories USING (( SELECT is_active_user()));
+ALTER POLICY alm_items_read ON public.alm_items USING (( SELECT is_active_user()));
+ALTER POLICY alm_locations_read ON public.alm_locations USING (( SELECT alm_stock_reader()));
+ALTER POLICY alm_losses_read ON public.alm_losses USING (( SELECT alm_stock_reader()));
+ALTER POLICY alm_maintenance_read ON public.alm_maintenance USING (( SELECT alm_stock_reader()));
+ALTER POLICY alm_movements_read ON public.alm_movements USING (( SELECT alm_stock_reader()));
+ALTER POLICY alm_stock_read ON public.alm_stock USING (( SELECT alm_stock_reader()));
+ALTER POLICY alm_toolbox_items_read ON public.alm_toolbox_items USING (( SELECT alm_stock_reader()));
+ALTER POLICY alm_toolboxes_read ON public.alm_toolboxes USING (( SELECT alm_stock_reader()));
+ALTER POLICY alm_wh_read ON public.alm_warehouses USING (( SELECT is_active_user()));
+ALTER POLICY candidate_function_map_read ON public.candidate_function_map USING (( SELECT can_access_page('/demandas/contratacoes'::text)));
+ALTER POLICY candidate_sync_files_read ON public.candidate_sync_files USING (( SELECT can_access_page('/demandas/contratacoes'::text)));
+ALTER POLICY candidate_sync_runs_read ON public.candidate_sync_runs USING (( SELECT can_access_page('/demandas/contratacoes'::text)));
+ALTER POLICY candidates_all ON public.candidates USING ((( SELECT is_active_user()) AND ( SELECT can_access_page('/demandas/contratacoes'::text))));
+ALTER POLICY cid_codes_read ON public.cid_codes USING ((( SELECT is_active_user()) AND (NOT ( SELECT is_cliente()))));
+ALTER POLICY ctd_read ON public.client_team_demands USING (( SELECT is_active_user()));
+ALTER POLICY ctd_write ON public.client_team_demands USING (( SELECT can_write()));
+ALTER POLICY ccnv_read ON public.collaborator_client_no_vt USING (( SELECT is_active_user()));
+ALTER POLICY ccnv_write ON public.collaborator_client_no_vt USING (( SELECT can_write()));
+ALTER POLICY epi_consents_read ON public.epi_consents USING (( SELECT epi_can_operate()));
+ALTER POLICY epi_deliveries_read ON public.epi_deliveries USING (( SELECT epi_can_operate()));
+ALTER POLICY epi_delivery_items_read ON public.epi_delivery_items USING (( SELECT epi_can_operate()));
+ALTER POLICY epi_events_read ON public.epi_events USING (( SELECT epi_can_operate()));
+ALTER POLICY finance_backfill_select ON public.finance_backfill USING (( SELECT has_role(auth.uid(), 'admin'::app_role)));
+ALTER POLICY finance_history_select ON public.finance_history USING ((( SELECT has_role(auth.uid(), 'admin'::app_role)) OR ( SELECT has_role(auth.uid(), 'coordenador'::app_role))));
+ALTER POLICY fleet_budget_cache_select ON public.fleet_budget_cache USING (( SELECT can_access_page('/frota/custos'::text)));
+ALTER POLICY medical_sync_files_read ON public.medical_leave_sync_files USING (( SELECT can_access_page('/ausencias'::text)));
+ALTER POLICY medical_leave_sync_runs_read ON public.medical_leave_sync_runs USING (( SELECT can_access_page('/ausencias'::text)));
+ALTER POLICY notification_settings_sel ON public.notification_settings USING (( SELECT is_active_user()));
+ALTER POLICY notifications_sel ON public.notifications USING ((user_id = ( SELECT auth.uid())));
+ALTER POLICY payroll_months_select ON public.payroll_months USING (( SELECT has_role(auth.uid(), 'admin'::app_role)));
+ALTER POLICY payroll_people_select ON public.payroll_people USING (( SELECT has_role(auth.uid(), 'admin'::app_role)));
+ALTER POLICY pj_purchase_codes_admin ON public.pj_purchase_codes USING (( SELECT has_role(auth.uid(), 'admin'::app_role)));
+ALTER POLICY "Individual prize hours access" ON public.prize_hours USING (( SELECT can_manage_prize_hours()));
+ALTER POLICY purchase_alcadas_select ON public.purchase_alcadas USING ((( SELECT is_active_user()) AND ((user_id = ( SELECT auth.uid())) OR ( SELECT is_admin()) OR ( SELECT can_access_page('/compras/aprovacao-compra'::text)) OR ( SELECT can_access_page('/compras/comprador'::text)))));
+ALTER POLICY purchase_schedule_events_read ON public.purchase_schedule_events USING (( SELECT is_active_user()));
+ALTER POLICY purchase_schedule_responses_select ON public.purchase_schedule_responses USING ((( SELECT is_active_user()) AND ((user_id = ( SELECT auth.uid())) OR ( SELECT purchase_schedule_can_edit()))));
+ALTER POLICY purchase_schedules_read ON public.purchase_schedules USING (( SELECT is_active_user()));
+ALTER POLICY purchase_sync_files_select ON public.purchase_sync_files USING (( SELECT can_access_page('/obras/compras'::text)));
+ALTER POLICY timesheet_mirror_days_select ON public.timesheet_mirror_days USING (( SELECT can_access_page('/relatorios/comparativo'::text)));
+ALTER POLICY timesheet_mirror_days_write ON public.timesheet_mirror_days USING (( SELECT can_access_page('/relatorios/comparativo'::text)));
+ALTER POLICY timesheet_mirrors_select ON public.timesheet_mirrors USING (( SELECT can_access_page('/relatorios/comparativo'::text)));
+ALTER POLICY timesheet_mirrors_write ON public.timesheet_mirrors USING (( SELECT can_access_page('/relatorios/comparativo'::text)));
+ALTER POLICY totvs_order_seen_select ON public.totvs_order_seen USING (( SELECT is_active_user()));
+ALTER POLICY totvs_sc_rows_select ON public.totvs_sc_rows USING (( SELECT is_active_user()));
+ALTER POLICY totvs_sync_state_select ON public.totvs_sync_state USING (( SELECT is_active_user()));
+-- Regras que dependem da linha (cliente/RDO): a parte igual para todas as linhas (a mesma de dentro de
+-- can_access_client e can_access_work) é conferida antes, uma vez; só quem não passa nela confere linha a linha.
+ALTER POLICY tp_select ON public.transport_passengers USING ((( SELECT NOT is_cliente() AND can_access_page('/programacao/servicos'::text)) AND (( SELECT has_role(auth.uid(), 'admin'::app_role) OR has_role(auth.uid(), 'programmer'::app_role)) OR can_access_client(client_id))));
+ALTER POLICY rdo_media_sel ON public.rdo_media USING ((( SELECT can_write()) OR can_access_rdo(rdo_id) OR ( SELECT has_role(auth.uid(), 'viewer'::app_role))));
+ALTER POLICY rdo_signatures_sel ON public.rdo_signatures USING ((( SELECT can_write()) OR can_access_rdo(rdo_id) OR ( SELECT has_role(auth.uid(), 'viewer'::app_role))));
+ALTER POLICY rdo_scaffolds_sel ON public.rdo_scaffolds USING ((( SELECT can_write()) OR can_access_rdo(rdo_id) OR ( SELECT has_role(auth.uid(), 'viewer'::app_role))));
+ALTER POLICY rdo_services_sel ON public.rdo_services USING ((( SELECT can_write()) OR can_access_rdo(rdo_id) OR ( SELECT has_role(auth.uid(), 'viewer'::app_role))));
+-- Índices das colunas filtradas nas telas (estas tabelas eram lidas inteiras em cada consulta).
+CREATE INDEX IF NOT EXISTS work_entries_work_id_idx ON public.work_entries (work_id);
+CREATE INDEX IF NOT EXISTS daily_allocations_collaborator_idx ON public.daily_allocations (collaborator_id);
+CREATE INDEX IF NOT EXISTS rdo_workforce_collaborator_idx ON public.rdo_workforce (collaborator_id);
+CREATE INDEX IF NOT EXISTS rdo_media_rdo_id_idx ON public.rdo_media (rdo_id);
+CREATE INDEX IF NOT EXISTS transport_passengers_client_date_idx ON public.transport_passengers (client_id, schedule_date);
+CREATE INDEX IF NOT EXISTS transport_passengers_vehicle_schedule_idx ON public.transport_passengers (vehicle_schedule_id);
