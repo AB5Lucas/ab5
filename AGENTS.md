@@ -458,3 +458,11 @@
   - Ciclo 26–25: o custo real/h de um dia vem da folha do ciclo dele (`laborYm`: dia 26 em diante → folha do mês seguinte, desde 26/09/26). Os meses do Fechamento seguem no calendário: mudar o agrupamento exige mudar o período lido em todas as telas (fica para depois).
   - PJ sem código ainda: `pj_purchase_codes` com code '*' + `desc_match` reconhece pelo nome na descrição (SA/SP) e manda para `target_client_id` (Cristiano Binati e Julio Cesar → MARS MM).
   - ADM: o sistema não aplica taxa de ADM; os custos do ADM e do comercial ficam no cliente ADM/COMERCIAL.
+- Desempenho (22/12/2026):
+  - Regras de leitura (migração 0363): funções de permissão dentro de `( SELECT … )`, calculadas uma vez por consulta. Política nova deve seguir o mesmo formato; nunca `has_role(...)`/`can_…()` solto quando não depende da linha.
+  - Leitura em lote (migração 0365, `lib/bulk-rpc.ts`): `finance_active_works`, `finance_shared_rows`, `finance_rows` (Financeiro/Resultados) e `closing_rows` (Fechamento, Remuneração, Prêmio Motorista) devolvem tudo numa ida, com as permissões de quem está logado. A leitura por tabela continua como reserva (`financeRowsByTable`, `loadResultSharedByTable`, `closingByTable`). Mudou coluna ou filtro num lado: mudar nos dois.
+  - Motor (`results-engine.ts`): índices comuns via `once(lista)` e horas/ausência por escalação em `byAlloc`. São só leitura: não alterar as listas nem os índices depois de lidos.
+  - `lib/fast-locale.ts` (importado no router) reaproveita os formatadores de `toLocaleString`; o texto é o mesmo.
+  - Listas longas: em quadro de dashboard, `useGrow` (cresce ao rolar); em tabela de página, `<ProgressiveRows>` (completa sozinha em blocos). Não colocar animação por linha em listas sem limite.
+  - Cálculo pesado no navegador: em pedaços de ~12 ms com pausa (`buildAggregateAsync`, `use-dashboard-budget`), nunca num `useMemo` só.
+  - Migração 0367 (passageiros e anexos do RDO por lista de clientes/RDOs da pessoa): só vale depois de aplicada; conferir em `drizzle.__drizzle_migrations` (created_at 1797983711291).
