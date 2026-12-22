@@ -5,6 +5,7 @@ import { CalendarClock } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ScHeaderDialog, todayISO } from "@/components/compras/sc-shared";
 
 /** Respostas da faixa do Cronograma (mig 0356), com o texto que aparece no evento. */
@@ -34,29 +35,45 @@ function wording(e: TodayEvent, today: string) {
   return { title: `Hoje: ${e.label}${part}.`, question: "", options: [{ v: "ciente", l: "Ciente ✅" }] };
 }
 
+type Row = { e: TodayEvent; day: string; r?: ScheduleResponse | undefined };
+
+/** Uma linha por evento (Envio de SC e sem categoria) ou por dia (Inventário e Comprar), até hoje, com a resposta do usuário. */
+function rowsOf(events: TodayEvent[], responses: ScheduleResponse[], today: string): Row[] {
+  const out: Row[] = [];
+  for (const e of events) {
+    const days = [...e.dates].sort().filter((d) => d <= today);
+    if (!days.length) continue;
+    const mine = responses.filter((r) => r.event_id === e.id).sort((a, b) => b.answered_at.localeCompare(a.answered_at));
+    if (e.category === "inventario" || e.category === "comprar") for (const d of days) out.push({ e, day: d, r: mine.find((r) => r.day === d) });
+    else out.push({ e, day: mine[0]?.day ?? (days.includes(today) ? today : days[0]!), r: mine[0] });
+  }
+  return out.sort((a, b) => b.day.localeCompare(a.day) || a.e.label.localeCompare(b.e.label));
+}
+
 /**
  * Faixa de aviso na aba Solicitações: no dia de um evento do Cronograma em que o usuário é participante.
- * Envio de SC pede Sim/Não uma vez por evento (no Sim abre a SC nova e a resposta só vale depois de salvar o cabeçalho);
- * Inventário e Comprar pedem o andamento em cada dia. A resposta aparece no evento para os compradores.
+ * Respondeu, a faixa some (no Sim do Envio de SC, só quando a SC nova é criada: a resposta grava no onCreated).
+ * O botão Eventos lista o histórico para mudar uma resposta. A resposta aparece no evento para os compradores.
  */
-export function CronogramaAviso() {
+export function CronogramaAviso({ history, onHistoryChange }: { history: boolean; onHistoryChange: (o: boolean) => void }) {
   const { user } = useCurrentUser();
   const qc = useQueryClient();
   const today = todayISO();
-  const [changing, setChanging] = useState<Set<string>>(new Set());
-  const [scFor, setScFor] = useState<TodayEvent | null>(null);
+  const [scFor, setScFor] = useState<{ e: TodayEvent; day: string } | null>(null);
+  const setHistory = onHistoryChange;
+  const since = `${addMonths(today, -3)}-01`;
 
   const events = useQuery({
-    queryKey: ["schedule-today", user?.id, today],
+    queryKey: ["schedule-mine", user?.id, since],
     enabled: !!user?.id,
     staleTime: 5 * 60_000,
     queryFn: async () => {
       const { data, error } = await supabase.from("purchase_schedule_events" as never)
         .select("id, kind, label, dates, guidance, category")
-        .contains("dates", [today])
+        .gte("month", since)
         .contains("participants", JSON.stringify([{ user_id: user!.id }]));
       if (error) throw error;
-      return (data ?? []) as unknown as TodayEvent[];
+      return ((data ?? []) as unknown as TodayEvent[]).filter((e) => e.dates.some((d) => d <= today));
     },
   });
   const ids = (events.data ?? []).map((e) => e.id);
@@ -71,12 +88,11 @@ export function CronogramaAviso() {
   });
 
   const answer = useMutation({
-    mutationFn: async ({ e, v, sc }: { e: TodayEvent; v: string; sc?: string }) => {
-      const { error } = await supabase.rpc("purchase_schedule_answer" as never, { _event: e.id, _day: today, _answer: v, _sc: sc ?? null } as never);
+    mutationFn: async ({ e, day, v, sc }: { e: TodayEvent; day: string; v: string; sc?: string }) => {
+      const { error } = await supabase.rpc("purchase_schedule_answer" as never, { _event: e.id, _day: day, _answer: v, _sc: sc ?? null } as never);
       if (error) throw error;
     },
-    onSuccess: (_d, { e }) => {
-      setChanging((s) => { const n = new Set(s); n.delete(e.id); return n; });
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["schedule-today-responses"] });
       qc.invalidateQueries({ queryKey: ["purchase-schedule-responses"] });
       toast.success("Resposta registrada no Cronograma");
@@ -84,38 +100,69 @@ export function CronogramaAviso() {
     onError: (err: Error) => toast.error(err.message),
   });
 
-  if (!events.data?.length) return null;
+  if (!events.data?.length) {
+    return (
+      <Dialog open={history} onOpenChange={setHistory}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Eventos do Cronograma</DialogTitle><DialogDescription>Você não é participante de nenhum evento de compras até hoje.</DialogDescription></DialogHeader>
+        </DialogContent>
+      </Dialog>
+    );
+  }
+  const rows = rowsOf(events.data, responses.data ?? [], today);
+  const pending = responses.isSuccess || !ids.length ? rows.filter((x) => x.day === today && !x.r) : [];
+  const buttons = (x: Row, w: ReturnType<typeof wording>) => w.options.map((o) => (
+    <Button key={o.v} size="sm" variant={x.r?.answer === o.v ? "secondary" : "outline"} disabled={answer.isPending}
+      onClick={() => (o.v === "sim" ? setScFor({ e: x.e, day: x.day }) : answer.mutate({ e: x.e, day: x.day, v: o.v }))}>{o.l}</Button>
+  ));
   return (
-    <div className="space-y-2">
-      {events.data.map((e) => {
-        const w = wording(e, today);
-        const mine = (responses.data ?? []).filter((r) => r.event_id === e.id);
-        const done = e.category === "envio_sc" ? mine.sort((a, b) => b.answered_at.localeCompare(a.answered_at))[0] : mine.find((r) => r.day === today);
-        if (done && !changing.has(e.id)) {
-          return (
-            <div key={e.id} className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-              <CalendarClock className="h-4 w-4 shrink-0" />
-              <span><b className="text-foreground">EVENTO:</b> {w.title} Sua resposta: <b className="text-foreground">{ANSWER_LABEL[done.answer] ?? done.answer}</b>.</span>
-              <Button variant="link" size="sm" className="h-auto p-0" onClick={() => setChanging((s) => new Set(s).add(e.id))}>Alterar</Button>
-            </div>
-          );
-        }
+    <div className={pending.length ? "space-y-2" : "contents"}>
+      {pending.map((x) => {
+        const w = wording(x.e, x.day);
         return (
-          <div key={e.id} role="alert" className="space-y-2 rounded-md border border-amber-500/50 bg-amber-500/10 px-4 py-3">
+          <div key={x.e.id + x.day} role="alert" className="space-y-2 rounded-md border border-amber-500/50 bg-amber-500/10 px-4 py-3">
             <p className="flex items-start gap-2 text-sm"><CalendarClock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" /><span><b>EVENTO:</b> {w.title}{w.question && <> <b>{w.question}</b></>}</span></p>
-            {e.guidance?.trim() && <p className="whitespace-pre-line pl-6 text-xs text-muted-foreground">{e.guidance.trim()}</p>}
-            <div className="flex flex-wrap gap-2 pl-6">
-              {w.options.map((o) => (
-                <Button key={o.v} size="sm" variant="outline" disabled={answer.isPending}
-                  onClick={() => (o.v === "sim" ? setScFor(e) : answer.mutate({ e, v: o.v }))}>{o.l}</Button>
-              ))}
-              {done && <Button size="sm" variant="ghost" onClick={() => setChanging((s) => { const n = new Set(s); n.delete(e.id); return n; })}>Cancelar</Button>}
-            </div>
+            {x.e.guidance?.trim() && <p className="whitespace-pre-line pl-6 text-xs text-muted-foreground">{x.e.guidance.trim()}</p>}
+            <div className="flex flex-wrap gap-2 pl-6">{buttons(x, w)}</div>
           </div>
         );
       })}
+      <Dialog open={history} onOpenChange={setHistory}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Eventos do Cronograma</DialogTitle>
+            <DialogDescription>Os eventos de compras em que você é participante, dos últimos meses. Clique numa opção para mudar a sua resposta.</DialogDescription>
+          </DialogHeader>
+          {rows.length === 0 ? <p className="text-sm text-muted-foreground">Nenhum evento até hoje.</p> : (
+            <ul className="divide-y rounded-md border">
+              {rows.map((x) => {
+                const w = wording(x.e, x.day);
+                return (
+                  <li key={x.e.id + x.day} className="space-y-1.5 px-3 py-2 text-sm">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="font-medium">{x.e.label}</span>
+                      <span className="text-xs text-muted-foreground">{x.day.split("-").reverse().join("/")}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {x.r ? <>Sua resposta: <b className="text-foreground">{ANSWER_LABEL[x.r.answer] ?? x.r.answer}</b> em {new Date(x.r.answered_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</> : "Sem resposta"}
+                      {w.question && <> · {w.question}</>}
+                    </p>
+                    <div className="flex flex-wrap gap-2">{buttons(x, w)}</div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </DialogContent>
+      </Dialog>
       <ScHeaderDialog open={!!scFor} onOpenChange={(o) => !o && setScFor(null)}
-        onCreated={(id) => { if (scFor) answer.mutate({ e: scFor, v: "sim", sc: id }); }} />
+        onCreated={(id) => { if (scFor) answer.mutate({ e: scFor.e, day: scFor.day, v: "sim", sc: id }); setHistory(false); }} />
     </div>
   );
+}
+
+function addMonths(isoDay: string, n: number) {
+  const d = new Date(`${isoDay.slice(0, 7)}-01T12:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return d.toISOString().slice(0, 7);
 }

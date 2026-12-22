@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Ban, Copy, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { Ban, Copy, History, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useAccess } from "@/hooks/use-access";
@@ -32,6 +32,7 @@ function Page() {
   const [status, setStatus] = useState("all");
   const [scope, setScope] = useState<Scope>("todas");
   const [creating, setCreating] = useState(false);
+  const [eventsOpen, setEventsOpen] = useState(false);
   const [removing, setRemoving] = useState<ScRow | null>(null);
   const uid = user?.id ?? "00000000-0000-0000-0000-000000000000";
   const list = useScRequests(`mine-${uid}-${isAdmin}`, (q) => (isAdmin ? q : q.or(`requester_id.eq.${uid},observer_ids.cs.{${uid}}`)));
@@ -112,7 +113,7 @@ function Page() {
   return (
     <div className="space-y-4">
       <PageHeader title="Solicitações" description="Suas solicitações e as que você acompanha em cópia. Enviar manda para o validador (gestor do cliente); depois de validada, vai para o Comprador. Antes da validação você pode puxar de volta pelo lápis (fica bloqueado enquanto o validador está com ela aberta); depois, só se o validador ou o Comprador devolver. O botão de copiar cria uma SC nova igual." />
-      <CronogramaAviso />
+      <CronogramaAviso history={eventsOpen} onHistoryChange={setEventsOpen} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label className="block text-xs">Mostrar</Label>
@@ -138,7 +139,8 @@ function Page() {
           </Select>
         </div>
         <StatusFilter value={status} onChange={setStatus} counts={statusCounts(scoped)} />
-        <Button className="ml-auto" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> Nova</Button>
+        <Button variant="outline" className="ml-auto" onClick={() => setEventsOpen(true)}><History className="h-4 w-4" /> Eventos</Button>
+        <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> Nova</Button>
       </div>
       <TotvsSyncBar canSync={canAccess("/compras/comprador") || admin} />
       {list.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
