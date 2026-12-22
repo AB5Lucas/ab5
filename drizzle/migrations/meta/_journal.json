@@ -2556,6 +2556,13 @@
       "when": 1797981159505,
       "tag": "0364_encargos_na_hora_linha_a_parte",
       "breakpoints": true
+    },
+    {
+      "idx": 365,
+      "version": "7",
+      "when": 1797981488617,
+      "tag": "0365_leituras_em_lote",
+      "breakpoints": true
     }
   ]
 }
