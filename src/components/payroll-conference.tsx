@@ -1,14 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { findPayrollExtrato, downloadPayrollExtrato } from "@/lib/payroll.functions";
 import { PAYROLL_FROM, parseExtrato, payrollSummary, readExtratoPdf } from "@/lib/payroll-extrato";
-import type { FinanceLine, PayrollMonthRow } from "@/lib/finance-data";
+import { buildFinanceGroupsAsync, financeBatches, financeList, loadFinanceActive, loadFinanceRaws, loadPayrollMonths, type FinanceLine, type PayrollMonthRow } from "@/lib/finance-data";
+import { loadResultShared } from "@/lib/results-engine";
 import { cn } from "@/lib/utils";
 
 /**
@@ -49,39 +49,70 @@ async function importMonth(ym: string, file: { name: string; modified: string | 
   return data as unknown as { people: number; matched: number; hourly: number };
 }
 
-export function PayrollConference({ yms, lines, payroll, computing }: { yms: string[]; lines: FinanceLine[]; payroll: PayrollMonthRow[]; computing: boolean }) {
+/**
+ * MO lançada nos serviços no mês, pela mesma conta do Financeiro (mesmas consultas e chaves de cache: abrir uma tela
+ * aproveita o que a outra já leu). Todos os serviços com movimento no ano; a conferência é só de admin.
+ */
+function useMonthLines(ym: string, payroll: PayrollMonthRow[] | undefined) {
+  const qc = useQueryClient();
+  const year = ym.slice(0, 4);
+  const yStart = `${year}-01-01`, yEnd = `${year}-12-31`;
+  const works = useQuery({ queryKey: ["fin-works"], staleTime: 10 * 60_000, queryFn: async () => (await supabase.from("works").select("*, clients(name)").order("name")).data ?? [] });
+  const holidays = useQuery({ queryKey: ["holidays-dates"], queryFn: async () => ((await supabase.from("holidays").select("date")).data ?? []).map((h) => h.date as string) });
+  const active = useQuery({ queryKey: ["fin-active", yStart, yEnd], staleTime: 10 * 60_000, queryFn: () => loadFinanceActive(yStart, yEnd) });
+  const list = useMemo(() => financeList(works.data ?? [], active.data, yStart, yEnd), [works.data, active.data, yStart, yEnd]);
+  const batches = useMemo(() => financeBatches(list), [list]);
+  const batchKey = useMemo(() => batches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [batches]);
+  const raws = useQuery({
+    queryKey: ["fin-client-raw", batchKey, yEnd], staleTime: 10 * 60_000, enabled: !!active.data && !!works.data,
+    queryFn: () => loadFinanceRaws(batches, qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: yEnd }),
+  });
+  const [out, setOut] = useState<{ key: string; lines: FinanceLine[] } | null>(null);
+  useEffect(() => {
+    if (!raws.data || !payroll || !ym) return;
+    let cancelled = false;
+    void buildFinanceGroupsAsync(list, raws.data, [ym], year, holidays.data ?? [], works.data ?? [], () => cancelled, [], payroll).then((g) => {
+      if (!cancelled && g) setOut({ key: ym, lines: g.flatMap((x) => x.lines) });
+    });
+    return () => { cancelled = true; };
+  }, [list, raws.data, ym, year, holidays.data, works.data, payroll]); // eslint-disable-line react-hooks/exhaustive-deps
+  const ready = out?.key === ym && !raws.isFetching;
+  return { lines: ready ? out!.lines : [], computing: !ready, error: raws.error ?? active.error };
+}
+
+/** Meses já conferidos nesta aba do navegador (a leitura automática roda uma vez por mês). */
+const triedMonths = new Set<string>();
+/**
+ * Leitura automática do extrato do mês (junto com os espelhos de ponto, no Comparativo): se o "114-Extrato Mensal.pdf"
+ * da pasta do mês é novo ou foi atualizado no SharePoint, lê e grava; a MO das obras passa a usar o custo real/h.
+ * Só para admin (a gravação exige admin); para os outros não faz nada.
+ */
+export function usePayrollImport(ym: string, enabled: boolean) {
   const qc = useQueryClient();
   const find = useServerFn(findPayrollExtrato);
   const download = useServerFn(downloadPayrollExtrato);
-  const eligible = useMemo(() => yms.filter((m) => m >= PAYROLL_FROM), [yms]);
-  const [ym, setYm] = useState(() => [...eligible].reverse().find((m) => payroll.some((p) => p.ym === m)) ?? eligible[eligible.length - 1] ?? "");
+  const on = enabled && ym >= PAYROLL_FROM;
+  const payrollQ = useQuery({ queryKey: ["fin-payroll", ym.slice(0, 4)], enabled: on, staleTime: 30 * 60_000, queryFn: () => loadPayrollMonths(ym.slice(0, 4)) });
+  const payroll = payrollQ.data ?? [];
   const [busy, setBusy] = useState<string | null>(null);
-  const [q, setQ] = useState("");
   const files = useQuery({
-    queryKey: ["payroll-files", eligible.join(",")], enabled: eligible.length > 0, staleTime: 5 * 60_000, retry: false,
-    queryFn: () => find({ data: { months: eligible } }),
+    queryKey: ["payroll-files", ym], enabled: on, staleTime: 5 * 60_000, retry: false,
+    queryFn: () => find({ data: { months: [ym] } }),
   });
   const month = payroll.find((p) => p.ym === ym) ?? null;
   const file = files.data?.found.find((f) => f.ym === ym) ?? null;
-  const outdated = (m: string) => {
-    const f = files.data?.found.find((x) => x.ym === m);
-    const p = payroll.find((x) => x.ym === m);
-    return !!f && (!p || (!!f.modified && (!p.file_modified || new Date(f.modified).getTime() > new Date(p.file_modified).getTime() + 1000)));
-  };
-  const run = async (ms: string[]) => {
-    for (const m of ms) {
-      const f = files.data?.found.find((x) => x.ym === m);
-      if (!f) continue;
-      setBusy(`Lendo o extrato de ${label(m)}…`);
-      try {
-        const r = await importMonth(m, f, download);
-        toast.success(`Folha de ${label(m)} importada: ${r.people} pessoas, ${r.matched} no cadastro, ${r.hourly} com custo/h.`);
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : String(e));
-      }
+  const outdated = !!file && (!month || (!!file.modified && (!month.file_modified || new Date(file.modified).getTime() > new Date(month.file_modified).getTime() + 1000)));
+  const run = async () => {
+    if (!file) return;
+    setBusy(`Lendo o extrato da folha de ${label(ym)}…`);
+    try {
+      const r = await importMonth(ym, file, download);
+      toast.success(`Folha de ${label(ym)} lida: ${r.people} pessoas, ${r.matched} no cadastro, ${r.hourly} com custo real/h nas obras.`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
     }
     setBusy(null);
-    // Custo real/h entra no cálculo: relê as pessoas (embutido em collaborators) e refaz o financeiro.
+    // Custo real/h entra no cálculo: relê as pessoas (embutido em collaborators) e refaz Financeiro, Fechamento e Resultados.
     await Promise.all([
       qc.invalidateQueries({ queryKey: ["fin-payroll"] }),
       qc.invalidateQueries({ queryKey: ["payroll-people"] }),
@@ -89,15 +120,20 @@ export function PayrollConference({ yms, lines, payroll, computing }: { yms: str
       qc.invalidateQueries({ queryKey: ["fin-client-raw"] }),
     ]);
   };
-  // Importa sozinha o que é novo ou foi atualizado no SharePoint (uma vez por abertura).
-  const auto = useRef(false);
   useEffect(() => {
-    if (auto.current || !files.data) return;
-    auto.current = true;
-    const todo = eligible.filter(outdated);
-    if (todo.length) void run(todo);
-  }, [files.data]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!on || !files.data || !payrollQ.data || triedMonths.has(ym)) return;
+    triedMonths.add(ym);
+    if (outdated) void run();
+  }, [on, files.data, payrollQ.data, ym]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { on, payrollQ, payroll, month, file, files, outdated, busy, run };
+}
 
+/** Conferência de um mês (competência da folha); fica na aba Comparativo de Remuneração. */
+export function PayrollConference({ ym }: { ym: string }) {
+  const { payrollQ, month, file, files, outdated, busy, run } = usePayrollImport(ym, true);
+  const eligible = ym >= PAYROLL_FROM ? [ym] : [];
+  const { lines, computing } = useMonthLines(ym, payrollQ.data);
+  const [q, setQ] = useState("");
   const people = useQuery({
     queryKey: ["payroll-people", ym, month?.imported_at], enabled: !!month, staleTime: 10 * 60_000,
     queryFn: async () => {
@@ -143,7 +179,7 @@ export function PayrollConference({ yms, lines, payroll, computing }: { yms: str
     const ck = month.checks ?? {};
     if (Math.abs(Number(ck.parsed ?? 0) - Number(ck.proventos ?? 0)) > 1) alerts.push({ level: "erro", text: `Leitura do extrato incompleta: proventos lidos ${brl(Number(ck.parsed))} × total do extrato ${brl(Number(ck.proventos))}.` });
     const unmatched = rows.filter((r) => !r.collaborator_id);
-    if (unmatched.length) alerts.push({ level: "erro", text: `${unmatched.length} pessoa(s) da folha sem cadastro pelo CPF (a MO delas segue valor hora × 2,6): ${unmatched.slice(0, 8).map((r) => r.name).join(", ")}${unmatched.length > 8 ? "…" : ""}.` });
+    if (unmatched.length) alerts.push({ level: "erro", text: `${unmatched.length} pessoa(s) da folha sem cadastro pelo CPF (a MO delas segue a provisória: valor hora × fator real da empresa): ${unmatched.slice(0, 8).map((r) => r.name).join(", ")}${unmatched.length > 8 ? "…" : ""}.` });
     if (outside.length) alerts.push({ level: "aviso", text: `${outside.length} pessoa(s) com MO de CLT no sistema e fora desta folha (${brl(outside.reduce((a, [, v]) => a + v, 0))}): ${outside.slice(0, 8).map(([id]) => outsideNames.data?.get(id)?.full_name ?? "…").join(", ")}${outside.length > 8 ? "…" : ""}. Confira se são PJ ou se faltam na folha.` });
     if (sys.total > matchedCost * (1 + TOL)) alerts.push({ level: "erro", text: `O sistema lançou ${pct(sys.total / matchedCost - 1)} a mais que o custo das horas pagas: há horas nos serviços que a folha não pagou (RDO ou escala a conferir).` });
     const over = rows.filter((r) => r.use != null && r.use > 1 + TOL && r.lanc > 100);
@@ -159,25 +195,22 @@ export function PayrollConference({ yms, lines, payroll, computing }: { yms: str
   return (
     <div className="space-y-4 text-sm">
       <div className="flex flex-wrap items-center gap-3">
-        <Select value={ym} onValueChange={setYm}>
-          <SelectTrigger className="w-32"><SelectValue /></SelectTrigger>
-          <SelectContent>{eligible.map((m) => <SelectItem key={m} value={m}>{label(m)}</SelectItem>)}</SelectContent>
-        </Select>
+        <span className="font-medium">Folha de {label(ym)}</span>
         <span className="text-muted-foreground">
           {files.isLoading ? "Procurando o extrato no SharePoint…" : files.error ? `SharePoint: ${(files.error as Error).message}` : file ? `${file.name} · alterado em ${file.modified ? new Date(file.modified).toLocaleString("pt-BR") : "—"}` : "Extrato do mês ainda não está na pasta do FOPAG"}
           {month && ` · importado em ${new Date(month.imported_at).toLocaleString("pt-BR")}`}
         </span>
-        {file && <Button size="sm" variant={outdated(ym) ? "default" : "outline"} disabled={!!busy} onClick={() => void run([ym])}>{month ? "Importar de novo" : "Importar"}</Button>}
+        {file && <Button size="sm" variant={outdated ? "default" : "outline"} disabled={!!busy} onClick={() => void run()}>{month ? "Importar de novo" : "Importar"}</Button>}
         {busy && <span className="text-muted-foreground" aria-live="polite">{busy}</span>}
       </div>
 
-      {!month ? <p className="text-muted-foreground">Sem folha importada para {label(ym)}: a MO deste mês segue valor hora × 2,6.</p> : (
+      {!month ? <p className="text-muted-foreground">Sem folha importada para {label(ym)}: a MO deste mês é a provisória (só folha e encargos: custo real/h do último extrato de cada pessoa ou valor hora × fator real da empresa; refeição, EPI, transporte e VT entram pelo valor exato).</p> : (
         <>
           <div className="grid gap-3 md:grid-cols-4">
             <Stat label="Custo total da folha" value={brl(total)} note="salários e adicionais, férias, afastados, rescisões, comissões, INSS, FGTS e 13º (provisão)" />
             <Stat label="Custo das horas pagas" value={brl(workCost)} note={`${num(Number(t.paidEqHours ?? 0))} h equivalentes · já com 13º, férias, INSS ${pct(Number(t.inssRate ?? 0))} e FGTS`} />
             <Stat label="MO de CLT nos serviços" value={computing ? "calculando…" : brl(sys.total)} note={`${pct(matchedCost ? sys.total / matchedCost : null)} do custo das horas pagas (com cadastro)`} />
-            <Stat label="Linha Folha (sem serviço)" value={computing ? "calculando…" : brl(folhaLine)} note={`${pct(total ? folhaLine / total : null)} da folha; entra no Financeiro como despesa sem faturamento`} strong />
+            <Stat label="Linha Folha (sem serviço)" value={computing ? "calculando…" : brl(folhaLine)} note={`${pct(total ? folhaLine / total : null)} da folha; entra no Financeiro e no Fechamento como despesa sem faturamento`} strong />
           </div>
           <div className="rounded-lg border p-3">
             <p className="mb-2 font-medium">Composição da linha Folha</p>

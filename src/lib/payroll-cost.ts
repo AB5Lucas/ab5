@@ -2,14 +2,33 @@
  * Custo real por hora da folha (migração 0357, payroll_hourly): importado do extrato mensal do Domínio
  * (payroll-extrato.ts). Vai embutido no select de collaborators; no mês com folha, a MO do CLT no motor de resultados
  * é horas equivalentes × esse custo (sem o × 2,6).
+ *
+ * Mês ainda sem extrato lido (22/12, pedido do usuário): o 2,6 da planilha Custo MDO também cobre, por média, refeição,
+ * EPI/uniforme, transporte/VT, exames e PLR, que o sistema já lança pelo valor exato (compras de cada obra, escala de
+ * carros, VT e prêmios por dia). Para não contar duas vezes, a MO provisória usa só folha + encargos:
+ * - o custo real/h da própria pessoa no último extrato lido, corrigido pelo valor hora de hoje;
+ * - sem extrato da pessoa: valor hora × fator real da empresa no último extrato (mediana de custo real/h ÷ valor hora);
+ * - sem nenhum extrato lido: valor hora × FOLHA_FACTOR (parte da folha na planilha, 2,20).
+ * Antes de PAYROLL_FROM (meses fechados pelo histórico) e PJ seguem a regra antiga.
  */
 export type PayrollHourlyRow = { ym: string; hourly_cost: number | string | null };
 
 /** Colunas para embutir no select de collaborators (PostgREST). */
 export const PAYROLL_HOURLY_EMBED = "payroll_hourly(ym, hourly_cost)" as const;
 
+/** A partir deste mês a MO dos serviços usa a folha (real ou provisória pela folha); antes, valor hora × 2,6. */
+export const PAYROLL_FROM = "2026-10";
+/** Parte da folha (salário, 13º, férias, INSS, FGTS) no 2,6 da planilha Custo MDO: 2,20 × o valor hora. */
+export const FOLHA_FACTOR = 2.2;
+
+type Person = { id: string; payroll_hourly?: PayrollHourlyRow[] | null };
+const monthLastDay = (ym: string) => {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(Date.UTC(y!, m!, 0)).toISOString().slice(0, 10);
+};
+
 /** "colaborador|AAAA-MM" → custo real/h. Lista vazia (sem folha importada ou sem permissão) → mapa vazio. */
-export function payrollHourlyMap(people: { id: string; payroll_hourly?: PayrollHourlyRow[] | null }[] | null | undefined): Map<string, number> {
+export function payrollHourlyMap(people: Person[] | null | undefined): Map<string, number> {
   const out = new Map<string, number>();
   for (const p of people ?? []) {
     for (const h of p.payroll_hourly ?? []) {
@@ -18,4 +37,45 @@ export function payrollHourlyMap(people: { id: string; payroll_hourly?: PayrollH
     }
   }
   return out;
+}
+
+/**
+ * Custo por hora equivalente do CLT na data: o real do mês (extrato lido) ou o provisório pela folha.
+ * null = regra antiga (PJ, mês antes de PAYROLL_FROM ou sem valor hora).
+ */
+export function payrollRates(people: Person[] | null | undefined, rateOn: (person: any, date: string) => number) {
+  const exact = payrollHourlyMap(people);
+  const byId = new Map<string, Person>();
+  const hist = new Map<string, { ym: string; v: number }[]>();
+  for (const p of people ?? []) {
+    byId.set(p.id, p);
+    const rows = (p.payroll_hourly ?? []).map((h) => ({ ym: h.ym, v: Number(h.hourly_cost) })).filter((h) => h.v > 0).sort((a, b) => a.ym.localeCompare(b.ym));
+    if (rows.length) hist.set(p.id, rows);
+  }
+  // Fator real da empresa por mês lido: mediana de custo real/h ÷ valor hora do fim do mês.
+  const ratios = new Map<string, number[]>();
+  for (const [id, rows] of hist) for (const h of rows) {
+    const r = rateOn(byId.get(id), monthLastDay(h.ym));
+    if (r > 0) { const a = ratios.get(h.ym) ?? []; a.push(h.v / r); ratios.set(h.ym, a); }
+  }
+  const factors = [...ratios.entries()].filter(([, a]) => a.length >= 10).map(([ym, a]) => {
+    a.sort((x, y) => x - y);
+    return { ym, f: a[Math.floor(a.length / 2)]! };
+  }).sort((a, b) => a.ym.localeCompare(b.ym));
+  const factorFor = (ym: string) => [...factors].reverse().find((x) => x.ym < ym)?.f ?? factors[0]?.f ?? FOLHA_FACTOR;
+  return (id: string, date: string, isPj: boolean): number | null => {
+    if (isPj) return null;
+    const ym = date.slice(0, 7);
+    const v = exact.get(`${id}|${ym}`);
+    if (v != null) return v;
+    if (ym < PAYROLL_FROM) return null;
+    const rate = rateOn(byId.get(id), date);
+    if (!(rate > 0)) return null;
+    const last = [...(hist.get(id) ?? [])].reverse().find((h) => h.ym < ym);
+    if (last) {
+      const then = rateOn(byId.get(id), monthLastDay(last.ym));
+      if (then > 0) return last.v * (rate / then);
+    }
+    return rate * factorFor(ym);
+  };
 }

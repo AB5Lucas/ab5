@@ -1,7 +1,7 @@
 import { resultHours, resultAbsenceCheck, marginPercent, supportDailyWeights, supportShare, supportWeightsFor, rdoByPersonDay, splitShare } from "./result-labor";
 import { withIntegrationTravel } from "@/lib/integration-travel";
 import { RATE_HISTORY_EMBED, rateOn } from "@/lib/rate-history";
-import { PAYROLL_HOURLY_EMBED, payrollHourlyMap } from "@/lib/payroll-cost";
+import { PAYROLL_HOURLY_EMBED, payrollRates } from "@/lib/payroll-cost";
 import { integrationTravelOn } from "@/lib/schedule-box-benefits";
 import { isResultMonth } from "./result-period";
 import { activeFinancialEntries } from "./billing-sync";
@@ -550,10 +550,10 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const pj = new Set<string>(d.people.filter((p: any) => p.contract_type === "pj").map((p: any) => p.id));
     const noPrem = new Set<string>(d.people.filter((p: any) => p.no_overtime_premium).map((p: any) => p.id));
     const enc = (id: string) => (pj.has(id) ? 1 : ENCARGOS);
-    // Custo real por hora equivalente da folha importada (payroll-cost.ts): no mês com folha, a MO do CLT é
-    // horas equivalentes × esse custo, no lugar de valor hora × 2,6.
-    const payH = payrollHourlyMap(d.people);
-    const realHourly = (id: string, date: string) => (pj.has(id) ? null : payH.get(`${id}|${date.slice(0, 7)}`) ?? null);
+    // Custo por hora equivalente pela folha (payroll-cost.ts): o real do extrato lido ou, sem extrato ainda, o
+    // provisório só de folha e encargos (refeição, EPI, transporte e VT já entram pelo valor exato). Sem o × 2,6.
+    const payRate = payrollRates(d.people, rateOn);
+    const realHourly = (id: string, date: string) => payRate(id, date, pj.has(id));
     // Horas vêm do RDO de qualquer serviço do cliente (um RDO pode cobrir a equipe toda)
     const ctx = clientContext(raw);
     const rdoKey = ctx?.rdoKey ?? rdoByPersonDay([...(raw.sibRdo ?? []), ...raw.rdoWf]);

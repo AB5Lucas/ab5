@@ -209,8 +209,7 @@ export function extratoPath(ym: string): string {
   const [y, m] = ym.split("-");
   return `RH/01 DEPARTAMENTO PESSOAL/01  FOPAG/${y}/${m}${y}/114-Extrato Mensal.pdf`;
 }
-/** A partir deste mês a MO dos serviços usa o custo real da folha (primeiros meses inteiros no sistema). */
-export const PAYROLL_FROM = "2026-10";
+export { PAYROLL_FROM } from "./payroll-cost";
 
 /** Lê o PDF no navegador (pdfjs) e devolve as linhas de todas as páginas. */
 export async function readExtratoPdf(data: ArrayBuffer | Uint8Array, onPage?: (n: number, total: number) => void): Promise<string[]> {

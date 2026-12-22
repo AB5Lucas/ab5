@@ -16,6 +16,10 @@ import { loadHoursCompare, compareTotals, daySituation, FORA_LABELS, type Compar
 import { readMirrorPdf, type MirrorKind, type MirrorPerson } from "@/lib/timesheet-mirror";
 import { downloadMirrorFile, listMirrorFiles } from "@/lib/timesheet-mirror.functions";
 import { cn } from "@/lib/utils";
+import { useCurrentUser } from "@/hooks/use-auth";
+import { PayrollConference, usePayrollImport } from "@/components/payroll-conference";
+
+
 
 export const Route = createFileRoute("/_authenticated/relatorios/comparativo")({
   head: () => ({ meta: [
@@ -51,6 +55,11 @@ type PersonView = { r: CompareRow; days: CompareDay[]; a: number; p: number | nu
 
 function ComparativoPage() {
   const [month, setMonth] = useState(defaultMonth);
+  // Aba "Folha × sistema" (22/12): extrato da folha (Domínio) × MO lançada nos serviços; só admin.
+  const { role } = useCurrentUser();
+  const [tab, setTab] = useState<"horas" | "folha">("horas");
+  // Extrato da folha lido sozinho junto com os espelhos (admin): a MO das obras passa a usar o custo real pago.
+  const folha = usePayrollImport(month, role === "admin");
   const [q, setQ] = useState("");
   const [onlyDiff, setOnlyDiff] = useState(true);
   const [works, setWorks] = useState<string[]>([]);
@@ -208,7 +217,13 @@ function ComparativoPage() {
   </>;
 
   return <div className="space-y-5">
-    <PageHeader title="Comparativo" description="Horas apontadas nos RDOs × horas pagas no espelho de ponto. Diferença = espelho − apontado: positivo (laranja) o espelho pagou mais que o RDO; negativo (azul) o RDO passou do ponto." />
+    <PageHeader title="Comparativo" description={tab === "folha" ? "Folha do mês (extrato mensal do Domínio) × mão de obra lançada nos serviços: custo real por hora de cada pessoa, horas pagas sem serviço e alertas." : "Horas apontadas nos RDOs × horas pagas no espelho de ponto. Diferença = espelho − apontado: positivo (laranja) o espelho pagou mais que o RDO; negativo (azul) o RDO passou do ponto."} />
+    {role === "admin" && <div className="flex w-fit rounded-md border p-0.5">{(["horas", "folha"] as const).map((k) =>
+      <button key={k} type="button" onClick={() => setTab(k)} className={cn("rounded px-3 py-1.5 text-sm", tab === k ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground")}>{k === "horas" ? "Horas: RDO × espelho" : "Folha × sistema"}</button>)}</div>}
+    {tab === "folha" && role === "admin" ? <>
+      <div className="flex flex-col gap-1.5"><Label htmlFor="cmp-mf">Competência</Label><Input id="cmp-mf" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="w-44" /></div>
+      <PayrollConference key={month} ym={month} />
+    </> : <>
     <div className="flex flex-wrap items-end gap-3">
       <div className="flex flex-col gap-1.5"><Label htmlFor="cmp-m">Ciclo</Label><Input id="cmp-m" type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} className="w-44" /></div>
       <MultiFilter title="Obra" allLabel="Todas" options={workOptions} values={works} onChange={setWorks} searchable noun="obras" />
@@ -306,7 +321,9 @@ function ComparativoPage() {
         <input ref={fileRef} type="file" accept="application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void importUpload(f); }} />
       </div>
       {busy && <p className="w-full text-xs text-muted-foreground">{busy}</p>}
+      {folha.on && <p className="w-full text-xs text-muted-foreground">Extrato da folha: {folha.busy ?? (folha.month ? `lido em ${new Date(folha.month.imported_at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} (MO das obras pelo custo real pago)` : folha.files.isLoading ? "procurando na pasta do FOPAG…" : folha.file ? "na pasta, ainda não lido" : "ainda não está na pasta do FOPAG (MO das obras provisória: só folha e encargos do último extrato)")}</p>}
     </div>
     <p className="text-xs text-muted-foreground">Apontado: RDO do dia (pessoa em dois RDOs no mesmo dia: soma até a jornada, acima disso vale o maior); escalado e fora de RDO (a obra não fez RDO, ou fez sem ele) conta a jornada (9 h seg–qui, 8 h sex, 8 h no fim de semana); só conta 0 quem está ausente no RDO ou com folga, férias ou atestado no HUB. Espelho: horas normais + extras + HE feriado do dia. Ficam fora da diferença: abonos sem ponto batido (o apontado do dia também sai, salvo presença no RDO; abono com ponto batido é dia trabalhado e compara); diferença de até 10 min na entrada, na saída e no almoço (30 min no dia, Tolerância); e o ponto batido sem escala, sem RDO e sem ausência no HUB quando a pessoa estava num quadro da Programação (treinamento etc.), é motorista, o dia é feriado ou fim de semana, ou é antes da primeira escala dela no ciclo (Integração). Turno da noite: saída depois da meia-noite soma 24 h. Dia útil com ponto sem nada no HUB (dia solto) entra na diferença, em "Sem obra". Com obra escolhida, os totais somam só os dias daquela obra.</p>
+    </>}
   </div>;
 }

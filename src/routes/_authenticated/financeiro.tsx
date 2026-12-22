@@ -19,7 +19,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { loadResultShared, monthEnd } from "@/lib/results-engine";
 import { buildFinanceGroupsAsync, FIN_TAX, financeBatches, financeList, isHistLine, loadFinanceActive, loadFinanceBackfill, loadFinanceRaws, loadPayrollMonths, PAYROLL_GROUP, type FinanceLine } from "@/lib/finance-data";
-import { useCurrentUser } from "@/hooks/use-auth";
 import { MARGIN_GOAL } from "@/lib/director-overview";
 import { marginPercent } from "@/lib/result-labor";
 import { cn } from "@/lib/utils";
@@ -40,7 +39,6 @@ export const Route = createFileRoute("/_authenticated/financeiro")({
 });
 
 const ResultadoPage = lazy(() => import("@/components/resultado-page").then((m) => ({ default: m.ResultadoPage })));
-const PayrollConference = lazy(() => import("@/components/payroll-conference").then((m) => ({ default: m.PayrollConference })));
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 const NO_DATES: string[] = [];
 const NO_WORKS: any[] = [];
@@ -108,8 +106,6 @@ function Overview() {
   const hist = useQuery({ queryKey: ["fin-backfill", year], meta: BG, staleTime: 30 * 60_000, queryFn: () => loadFinanceBackfill(year) });
   // Folha real importada (payroll_months; só admin lê): linha "Folha" com o que a folha custou além da MO dos serviços.
   const payroll = useQuery({ queryKey: ["fin-payroll", year], meta: BG, staleTime: 30 * 60_000, queryFn: () => loadPayrollMonths(year) });
-  const { role } = useCurrentUser();
-  const [conf, setConf] = useState(false);
   const shared = useQuery({ queryKey: ["fin-shared"], meta: BG, staleTime: 10 * 60_000, queryFn: loadResultShared });
   const batches = useMemo(() => financeBatches(list), [list]);
   const batchKey = useMemo(() => batches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [batches]);
@@ -210,11 +206,6 @@ function Overview() {
             <p className="hidden text-xs text-muted-foreground md:block">{when} · mesma conta do Fechamento (imposto 18,5%)</p>
             {stale && <span className="text-xs text-muted-foreground" aria-live="polite">atualizando…</span>}
           </div>
-          {role === "admin" && (
-            <button type="button" onClick={() => setConf(true)} className="rounded-md border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" title="Folha real do mês (extrato do Domínio) × MO lançada nos serviços">
-              Conferência da folha
-            </button>
-          )}
         </div>
 
         {loading || !yms.length ? (yms.length ? <DashboardSkeleton /> : <p className="text-sm text-muted-foreground">Selecione ao menos um mês.</p>) : (
@@ -316,12 +307,6 @@ function Overview() {
         <DialogContent className="h-[96vh] w-[98vw] max-w-[98vw] overflow-y-auto">
           <DialogHeader><DialogTitle>{detail?.line.work.clients?.name ?? detail?.line.work.client}{detail && !detail.client ? ` — ${detail.line.work.name}` : " — Geral"}</DialogTitle></DialogHeader>
           {detail && <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando...</div>}><ResultadoPage embedded key={`${detail.client ? "c" : "w"}:${detail.line.work.id}:${yms.join(",")}`} initialWorkId={detail.line.work.id} initialClientAll={detail.client} initialMonths={yms} /></Suspense>}
-        </DialogContent>
-      </Dialog>
-      <Dialog open={conf} onOpenChange={setConf}>
-        <DialogContent className="max-h-[94vh] w-[96vw] max-w-6xl overflow-y-auto">
-          <DialogHeader><DialogTitle>Conferência da folha · {when}</DialogTitle></DialogHeader>
-          {conf && <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando...</div>}><PayrollConference yms={yms} lines={groups.flatMap((g) => g.lines)} payroll={payroll.data ?? []} computing={computing || groupsKey !== cacheKey} /></Suspense>}
         </DialogContent>
       </Dialog>
     </FitScreen>
