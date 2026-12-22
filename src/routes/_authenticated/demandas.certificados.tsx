@@ -208,9 +208,9 @@ function GenerateTab() {
   const [addQ, setAddQ] = useState("");
   const collabs = useQuery({
     queryKey: ["cert-collabs"],
-    // Paginado: o cadastro inteiro passa de 1000 linhas (corte silencioso do PostgREST).
+    // Paginado: o cadastro inteiro passa de 1000 linhas (corte silencioso do PostgREST). Só ativos: inativo não aparece na busca.
     queryFn: () => fetchAll<{ id: string; full_name: string; cpf: string | null; registration_number: string | null }>((a, b) =>
-      supabase.from("collaborators").select("id, full_name, cpf, registration_number").order("full_name").order("id").range(a, b)),
+      supabase.from("collaborators").select("id, full_name, cpf, registration_number").eq("status", "active").order("full_name").order("id").range(a, b)),
   });
   const groups = useMemo(() => {
     const out = (day.data ?? []).map((g) => ({ ...g, people: [...g.people] }));
