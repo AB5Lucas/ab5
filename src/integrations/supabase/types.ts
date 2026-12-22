@@ -5884,38 +5884,6 @@ export type Database = {
           },
         ]
       }
-      collaborator_rate_history: {
-        Row: {
-          collaborator_id: string
-          created_at: string
-          id: string
-          salary: number
-          valid_until: string
-        }
-        Insert: {
-          collaborator_id: string
-          created_at?: string
-          id?: string
-          salary: number
-          valid_until: string
-        }
-        Update: {
-          collaborator_id?: string
-          created_at?: string
-          id?: string
-          salary?: number
-          valid_until?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "collaborator_rate_history_collaborator_id_fkey"
-            columns: ["collaborator_id"]
-            isOneToOne: false
-            referencedRelation: "collaborators"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       collaborator_changes: {
         Row: {
           changed_by: string | null
@@ -6020,6 +5988,39 @@ export type Database = {
           },
           {
             foreignKeyName: "collaborator_client_no_vt_collaborator_id_fkey"
+            columns: ["collaborator_id"]
+            isOneToOne: false
+            referencedRelation: "collaborators"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      collaborator_rate_history: {
+        Row: {
+          collaborator_id: string
+          created_at: string
+          id: string
+          salary: number
+          valid_until: string
+        }
+        ComputedFields: never
+        Insert: {
+          collaborator_id: string
+          created_at?: string
+          id?: string
+          salary: number
+          valid_until: string
+        }
+        Update: {
+          collaborator_id?: string
+          created_at?: string
+          id?: string
+          salary?: number
+          valid_until?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "collaborator_rate_history_collaborator_id_fkey"
             columns: ["collaborator_id"]
             isOneToOne: false
             referencedRelation: "collaborators"
@@ -12830,6 +12831,10 @@ export type Database = {
         Args: { _collab: string; _date: string }
         Returns: boolean
       }
+      collaborator_rate_on: {
+        Args: { p_collaborator: string; p_date: string }
+        Returns: number
+      }
       conference_editor: { Args: Record<PropertyKey, never>; Returns: boolean }
       copy_service_split: {
         Args: { _client_id: string; _date: string }
@@ -13330,6 +13335,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      rdo_day_times: {
+        Args: { _rdo_id: string }
+        Returns: Record<string, unknown>
+      }
       rdo_general_work: { Args: { _client_id: string }; Returns: string }
       rdo_move_targets: {
         Args: { _wf_id: string }
@@ -13346,6 +13355,10 @@ export type Database = {
       }
       rdo_report_absence: {
         Args: { _note: string; _reason: string; _wf_id: string }
+        Returns: undefined
+      }
+      rdo_set_day_hours: {
+        Args: { _mode: string; _rdo_id: string }
         Returns: undefined
       }
       rdo_split_worker: {
