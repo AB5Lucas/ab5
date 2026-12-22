@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { CountUp } from "@/components/count-up";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchAll } from "@/lib/fetch-all";
 import { toast } from "sonner";
 import { Plus, Trash2, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -148,38 +149,31 @@ export function VoucherPage() {
         vt_override: boolean | null;
         collaborators: unknown;
       };
-      const allocations: AllocRow[] = [];
-      if (ids.length) {
-        for (let from = 0; ; from += 1000) {
-          const { data, error: ae } = await supabase
-            .from("daily_allocations")
-            .select(
-              "collaborator_id, schedule_id, work_id, driver, vt_override, collaborators(full_name, registration_number, city, vt_enabled)",
-            )
-            .in("schedule_id", ids)
-            .order("id")
-            .range(from, from + 999);
-          if (ae) throw ae;
-          allocations.push(...((data ?? []) as AllocRow[]));
-          if (!data || data.length < 1000) break;
-        }
-      }
+      // Tudo ao mesmo tempo (antes uma leitura depois da outra).
+      const none = Promise.resolve({ data: [], error: null });
+      const [allocations, st, ml, vtsR, apptsR, b, p, e] = await Promise.all([
+        ids.length ? fetchAll<AllocRow>((a, z) => supabase
+          .from("daily_allocations")
+          .select("collaborator_id, schedule_id, work_id, driver, vt_override, collaborators(full_name, registration_number, city, vt_enabled)")
+          .in("schedule_id", ids).order("id").range(a, z)) : Promise.resolve([] as AllocRow[]),
+        ids.length ? supabase.from("daily_status_entries").select("schedule_id, collaborator_id").in("schedule_id", ids)
+          .in("box_key", ["falta", "atestado", "medico", "interjornada", "licenca", "abono"]) : none,
+        ids.length ? supabase.from("medical_leaves").select("collaborator_id, start_date, end_date").lt("start_date", end).gte("end_date", start) : none,
+        ids.length ? supabase.from("schedule_work_vt").select("schedule_id, work_id, pays_vt").in("schedule_id", ids) : none,
+        // Quadros de ASO / Treinamento / Integração
+        supabase.from("appointments")
+          .select("type, collaborator_id, scheduled_date, pays_transport_voucher, clients(name), collaborators(full_name, registration_number)")
+          .in("type", ["aso", "treinamento", "integracao"]).neq("status", "cancelado").gte("scheduled_date", start).lt("scheduled_date", end),
+        ids.length ? supabase.from("schedule_box_vt").select("schedule_id, box_key, pays_vt").in("schedule_id", ids) : none,
+        ids.length ? supabase.from("schedule_person_vt").select("schedule_id, box_key, collaborator_id, pays_vt").in("schedule_id", ids) : none,
+        ids.length ? supabase.from("daily_status_entries").select("schedule_id, box_key, collaborator_id, collaborators(full_name, registration_number)")
+          .in("schedule_id", ids).or("box_key.eq.aso,box_key.eq.treinamento,box_key.like.integracao%") : none,
+      ]);
+      for (const r of [vtsR, apptsR, b, p, e]) if (r.error) throw r.error;
 
       // Sem VT para quem está em falta, atestado, médico ou interjornada no dia.
       const noVt = new Set<string>();
       if (ids.length) {
-        const [st, ml] = await Promise.all([
-          supabase
-            .from("daily_status_entries")
-            .select("schedule_id, collaborator_id")
-            .in("schedule_id", ids)
-            .in("box_key", ["falta", "atestado", "medico", "interjornada", "licenca", "abono"]),
-          supabase
-            .from("medical_leaves")
-            .select("collaborator_id, start_date, end_date")
-            .lt("start_date", end)
-            .gte("end_date", start),
-        ]);
         for (const r of st.data ?? []) noVt.add(`${r.schedule_id}|${r.collaborator_id}`);
         for (const [sid, d] of dateById) {
           for (const l of ml.data ?? []) if (l.start_date <= d && l.end_date >= d) noVt.add(`${sid}|${l.collaborator_id}`);
@@ -192,43 +186,15 @@ export function VoucherPage() {
 
       const vtMap = new Map<string, boolean>();
       if (ids.length) {
-        const { data: vts, error: ve } = await supabase
-          .from("schedule_work_vt")
-          .select("schedule_id, work_id, pays_vt")
-          .in("schedule_id", ids);
-        if (ve) throw ve;
-        for (const v of vts ?? []) vtMap.set(`${v.schedule_id}|${v.work_id}`, v.pays_vt);
+        for (const v of vtsR.data ?? []) vtMap.set(`${v.schedule_id}|${v.work_id}`, v.pays_vt);
       }
 
-      // Quadros de ASO / Treinamento / Integração
-      const { data: appts, error: pe } = await supabase
-        .from("appointments")
-        .select(
-          "type, collaborator_id, scheduled_date, pays_transport_voucher, clients(name), collaborators(full_name, registration_number)",
-        )
-        .in("type", ["aso", "treinamento", "integracao"])
-        .neq("status", "cancelado")
-        .gte("scheduled_date", start)
-        .lt("scheduled_date", end);
-      if (pe) throw pe;
-
+      const appts = apptsR.data;
       const boxVt = new Map<string, boolean>();
       const personVt = new Map<string, boolean>();
       type Entry = { schedule_id: string; box_key: string; collaborator_id: string; collaborators: unknown };
       let entries: Entry[] = [];
       if (ids.length) {
-        const [b, p, e] = await Promise.all([
-          supabase.from("schedule_box_vt").select("schedule_id, box_key, pays_vt").in("schedule_id", ids),
-          supabase.from("schedule_person_vt").select("schedule_id, box_key, collaborator_id, pays_vt").in("schedule_id", ids),
-          supabase
-            .from("daily_status_entries")
-            .select("schedule_id, box_key, collaborator_id, collaborators(full_name, registration_number)")
-            .in("schedule_id", ids)
-            .or("box_key.eq.aso,box_key.eq.treinamento,box_key.like.integracao%"),
-        ]);
-        if (b.error) throw b.error;
-        if (p.error) throw p.error;
-        if (e.error) throw e.error;
         for (const r of b.data ?? []) boxVt.set(`${r.schedule_id}|${r.box_key}`, r.pays_vt);
         for (const r of p.data ?? []) personVt.set(`${r.schedule_id}|${r.box_key}|${r.collaborator_id}`, r.pays_vt);
         entries = (e.data ?? []) as Entry[];

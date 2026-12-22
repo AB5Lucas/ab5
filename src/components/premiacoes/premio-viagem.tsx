@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { CountUp } from "@/components/count-up";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { fetchAll } from "@/lib/fetch-all";
 import { toast } from "sonner";
 import { Plus, Trash2, Pencil } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -164,27 +165,27 @@ export function BonusPage() {
           distance: number;
         }[];
 
-      const data: unknown[] = [];
-      for (let from = 0; ; from += 1000) {
-        const { data: page, error } = await supabase
+      // Tudo ao mesmo tempo (antes eram seis leituras, uma depois da outra).
+      const [data, { data: cityDist }, { data: trW }, { data: staysR }, entries, { data: pv }, { data: cl }] = await Promise.all([
+        fetchAll<any>((a, b) => supabase
           .from("daily_allocations")
           .select(
             "collaborator_id, schedule_id, work_id, travel_bonus_override, collaborators(full_name, registration_number, city, travel_bonus_enabled), works(city, distance_km, clients(name, city, distance_km))",
           )
-          .in("schedule_id", ids)
-          .order("id")
-          .range(from, from + 999);
-        if (error) throw error;
-        data.push(...(page ?? []));
-        if (!page || page.length < 1000) break;
-      }
-      const { data: cityDist } = await supabase.from("city_distances").select("city_a, city_b, km");
+          .in("schedule_id", ids).order("id").range(a, b)),
+        supabase.from("city_distances").select("city_a, city_b, km"),
+        supabase.from("schedule_work_travel").select("schedule_id, work_id, pays_bonus").in("schedule_id", ids),
+        supabase.from("lodging_stays").select("collaborator_id, lodging, start_date, end_date").lt("start_date", end).or(`end_date.is.null,end_date.gte.${start}`),
+        fetchAll<any>((a, b) => supabase.from("daily_status_entries")
+          .select("schedule_id, collaborator_id, box_key, collaborators(full_name, registration_number, city, travel_bonus_enabled)")
+          .in("schedule_id", ids).like("box_key", "integracao:%").order("id").range(a, b)),
+        supabase.from("schedule_person_vt").select("schedule_id, box_key, collaborator_id, pays_bonus").in("schedule_id", ids).like("box_key", "integracao:%"),
+        supabase.from("clients").select("name, city, distance_km"),
+      ]);
       const distFor = buildDistanceLookup(cityDist ?? []);
-      const { data: trW } = await supabase.from("schedule_work_travel").select("schedule_id, work_id, pays_bonus").in("schedule_id", ids);
       const travelWork = new Map((trW ?? []).map((v) => [`${v.schedule_id}|${v.work_id}`, v.pays_bonus]));
       // Alojamentos: Americana na Suzano não recebe; senão a distância sai da cidade do alojamento.
       const dateOf = new Map((schedules ?? []).map((s) => [s.id, s.schedule_date as string]));
-      const { data: staysR } = await supabase.from("lodging_stays").select("collaborator_id, lodging, start_date, end_date").lt("start_date", end).or(`end_date.is.null,end_date.gte.${start}`);
       const lodgingAt = lodgingIndex((staysR ?? []) as LodgingStay[]);
       const lodgingOf = (a: any) => lodgingAt(a.collaborator_id, dateOf.get(a.schedule_id) ?? "");
 
@@ -192,19 +193,6 @@ export function BonusPage() {
       const integ: { collaborator_id: string; schedule_id: string; name: string; reg: string; distance: number }[] = [];
       {
         const busy = new Set((data as any[]).map((a) => `${a.collaborator_id}|${a.schedule_id}`));
-        const entries: any[] = [];
-        for (let from = 0; ; from += 1000) {
-          const { data: page, error } = await supabase.from("daily_status_entries")
-            .select("schedule_id, collaborator_id, box_key, collaborators(full_name, registration_number, city, travel_bonus_enabled)")
-            .in("schedule_id", ids).like("box_key", "integracao:%").order("id").range(from, from + 999);
-          if (error) throw error;
-          entries.push(...(page ?? []));
-          if (!page || page.length < 1000) break;
-        }
-        const [{ data: pv }, { data: cl }] = await Promise.all([
-          supabase.from("schedule_person_vt").select("schedule_id, box_key, collaborator_id, pays_bonus").in("schedule_id", ids).like("box_key", "integracao:%"),
-          supabase.from("clients").select("name, city, distance_km"),
-        ]);
         const mark = new Map((pv ?? []).map((v) => [`${v.schedule_id}|${v.box_key}|${v.collaborator_id}`, v.pays_bonus]));
         const clientBy = new Map((cl ?? []).map((c) => [String(c.name).trim().toLowerCase(), c]));
         const seen = new Set<string>();

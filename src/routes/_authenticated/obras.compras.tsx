@@ -92,19 +92,18 @@ function ComprasPage() {
     enabled: scope.ready,
     queryFn: async () => {
       // Paginado e com ordem estável (id desempata): as linhas de CC passam de 1000 (corte silencioso do PostgREST).
-      const [lRows, c, wRows, decRows] = await Promise.all([
+      const [lRows, c, wRows, decRows, allEntries] = await Promise.all([
         fetchAll<Tables<"purchase_cc_lines">>((a, b) => supabase.from("purchase_cc_lines").select("*").order("ref_month", { ascending: false }).order("cc_code").order("id").range(a, b)),
         supabase.from("clients").select("id, name, cc_prefix, cc_alt_prefixes").order("name"),
         fetchAll<{ id: string; name: string; client_id: string | null; active: boolean }>((a, b) => supabase.from("works").select("id, name, client_id, active").order("name").order("id").range(a, b)),
         fetchAll<Tables<"purchase_asset_decisions">>((a, b) => supabase.from("purchase_asset_decisions").select("*").order("id").range(a, b)),
+        // Todos os lançamentos vindos de compras, junto com as linhas (antes esperava as linhas e lia página por página).
+        fetchAll<EntryRow>((a, b) => supabase.from("work_entries").select("purchase_cc_id, purchase_item_key, work_id, amount").not("purchase_cc_id", "is", null).order("id").range(a, b)),
       ]);
       if (c.error) throw c.error;
       const l = { data: lRows }, w = { data: wRows }, decisions = { data: decRows };
-      const ids = l.data.map((x) => x.id);
-      const entries: { purchase_cc_id: string | null; purchase_item_key: string | null; work_id: string; amount: number }[] = [];
-      const chunks: string[][] = [];
-      for (let i = 0; i < ids.length; i += 200) chunks.push(ids.slice(i, i + 200));
-      for (const part of await Promise.all(chunks.map((chunk) => fetchEntries(chunk)))) entries.push(...part);
+      const ids = new Set(l.data.map((x) => x.id));
+      const entries = allEntries.filter((e) => ids.has(e.purchase_cc_id!));
       const prefOk = (cc: string | null | undefined) => {
         if (!scope.scoped) return true;
         const cl = c.data.find((x) => x.cc_prefix && String(cc ?? "").startsWith(x.cc_prefix)) ?? c.data.find((x) => ((x as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []).includes(String(cc ?? "").slice(0, 4)));

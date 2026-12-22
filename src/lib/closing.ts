@@ -78,7 +78,13 @@ export type DriverBonusDay = BonusDay<any> & { toll: number };
  * Também devolve o pedágio do dia de cada motorista (ida e volta por viagem; local Indústria com pedágio próprio substitui o do cliente).
  */
 export async function loadDriverBonus(start: string, end: string, ctx: { transport?: BuiltTransport; absence?: (id: string, date: string) => string | null; rows?: { vsch: any[]; dbRules: any[]; clients: any[]; people: any[] } | undefined } = {}) {
-  const R = ctx.rows;
+  // Sozinha (tela Prêmio Motorista): lê o ciclo numa ida só (closing_rows); no Fechamento as linhas já vêm prontas.
+  const own = ctx.rows || ctx.transport || ctx.absence ? null : await bulkRpc<any>("closing_rows", { _start: start, _end: end });
+  const R = (ctx.rows ?? own ?? undefined) as typeof ctx.rows;
+  if (own) ctx = {
+    transport: builtTransportOf(own.passengers, new Map(own.schedules.map((s: any) => [s.id, s.schedule_date])), own.clients, own.allocs, own.entries.filter((e: any) => String(e.box_key).startsWith("integracao:")), own.appts),
+    absence: absenceIndex(own.leaves, own.vacations, own.daysOff),
+  };
   const [vsch, { data: dbr }, { data: clients }, transport, absence] = await Promise.all([
     R ? R.vsch : all<any>((f, t) => supabase.from("vehicle_schedules").select("driver_id, client_id, work_id, driver_bonus, schedule_date, km, trips, extra_km, extra_client_ids, extra_driver_ids, extra_places, extra_work_ids, is_external, is_maintenance, external_place, is_suzano_local, place_toll")
       .gte("schedule_date", start).lt("schedule_date", end).order("id").range(f, t)),
