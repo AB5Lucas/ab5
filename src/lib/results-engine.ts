@@ -1,7 +1,7 @@
 import { resultHours, resultAbsenceCheck, marginPercent, supportDailyWeights, supportShare, supportWeightsFor, rdoByPersonDay, splitShare } from "./result-labor";
 import { withIntegrationTravel } from "@/lib/integration-travel";
 import { RATE_HISTORY_EMBED, rateOn } from "@/lib/rate-history";
-import { PAYROLL_HOURLY_EMBED, payrollRates } from "@/lib/payroll-cost";
+import { laborYm, PAYROLL_HOURLY_EMBED, payrollRates } from "@/lib/payroll-cost";
 import { integrationTravelOn } from "@/lib/schedule-box-benefits";
 import { isResultMonth } from "./result-period";
 import { activeFinancialEntries } from "./billing-sync";
@@ -600,7 +600,12 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const addHoursYm = (date: string, normal: number, extra: number) => { const k = date.slice(0, 7); const h = laborHoursYm.get(k) ?? { normal: 0, extra: 0 }; h.normal += normal; h.extra += extra; laborHoursYm.set(k, h); };
     // MO de CLT por pessoa e mês ("colaborador|AAAA-MM"): conferência com a folha real (custo × horas pagas).
     const laborCltPersonYm = new Map<string, number>();
-    const addCltPerson = (id: string, date: string, v: number) => { const k = `${id}|${date.slice(0, 7)}`; laborCltPersonYm.set(k, (laborCltPersonYm.get(k) ?? 0) + v); };
+    // A mesma MO pela folha que paga o dia (ciclo 26–25): o que sobra da folha do mês são horas pagas sem serviço.
+    const laborCltPersonCycle = new Map<string, number>();
+    // Folhas (ciclos) que pagaram as horas de cada pessoa neste cálculo, para abrir o demonstrativo da hora.
+    const laborCycles = new Map<string, Set<string>>();
+    const addCltPerson = (id: string, date: string, v: number) => { const k = `${id}|${date.slice(0, 7)}`; laborCltPersonYm.set(k, (laborCltPersonYm.get(k) ?? 0) + v); const c = `${id}|${laborYm(date)}`; laborCltPersonCycle.set(c, (laborCltPersonCycle.get(c) ?? 0) + v); };
+    const addCycle = (id: string, date: string) => { if (pj.has(id)) return; const s = laborCycles.get(id) ?? new Set<string>(); s.add(laborYm(date)); laborCycles.set(id, s); };
     const addLabor = (id: string, hours: number, cost: number, frac = 1) => {
       const l = laborBy.get(id) ?? { days: 0, hours: 0, cost: 0 };
       l.days += frac;
@@ -668,6 +673,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       hd.people.add(id);
       laborHoursDay.set(date, hd);
       addLabor(id, hours, cost, frac);
+      addCycle(id, date);
       bump(date.slice(0, 7), "labor", cost * frac);
       if (!pj.has(id)) { bump(date.slice(0, 7), "laborClt", cost * frac); addCltPerson(id, date, cost * frac); }
     };
@@ -866,7 +872,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         const travelOn = integrationTravelOn(travel, clientKm, (km) => (d.tbRules ?? []).some((x: any) => rIn(x, km)));
         const tb = p?.travel_bonus_enabled === false || blockedL || !travelOn ? 0
           : (d.tbRules ?? []).filter((x: any) => rIn(x, dist)).reduce((s: number, x: any) => s + Number(x.bonus_amount) * (x.calculation_type === "round_trip" ? 2 : 1), 0) * shareF;
-        if (mo) { laborHours.normal += hours * shareF; addHoursYm(date, hours * shareF, 0); addLabor(id, hours * shareF, mo); bump(date.slice(0, 7), "labor", mo); if (!pj.has(id)) { bump(date.slice(0, 7), "laborClt", mo); addCltPerson(id, date, mo); } }
+        if (mo) { laborHours.normal += hours * shareF; addHoursYm(date, hours * shareF, 0); addLabor(id, hours * shareF, mo); addCycle(id, date); bump(date.slice(0, 7), "labor", mo); if (!pj.has(id)) { bump(date.slice(0, 7), "laborClt", mo); addCltPerson(id, date, mo); } }
         if (vt) {
           const v = vtByDate.get(date) ?? { people: 0, cost: 0 };
           v.cost += vt;
@@ -1139,11 +1145,11 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const days = first && lastDay ? Math.round((Date.parse(lastDay) - Date.parse(first)) / 86400000) + 1 : 0;
     const names = new Map<string, string>(d.people.map((p: any) => [p.id, p.full_name]));
     const laborRows = [...laborBy.entries()]
-      .map(([id, l]) => ({ id, name: `${names.get(id) ?? "—"}${pj.has(id) ? " (PJ)" : ""}`, rate: rate.get(id) ?? 0, ...l }))
+      .map(([id, l]) => ({ id, name: `${names.get(id) ?? "—"}${pj.has(id) ? " (PJ)" : ""}`, rate: rate.get(id) ?? 0, cycles: [...(laborCycles.get(id) ?? [])].sort(), ...l }))
       .sort((a, b) => b.cost - a.cost);
     transportRows.sort((a, b) => a.date.localeCompare(b.date));
     const billingCount = d.entries.filter((e: any) => e.category === "faturamento").length;
-    return { entries: d.entries as any[], missingRdo, supportNoActivity, rows, last, order, budget: budgetOut, budgetMarginPct: budgetMarginOut, tot, items, monthBars, first, lastDay, days, laborRows, laborHours, laborHoursYm, laborCltPersonYm, laborHoursDay, transportRows, vtRows, vtTotal, driverRows, driverTotal, travelRows, travelTotal, siblingCount: d.siblingCount, billingCount, billingMonths: d.entries.filter((e: any) => e.category === "faturamento").map((e: any) => e.entry_date.slice(0, 7)) as string[] };
+    return { entries: d.entries as any[], missingRdo, supportNoActivity, rows, last, order, budget: budgetOut, budgetMarginPct: budgetMarginOut, tot, items, monthBars, first, lastDay, days, laborRows, laborHours, laborHoursYm, laborCltPersonYm, laborCltPersonCycle, laborHoursDay, transportRows, vtRows, vtTotal, driverRows, driverTotal, travelRows, travelTotal, siblingCount: d.siblingCount, billingCount, billingMonths: d.entries.filter((e: any) => e.category === "faturamento").map((e: any) => e.entry_date.slice(0, 7)) as string[] };
 }
 
 export const BDI_RATE = 0.5885;

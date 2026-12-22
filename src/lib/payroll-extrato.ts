@@ -4,25 +4,31 @@
  * (código, nome, quantidade, valor, P/D), Base INSS e Valor FGTS; no fim, o resumo da empresa (INSS empresa, RAT,
  * terceiros, FGTS).
  *
- * Custo real por hora de cada pessoa no mês (payrollSummary):
- * - Trabalho = rubricas do tempo trabalhado (horas normais, DSR, extras e reflexos, noturno, intra/interjornada,
- *   adicionais, dias do mensalista, horas do intermitente).
- * - + provisão de 13º (1/12) e de férias com 1/3 (1/9) sobre o trabalho (intermitente já recebe as duas no mês);
- * - × (1 + INSS da empresa com RAT e terceiros do mês + FGTS 8%).
- * - ÷ horas equivalentes pagas (normais × 1, HE 60% × 1,6, HE 100% × 2, noturno × 0,5; mensalista: dias × 44/7),
- *   a mesma régua das horas equivalentes do sistema (labor-cost.ts).
- * O sistema lança a MO de cada serviço = horas equivalentes × esse custo/h. O resto da folha (férias pagas no mês,
- * afastados, rescisões, comissões, horas pagas sem serviço) fica numa linha própria do Financeiro.
+ * Custo da hora de cada pessoa no mês (payrollSummary, regra de 22/12/2026, pedido do usuário: encargos não são despesa
+ * à parte, entram no valor da hora; o demonstrativo fica em PayrollPerson.detail):
+ * - Pagamento do trabalho = horas normais, DSR e feriados, extras, noturno, adicionais e comissões (vendedores), menos as
+ *   faltas descontadas;
+ * - + 13º (o pago no ano ÷ meses, ou 1/11), férias com 1/3 (4/3 ÷ 11 meses trabalhados) e rescisões (custo extra dos
+ *   últimos 12 meses lidos ÷ pagamento do trabalho desses meses);
+ * - + INSS da empresa (com RAT e terceiros) e FGTS 8% sobre pagamento, 13º e férias;
+ * - ÷ horas equivalentes na régua do sistema (labor-cost.ts): a jornada do ciclo 26–25 (9 h seg–qui, 8 h sex, sem feriado)
+ *   na proporção do mês pago, menos as horas de falta, + HE 60% × 1,6, HE 100% × 2 e noturno × 0,5.
+ * Férias, 13º e rescisões pagos no mês não somam de novo: já estão diluídos. Afastamentos e atestados pagos pela empresa
+ * vão para a linha própria do Fechamento; os pagos pelo INSS entram e saem do extrato (custo zero).
  * VT, prêmios, café da manhã e reembolsos ficam fora: o sistema já os lança à parte. Pró-labore (Diretor) fica fora.
  */
+
+import { standardHours } from "./labor-cost";
 
 export type ExtratoRubric = { code: number; name: string; qty: number; value: number };
 export type ExtratoEmployee = {
   code: number; name: string; cpf: string; situacao: string; vinculo: string; cc: number | null; cargo: string;
   salary: number; proventos: number; baseInss: number; fgts: number; rubrics: ExtratoRubric[];
+  /** Rubricas de desconto (D): faltas, afastados pagos pelo INSS, aviso reavido, desconto do café… */
+  deductions?: ExtratoRubric[];
 };
 export type ExtratoCompany = {
-  totalProventos: number; inssEmpresa: number; rat: number; terceiros: number; baseInss: number; fgts: number; fgtsResc: number;
+  totalProventos: number; inssEmpresa: number; rat: number; terceiros: number; baseInss: number; fgts: number; fgtsResc: number; baseFgtsResc?: number;
 };
 export type Extrato = { calc: string; ym: string; employees: ExtratoEmployee[]; company: ExtratoCompany };
 
@@ -80,7 +86,7 @@ export function parseExtrato(lines: string[]): Extrato {
     if (HEADER.test(l)) continue;
     const emp = /^(?:Empr\.|Contr\.?):\s+(\d+)\s+(.+?)\s*Situação:\s*(.+?)\s+CPF:\s*([\d.\-]+)/.exec(l);
     if (emp) {
-      cur = { code: Number(emp[1]), name: emp[2]!.trim(), situacao: emp[3]!.trim(), cpf: emp[4]!.replace(/\D/g, ""), vinculo: "", cc: null, cargo: "", salary: 0, proventos: 0, baseInss: 0, fgts: 0, rubrics: [] };
+      cur = { code: Number(emp[1]), name: emp[2]!.trim(), situacao: emp[3]!.trim(), cpf: emp[4]!.replace(/\D/g, ""), vinculo: "", cc: null, cargo: "", salary: 0, proventos: 0, baseInss: 0, fgts: 0, rubrics: [], deductions: [] };
       employees.push(cur);
       pendingName = null;
       continue;
@@ -102,7 +108,7 @@ export function parseExtrato(lines: string[]): Extrato {
     if (pendingName) {
       const m = new RegExp(`^(${NUM})\\s+(${NUM})\\s+([PD])(?=\\s|$)(.*)$`).exec(l);
       if (m) {
-        if (m[3] === "P") cur.rubrics.push({ code: pendingName.code, name: pendingName.name, qty: brNum(m[1]), value: brNum(m[2]) });
+        (m[3] === "P" ? cur.rubrics : cur.deductions!).push({ code: pendingName.code, name: pendingName.name, qty: brNum(m[1]), value: brNum(m[2]) });
         text = m[4] ?? "";
       }
       pendingName = null;
@@ -110,7 +116,7 @@ export function parseExtrato(lines: string[]): Extrato {
     let found = false;
     for (const m of text.matchAll(RUBRIC)) {
       found = true;
-      if (m[5] === "P") cur.rubrics.push({ code: Number(m[1]), name: m[2]!.trim(), qty: brNum(m[3]), value: brNum(m[4]) });
+      (m[5] === "P" ? cur.rubrics : cur.deductions!).push({ code: Number(m[1]), name: m[2]!.trim(), qty: brNum(m[3]), value: brNum(m[4]) });
     }
     if (!found) { const m = /^(\d+)\s+([^\d\s].*?)\s*$/.exec(text.trim()); if (m && !/,\d{2}/.test(m[2]!)) pendingName = { code: Number(m[1]), name: m[2]! }; }
   }
@@ -122,49 +128,91 @@ export function parseExtrato(lines: string[]): Extrato {
     baseInss: lastNum(lines, "Base total"),
     fgts: lastNum(lines, "Valor do FGTS"),
     fgtsResc: lastNum(lines, "Valor FGTS Rescisório"),
+    baseFgtsResc: lastNum(lines, "Base FGTS Rescisório"),
   };
   return { calc, ym, employees, company };
 }
 
-/** Rubricas do tempo trabalhado → peso nas horas equivalentes (0 = só custo). */
-const WORK: Record<number, number> = {
-  1: 1, 205: 1.6, 200: 2, 255: 0.5, 9179: 1, // horas normais, HE 60%, HE 100%, noturno, saldo de salário (horas)
-  9435: 1, 565: 1.6, 563: 2, 522: 2, 571: 0.5, // intermitente
-  10: 0, 250: 0, 854: 0, 564: 0, 9438: 0, 467: 0, 469: 0, 149: 0, 540: 0, // DSR, reflexos, inter/intrajornada, periculosidade
-  9441: 0, 9442: 0, 9443: 0, // 13º, férias e 1/3 do intermitente (pagos no mês)
+type PayKind = "normal" | "dsr" | "extra" | "noturno" | "adicional" | "comissao" | "outros" | "falta" | "decimoInt" | "feriasInt";
+/** Rubricas do tempo trabalhado → grupo do demonstrativo e peso nas horas equivalentes (0 = só custo). */
+const WORK: Record<number, [PayKind, number]> = {
+  205: ["extra", 1.6], 200: ["extra", 2], 565: ["extra", 1.6], 563: ["extra", 2], 522: ["extra", 2],
+  250: ["extra", 0], 564: ["extra", 0], // reflexo das extras no DSR
+  255: ["noturno", 0.5], 571: ["noturno", 0.5], 854: ["noturno", 0],
+  9435: ["normal", 1], // intermitente: horas trabalhadas
+  10: ["dsr", 0], 9438: ["dsr", 0],
+  467: ["adicional", 0], 469: ["adicional", 0], 149: ["adicional", 0], 540: ["adicional", 0], // inter/intrajornada, periculosidade
+  9441: ["decimoInt", 0], 9442: ["feriasInt", 0], 9443: ["feriasInt", 0], // 13º, férias e 1/3 do intermitente (pagos no mês)
 };
-/** Mensalista: dias normais e saldo de salário em dias → horas (44 h por semana de 7 dias). */
+/** Horas normais e saldo de salário do horista (o DSR, cód. 10, completa o mês: dias × 7,3333 h). */
+const MONTH_HOURS = new Set([1, 9179]);
+const DSR_CODE = 10;
+/** Mensalista: dias normais e saldo de salário em dias (mês de 30 dias). */
 const WORK_DAYS = new Set([8781, 9180]);
-export const DAY_HOURS = 44 / 7;
+/** Hora do dia na folha (220 h ÷ 30 dias) e no dia útil do sistema (44 h ÷ 5). */
+export const DAY_HOURS = 220 / 30;
+export const WEEKDAY_HOURS = 44 / 5;
 /** Fora do custo da folha no sistema: VT, prêmios, café da manhã, reembolsos, trocos/estouros, estornos, salário-família
  *  e maternidade (o INSS devolve), devolução de INSS do empregado, pró-labore. */
 const EXCLUDED = new Set([251, 280, 437, 479, 434, 208, 444, 499, 502, 519, 521, 398, 258, 992, 990, 8130, 9744, 9754, 9755, 995, 4, 9365, 836, 9380]);
-/** Provisões sobre o trabalho do celetista: 13º (1/12) e férias com 1/3 (1/12 × 4/3). */
-export const PROV_13 = 1 / 12;
-export const PROV_FERIAS = 1 / 9;
+/** Diluição no ano: em 12 meses a pessoa trabalha 11 e tira 1 de férias, então 13º = 1/11 e férias com 1/3 = 4/3 ÷ 11 de cada mês trabalhado. */
+export const PROV_13 = 1 / 11;
+export const PROV_FERIAS = 4 / 3 / 11;
+/** Versão da conta gravada em payroll_months.totals.v: mês lido com versão menor é relido sozinho no Comparativo. */
+export const PAYROLL_VERSION = 2;
 export const FGTS_RATE = 0.08;
 
-export type OtherKind = "ferias" | "afastamentos" | "rescisoes" | "comissoes" | "outros";
+export type OtherKind = "ferias" | "afastamentos" | "decimo" | "rescisoes" | "comissoes" | "outros";
+/** Grupo das rubricas que não são tempo trabalhado. "ferias" e "decimo" (inclusive os da rescisão) já estão diluídos na hora. */
 export function otherKind(name: string): OtherKind {
   const n = name.toUpperCase();
+  if (/AVISO|INDENIZ|1\/12|MULTA|ESTABILIDADE/.test(n)) return "rescisoes";
+  if (/F[EÉ]RIAS|\bFER\b|ABONO/.test(n)) return "ferias";
+  if (/\b13/.test(n)) return "decimo";
   if (/COMISS/.test(n)) return "comissoes";
-  if (/RESCIS|AVISO|INDENIZ|1\/12|MULTA|ESTABILIDADE/.test(n)) return "rescisoes";
-  if (/F[EÉ]RIAS|ABONO/.test(n)) return "ferias";
+  if (/RESCIS/.test(n)) return "rescisoes";
   if (/AFAST|APOSENT|JUSTIFIC|AUSENCIA|DOENCA|ACID/.test(n)) return "afastamentos";
   return "outros";
 }
 
+/** Demonstrativo do custo da hora (R$ do mês por item) e as horas que dividem. */
+export type HourDetail = {
+  pay: { normal: number; dsr: number; extra: number; noturno: number; adicional: number; comissao: number; outros: number; faltas: number };
+  decimo: number; decimoReal: boolean; ferias: number; rescisao: number; inss: number; fgts: number;
+  inssRate: number; rescRate: number;
+  hours: { jornada: number; mes: number; faltas: number; extra: number; noturno: number; eq: number };
+};
 export type PayrollPerson = {
   code: number; name: string; cpf: string; vinculo: string; situacao: string; cc: number | null; cargo: string; salary: number;
   intermitente: boolean; proventos: number; baseInss: number; fgts: number;
+  /** Pagamento do trabalho (com comissões, sem faltas) e o custo com 13º, férias, rescisões e encargos. */
   workPay: number; workCost: number; otherPay: number; paidEqHours: number; hourly: number | null;
-  rubrics: ExtratoRubric[];
+  rubrics: ExtratoRubric[]; detail: HourDetail;
 };
 export type PayrollTotals = {
-  workPay: number; ferias: number; afastamentos: number; rescisoes: number; comissoes: number; outros: number;
-  inss: number; fgts: number; prov13: number; total: number; workCost: number; paidEqHours: number; inssRate: number; people: number;
+  v: number;
+  /** Custo do mês: horas (com tudo diluído) + afastamentos pagos pela empresa. */
+  total: number; workCost: number; workPay: number; afastamentos: number;
+  /** Diluído nas horas do mês (dentro de workCost). */
+  prov13: number; provFerias: number; provResc: number; comissoes: number; faltas: number;
+  /** Pago no mês pelo extrato (só conferência; não soma no custo). */
+  pagoFerias: number; pagoDecimo: number; rescExtra: number; afastInss: number;
+  inss: number; fgts: number; inssRate: number; rescRate: number; paidEqHours: number; people: number;
 };
 export type PayrollSummary = { ym: string; calc: string; people: PayrollPerson[]; totals: PayrollTotals; checks: { proventos: number; parsed: number } };
+
+/** Dias úteis do ciclo da folha (26 do mês anterior a 25) → horas da jornada do sistema, sem os feriados. */
+export function cycleHours(ym: string, holidays: Iterable<string> = []): number {
+  const hol = new Set(holidays);
+  const [y = 0, m = 1] = ym.split("-").map(Number);
+  let h = 0;
+  for (let t = Date.UTC(y, m - 2, 26); t <= Date.UTC(y, m - 1, 25); t += 86400000) {
+    const d = new Date(t).toISOString().slice(0, 10), dow = new Date(t).getUTCDay();
+    if (dow === 0 || dow === 6 || hol.has(d)) continue;
+    h += standardHours(d);
+  }
+  return h;
+}
 
 /**
  * 13º real (pedido do usuário, 22/12/2026): extrato do 13º do ano na pasta FOPAG/AAAA/13AAAA.
@@ -192,41 +240,105 @@ export function decimoPaths(ym: string): string[] {
   return [`${base}/2 PARCELA/114-Extrato Mensal.pdf`, `${base}/2 PARCELA/114-Extrato Mensal 13º integral.pdf`, `${base}/114-Extrato Mensal 13º integral.pdf`, `${base}/1 PARCELA/114-Extrato Mensal.pdf`];
 }
 
-export function payrollSummary(ex: Extrato, decimo?: Map<string, number>): PayrollSummary {
+export type SummaryOptions = {
+  /** 13º do ano por mês trabalhado, por CPF (decimoMonthly). */
+  decimo?: Map<string, number>;
+  /** Feriados (AAAA-MM-DD) do calendário do sistema. */
+  holidays?: Iterable<string>;
+  /** Totais dos meses anteriores já lidos (até 11), para diluir as rescisões no ano. */
+  previous?: Partial<PayrollTotals>[];
+};
+/** Custo da hora por pessoa e totais do mês. */
+export function payrollSummary(ex: Extrato, opts: SummaryOptions = {}): PayrollSummary {
   const c = ex.company;
   const inssRate = c.baseInss > 0 ? (c.inssEmpresa + c.rat + c.terceiros) / c.baseInss : 0;
-  const t: PayrollTotals = { workPay: 0, ferias: 0, afastamentos: 0, rescisoes: 0, comissoes: 0, outros: 0, inss: c.inssEmpresa + c.rat + c.terceiros, fgts: c.fgts + c.fgtsResc, prov13: 0, total: 0, workCost: 0, paidEqHours: 0, inssRate, people: 0 };
-  const people: PayrollPerson[] = [];
-  let parsed = 0;
+  const enc = 1 + inssRate + FGTS_RATE;
+  const cycle = cycleHours(ex.ym, opts.holidays);
+  const [y = 0, m = 1] = ex.ym.split("-").map(Number);
+  const monthDays = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const t: PayrollTotals = { v: PAYROLL_VERSION, total: 0, workCost: 0, workPay: 0, afastamentos: 0, prov13: 0, provFerias: 0, provResc: 0, comissoes: 0, faltas: 0, pagoFerias: 0, pagoDecimo: 0, rescExtra: 0, afastInss: 0, inss: 0, fgts: 0, inssRate, rescRate: 0, paidEqHours: 0, people: 0 };
+  let parsed = 0, afast = 0;
+  type Row = { e: ExtratoEmployee; intermitente: boolean; pay: HourDetail["pay"]; dInt: number; fInt: number; other: number; f: number; hours: HourDetail["hours"]; base: number };
+  const rows: Row[] = [];
   for (const e of ex.employees) {
     parsed += e.proventos;
     if (!/celetista|aprendiz/i.test(e.vinculo)) continue; // Diretor (pró-labore) e contribuintes
-    const intermitente = /intermitente/i.test(e.vinculo);
-    let workPay = 0, otherPay = 0, eq = 0;
+    const pay = { normal: 0, dsr: 0, extra: 0, noturno: 0, adicional: 0, comissao: 0, outros: 0, faltas: 0 };
+    const hours = { jornada: 0, mes: 0, faltas: 0, extra: 0, noturno: 0, eq: 0 };
+    let dInt = 0, fInt = 0, other = 0, monthH = 0, monthD = 0, intH = 0;
     for (const r of e.rubrics) {
       if (EXCLUDED.has(r.code)) continue;
-      if (r.code in WORK) { workPay += r.value; eq += r.qty * WORK[r.code]!; continue; }
-      if (WORK_DAYS.has(r.code)) { workPay += r.value; eq += r.qty * DAY_HOURS; continue; }
-      otherPay += r.value;
-      t[otherKind(r.name)] += r.value;
+      if (MONTH_HOURS.has(r.code)) { pay.normal += r.value; monthH += r.qty; continue; }
+      if (WORK_DAYS.has(r.code)) { pay.normal += r.value; monthD += r.qty; continue; }
+      const w = WORK[r.code];
+      if (w) {
+        const [kind, weight] = w;
+        if (r.code === DSR_CODE) monthH += r.qty;
+        if (kind === "decimoInt") dInt += r.value;
+        else if (kind === "feriasInt") fInt += r.value;
+        else pay[kind as "normal"] += r.value;
+        if (kind === "normal") intH += r.qty * weight;
+        else if (kind === "extra") hours.extra += r.qty * weight;
+        else if (kind === "noturno") hours.noturno += r.qty * weight;
+        continue;
+      }
+      const k = otherKind(r.name);
+      if (k === "comissoes") pay.comissao += r.value;
+      else if (k === "outros") pay.outros += r.value;
+      else {
+        other += r.value;
+        if (k === "ferias") t.pagoFerias += r.value;
+        else if (k === "decimo") t.pagoDecimo += r.value;
+        else if (k === "rescisoes") t.rescExtra += r.value;
+        else afast += r.value;
+      }
     }
-    // 13º do mês: o valor pago no 13º do ano (decimoMonthly) quando o extrato do 13º já existe; senão a provisão de 1/12.
-    const d13 = intermitente ? 0 : decimo?.get(e.cpf) ?? workPay * PROV_13;
-    const prov = intermitente ? 0 : d13 + workPay * PROV_FERIAS;
-    const workCost = (workPay + prov) * (1 + inssRate + FGTS_RATE);
-    t.workPay += workPay;
-    t.prov13 += d13 * (1 + inssRate + FGTS_RATE);
-    t.workCost += workCost;
-    t.paidEqHours += eq;
-    t.people += 1;
-    people.push({
+    for (const r of e.deductions ?? []) {
+      const n = r.name.toUpperCase();
+      if (/HORAS AFASTADAS/.test(n)) { afast -= r.value; t.afastInss += r.value; }
+      else if (/AVISO/.test(n) && /REAVIDO|DESC/.test(n)) t.rescExtra -= r.value;
+      else if (/FALTA|ATRASO/.test(n)) {
+        pay.faltas += r.value;
+        if (!/DSR/.test(n)) hours.faltas += /^DIAS/.test(n) ? r.qty * WEEKDAY_HOURS : r.qty;
+      }
+    }
+    // Parte do mês paga como trabalho (admissão, férias, afastamento e desligamento reduzem) × a jornada do ciclo.
+    const f = Math.min(1, monthH / (monthDays * DAY_HOURS) + monthD / 30);
+    hours.mes = cycle;
+    hours.jornada = f * cycle + intH;
+    hours.eq = Math.max(0, hours.jornada - hours.faltas) + hours.extra + hours.noturno;
+    const base = pay.normal + pay.dsr + pay.extra + pay.noturno + pay.adicional + pay.comissao + pay.outros - pay.faltas;
+    t.workPay += base; t.comissoes += pay.comissao; t.faltas += pay.faltas; t.people += 1;
+    rows.push({ e, intermitente: /intermitente/i.test(e.vinculo), pay, dInt, fInt, other, f, hours, base });
+  }
+  // Multa do FGTS (o que o rescisório passa dos 8%) + avisos e indenizações − avisos reavidos, diluídos pelos meses lidos.
+  t.rescExtra += Math.max(0, c.fgtsResc - FGTS_RATE * (c.baseFgtsResc ?? 0));
+  const prev = (opts.previous ?? []).filter((p) => Number(p.v) === PAYROLL_VERSION).slice(-11);
+  const rBase = prev.reduce((a, p) => a + Number(p.workPay ?? 0), t.workPay);
+  t.rescRate = rBase > 0 ? Math.max(0, prev.reduce((a, p) => a + Number(p.rescExtra ?? 0), t.rescExtra) / rBase) : 0;
+  const people: PayrollPerson[] = rows.map(({ e, intermitente, pay, dInt, fInt, other, f, hours, base }) => {
+    // 13º: o do ano (extrato do 13º) por mês trabalhado; sem ele, 1/11 do pagamento. Intermitente já recebe no mês.
+    const real = intermitente ? undefined : opts.decimo?.get(e.cpf);
+    const decimo = intermitente ? dInt : base <= 0 ? 0 : real != null ? real * (12 / 11) * f : base * PROV_13;
+    const ferias = intermitente ? fInt : Math.max(0, base) * PROV_FERIAS;
+    const rescisao = Math.max(0, base) * t.rescRate;
+    const taxed = base + decimo + ferias;
+    const inss = taxed * inssRate, fgts = taxed * FGTS_RATE;
+    const cost = taxed + inss + fgts + rescisao;
+    t.prov13 += decimo; t.provFerias += ferias; t.provResc += rescisao; t.inss += inss; t.fgts += fgts;
+    t.workCost += cost; t.paidEqHours += hours.eq;
+    const round = <T extends Record<string, number>>(o: T) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, r2(v)])) as T;
+    return {
       code: e.code, name: e.name, cpf: e.cpf, vinculo: e.vinculo, situacao: e.situacao, cc: e.cc, cargo: e.cargo, salary: e.salary,
       intermitente, proventos: e.proventos, baseInss: e.baseInss, fgts: e.fgts,
-      workPay: r2(workPay), workCost: r2(workCost), otherPay: r2(otherPay), paidEqHours: r2(eq), hourly: eq > 0.5 ? r4(workCost / eq) : null, rubrics: e.rubrics,
-    });
-  }
-  t.total = t.workPay + t.ferias + t.afastamentos + t.rescisoes + t.comissoes + t.outros + t.inss + t.fgts + t.prov13;
-  for (const k of Object.keys(t) as (keyof PayrollTotals)[]) if (k !== "inssRate" && k !== "people") t[k] = r2(t[k]);
+      workPay: r2(base), workCost: r2(cost), otherPay: r2(other), paidEqHours: r2(hours.eq), hourly: hours.eq > 0.5 && cost > 0 ? r4(cost / hours.eq) : null,
+      rubrics: e.rubrics,
+      detail: { pay: round(pay), decimo: r2(decimo), decimoReal: real != null, ferias: r2(ferias), rescisao: r2(rescisao), inss: r2(inss), fgts: r2(fgts), inssRate: r4(inssRate), rescRate: r4(t.rescRate), hours: round(hours) },
+    };
+  });
+  t.afastamentos = Math.max(0, afast) * enc;
+  t.total = t.workCost + t.afastamentos;
+  for (const k of Object.keys(t) as (keyof PayrollTotals)[]) if (!["inssRate", "rescRate", "people", "v"].includes(k)) t[k] = r2(t[k]);
   return { ym: ex.ym, calc: ex.calc, people, totals: t, checks: { proventos: c.totalProventos, parsed: r2(parsed) } };
 }
 const r2 = (v: number) => Math.round(v * 100) / 100;

@@ -13,8 +13,16 @@ export type PurchaseItemState = { key: string; index: number; status: "excluded"
  * horas trabalhadas no mês (pedido do usuário, 22/12/2026). Lançados direto no CC de um cliente, ficam nele. */
 export const HOURS_SPLIT_BENEFITS: Record<string, string> = {
   RH00026: "Assistência médica", RH00064: "Benefício saúde e bem-estar", RH00029: "Seguro de vida dos funcionários",
-  RH00013: "Exames dos funcionários", SA00030: "Treinamentos, cursos e exames", RH00023: "Serviços de segurança e medicina do trabalho",
 };
+/** Treinamentos, ASOs e segurança do trabalho, de qualquer centro de custo: linha própria do Fechamento, fora dos serviços
+ * (pedido do usuário, 22/12/2026). O serviço fixo foi criado na migração 0364. */
+export const SIDE_WORK_ID = "7b1f3a52-6c0d-4e8a-9b54-2f6d1c9e0363";
+export const SIDE_LINE_CODES: Record<string, string> = {
+  RH00013: "ASOs e exames", SA00030: "Treinamentos e cursos", RH00023: "Segurança e medicina do trabalho",
+};
+export function sideLineCost(code: string, ym: string, from: string): string | null {
+  return ym >= from ? SIDE_LINE_CODES[normalizePurchaseText(code)] ?? null : null;
+}
 export function hoursSplitBenefit(code: string, ccCode: string, ym: string, from: string): string | null {
   return ym >= from && ccCode.startsWith("2000") ? HOURS_SPLIT_BENEFITS[normalizePurchaseText(code)] ?? null : null;
 }

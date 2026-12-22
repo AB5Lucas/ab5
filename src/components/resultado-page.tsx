@@ -3,6 +3,8 @@
  * Modelo novo (01/12): dashboard no padrão dos módulos; o modelo anterior está em components/resultado-classic e volta pelo
  * botão "Modelo anterior" (lembrado no navegador, chave resultado-modelo). Os cálculos são os mesmos (results-engine).
  */
+import { HourCostDialog } from "@/components/hour-cost-detail";
+import { PAYROLL_FROM } from "@/lib/payroll-cost";
 import { marginPercent, meanMarginPercent } from "@/lib/result-labor";
 import { CountUp } from "@/components/count-up";
 import { MarginPercent } from "@/components/margin-percent";
@@ -217,6 +219,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   }, [visibleWorks, workId, clientKey, isAll, hasPeriod, activeIds.data, works.data]);
   const workIds: string[] = work ? ((work as any)._ids ?? [work.id]) : [];
   INDUSTRIA_LABELS = isIndustria((work as any)?.clients?.name ?? (work as any)?.client);
+  // Demonstrativo do valor da hora (payroll_hour_detail): administradores e coordenadores.
+  const canHour = role === "admin" || role === "coordenador";
+  const [hour, setHour] = useState<{ id: string; name: string; yms: string[] } | null>(null);
   const canEdit = canWrite && !isAll;
 
   // Dados comuns (colaboradores, folgas, férias, regras…) vêm do cache compartilhado entre serviços (result-prefetch).
@@ -1307,6 +1312,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
       {embedded ? <div className="xl:h-[calc(96vh-5.5rem)]"><FitScreen fill minWindow={1280} noSave>{body}</FitScreen></div> : <FitScreen>{body}</FitScreen>}
 
       {/* Diálogos */}
+      {hour && <HourCostDialog id={hour.id} name={hour.name} yms={hour.yms} onClose={() => setHour(null)} />}
       <Dialog open={!!detail} onOpenChange={(o) => !o && setDetail(null)}>
         <DialogContent className="max-w-4xl">
           <DialogHeader>
@@ -1332,7 +1338,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                         <TableCell>{l.name}</TableCell>
                         <TableCell className="text-right">{l.days}</TableCell>
                         <TableCell className="text-right">{l.hours.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</TableCell>
-                        <TableCell className="text-right">{brl(l.rate)}</TableCell>
+                        <TableCell className="text-right">
+                          {canHour && l.cycles.some((c: string) => c >= PAYROLL_FROM) ? <button type="button" className="underline decoration-dotted underline-offset-2" title="Custo médio por hora no período. Clique para ver o que entra no valor da hora." onClick={() => setHour({ id: l.id, name: l.name, yms: l.cycles.filter((c: string) => c >= PAYROLL_FROM) })}>{brl(l.hours > 0 ? l.cost / l.hours : l.rate)}</button> : brl(l.rate)}
+                        </TableCell>
                         <TableCell className="text-right">{brl(l.cost)}</TableCell>
                       </TableRow>
                     ))}

@@ -6,7 +6,7 @@
  * Mês ainda sem extrato lido (22/12, pedido do usuário): o 2,6 da planilha Custo MDO também cobre, por média, refeição,
  * EPI/uniforme, transporte/VT, exames e PLR, que o sistema já lança pelo valor exato (compras de cada obra, escala de
  * carros, VT e prêmios por dia). Para não contar duas vezes, a MO provisória usa só folha + encargos:
- * - o custo real/h da própria pessoa no último extrato lido, corrigido pelo valor hora de hoje;
+ * - o custo real/h da própria pessoa (média dos 3 últimos extratos lidos), corrigido pelo valor hora de hoje;
  * - sem extrato da pessoa: valor hora × fator real da empresa no último extrato (mediana de custo real/h ÷ valor hora);
  * - sem nenhum extrato lido: valor hora × FOLHA_FACTOR (parte da folha na planilha, 2,20).
  * Antes de PAYROLL_FROM (meses fechados pelo histórico) e PJ seguem a regra antiga.
@@ -88,11 +88,10 @@ export function payrollRates(people: Person[] | null | undefined, rateOn: (perso
     if (ym < PAYROLL_FROM) return null;
     const rate = rateOn(byId.get(id), date);
     if (!(rate > 0)) return null;
-    const last = [...(hist.get(id) ?? [])].reverse().find((h) => h.ym < ym);
-    if (last) {
-      const then = rateOn(byId.get(id), monthLastDay(last.ym));
-      if (then > 0) return last.v * (rate / then);
-    }
+    // Média de até 3 meses lidos: o custo/h varia com os dias úteis do ciclo (mês curto, hora mais cara).
+    const past = (hist.get(id) ?? []).filter((h) => h.ym < ym).slice(-3)
+      .map((h) => { const then = rateOn(byId.get(id), monthLastDay(h.ym)); return then > 0 ? h.v / then : 0; }).filter((x) => x > 0);
+    if (past.length) return rate * (past.reduce((a, b) => a + b, 0) / past.length);
     return rate * factorFor(ym);
   };
 }

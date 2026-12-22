@@ -2549,6 +2549,13 @@
       "when": 1797981038999,
       "tag": "0363_desempenho_regras_e_indices",
       "breakpoints": true
+    },
+    {
+      "idx": 364,
+      "version": "7",
+      "when": 1797981159505,
+      "tag": "0364_encargos_na_hora_linha_a_parte",
+      "breakpoints": true
     }
   ]
 }

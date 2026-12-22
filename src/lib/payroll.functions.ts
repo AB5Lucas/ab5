@@ -102,6 +102,8 @@ export const downloadPayrollExtrato = createServerFn({ method: "POST" }).middlew
  * a cada leitura do extrato. Só administradores.
  */
 export const CAFE_RUBRIC = 434;
+/** Desconto do café (falta no dia), abatido do valor pago. */
+export const CAFE_DISCOUNT = 465;
 export const CAFE_DESCRIPTION = "Café da manhã pago na folha (rubrica 434) · rateio pelas horas trabalhadas em cada serviço";
 export const applyPayrollCafe = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator((d: { ym: string }) => {
@@ -112,11 +114,13 @@ export const applyPayrollCafe = createServerFn({ method: "POST" }).middleware([r
     await adminOnly(context.supabase);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { monthHours } = await import("./purchases.server");
-    const { data: people, error } = await supabaseAdmin.from("payroll_people" as never).select("rubrics").eq("ym", data.ym);
+    const { data: people, error } = await supabaseAdmin.from("payroll_people" as never).select("rubrics, deductions").eq("ym", data.ym);
     if (error) throw error;
     let cents = 0;
-    for (const p of (people ?? []) as { rubrics: { code: number; value: number }[] | null }[])
+    for (const p of (people ?? []) as { rubrics: { code: number; value: number }[] | null; deductions: { code: number; value: number }[] | null }[]) {
       for (const r of p.rubrics ?? []) if (Number(r.code) === CAFE_RUBRIC) cents += Math.round(Number(r.value) * 100);
+      for (const r of p.deductions ?? []) if (Number(r.code) === CAFE_DISCOUNT) cents -= Math.round(Number(r.value) * 100);
+    }
     const hours = [...(await monthHours(data.ym))].filter(([, h]) => h > 0);
     const total = hours.reduce((a, [, h]) => a + h, 0);
     const rows: { work_id: string; amount: number }[] = [];

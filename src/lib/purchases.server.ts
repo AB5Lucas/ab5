@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
 import { STOCK_REASON, STOCK_WORK_NAME, allocatePurchase, clientFromCcName, isIndustryClient, parsePurchaseReportChecked, purchaseFileMonth, purchaseItemEntries, type CcItem, type PClient, type PWork } from "./purchases";
-import { assetCategory, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, installmentPlan, segmentPlan, hoursSplitBenefit, splitInstallmentsDue, currentMonthSP, purchaseItemKeys, purchaseDecisionRequired, matchPurchaseDecisions, adjustDecisionAmount, type AssetDecision, type ExclusionRule, type PurchaseItemState } from "./purchase-policy";
+import { assetCategory, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, installmentPlan, segmentPlan, hoursSplitBenefit, sideLineCost, SIDE_WORK_ID, splitInstallmentsDue, currentMonthSP, purchaseItemKeys, purchaseDecisionRequired, matchPurchaseDecisions, adjustDecisionAmount, type AssetDecision, type ExclusionRule, type PurchaseItemState } from "./purchase-policy";
 import { purchaseMonthHours } from "./purchase-hours";
 import { resolvePurchaseAssetAllocation } from "./purchase-asset-allocation";
 
@@ -202,7 +202,9 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
     // PJ com cliente fixo (ex.: Cristiano e Julio → MARS): a nota vai para o cliente, rateada pelas horas dos serviços dele.
     const controlled = asset || !!decision || needsDecision || !!pj?.target_client_id;
     const benefit = hoursSplitBenefit(item.code, line.cc_code, line.ref_month, PAYROLL_FROM);
-    const reason = pjKind || benefit ? null : clientPurchaseExclusionReason(item.code, targetClient ? r.clientNames.get(targetClient) ?? "" : "") ?? (asset || decision ? null : exclusionReason(item.code, r.rules));
+    // Decisão manual do usuário (destino, parcelas) vale mais que a linha à parte.
+    const side = decision ? null : sideLineCost(item.code, line.ref_month, PAYROLL_FROM);
+    const reason = pjKind || benefit || side ? null : clientPurchaseExclusionReason(item.code, targetClient ? r.clientNames.get(targetClient) ?? "" : "") ?? (asset || decision ? null : exclusionReason(item.code, r.rules));
     const state: PurchaseItemState = { key, index, asset, status: "launched", reason: null, category: decision?.category ?? (asset ? assetCategory(item) : null), excluded: 0, pending: 0, launched: 0 };
     if (reason) { Object.assign(state, { status: "excluded", reason, excluded: item.amount }); }
     else if (needsDecision || decision?.mode === "pending") {
@@ -223,14 +225,17 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
         // Trecho com destino próprio (segments) passa por cima do destino da decisão.
         const partDirection = part.target_work_id || part.target_client_id ? { client_id: part.target_client_id ?? null, work_id: part.target_work_id ?? null } : itemDirection;
         const partCc = partDirection === itemDirection ? itemCc : effectivePurchaseCc(line.cc_code, r.redirects, true);
-        const resolved = benefit
+        const resolved = side
+          ? { allocation: { status: "launched" as const, reason: null, parts: [{ work_id: SIDE_WORK_ID, amount: 0 }] }, hours: new Map([[SIDE_WORK_ID, 1]]) }
+          : benefit
           ? await (async () => { const h = await cachedHours(part.month); return { allocation: { status: "launched" as const, reason: null, parts: [...h].filter(([, v]) => v > 0).map(([work_id]) => ({ work_id, amount: 0 })) }, hours: h }; })()
           : controlled ? await assetAllocation(part.month, part.amount, partDirection, partCc) : { allocation: alloc, hours };
         if (!resolved.allocation.parts.length) { pendingReason = resolved.allocation.reason; break; }
         const portion: CcItem = { ...item, amount: part.amount, date: controlled ? null : item.date ?? null };
         const rows = purchaseItemEntries([portion], part.amount, resolved.allocation, resolved.hours, r.industryWorkIds, monthRange(part.month).from);
-        const bRows = benefit ? rows.map((row) => ({ ...row, category: "mao_obra" as typeof row.category, description: `Benefício rateado pelas horas trabalhadas em todos os serviços: ${benefit} · ${row.description}`, split_note: "Rateio pelas horas trabalhadas de todos os serviços no mês" })) : rows;
-        planned.push(...bRows.map((row) => ({ ...row, category: benefit ? row.category : decision ? (decision.category === "transporte" ? "terceiros" : decision.category === "mo" ? "mao_obra" : decision.category) as typeof row.category : pjKind === "servico" ? "mao_obra" as typeof row.category : row.category, description: plan.length > 1 ? `${row.description} · Parcela ${partIndex + 1}/${plan.length}` : row.description, purchase_item_key: key, competence_month: part.month })));
+        const bRows = benefit ? rows.map((row) => ({ ...row, category: "mao_obra" as typeof row.category, description: `Benefício rateado pelas horas trabalhadas em todos os serviços: ${benefit} · ${row.description}`, split_note: "Rateio pelas horas trabalhadas de todos os serviços no mês" }))
+          : side ? rows.map((row) => ({ ...row, category: "mao_obra" as typeof row.category, description: `${side} (linha à parte, CC ${line.cc_name ?? line.cc_code}) · ${row.description}` })) : rows;
+        planned.push(...bRows.map((row) => ({ ...row, category: benefit || side ? row.category : decision ? (decision.category === "transporte" ? "terceiros" : decision.category === "mo" ? "mao_obra" : decision.category) as typeof row.category : pjKind === "servico" ? "mao_obra" as typeof row.category : row.category, description: plan.length > 1 ? `${row.description} · Parcela ${partIndex + 1}/${plan.length}` : row.description, purchase_item_key: key, competence_month: part.month })));
       }
       if (pendingReason || (!planned.length && split.due.length)) Object.assign(state, { status: "pending", reason: pendingReason ?? "Sem destino", pending: item.amount });
       else {

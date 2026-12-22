@@ -86,3 +86,14 @@ describe("segmentPlan (Kombi, 0362)", () => {
     expect(p.at(-1)?.month).toBe("2027-11");
   });
 });
+
+import { hoursSplitBenefit, sideLineCost } from "./purchase-policy";
+describe("custos à parte do Fechamento", () => {
+  it("ASO, treinamento e SST em qualquer CC vão para a linha à parte; benefícios seguem rateados", () => {
+    expect(sideLineCost("RH00013", "2026-10", "2026-10")).toBe("ASOs e exames");
+    expect(sideLineCost("SA00030", "2026-09", "2026-10")).toBeNull();
+    expect(sideLineCost("RH00026", "2026-10", "2026-10")).toBeNull();
+    expect(hoursSplitBenefit("RH00013", "2000999", "2026-10", "2026-10")).toBeNull();
+    expect(hoursSplitBenefit("RH00026", "2000", "2026-10", "2026-10")).toBe("Assistência médica");
+  });
+});

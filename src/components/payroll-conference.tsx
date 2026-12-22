@@ -6,10 +6,11 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { findPayrollExtrato, downloadPayrollExtrato, downloadDecimoExtrato, applyPayrollCafe } from "@/lib/payroll.functions";
-import { PAYROLL_FROM, parseExtrato, payrollSummary, readExtratoPdf, decimoMonthly } from "@/lib/payroll-extrato";
+import { PAYROLL_FROM, PAYROLL_VERSION, parseExtrato, payrollSummary, readExtratoPdf, decimoMonthly } from "@/lib/payroll-extrato";
 import { buildFinanceGroupsAsync, financeBatches, financeList, loadFinanceActive, loadFinanceRaws, loadPayrollMonths, type FinanceLine, type PayrollMonthRow } from "@/lib/finance-data";
 import { loadResultShared } from "@/lib/results-engine";
 import { cn } from "@/lib/utils";
+import { HourCostDialog } from "@/components/hour-cost-detail";
 
 /**
  * Conferência mensal da folha real (22/12/2026): folha do mês (extrato do Domínio) × MO de CLT lançada nos serviços.
@@ -35,17 +36,24 @@ async function importMonth(ym: string, file: { name: string; modified: string | 
   const ex = parseExtrato(await readExtratoPdf(bin));
   if (ex.calc !== "Folha Mensal") throw new Error(`${label(ym)}: o arquivo é do cálculo "${ex.calc || "?"}", não da Folha Mensal`);
   if (ex.ym !== ym) throw new Error(`${label(ym)}: o extrato é da competência ${ex.ym || "?"}`);
-  // 13º real do ano (adiantamento ou integral), quando o RH já gravou o extrato; sem ele, provisão de 1/12.
+  // 13º real do ano (adiantamento ou integral), quando o RH já gravou o extrato; sem ele, 1/11 do pagamento.
   const d13 = await download13({ data: { ym } }).catch(() => ({ base64: "" }));
   const decimo = d13.base64 ? decimoMonthly(parseExtrato(await readExtratoPdf(Uint8Array.from(atob(d13.base64), (c) => c.charCodeAt(0))))) : undefined;
-  const s = payrollSummary(ex, decimo);
+  // Rescisões diluídas pelos até 12 meses já lidos na conta atual; feriados do calendário do sistema.
+  const [hol, prev] = await Promise.all([
+    supabase.from("holidays").select("date"),
+    supabase.from("payroll_months" as never).select("ym, totals").lt("ym", ym).order("ym", { ascending: false }).limit(11),
+  ]);
+  if (hol.error) throw new Error(hol.error.message);
+  if (prev.error) throw new Error(prev.error.message);
+  const s = payrollSummary(ex, { ...(decimo ? { decimo } : {}), holidays: (hol.data ?? []).map((h) => h.date as string), previous: ((prev.data ?? []) as unknown as PayrollMonthRow[]).map((m) => m.totals).reverse() });
   if (Math.abs(s.checks.parsed - s.checks.proventos) > 1) throw new Error(`${label(ym)}: leitura incompleta (proventos lidos ${brl(s.checks.parsed)} × total do extrato ${brl(s.checks.proventos)})`);
   const payload = {
     ym, calc: ex.calc, file_name: file.name, file_modified: file.modified ?? "", totals: s.totals, checks: s.checks,
     people: s.people.map((p) => ({
       code: p.code, cpf: p.cpf, name: p.name, vinculo: p.vinculo, situacao: p.situacao, cc: p.cc, cargo: p.cargo, salary: p.salary,
       proventos: p.proventos, base_inss: p.baseInss, fgts: p.fgts, work_pay: p.workPay, work_cost: p.workCost, other_pay: p.otherPay,
-      paid_eq_hours: p.paidEqHours, hourly_cost: p.hourly, rubrics: p.rubrics,
+      paid_eq_hours: p.paidEqHours, hourly_cost: p.hourly, rubrics: p.rubrics, deductions: ex.employees.find((e) => e.code === p.code)?.deductions ?? [], detail: p.detail,
     })),
   };
   const { data, error } = await supabase.rpc("import_payroll_month" as never, { p: payload } as never);
@@ -119,10 +127,10 @@ export function usePayrollImport(ym: string, enabled: boolean) {
   const prevQ = useQuery({ queryKey: ["fin-payroll", otherYears[0] ?? "-"], enabled: on && otherYears.length > 0, staleTime: 30 * 60_000, queryFn: () => loadPayrollMonths(otherYears[0]!) });
   const month = payroll.find((p) => p.ym === ym) ?? null;
   const file = files.data?.found.find((f) => f.ym === ym) ?? null;
-  const outdated = !!file && (!month || (!!file.modified && (!month.file_modified || new Date(file.modified).getTime() > new Date(month.file_modified).getTime() + 1000)));
+  const outdated = !!file && (!month || Number(month.totals?.v ?? 1) < PAYROLL_VERSION || (!!file.modified && (!month.file_modified || new Date(file.modified).getTime() > new Date(month.file_modified).getTime() + 1000)));
   const isOutdated = (f: { ym: string; modified: string | null }) => {
     const m = [...payroll, ...(prevQ.data ?? [])].find((p) => p.ym === f.ym);
-    return !m || (!!f.modified && (!m.file_modified || new Date(f.modified).getTime() > new Date(m.file_modified).getTime() + 1000));
+    return !m || Number(m.totals?.v ?? 1) < PAYROLL_VERSION || (!!f.modified && (!m.file_modified || new Date(f.modified).getTime() > new Date(m.file_modified).getTime() + 1000));
   };
   const runOne = async (f: { ym: string; name: string; modified: string | null }) => {
     setBusy(`Lendo o extrato da folha de ${label(f.ym)}…`);
@@ -136,7 +144,8 @@ export function usePayrollImport(ym: string, enabled: boolean) {
     }
   };
   const run = async (all = false) => {
-    const list = all ? (files.data?.found ?? []).filter(isOutdated) : file ? [file] : [];
+    // Em ordem de mês: a diluição das rescisões usa os meses anteriores já lidos.
+    const list = all ? (files.data?.found ?? []).filter(isOutdated).sort((a, b) => a.ym.localeCompare(b.ym)) : file ? [file] : [];
     if (!list.length) return;
     for (const f of list) await runOne(f);
     setBusy(null);
@@ -200,7 +209,8 @@ export function PayrollConference({ ym }: { ym: string }) {
   const workCost = rows.reduce((a, r) => a + r.work_cost, 0);
   const matchedCost = rows.filter((r) => r.collaborator_id && r.hourly_cost).reduce((a, r) => a + r.work_cost, 0);
   const total = Number(t.total ?? 0);
-  const folhaLine = total - sys.total;
+  const idle = workCost - sys.total;
+  const [hour, setHour] = useState<{ id: string; name: string } | null>(null);
 
   const alerts: { level: "erro" | "aviso"; text: string }[] = [];
   if (month) {
@@ -235,23 +245,25 @@ export function PayrollConference({ ym }: { ym: string }) {
       {!month ? <p className="text-muted-foreground">Sem folha importada para {label(ym)}: a MO deste mês é a provisória (só folha e encargos: custo real/h do último extrato de cada pessoa ou valor hora × fator real da empresa; refeição, EPI, transporte e VT entram pelo valor exato).</p> : (
         <>
           <div className="grid gap-3 md:grid-cols-4">
-            <Stat label="Custo total da folha" value={brl(total)} note="salários e adicionais, férias, afastados, rescisões, comissões, INSS, FGTS e 13º (provisão)" />
-            <Stat label="Custo das horas pagas" value={brl(workCost)} note={`${num(Number(t.paidEqHours ?? 0))} h equivalentes · já com 13º, férias, INSS ${pct(Number(t.inssRate ?? 0))} e FGTS`} />
+            <Stat label="Custo total da folha" value={brl(total)} note="horas pagas com todos os encargos diluídos + afastamentos pagos pela empresa" />
+            <Stat label="Custo das horas pagas" value={brl(workCost)} note={`${num(Number(t.paidEqHours ?? 0))} h equivalentes · já com comissões, 13º, férias, rescisões, INSS ${pct(Number(t.inssRate ?? 0))} e FGTS`} />
             <Stat label="MO de CLT nos serviços" value={computing ? "calculando…" : brl(sys.total)} note={`${pct(matchedCost ? sys.total / matchedCost : null)} do custo das horas pagas (com cadastro)`} />
-            <Stat label="Linha Folha (sem serviço)" value={computing ? "calculando…" : brl(folhaLine)} note={`${pct(total ? folhaLine / total : null)} da folha; entra no Financeiro e no Fechamento como despesa sem faturamento`} strong />
+            <Stat label="Horas pagas sem serviço" value={computing ? "calculando…" : brl(idle)} note={`${pct(workCost ? idle / workCost : null)} do custo das horas; fica no grupo Afastamentos e treinamentos do Fechamento`} strong />
           </div>
           <div className="rounded-lg border p-3">
-            <p className="mb-2 font-medium">Composição da linha Folha</p>
+            <p className="mb-2 font-medium">Encargos diluídos na hora × pagos no extrato do mês</p>
             <div className="grid gap-x-6 gap-y-1 md:grid-cols-3">
-              <Part l="Horas pagas sem serviço (com encargos)" v={workCost - sys.total} />
-              <Part l="Férias pagas no mês" v={Number(t.ferias ?? 0)} />
-              <Part l="Afastados e aposentados" v={Number(t.afastamentos ?? 0)} />
-              <Part l="Rescisões e aviso" v={Number(t.rescisoes ?? 0)} />
-              <Part l="Comissões" v={Number(t.comissoes ?? 0)} />
-              <Part l="Outros proventos" v={Number(t.outros ?? 0)} />
-              <Part l="Encargos das demais verbas (menos a provisão de férias, já no custo/h)" v={total - workCost - Number(t.ferias ?? 0) - Number(t.afastamentos ?? 0) - Number(t.rescisoes ?? 0) - Number(t.comissoes ?? 0) - Number(t.outros ?? 0)} />
+              <Part l="13º diluído nas horas" v={Number(t.prov13 ?? 0)} />
+              <Part l="Férias diluídas nas horas" v={Number(t.provFerias ?? 0)} />
+              <Part l="Rescisões diluídas nas horas" v={Number(t.provResc ?? 0)} />
+              <Part l="13º pago em rescisões (não soma)" v={Number(t.pagoDecimo ?? 0)} />
+              <Part l="Férias pagas no mês (não soma)" v={Number(t.pagoFerias ?? 0)} />
+              <Part l="Custo extra de rescisões no mês (não soma)" v={Number(t.rescExtra ?? 0)} />
+              <Part l="Comissões, na hora dos vendedores" v={Number(t.comissoes ?? 0)} />
+              <Part l="Faltas descontadas" v={-Number(t.faltas ?? 0)} />
+              <Part l="Afastamentos e atestados (linha à parte)" v={Number(t.afastamentos ?? 0)} />
             </div>
-            <p className="mt-2 text-xs text-muted-foreground">Fora da folha (o sistema já lança à parte): VT, prêmios, café da manhã e reembolsos. Pró-labore fora.</p>
+            <p className="mt-2 text-xs text-muted-foreground">Fora da folha (o sistema já lança à parte): VT, prêmios, café da manhã e reembolsos. Pró-labore fora. Afastados pagos pelo INSS ({brl(Number(t.afastInss ?? 0))}) entram e saem do extrato: custo zero.</p>
           </div>
 
           {alerts.length > 0 && (
@@ -288,7 +300,7 @@ export function PayrollConference({ ym }: { ym: string }) {
                     <td className="truncate px-2" title={`${r.vinculo} · ${r.situacao}${r.collaborator_id ? "" : " · sem cadastro pelo CPF"}`}>{r.name}{!r.collaborator_id && <span className="ml-1 text-destructive">*</span>}{/intermitente/i.test(r.vinculo) && <span className="ml-1 text-muted-foreground">(int.)</span>}</td>
                     <td className="max-w-48 truncate px-2 text-muted-foreground">{r.cargo}</td>
                     <td className="px-2 text-right tabular-nums">{num(r.salary, 2)}</td>
-                    <td className="px-2 text-right tabular-nums">{r.hourly_cost ? num(r.hourly_cost, 2) : "—"}</td>
+                    <td className="px-2 text-right tabular-nums">{r.hourly_cost ? (r.collaborator_id ? <button type="button" className="underline decoration-dotted underline-offset-2" title="Ver o que entra no valor da hora" onClick={() => setHour({ id: r.collaborator_id!, name: r.name })}>{num(r.hourly_cost, 2)}</button> : num(r.hourly_cost, 2)) : "—"}</td>
                     <td className={cn("px-2 text-right tabular-nums", r.factor != null && (r.factor < 1.5 || r.factor > 3.2) && "text-destructive")}>{r.factor ? num(r.factor, 2) : "—"}</td>
                     <td className="px-2 text-right tabular-nums">{num(r.paid_eq_hours)}</td>
                     <td className="px-2 text-right tabular-nums">{num(r.sysH)}</td>
@@ -303,6 +315,7 @@ export function PayrollConference({ ym }: { ym: string }) {
           </div>
         </>
       )}
+      {hour && <HourCostDialog id={hour.id} name={hour.name} yms={[ym]} onClose={() => setHour(null)} />}
     </div>
   );
 }

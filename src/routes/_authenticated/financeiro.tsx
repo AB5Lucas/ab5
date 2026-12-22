@@ -120,7 +120,7 @@ function Overview() {
   const [computing, setComputing] = useState(false);
   const [groupsKey, setGroupsKey] = useState("");
   // Último cálculo guardado por pessoa e seleção de meses (finance_dash_cache): abre na hora e refaz por trás.
-  const cacheKey = `v4:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 (22/12): linha da folha real
+  const cacheKey = `v5:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte
   const cached = useQuery({
     queryKey: ["fin-dash-cache", cacheKey], staleTime: Infinity,
     queryFn: async () => {
