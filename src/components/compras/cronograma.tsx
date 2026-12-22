@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SearchSelect } from "@/components/search-select";
 import { useScUsers } from "@/components/compras/sc-shared";
+import { ANSWER_LABEL, type ScheduleResponse } from "@/components/compras/cronograma-aviso";
 import {
   DEFAULT_GUIDANCE, MONTHS, REQUEST_KINDS, addDays, buildSchedule, dm, expandExceptions, iso, joinDates, mergeExceptions, scheduleMessage, weekday,
   type ScheduleException, type ScheduleKind,
@@ -208,6 +209,15 @@ export function CronogramaPanel() {
 
   // Evento: abrir, mudar data, orientação, participantes e lembrete; ou incluir à mão.
   const [ev, setEv] = useState<EventForm | null>(null);
+  const responses = useQuery({
+    queryKey: ["purchase-schedule-responses", ev?.id],
+    enabled: !!ev?.id,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("purchase_schedule_responses" as never).select("*").eq("event_id", ev!.id!).order("day");
+      if (error) throw error;
+      return (data ?? []) as unknown as ScheduleResponse[];
+    },
+  });
   const [addUser, setAddUser] = useState("");
   const openEvent = (e: EventRow) => setEv({
     id: e.id, month: e.month, kind: e.kind, label: e.label, dates: e.dates.slice().sort(), guidance: e.guidance ?? "", participants: e.participants ?? [],
@@ -451,7 +461,14 @@ export function CronogramaPanel() {
               {ev.participants.length > 0 && <ul className="divide-y rounded-md border">
                 {ev.participants.map((p) => (
                   <li key={p.user_id} className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm">
-                    <span className="truncate">{userName.get(p.user_id) ?? "Usuário"}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate">{userName.get(p.user_id) ?? "Usuário"}</span>
+                      {(responses.data ?? []).filter((r) => r.user_id === p.user_id).map((r) => (
+                        <span key={r.id} className="block text-xs text-muted-foreground">
+                          {ANSWER_LABEL[r.answer] ?? r.answer}{ev.dates.length > 1 ? ` (dia ${dm(r.day)})` : ""} · respondeu em {new Date(r.answered_at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}{r.sc_id ? " · abriu SC" : ""}
+                        </span>
+                      ))}
+                    </span>
                     <div className="flex items-center gap-1">
                       <Select value={p.required ? "req" : "opt"} disabled={!canEdit} onValueChange={(v) => setEv({ ...ev, participants: ev.participants.map((x) => (x.user_id === p.user_id ? { ...x, required: v === "req" } : x)) })}>
                         <SelectTrigger className="h-8 w-32" aria-label="Tipo de participação"><SelectValue /></SelectTrigger>

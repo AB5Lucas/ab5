@@ -2493,6 +2493,13 @@
       "when": 1797963028878,
       "tag": "0355_compras_cronograma_so_comprador_categoria",
       "breakpoints": true
+    },
+    {
+      "idx": 356,
+      "version": "7",
+      "when": 1797963246655,
+      "tag": "0356_compras_cronograma_respostas",
+      "breakpoints": true
     }
   ]
 }

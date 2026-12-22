@@ -223,7 +223,7 @@ export function ObserversField({ value, onChange, requesterId }: { value: string
  * TOTVS: Nº SC TOTVS + Buscar (atualiza e lê a planilha do TOTVS); "Criar e importar itens" cria a SC com os itens da
  * planilha e envia (validador ou Comprador). Sem o número na planilha: "Salvar e aguardar planilha". Print opcional.
  */
-export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean; onOpenChange: (o: boolean) => void; editing?: ScRow | null }) {
+export function ScHeaderDialog({ open, onOpenChange, editing, onCreated }: { open: boolean; onOpenChange: (o: boolean) => void; editing?: ScRow | null; onCreated?: (id: string) => void }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const clients = useClientsList();
@@ -310,10 +310,11 @@ export function ScHeaderDialog({ open, onOpenChange, editing }: { open: boolean;
       qc.invalidateQueries({ queryKey: ["sc-header-edits", id] });
       onOpenChange(false);
       if (isTotvs) {
+        onCreated?.(id);
         const where = totvsDest.current === "compras" ? "o Comprador" : "o validador";
         toast.success(lookup?.kind === "found" ? `SC do TOTVS criada com ${lookup.rows.length} item(ns) e enviada para ${where}` : `SC do TOTVS salva aguardando a planilha e enviada para ${where}`);
         navigate({ to: "/compras/solicitacoes/$id", params: { id }, search: { from: "solicitacoes" } });
-      } else if (!editing) { toast.success("Solicitação criada. Agora inclua os itens."); navigate({ to: "/compras/solicitacoes/$id", params: { id }, search: { from: "solicitacoes" } }); }
+      } else if (!editing) { onCreated?.(id); toast.success("Solicitação criada. Agora inclua os itens."); navigate({ to: "/compras/solicitacoes/$id", params: { id }, search: { from: "solicitacoes" } }); }
       else toast.success("Solicitação atualizada");
     },
     onError: (e: Error) => toast.error(e.message),
