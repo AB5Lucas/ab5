@@ -74,7 +74,8 @@ const reminderKey = (days: string | number, time: string, dates: string[]) => `$
 
 /** Aba Cronograma do Comprador: calendário mensal da programação de compras (só orientação, não trava nada). Cada evento
  *  abre com data, orientação, participantes e lembrete (enviado pelas notificações do HUB); dá para incluir evento à mão. */
-export function CronogramaPanel() {
+/** readOnly: cópia da aba Comprador na aba Solicitações, só para ver e filtrar (as alterações ficam na aba Comprador). */
+export function CronogramaPanel({ readOnly = false }: { readOnly?: boolean } = {}) {
   const qc = useQueryClient();
   const { user } = useCurrentUser();
   // Só quem tem a alçada Comprador programa e altera (purchase_schedule_can_edit, o mesmo teste das políticas); os demais só veem.
@@ -83,7 +84,7 @@ export function CronogramaPanel() {
     staleTime: 10 * 60_000,
     queryFn: async () => !!(await supabase.rpc("purchase_schedule_can_edit" as never)).data,
   });
-  const canEdit = editor.data === true;
+  const canEdit = !readOnly && editor.data === true;
   // Filtro do calendário (categoria e participante), guardado no navegador.
   const [filter, setFilterState] = useState<ScheduleFilter>(() => {
     try { return { cats: null, people: null, ...JSON.parse(localStorage.getItem(FILTER_KEY) ?? "{}") }; } catch { return { cats: null, people: null }; }
@@ -318,7 +319,7 @@ export function CronogramaPanel() {
           </>}
         </div>
       </div>
-      <p className="text-sm text-muted-foreground">Orientação para as solicitações do mês: nenhuma compra é travada por este cronograma. {canEdit ? "Clique num evento para mudar a data, escrever a orientação e escolher quem recebe o lembrete; clique num dia vazio para incluir um evento." : "Clique num evento para ver os detalhes. Só os compradores alteram o cronograma."}</p>
+      <p className="text-sm text-muted-foreground">Orientação para as solicitações do mês: nenhuma compra é travada por este cronograma. {canEdit ? "Clique num evento para mudar a data, escrever a orientação e escolher quem recebe o lembrete; clique num dia vazio para incluir um evento." : (readOnly ? "Clique num evento para ver os detalhes. As alterações são feitas pelos compradores, na aba Comprador." : "Clique num evento para ver os detalhes. Só os compradores alteram o cronograma.")}</p>
 
       <div className="overflow-x-auto rounded-md border">
         <div className="grid min-w-[760px] grid-cols-7">

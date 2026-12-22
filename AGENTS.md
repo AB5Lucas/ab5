@@ -441,3 +441,4 @@
 - Notificações sem e-mail (22/12, mig 0359): por decisão do usuário o canal E-mail foi desativado para todos (prefs false, fora do notifications_enqueue e da tela de preferências; sem a regra de pelo menos um canal). Canais: app (sempre), Push e WhatsApp.
 - Cronograma › faixa (22/12): respondeu, a faixa some (Sim do Envio de SC só some com a SC criada). Botão Eventos à esquerda do + Nova na aba Solicitações abre o histórico (3 meses) para mudar a resposta.
 - Cronograma › mensagem do WhatsApp (22/12): rebuildMessage usa só eventos das categorias Inventário e Envio de SC; botão Atualizar (compradores) reescreve com as datas do calendário.
+- Cronograma em Solicitações (22/12, mig 0360): aba Cronograma em compras.solicitacoes (CronogramaPanel readOnly: só ver e filtrar; alterações só na aba Comprador). Lembretes aos participantes abrem /compras/solicitacoes#cronograma.
