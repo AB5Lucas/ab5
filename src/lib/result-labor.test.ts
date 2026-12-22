@@ -141,3 +141,19 @@ describe("apoio diário incluindo mensais", () => {
     expect(b?.tot.labor).toBe(0);
   });
 });
+describe("folha real (custo real/h importado, 0357)", () => {
+  it("no mês com folha, a MO do CLT é horas equivalentes × custo real/h (sem o × 2,6); PJ e outros meses seguem a regra antiga", () => {
+    const a = alloc("p", "a");
+    const raw = { ...empty, allocs: [a], sibAllocs: [a], people: [{ id: "p", salary: 10, payroll_hourly: [{ ym: "2026-10", hourly_cost: 21.5 }] }] };
+    const b = calc(raw);
+    expect(b?.tot.labor).toBeCloseTo(8 * 21.5, 6);
+    expect(b?.rows[0]?.laborClt).toBeCloseTo(8 * 21.5, 6);
+    expect(b?.laborCltPersonYm.get("p|2026-10")).toBeCloseTo(8 * 21.5, 6);
+    // folha de outro mês não vale aqui: 8 h × 10 × 2,6
+    expect(calc({ ...raw, people: [{ id: "p", salary: 10, payroll_hourly: [{ ym: "2026-09", hourly_cost: 21.5 }] }] })?.tot.labor).toBe(208);
+    // PJ: sem encargos e fora da MO de CLT
+    const pj = calc({ ...raw, people: [{ id: "p", salary: 10, contract_type: "pj", payroll_hourly: [{ ym: "2026-10", hourly_cost: 21.5 }] }] });
+    expect(pj?.tot.labor).toBe(80);
+    expect(pj?.rows[0]?.laborClt).toBe(0);
+  });
+});

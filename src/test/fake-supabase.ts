@@ -11,7 +11,7 @@ export type FakeDb = Record<string, Row[]>;
 /** Relação embutida → coluna estrangeira na tabela de origem. */
 /** Embeds um-para-muitos: tabela → relação → coluna da relação que aponta para o id desta tabela. */
 const EMBED_MANY: Record<string, Record<string, string>> = {
-  collaborators: { collaborator_rate_history: "collaborator_id" },
+  collaborators: { collaborator_rate_history: "collaborator_id", payroll_hourly: "collaborator_id" },
 };
 const EMBED_FK: Record<string, Record<string, string>> = {
   daily_allocations: { daily_schedules: "schedule_id" },

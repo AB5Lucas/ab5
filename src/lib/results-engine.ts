@@ -1,6 +1,7 @@
 import { resultHours, resultAbsenceCheck, marginPercent, supportDailyWeights, supportShare, supportWeightsFor, rdoByPersonDay, splitShare } from "./result-labor";
 import { withIntegrationTravel } from "@/lib/integration-travel";
 import { RATE_HISTORY_EMBED, rateOn } from "@/lib/rate-history";
+import { PAYROLL_HOURLY_EMBED, payrollHourlyMap } from "@/lib/payroll-cost";
 import { integrationTravelOn } from "@/lib/schedule-box-benefits";
 import { isResultMonth } from "./result-period";
 import { activeFinancialEntries } from "./billing-sync";
@@ -119,7 +120,7 @@ export async function loadApptDays(): Promise<string[]> {
   return rows.filter((r) => r.collaborator_id && r.scheduled_date && r.status !== "cancelado").map((r) => `${r.collaborator_id}|${String(r.scheduled_date).slice(0, 10)}`);
 }
 
-const PEOPLE_COLS = `id, salary, ${RATE_HISTORY_EMBED}, full_name, contract_type, no_overtime_premium, city, vt_enabled, vt_always_full, travel_bonus_enabled, positions(name)`;
+const PEOPLE_COLS = `id, salary, ${RATE_HISTORY_EMBED}, ${PAYROLL_HOURLY_EMBED}, full_name, contract_type, no_overtime_premium, city, vt_enabled, vt_always_full, travel_bonus_enabled, positions(name)`;
 
 /** Clientes Indústria (frete extra com local digitado = viagem fora, sem prêmio motorista). */
 export async function loadIndustryIds(): Promise<string[]> {
@@ -549,6 +550,10 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const pj = new Set<string>(d.people.filter((p: any) => p.contract_type === "pj").map((p: any) => p.id));
     const noPrem = new Set<string>(d.people.filter((p: any) => p.no_overtime_premium).map((p: any) => p.id));
     const enc = (id: string) => (pj.has(id) ? 1 : ENCARGOS);
+    // Custo real por hora equivalente da folha importada (payroll-cost.ts): no mês com folha, a MO do CLT é
+    // horas equivalentes × esse custo, no lugar de valor hora × 2,6.
+    const payH = payrollHourlyMap(d.people);
+    const realHourly = (id: string, date: string) => (pj.has(id) ? null : payH.get(`${id}|${date.slice(0, 7)}`) ?? null);
     // Horas vêm do RDO de qualquer serviço do cliente (um RDO pode cobrir a equipe toda)
     const ctx = clientContext(raw);
     const rdoKey = ctx?.rdoKey ?? rdoByPersonDay([...(raw.sibRdo ?? []), ...raw.rdoWf]);
@@ -577,9 +582,10 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const allocAny = new Set<string>(
       (d.sibAllocs ?? []).map((a: any) => `${a.collaborator_id}|${a.daily_schedules?.schedule_date}`),
     );
-    const monthly = new Map<string, { labor: number; transport: number; entries: number; billing: number }>();
-    const bump = (ym: string, k: "labor" | "transport" | "entries" | "billing", v: number) => {
-      const m = monthly.get(ym) ?? { labor: 0, transport: 0, entries: 0, billing: 0 };
+    // laborClt: parte da MO que é de CLT (sem PJ), para a conferência com a folha real.
+    const monthly = new Map<string, { labor: number; laborClt: number; transport: number; entries: number; billing: number }>();
+    const bump = (ym: string, k: "labor" | "laborClt" | "transport" | "entries" | "billing", v: number) => {
+      const m = monthly.get(ym) ?? { labor: 0, laborClt: 0, transport: 0, entries: 0, billing: 0 };
       m[k] += v;
       monthly.set(ym, m);
     };
@@ -592,6 +598,9 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     // e pessoas com horas no dia. Não entra em nenhum cálculo.
     const laborHoursDay = new Map<string, { normal: number; he60: number; he100: number; people: Set<string> }>();
     const addHoursYm = (date: string, normal: number, extra: number) => { const k = date.slice(0, 7); const h = laborHoursYm.get(k) ?? { normal: 0, extra: 0 }; h.normal += normal; h.extra += extra; laborHoursYm.set(k, h); };
+    // MO de CLT por pessoa e mês ("colaborador|AAAA-MM"): conferência com a folha real (custo × horas pagas).
+    const laborCltPersonYm = new Map<string, number>();
+    const addCltPerson = (id: string, date: string, v: number) => { const k = `${id}|${date.slice(0, 7)}`; laborCltPersonYm.set(k, (laborCltPersonYm.get(k) ?? 0) + v); };
     const addLabor = (id: string, hours: number, cost: number, frac = 1) => {
       const l = laborBy.get(id) ?? { days: 0, hours: 0, cost: 0 };
       l.days += frac;
@@ -646,7 +655,8 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       const r = rdoKey.get(`${id}|${date}`);
       const isNight = r?.present && (r.rdos?.shift === "night" || nightWorks.has(r.work_id));
       const nh = isNight ? nightHours(r.entry_time?.slice(0, 5), r.exit_time?.slice(0, 5), r.break_minutes ?? 60) : 0;
-      const cost = laborCost(hours, rateAt(id, date), pj.has(id), date, hol, nh, noPrem.has(id));
+      const real = realHourly(id, date);
+      const cost = real != null ? laborCost(hours, real, true, date, hol, nh, noPrem.has(id)) : laborCost(hours, rateAt(id, date), pj.has(id), date, hol, nh, noPrem.has(id));
       const weekend = new Date(`${date}T12:00:00Z`).getUTCDay();
       const normal = weekend === 0 || weekend === 6 || hol.has(date) ? 0 : Math.min(hours, standardHours(date));
       laborHours.normal += normal * frac;
@@ -659,6 +669,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       laborHoursDay.set(date, hd);
       addLabor(id, hours, cost, frac);
       bump(date.slice(0, 7), "labor", cost * frac);
+      if (!pj.has(id)) { bump(date.slice(0, 7), "laborClt", cost * frac); addCltPerson(id, date, cost * frac); }
     };
     // Dia dividido entre serviços do cliente (RDO): a MO do dia é rateada pelas horas de cada trecho, inclusive para o
     // serviço que recebeu a pessoa sem ela estar escalada nele.
@@ -846,7 +857,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         const chosenWork = integChoice.get(`${id}|${date}`);
         const shareF = chosenWork ? (idSet.has(chosenWork) ? 1 : 0) : shareOf(date);
         if (!shareF) continue;
-        const mo = hours * rateAt(id, date) * enc(id) * shareF;
+        const mo = hours * (realHourly(id, date) ?? rateAt(id, date) * enc(id)) * shareF;
         const p = person.get(id);
         const blockedL = lodgingBlocked(id, date);
         const vt = !paysVt || p?.vt_enabled === false || blockedL || vtNever(id, date) ? 0 : vtCost * shareF;
@@ -855,7 +866,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         const travelOn = integrationTravelOn(travel, clientKm, (km) => (d.tbRules ?? []).some((x: any) => rIn(x, km)));
         const tb = p?.travel_bonus_enabled === false || blockedL || !travelOn ? 0
           : (d.tbRules ?? []).filter((x: any) => rIn(x, dist)).reduce((s: number, x: any) => s + Number(x.bonus_amount) * (x.calculation_type === "round_trip" ? 2 : 1), 0) * shareF;
-        if (mo) { laborHours.normal += hours * shareF; addHoursYm(date, hours * shareF, 0); addLabor(id, hours * shareF, mo); bump(date.slice(0, 7), "labor", mo); }
+        if (mo) { laborHours.normal += hours * shareF; addHoursYm(date, hours * shareF, 0); addLabor(id, hours * shareF, mo); bump(date.slice(0, 7), "labor", mo); if (!pj.has(id)) { bump(date.slice(0, 7), "laborClt", mo); addCltPerson(id, date, mo); } }
         if (vt) {
           const v = vtByDate.get(date) ?? { people: 0, cost: 0 };
           v.cost += vt;
@@ -1042,7 +1053,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     let accBilling = 0;
     let accAdvance = 0; // avanço do período; por dias, o avanço do mês parcial entra proporcional
     const rows = months.map((ym) => {
-      const m = monthly.get(ym) ?? { labor: 0, transport: 0, entries: 0, billing: 0 };
+      const m = monthly.get(ym) ?? { labor: 0, laborClt: 0, transport: 0, entries: 0, billing: 0 };
       accCost += m.labor + m.transport + m.entries;
       accBilling += m.billing;
       const prev = lastPct;
@@ -1063,6 +1074,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         cost: accCost,
         monthCost: m.labor + m.transport + m.entries,
         labor: m.labor,
+        laborClt: m.laborClt,
         monthBilling: m.billing,
         transport: m.transport,
         others: m.entries,
@@ -1131,7 +1143,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       .sort((a, b) => b.cost - a.cost);
     transportRows.sort((a, b) => a.date.localeCompare(b.date));
     const billingCount = d.entries.filter((e: any) => e.category === "faturamento").length;
-    return { entries: d.entries as any[], missingRdo, supportNoActivity, rows, last, order, budget: budgetOut, budgetMarginPct: budgetMarginOut, tot, items, monthBars, first, lastDay, days, laborRows, laborHours, laborHoursYm, laborHoursDay, transportRows, vtRows, vtTotal, driverRows, driverTotal, travelRows, travelTotal, siblingCount: d.siblingCount, billingCount, billingMonths: d.entries.filter((e: any) => e.category === "faturamento").map((e: any) => e.entry_date.slice(0, 7)) as string[] };
+    return { entries: d.entries as any[], missingRdo, supportNoActivity, rows, last, order, budget: budgetOut, budgetMarginPct: budgetMarginOut, tot, items, monthBars, first, lastDay, days, laborRows, laborHours, laborHoursYm, laborCltPersonYm, laborHoursDay, transportRows, vtRows, vtTotal, driverRows, driverTotal, travelRows, travelTotal, siblingCount: d.siblingCount, billingCount, billingMonths: d.entries.filter((e: any) => e.category === "faturamento").map((e: any) => e.entry_date.slice(0, 7)) as string[] };
 }
 
 export const BDI_RATE = 0.5885;

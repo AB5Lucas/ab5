@@ -3,6 +3,7 @@ import { withIntegrationTravel } from "@/lib/integration-travel";
 import { activeFinancialEntries } from "./billing-sync";
 import { marginPercent } from "./result-labor";
 import { buildBase, fetchAll, hhRdoAfter, isSuzanoName, progressUntil, sliceResultRaw, totalMargin, vsClientIds, vsDriverIds, vsOfDrivers, vsTouchesClient, VS_COLS, type loadResultShared } from "./results-engine";
+import type { PayrollTotals } from "@/lib/payroll-extrato";
 
 /**
  * Carregamento do Fechamento Financeiro em lote.
@@ -231,6 +232,10 @@ export type FinanceLine = {
   realized: number; compBilled: number;
   /** Horas de MO nos meses escolhidos (normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado). */
   hours: { normal: number; extra: number };
+  /** MO de CLT por mês escolhido (sem PJ e sem lançamentos), para a linha e a conferência da folha real. */
+  moClt?: Record<string, number>;
+  /** MO de CLT por pessoa e mês ("colaborador|AAAA-MM"); não vai para o cache do dashboard. */
+  moPerson?: Record<string, number>;
 };
 
 // Cálculo pesado (buildBase) guardado por serviço: o "full" não depende dos meses escolhidos e o
@@ -251,9 +256,13 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
   if (!full) return null;
   let mo = 0, transport = 0, materials = 0, compBilled = 0, billed = 0;
   let realized = 0;
+  const moClt: Record<string, number> = {};
+  const moPerson: Record<string, number> = {};
+  for (const [k, v] of (full.laborCltPersonYm ?? new Map()) as Map<string, number>) if (sel.has(k.slice(-7))) moPerson[k] = v;
   (full.rows as any[]).forEach((r, i) => {
     if (!sel.has(r.ym)) return;
     mo += r.labor; transport += r.transport;
+    if (r.laborClt) moClt[r.ym] = r.laborClt;
     // Receita acumulada do mês − a do mês anterior = o realizado no mês.
     realized += Number(r.revenue ?? 0) - Number(full.rows[i - 1]?.revenue ?? 0);
   });
@@ -281,7 +290,7 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
   }
   // Margem total usa todo o histórico até o último mês; margem do período permanece inalterada.
   const total = totalMargin(w, upto);
-  return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, compBilled), total, full, raw, hours, realized, compBilled };
+  return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, compBilled), total, full, raw, hours, realized, compBilled, moClt, moPerson };
 }
 
 /**
@@ -296,7 +305,8 @@ export async function loadFinanceBackfill(year: string): Promise<FinanceBackfill
   if (error) return []; // sem permissão (só admin) ou tabela ausente: segue sem histórico
   return (data ?? []) as FinanceBackfillRow[];
 }
-export const isHistLine = (l: { work?: any } | null | undefined) => !!l?.work?.hist;
+/** Linha sem serviço por trás (histórico das planilhas ou a linha da folha real): sem detalhe ao clicar, vai por último. */
+export const isHistLine = (l: { work?: any } | null | undefined) => !!(l?.work?.hist || l?.work?.payroll);
 function histPairs(rows: FinanceBackfillRow[] | undefined, sel: Set<string>): [any, FinanceLine][] {
   const by = new Map<string, { w: any; fat: number; mo: number; transport: number; materials: number }>();
   for (const r of rows ?? []) {
@@ -321,11 +331,42 @@ function histPairs(rows: FinanceBackfillRow[] | undefined, sel: Set<string>): [a
   });
 }
 
+/**
+ * Folha real (0357): o custo total da folha do mês (payroll_months.totals.total, já com INSS, FGTS e 13º) menos a MO de
+ * CLT que o sistema lançou nos serviços (com o custo real/h) = horas pagas sem serviço, férias, afastados, rescisões,
+ * comissões e o pessoal que não entra em serviço. Vira uma linha "Folha" sem faturamento, só nos meses com folha importada.
+ */
+export type PayrollMonthRow = { ym: string; calc: string; file_name: string | null; file_modified: string | null; imported_at: string; totals: Partial<PayrollTotals>; checks: { proventos?: number; parsed?: number } | null };
+export const PAYROLL_GROUP = "payroll";
+export const PAYROLL_LINE_NAME = "Folha: horas pagas sem serviço e demais custos";
+export async function loadPayrollMonths(year: string): Promise<PayrollMonthRow[]> {
+  const { data, error } = await supabase.from("payroll_months" as never).select("ym, calc, file_name, file_modified, imported_at, totals, checks").gte("ym", `${year}-01`).lte("ym", `${year}-12`);
+  if (error) return []; // só admin lê
+  return (data ?? []) as PayrollMonthRow[];
+}
+export const isPayrollLine = (l: { work?: any } | null | undefined) => !!l?.work?.payroll;
+/** MO de CLT lançada nos serviços por mês (todas as linhas). */
+export function moCltByMonth(lines: FinanceLine[]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const l of lines) for (const [ym, v] of Object.entries(l.moClt ?? {})) out.set(ym, (out.get(ym) ?? 0) + v);
+  return out;
+}
+function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, FinanceLine][], sel: Set<string>): [any, FinanceLine][] {
+  const ms = (months ?? []).filter((m) => sel.has(m.ym));
+  if (!ms.length) return [];
+  const sys = moCltByMonth(pairs.map(([, l]) => l));
+  const moClt: Record<string, number> = {};
+  let mo = 0;
+  for (const m of ms) { const v = Number(m.totals?.total ?? 0) - (sys.get(m.ym) ?? 0); moClt[m.ym] = v; mo += v; }
+  const w = { id: "payroll", payroll: true, name: PAYROLL_LINE_NAME, client_id: null, client: "Folha (custos sem serviço)", clients: { name: "Folha (custos sem serviço)" }, orders: [], order_value: 0, months: ms.map((m) => m.ym) };
+  return [[w, { work: w, billed: 0, tax: 0, mo, transport: 0, materials: 0, margin: -mo, progress: 0, monthPct: null, total: { margin: -mo, pct: null }, full: null, raw: { entries: [] }, realized: 0, compBilled: 0, hours: { normal: 0, extra: 0 }, moClt: {} }]];
+}
+
 type FinanceGroup = { key: string; name: string; lines: FinanceLine[] };
 function groupLines(pairs: [any, FinanceLine][]): FinanceGroup[] {
   const by = new Map<string, FinanceGroup>();
   for (const [w, line] of pairs) {
-    const key = w.client_id ?? `n:${w.client ?? "Sem cliente"}`;
+    const key = w.payroll ? PAYROLL_GROUP : w.client_id ?? `n:${w.client ?? "Sem cliente"}`;
     const g = by.get(key) ?? { key, name: w.clients?.name ?? w.client ?? "Sem cliente", lines: [] as FinanceLine[] };
     g.lines.push(line);
     by.set(key, g);
@@ -335,7 +376,7 @@ function groupLines(pairs: [any, FinanceLine][]): FinanceGroup[] {
 }
 
 /** Linhas do Fechamento por cliente (mesma regra que estava na página). */
-export function buildFinanceGroups(list: any[], rawByWork: Map<string, any>, yms: string[], year: string, holidays: string[], allWorks: any[], hist?: FinanceBackfillRow[]) {
+export function buildFinanceGroups(list: any[], rawByWork: Map<string, any>, yms: string[], year: string, holidays: string[], allWorks: any[], hist?: FinanceBackfillRow[], payroll?: PayrollMonthRow[]) {
   const sel = new Set(yms);
   const lastYm = yms[yms.length - 1] ?? `${year}-12`;
   const pairs: [any, FinanceLine][] = [];
@@ -346,12 +387,13 @@ export function buildFinanceGroups(list: any[], rawByWork: Map<string, any>, yms
     if (line) pairs.push([w, line]);
   }
   pairs.push(...histPairs(hist, sel));
+  pairs.push(...payrollPairs(payroll, pairs, sel));
   return groupLines(pairs);
 }
 
 /** Mesmo resultado de buildFinanceGroups, mas em pedaços de ~12 ms, devolvendo a vez ao navegador
  *  entre eles para a tela (e o menu) nunca travarem. Retorna null se cancelado. */
-export async function buildFinanceGroupsAsync(list: any[], rawByWork: Map<string, any>, yms: string[], year: string, holidays: string[], allWorks: any[], isCancelled: () => boolean, hist?: FinanceBackfillRow[]) {
+export async function buildFinanceGroupsAsync(list: any[], rawByWork: Map<string, any>, yms: string[], year: string, holidays: string[], allWorks: any[], isCancelled: () => boolean, hist?: FinanceBackfillRow[], payroll?: PayrollMonthRow[]) {
   const sel = new Set(yms);
   const lastYm = yms[yms.length - 1] ?? `${year}-12`;
   const pairs: [any, FinanceLine][] = [];
@@ -368,5 +410,6 @@ export async function buildFinanceGroupsAsync(list: any[], rawByWork: Map<string
     if (line) pairs.push([w, line]);
   }
   pairs.push(...histPairs(hist, sel));
+  pairs.push(...payrollPairs(payroll, pairs, sel));
   return groupLines(pairs);
 }

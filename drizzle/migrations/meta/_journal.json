@@ -2500,6 +2500,13 @@
       "when": 1797963246655,
       "tag": "0356_compras_cronograma_respostas",
       "breakpoints": true
+    },
+    {
+      "idx": 357,
+      "version": "7",
+      "when": 1797963306655,
+      "tag": "0357_folha_real_custo_hora",
+      "breakpoints": true
     }
   ]
 }

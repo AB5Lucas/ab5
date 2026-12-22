@@ -18,7 +18,8 @@ import { MarginPercent } from "@/components/margin-percent";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { loadResultShared, monthEnd } from "@/lib/results-engine";
-import { buildFinanceGroupsAsync, FIN_TAX, financeBatches, financeList, isHistLine, loadFinanceActive, loadFinanceBackfill, loadFinanceRaws, type FinanceLine } from "@/lib/finance-data";
+import { buildFinanceGroupsAsync, FIN_TAX, financeBatches, financeList, isHistLine, loadFinanceActive, loadFinanceBackfill, loadFinanceRaws, loadPayrollMonths, PAYROLL_GROUP, type FinanceLine } from "@/lib/finance-data";
+import { useCurrentUser } from "@/hooks/use-auth";
 import { MARGIN_GOAL } from "@/lib/director-overview";
 import { marginPercent } from "@/lib/result-labor";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,7 @@ export const Route = createFileRoute("/_authenticated/financeiro")({
 });
 
 const ResultadoPage = lazy(() => import("@/components/resultado-page").then((m) => ({ default: m.ResultadoPage })));
+const PayrollConference = lazy(() => import("@/components/payroll-conference").then((m) => ({ default: m.PayrollConference })));
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 const NO_DATES: string[] = [];
 const NO_WORKS: any[] = [];
@@ -104,6 +106,10 @@ function Overview() {
   const list = useMemo(() => financeList(works.data ?? [], active.data, yStart, yEnd).filter((w: any) => scope.allowLinkedWork(w)), [works.data, active.data, yStart, yEnd, scope.allowLinkedWork]); // eslint-disable-line react-hooks/exhaustive-deps
   // Histórico do ano antes do sistema (finance_backfill; só admin lê): linha "Histórico (planilhas)" por cliente.
   const hist = useQuery({ queryKey: ["fin-backfill", year], meta: BG, staleTime: 30 * 60_000, queryFn: () => loadFinanceBackfill(year) });
+  // Folha real importada (payroll_months; só admin lê): linha "Folha" com o que a folha custou além da MO dos serviços.
+  const payroll = useQuery({ queryKey: ["fin-payroll", year], meta: BG, staleTime: 30 * 60_000, queryFn: () => loadPayrollMonths(year) });
+  const { role } = useCurrentUser();
+  const [conf, setConf] = useState(false);
   const shared = useQuery({ queryKey: ["fin-shared"], meta: BG, staleTime: 10 * 60_000, queryFn: loadResultShared });
   const batches = useMemo(() => financeBatches(list), [list]);
   const batchKey = useMemo(() => batches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [batches]);
@@ -118,7 +124,7 @@ function Overview() {
   const [computing, setComputing] = useState(false);
   const [groupsKey, setGroupsKey] = useState("");
   // Último cálculo guardado por pessoa e seleção de meses (finance_dash_cache): abre na hora e refaz por trás.
-  const cacheKey = `v3:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico
+  const cacheKey = `v4:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 (22/12): linha da folha real
   const cached = useQuery({
     queryKey: ["fin-dash-cache", cacheKey], staleTime: Infinity,
     queryFn: async () => {
@@ -129,20 +135,20 @@ function Overview() {
   const fromCache = groupsKey !== cacheKey && !!cached.data?.length;
   const groupsShown = fromCache ? cached.data! : groups;
   useEffect(() => {
-    if (!raws.data || !hist.data) return;
+    if (!raws.data || !hist.data || !payroll.data) return;
     let cancelled = false;
     setComputing(true);
-    void buildFinanceGroupsAsync(list, raws.data, yms, year, holidays.data ?? NO_DATES, works.data ?? NO_WORKS, () => cancelled, hist.data).then((g) => {
+    void buildFinanceGroupsAsync(list, raws.data, yms, year, holidays.data ?? NO_DATES, works.data ?? NO_WORKS, () => cancelled, hist.data, payroll.data).then((g) => {
       if (!cancelled && g) {
         setGroups(g); setGroupsKey(cacheKey); setComputing(false);
         // Guarda só o que a tela usa (sem o cálculo pesado "full" e só os faturamentos do raw).
-        const slim = g.map((gr: any) => ({ ...gr, lines: gr.lines.map((l: any) => ({ ...l, full: null,
+        const slim = g.map((gr: any) => ({ ...gr, lines: gr.lines.map((l: any) => ({ ...l, full: null, moPerson: undefined,
           raw: { entries: (l.raw?.entries ?? []).filter((e: any) => e.category === "faturamento").map((e: any) => ({ category: e.category, entry_date: e.entry_date, amount: e.amount })) } })) }));
         void supabase.from("finance_dash_cache" as never).upsert({ key: cacheKey, data: slim, computed_at: new Date().toISOString() } as never, { onConflict: "user_id,key" }).then(() => undefined);
       }
     });
     return () => { cancelled = true; };
-  }, [list, raws.data, yms, year, holidays.data, works.data, hist.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [list, raws.data, yms, year, holidays.data, works.data, hist.data, payroll.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = useMemo(() => groupsShown.filter((g) => !hidden.includes(g.key)), [groupsShown, hidden]);
 
   const d = useMemo(() => {
@@ -204,6 +210,11 @@ function Overview() {
             <p className="hidden text-xs text-muted-foreground md:block">{when} · mesma conta do Fechamento (imposto 18,5%)</p>
             {stale && <span className="text-xs text-muted-foreground" aria-live="polite">atualizando…</span>}
           </div>
+          {role === "admin" && (
+            <button type="button" onClick={() => setConf(true)} className="rounded-md border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" title="Folha real do mês (extrato do Domínio) × MO lançada nos serviços">
+              Conferência da folha
+            </button>
+          )}
         </div>
 
         {loading || !yms.length ? (yms.length ? <DashboardSkeleton /> : <p className="text-sm text-muted-foreground">Selecione ao menos um mês.</p>) : (
@@ -253,7 +264,7 @@ function Overview() {
                   </thead>
                   <tbody>
                     {!shown.length && <tr><td colSpan={9} className="px-3 py-4 text-muted-foreground">Nenhuma movimentação no período.</td></tr>}
-                    {[...shown].sort((a, b) => a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" })).map((g) => {
+                    {[...shown].sort((a, b) => Number(a.key === PAYROLL_GROUP) - Number(b.key === PAYROLL_GROUP) || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" })).map((g) => {
                       const gb = g.lines.reduce((a, l) => a + l.billed, 0), gm = g.lines.reduce((a, l) => a + l.margin, 0), gc = g.lines.reduce((a, l) => a + cost(l), 0);
                       const gComp = g.lines.reduce((a, l) => a + (l.monthPct != null && l.margin ? l.margin / (l.monthPct / 100) : 0), 0);
                       const isOpen = !closed.has(g.key);
@@ -305,6 +316,12 @@ function Overview() {
         <DialogContent className="h-[96vh] w-[98vw] max-w-[98vw] overflow-y-auto">
           <DialogHeader><DialogTitle>{detail?.line.work.clients?.name ?? detail?.line.work.client}{detail && !detail.client ? ` — ${detail.line.work.name}` : " — Geral"}</DialogTitle></DialogHeader>
           {detail && <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando...</div>}><ResultadoPage embedded key={`${detail.client ? "c" : "w"}:${detail.line.work.id}:${yms.join(",")}`} initialWorkId={detail.line.work.id} initialClientAll={detail.client} initialMonths={yms} /></Suspense>}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={conf} onOpenChange={setConf}>
+        <DialogContent className="max-h-[94vh] w-[96vw] max-w-6xl overflow-y-auto">
+          <DialogHeader><DialogTitle>Conferência da folha · {when}</DialogTitle></DialogHeader>
+          {conf && <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Carregando...</div>}><PayrollConference yms={yms} lines={groups.flatMap((g) => g.lines)} payroll={payroll.data ?? []} computing={computing || groupsKey !== cacheKey} /></Suspense>}
         </DialogContent>
       </Dialog>
     </FitScreen>
