@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Bell, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Copy, CopyPlus, Filter, Plus, Trash2, X } from "lucide-react";
+import { Bell, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Copy, CopyPlus, Filter, Plus, RefreshCw, Trash2, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -96,6 +96,7 @@ export function CronogramaPanel() {
   const [cur, setCur] = useState(() => ({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) }));
   const shift = (n: number) => setCur(({ y, m }) => { const t = y * 12 + (m - 1) + n; return { y: Math.floor(t / 12), m: (t % 12) + 1 }; });
   const curMonth = ym(cur.y, cur.m);
+  const [refreshing, setRefreshing] = useState(false);
   const prevMonth = ym(cur.m === 1 ? cur.y - 1 : cur.y, cur.m === 1 ? 12 : cur.m - 1);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["purchase-schedule"] }); qc.invalidateQueries({ queryKey: ["purchase-schedule-events"] }); };
 
@@ -153,7 +154,10 @@ export function CronogramaPanel() {
       supabase.from("purchase_schedule_events" as never).select("*").eq("month", month),
       supabase.from("purchase_schedules" as never).select("exceptions").eq("month", month).maybeSingle(),
     ]);
-    const rows = (ev ?? []) as EventRow[];
+    // A mensagem traz só os eventos das categorias Inventário e Envio de SC, com as datas do calendário.
+    const rows = ((ev ?? []) as EventRow[])
+      .filter((r) => ["inventario", "envio_sc"].includes(r.category ?? categoryOf(r.kind) ?? ""))
+      .sort((a, b) => (a.dates.slice().sort()[0] ?? "").localeCompare(b.dates.slice().sort()[0] ?? "") || a.label.localeCompare(b.label));
     const exceptions = ((sc as { exceptions?: ScheduleException[] } | null)?.exceptions ?? []);
     const auto = buildSchedule(y, m, await holidaysOf(y, m), exceptions);
     const moved = new Set(rows.filter((r) => r.moved_from).map((r) => r.label));
@@ -351,7 +355,16 @@ export function CronogramaPanel() {
         <div className="space-y-2 rounded-md border p-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-medium">Mensagem para o WhatsApp</h3>
-            <Button variant="outline" size="sm" onClick={() => copy(saved.data!.message!)}><Copy className="h-3.5 w-3.5" /> Copiar</Button>
+            <div className="flex gap-2">
+              {canEdit && <Button variant="outline" size="sm" disabled={refreshing} title="Reescreve a mensagem com as datas do calendário dos eventos de Inventário e Envio de SC"
+                onClick={async () => {
+                  setRefreshing(true);
+                  try { await rebuildMessage(curMonth); await qc.invalidateQueries({ queryKey: ["purchase-schedule", curMonth] }); toast.success("Mensagem atualizada com as datas do calendário"); }
+                  catch (err) { toast.error((err as Error).message); }
+                  finally { setRefreshing(false); }
+                }}><RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} /> Atualizar</Button>}
+              <Button variant="outline" size="sm" onClick={() => copy(saved.data!.message!)}><Copy className="h-3.5 w-3.5" /> Copiar</Button>
+            </div>
           </div>
           <pre className="whitespace-pre-wrap font-sans text-sm">{saved.data.message}</pre>
         </div>
