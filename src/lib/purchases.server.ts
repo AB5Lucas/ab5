@@ -305,6 +305,12 @@ export async function executePurchaseSync(c: Credentials, opts: { force?: boolea
   const log = async (ym: string, f: { path: string; etag: string | null; size: number | null }, ok: boolean, message: string | null) => {
     await supabaseAdmin.from("purchase_sync_files" as never).upsert({ ym, file_path: f.path, etag: f.etag, size: f.size, synced_at: new Date().toISOString(), ok, message } as never, { onConflict: "ym" });
   };
+  // Parcelas primeiro: o mês novo lança a parcela dele mesmo com o arquivo sem mudança (o skip por eTag pularia) e mesmo que
+  // a leitura dos arquivos seja interrompida pelo limite de tempo do servidor.
+  const { data: inst } = await supabaseAdmin.from("purchase_asset_decisions").select("purchase_cc_id").eq("mode", "installments");
+  for (const id of new Set((inst ?? []).map((x) => x.purchase_cc_id).filter((x): x is string => !!x))) {
+    try { await applyLine(id, refs, hoursCache); } catch (e) { console.error(`Compras parcelas ${id}: ${(e as Error).message}`); }
+  }
   for (const [ym, f] of [...best.entries()].sort().reverse()) {
     const p0 = prev.get(ym);
     if (!opts.force && p0?.ok && p0.file_path === f.path && ((f.etag && p0.etag === f.etag) || (!f.etag && f.size != null && p0.size === f.size))) {
@@ -321,7 +327,7 @@ export async function executePurchaseSync(c: Credentials, opts: { force?: boolea
     const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: "" });
     // CC com total divergente fica de fora (sem lançar e sem apagar o que já havia); os demais entram.
     const { lines, issues } = parsePurchaseReportChecked(rows, { lenient: true });
-    const { data: existing, error } = await supabaseAdmin.from("purchase_cc_lines").select("id, cc_code, target_client_id, target_work_id").eq("ref_month", ym);
+    const { data: existing, error } = await supabaseAdmin.from("purchase_cc_lines").select("id, cc_code, target_client_id, target_work_id, file_path, synced_at, amount, items, status").eq("ref_month", ym);
     if (error) throw error;
     const keep = new Set([...lines.map((l) => l.cc), ...issues.map((i) => i.cc)]);
     const staleRows = (existing ?? []).filter((e) => !keep.has(e.cc_code));
@@ -341,12 +347,21 @@ export async function executePurchaseSync(c: Credentials, opts: { force?: boolea
       if (u.error) throw u.error;
     }
     let launched = 0, pending = 0;
+    // Leitura interrompida (limite de ~30 s do servidor) continua de onde parou: o CC já aplicado deste mesmo arquivo nas
+    // últimas 12 h, com os mesmos itens, não é refeito. file_path só é gravado depois de os lançamentos do CC entrarem.
+    const sig = (amount: unknown, items: CcItem[]) => JSON.stringify([Number(amount), items.map((i) => [i.code, i.desc, Number(i.qty), Number(i.amount), i.date ?? null])]);
+    const done = new Map((existing ?? []).filter((e) => !opts.force && e.file_path === file && Date.now() - Date.parse(e.synced_at) < 12 * 3600_000)
+      .map((e) => [e.cc_code, { status: e.status, sig: sig(e.amount, (e.items ?? []) as CcItem[]) }]));
     for (const l of lines) {
+      const d0 = done.get(l.cc);
+      if (d0 && d0.sig === sig(l.amount, l.items)) { if (d0.status === "launched") launched++; else pending++; continue; }
       const { data: row, error: ue } = await supabaseAdmin.from("purchase_cc_lines")
-        .upsert({ ref_month: ym, cc_code: l.cc, cc_name: l.name, amount: l.amount, items: l.items, file_path: file, synced_at: new Date().toISOString() }, { onConflict: "ref_month,cc_code" })
+        .upsert({ ref_month: ym, cc_code: l.cc, cc_name: l.name, amount: l.amount, items: l.items, file_path: null }, { onConflict: "ref_month,cc_code" })
         .select("id").single();
       if (ue) throw ue;
       const st = await applyLine(row.id, refs, hoursCache);
+      const { error: fe } = await supabaseAdmin.from("purchase_cc_lines").update({ file_path: file, synced_at: new Date().toISOString() }).eq("id", row.id);
+      if (fe) throw fe;
       if (st === "launched") launched++; else pending++;
     }
     if (issues.length) {
@@ -369,11 +384,6 @@ export async function executePurchaseSync(c: Credentials, opts: { force?: boolea
       await log(ym, f, false, msg);
       out.push({ ym, file: f.name, launched: 0, pending: 0, error: msg });
     }
-  }
-  // Parcelas: o mês novo lança a parcela dele mesmo com o arquivo sem mudança (o skip por eTag pularia).
-  const { data: inst } = await supabaseAdmin.from("purchase_asset_decisions").select("purchase_cc_id").eq("mode", "installments");
-  for (const id of new Set((inst ?? []).map((x) => x.purchase_cc_id).filter((x): x is string => !!x))) {
-    try { await applyLine(id, refs, hoursCache); } catch (e) { console.error(`Compras parcelas ${id}: ${(e as Error).message}`); }
   }
   await cleanupStockWorks(); // Almoxarifado que ficou sem custo (realocado para serviço do cliente) deixa de existir
   return out;

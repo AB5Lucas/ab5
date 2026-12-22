@@ -2563,6 +2563,13 @@
       "when": 1797981488617,
       "tag": "0365_leituras_em_lote",
       "breakpoints": true
+    },
+    {
+      "idx": 366,
+      "version": "7",
+      "when": 1797982962428,
+      "tag": "0366_compras_sincronizacao_propria",
+      "breakpoints": true
     }
   ]
 }

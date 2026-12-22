@@ -1469,7 +1469,8 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
                     <TableCell className="text-right">{brl(Number(e.amount))}</TableCell>
                     <TableCell className="w-20 whitespace-nowrap">
                       {!isBilling && !e.recurrence_id && !e.sync_note_id && !e.purchase_cc_id && !e.industry_order_id && !e.industry_invoice_id && !e.split_group && <Button variant="ghost" size="icon" title="Tornar recorrente" aria-label="Tornar recorrente" onClick={() => setRecurrenceSeed(e)}><Repeat2 className="size-4" /></Button>}
-                      <Button variant="ghost" size="icon" aria-label="Editar" onClick={() => {
+                      {/* Compras e café da folha são refeitos pela sincronização: editar aqui seria desfeito sem aviso. */}
+                      {!e.purchase_cc_id && !e.payroll_ym && <><Button variant="ghost" size="icon" aria-label="Editar" onClick={() => {
                         setEditingId(e.id);
                         setCompOpen(!!e.doc_date);
                         setEntry({ date: e.doc_date ?? e.entry_date, category: e.category, description: e.description ?? "", amount: Number(e.amount).toFixed(2).replace(".", ","), competence: e.competence_month ?? "" });
@@ -1478,7 +1479,7 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
                       </Button>
                       <Button variant="ghost" size="icon" onClick={() => delEntry.mutate(e.id)} aria-label="Excluir">
                         <Trash2 className="h-4 w-4 text-destructive" />
-                      </Button>
+                      </Button></>}
                     </TableCell>
                   </TableRow>
                 ))}

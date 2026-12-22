@@ -5,7 +5,7 @@ export const Route = createFileRoute("/api/public/jobs/billing-sync")({
     const failure = await authenticateCronRequest(request);
     if (failure) return failure;
     const body = await request.json().catch(() => null);
-    if (!body || !["daily", "industry", "mars", "tc", "candidates"].includes(body.kind)) return Response.json({ error: "Invalid request" }, { status: 400 });
+    if (!body || !["daily", "industry", "mars", "tc", "candidates", "purchases"].includes(body.kind)) return Response.json({ error: "Invalid request" }, { status: 400 });
     if (body.kind === "candidates") {
       // Banco de currículos: lotes seguidos 06:00–08:00 enquanto houver pendência (lease = nunca dois ao mesmo tempo).
       const lk = process.env["LOVABLE_API_KEY"]; const ek = process.env["MICROSOFT_EXCEL_API_KEY"];
@@ -17,6 +17,18 @@ export const Route = createFileRoute("/api/public/jobs/billing-sync")({
       if ("waitUntil" in request && typeof request.waitUntil === "function") request.waitUntil(bg);
       else if (!deferBilling(bg)) await bg;
       return Response.json({ started, pending }, { status: started ? 202 : 200 });
+    }
+    if (body.kind === "purchases") {
+      // Compras › Relatório em chamada própria (0366): cada chamada tem ~30 s e a próxima continua de onde esta parou;
+      // com tudo lido, só lista as pastas (arquivo igual é pulado, purchase_sync_files).
+      const lk = process.env["LOVABLE_API_KEY"]; const ek = process.env["MICROSOFT_EXCEL_API_KEY"];
+      if (!lk || !ek) return Response.json({ error: "Excel connection missing" }, { status: 503 });
+      const { executePurchaseSync } = await import("@/lib/purchases.server");
+      const { deferBilling } = await import("@/lib/billing-background.server");
+      const bg = executePurchaseSync({ lovableKey: lk, excelKey: ek }).catch(e => console.error("Purchases sync failed", e));
+      if ("waitUntil" in request && typeof request.waitUntil === "function") request.waitUntil(bg);
+      else if (!deferBilling(bg)) await bg;
+      return Response.json({ status: "accepted" }, { status: 202 });
     }
     if (body.kind === "tc") {
       // Relê a planilha da Três Corações (cron-secret).
@@ -63,17 +75,15 @@ export const Route = createFileRoute("/api/public/jobs/billing-sync")({
     const industry = executeIndustrySync({ lovableKey, excelKey }, "daily").catch(error => console.error("Industry sync failed", error));
     const { executeFleetSync } = await import("@/lib/fleet-costs.server");
     const fleet = executeFleetSync({ lovableKey, excelKey }).catch(error => console.error("Fleet costs sync failed", error));
-    // Compras › Relatório: o relatório do mês é reexportado todo dia às 08:00; arquivo igual é pulado (purchase_sync_files).
-    const { executePurchaseSync } = await import("@/lib/purchases.server");
-    const purchases = executePurchaseSync({ lovableKey, excelKey }).catch(error => console.error("Purchases sync failed", error));
+    // Compras › Relatório roda em chamadas próprias (kind "purchases"): junto com estas, era cortado pelo limite de tempo.
     // Ausências › Atestados: arquivos novos da pasta do RH (mês atual; até o dia 5 também o anterior).
     const { executeMedicalLeaveSync } = await import("@/lib/medical-leaves.server");
     const leaves = executeMedicalLeaveSync({ lovableKey, excelKey, onedriveKey: process.env["MICROSOFT_ONEDRIVE_API_KEY"] }).catch(error => console.error("Medical leaves sync failed", error));
     // Contratações › Banco de currículos: arquivos novos da raiz da pasta de currículos do RH.
     const { executeCandidateSync } = await import("@/lib/candidates.server");
     const cvs = executeCandidateSync({ lovableKey, excelKey, onedriveKey: process.env["MICROSOFT_ONEDRIVE_API_KEY"] }).catch(error => console.error("Candidate sync failed", error));
-    const work = services.finally(() => Promise.all([industry, fleet, mars, purchases, leaves, cvs]));
-    const background = Promise.allSettled([services, industry, fleet, mars, purchases, leaves, cvs]).then(r => { if (r[0].status === "rejected") console.error("Billing sync failed", r[0].reason); });
+    const work = services.finally(() => Promise.all([industry, fleet, mars, leaves, cvs]));
+    const background = Promise.allSettled([services, industry, fleet, mars, leaves, cvs]).then(r => { if (r[0].status === "rejected") console.error("Billing sync failed", r[0].reason); });
     // Nitro's Cloudflare adapter attaches the execution context to the request.
     if ("waitUntil" in request && typeof request.waitUntil === "function") {
       request.waitUntil(background);
