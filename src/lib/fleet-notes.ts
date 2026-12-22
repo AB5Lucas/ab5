@@ -215,9 +215,16 @@ export function closestPlate(raw: string | null | undefined, preferred: string[]
 }
 
 const NAME_STOP = new Set(["DA", "DE", "DO", "DAS", "DOS", "E"]);
-const nameTokens = (s: string) => plain(s).replace(/[^A-Z ]/g, " ").split(/\s+/).filter((t) => t && !NAME_STOP.has(t));
+/** Resultado guardado por texto: as mesmas centenas de nomes são comparadas com cada nota (era o que travava Frota › Notas). */
+const memoText = <V,>(fn: (s: string) => V) => { const m = new Map<string, V>(); return (s: string): V => { let v = m.get(s); if (v === undefined) { v = fn(s); if (m.size < 20_000) m.set(s, v); } return v; }; };
+const nameTokens = memoText((s) => plain(s).replace(/[^A-Z ]/g, " ").split(/\s+/).filter((t) => t && !NAME_STOP.has(t)));
 /** Forma "falada" do nome: sem H, Y = I, W = V, K = C, PH = F, sem letra dobrada (Sihdney → SIDNEI, Sidney → SIDNEI). */
-const phon = (t: string) => t.replace(/PH/g, "F").replace(/H/g, "").replace(/Y/g, "I").replace(/W/g, "V").replace(/K/g, "C").replace(/(.)\1+/g, "$1");
+const phon = memoText((t: string) => t.replace(/PH/g, "F").replace(/H/g, "").replace(/Y/g, "I").replace(/W/g, "V").replace(/K/g, "C").replace(/(.)\1+/g, "$1"));
+const nearWord = memoText((pair) => {
+  const [w = "", x = ""] = pair.split("|");
+  const max = w.length >= 7 && x.length >= 7 ? 2 : 1;
+  return lev(w, x) <= max || lev(phon(w), phon(x)) <= max;
+});
 const tokenHit = (w: string, words: string[]) =>
   // 1 letra errada; em palavra longa (7+ letras), até 2 (ex.: Gosalves → Goncalves). Compara também a forma falada
   // (Sidiney, Sideney, Sinei, Sidnei → Sihdnei).
@@ -225,8 +232,7 @@ const tokenHit = (w: string, words: string[]) =>
     if (x === w || (w.length === 1 && x.startsWith(w))) return true;
     // Palavra curta só casa com a mesma pronúncia (Oci → Oki).
     if (w.length < 4 || x.length < 4) return w.length > 1 && phon(w) === phon(x);
-    const max = w.length >= 7 && x.length >= 7 ? 2 : 1;
-    return lev(w, x) <= max || lev(phon(w), phon(x)) <= max;
+    return nearWord(`${w}|${x}`);
   });
 
 /**

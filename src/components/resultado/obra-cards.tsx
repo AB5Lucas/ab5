@@ -3,6 +3,7 @@
  * despesas lançadas e pedidos com valores. Leem só o que mostram (RDOs/fotos e lançamentos dos serviços
  * escolhidos no período); os números do resultado continuam vindo do results-engine.
  */
+import { useGrow } from "@/hooks/use-grow";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ImageOff } from "lucide-react";
@@ -104,7 +105,7 @@ export function RdoPhotosBody({ data, loading, teamDays, from, to }: {
             <div className="grid grid-cols-3 gap-1.5">
               {data.photos.map((p, i) => (
                 <button key={p.id} type="button" onClick={(e) => { e.stopPropagation(); setView(p); }} title={`${fmtDate(p.date)}${p.number ? ` · RDO ${p.number}` : ""}${p.description ? ` · ${p.description}` : ""}`}
-                  className="ov-fade group/ph relative aspect-square overflow-hidden rounded-lg bg-muted" style={{ animationDelay: `${i * 50}ms` }}>
+                  className="ov-fade group/ph relative aspect-square overflow-hidden rounded-lg bg-muted" style={{ animationDelay: `${Math.min(i, 15) * 50}ms` }}>
                   <img src={p.url} alt={p.description ?? "Foto do RDO"} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover/ph:scale-105" />
                   <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/60 to-transparent px-1 pb-0.5 pt-3 text-left text-[9px] font-medium text-white">{fmtDate(p.date).slice(0, 5)}</span>
                 </button>
@@ -149,6 +150,7 @@ export function ExpensesBody({ entries, loading, catLabel, workName }: {
   entries?: Entry[] | undefined; loading?: boolean; catLabel: (c: string) => string; workName?: ((id: string | null) => string | undefined) | undefined;
 }) {
   const list = entries ?? [];
+  const grow = useGrow(list.length);
   const total = list.reduce((a, e) => a + Number(e.amount || 0), 0);
   const cats = [...list.reduce((m, e) => m.set(e.category, (m.get(e.category) ?? 0) + Number(e.amount || 0)), new Map<string, number>())]
     .sort((a, b) => b[1] - a[1]);
@@ -178,7 +180,7 @@ export function ExpensesBody({ entries, loading, catLabel, workName }: {
       )}
       <div className="mt-2 min-h-0 flex-1 overflow-auto border-t pt-1">
         {loading ? <div className="space-y-1.5 pt-1">{Array.from({ length: 6 }, (_, i) => <span key={i} className="block h-6 animate-pulse rounded bg-muted" />)}</div>
-          : list.length ? list.map((e, i) => (
+          : list.length ? <>{list.slice(0, grow.count).map((e, i) => (
             <div key={e.id} className="ov-fade flex items-start justify-between gap-2 border-b border-border/50 py-1.5 text-[11px] last:border-0" style={{ animationDelay: `${Math.min(i, 15) * 30}ms` }}>
               <div className="min-w-0">
                 <p className="truncate font-medium" title={e.description ?? ""}>{e.description || catLabel(e.category)}</p>
@@ -186,7 +188,7 @@ export function ExpensesBody({ entries, loading, catLabel, workName }: {
               </div>
               <span className="shrink-0 tabular-nums" title={brl(Number(e.amount))}>{brlK(Number(e.amount))}</span>
             </div>
-          )) : <p className="pt-2 text-[11px] text-muted-foreground">Nenhuma despesa lançada no período.</p>}
+          ))}{grow.more && <div ref={grow.ref} className="h-8" />}</> : <p className="pt-2 text-[11px] text-muted-foreground">Nenhuma despesa lançada no período.</p>}
       </div>
     </div>
   );
@@ -197,6 +199,7 @@ type Order = { number?: unknown; value?: unknown; date?: unknown; workName?: str
 /** Pedidos e valores: total, faturado × saldo e a lista dos pedidos (maior primeiro). */
 export function OrdersBody({ orders, billed, emptyHint, dark }: { orders: Order[]; billed: number; emptyHint: string; dark?: boolean }) {
   const list = orders.map((o) => ({ ...o, v: Number(o.value) || 0 })).sort((a, b) => b.v - a.v);
+  const grow = useGrow(list.length);
   const total = list.reduce((a, o) => a + o.v, 0);
   const max = Math.max(1, ...list.map((o) => o.v));
   return (
@@ -213,16 +216,16 @@ export function OrdersBody({ orders, billed, emptyHint, dark }: { orders: Order[
       </div>
       <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full bg-foreground" style={{ width: `${total ? Math.min(100, (billed / total) * 100) : 0}%` }} /></div>
       <div className="mt-2 min-h-0 flex-1 space-y-1.5 overflow-auto">
-        {list.length ? list.map((o, i) => (
-          <div key={i} className="ov-fade text-[11px]" style={{ animationDelay: `${i * 50}ms` }} title={`${String(o.number || "Sem número")}${o.workName ? ` · ${o.workName}` : ""}: ${brl(o.v)}`}>
+        {list.length ? <>{list.slice(0, grow.count).map((o, i) => (
+          <div key={i} className="ov-fade text-[11px]" style={{ animationDelay: `${Math.min(i, 15) * 50}ms` }} title={`${String(o.number || "Sem número")}${o.workName ? ` · ${o.workName}` : ""}: ${brl(o.v)}`}>
             <div className="flex items-baseline justify-between gap-2">
               <span className="truncate">{String(o.number || "Sem número")}{o.date ? <span className="text-muted-foreground"> · {fmtDate(String(o.date))}</span> : null}</span>
               <span className="shrink-0 font-medium tabular-nums">{brlK(o.v)}</span>
             </div>
             {o.workName && <p className="truncate text-[10px] text-muted-foreground">{o.workName}</p>}
-            <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full bg-foreground/60" style={{ width: `${(o.v / max) * 100}%`, animationDelay: `${i * 50}ms` }} /></div>
+            <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full bg-foreground/60" style={{ width: `${(o.v / max) * 100}%`, animationDelay: `${Math.min(i, 15) * 50}ms` }} /></div>
           </div>
-        )) : <p className="text-[11px] text-muted-foreground">{emptyHint}</p>}
+        ))}{grow.more && <div ref={grow.ref} className="h-8" />}</> : <p className="text-[11px] text-muted-foreground">{emptyHint}</p>}
       </div>
     </div>
   );

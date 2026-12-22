@@ -1,3 +1,4 @@
+import { ProgressiveRows } from "@/components/progressive-rows";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -278,7 +279,7 @@ export function EpiSheetsPage() {
                 <TableCell colSpan={7} className="text-center text-sm text-muted-foreground">Nenhum colaborador encontrado.</TableCell>
               </TableRow>
             )}
-            {filtered.map(({ person: p, sheet, status }) => (
+            <ProgressiveRows items={filtered}>{({ person: p, sheet, status }) => (
               <TableRow key={p.id}>
                 <TableCell className="font-mono text-xs">{p.registration_number ?? "—"}</TableCell>
                 <TableCell className="font-medium">{p.full_name}</TableCell>
@@ -311,7 +312,7 @@ export function EpiSheetsPage() {
                   )}
                 </TableCell>
               </TableRow>
-            ))}
+            )}</ProgressiveRows>
           </TableBody>
         </Table>
       </div>

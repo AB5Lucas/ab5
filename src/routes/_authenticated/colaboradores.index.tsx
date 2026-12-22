@@ -1,3 +1,4 @@
+import { ProgressiveRows } from "@/components/progressive-rows";
 import { useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Tabs as SubTabs, TabsContent as SubTabsContent, TabsList as SubTabsList, TabsTrigger as SubTabsTrigger } from "@/components/ui/tabs";
@@ -577,7 +578,7 @@ function CollaboratorsPage() {
                 </TableCell>
               </TableRow>
             ) : (
-              filtered.map((c) => (
+              <ProgressiveRows items={filtered}>{(c) => (
                 <TableRow key={c.id}>
                   <TableCell className="font-mono text-xs">{c.registration_number}</TableCell>
                   <TableCell>
@@ -627,7 +628,7 @@ function CollaboratorsPage() {
                     )}
                   </TableCell>
                 </TableRow>
-              ))
+              )}</ProgressiveRows>
             )}
           </TableBody>
         </Table>

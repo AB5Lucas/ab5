@@ -1,3 +1,4 @@
+import { ProgressiveRows } from "@/components/progressive-rows";
 import { LeaveNotice } from "@/components/leave-notice";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -416,7 +417,7 @@ export function AsosPage() {
                 </TableCell>
               </TableRow>
             )}
-            {filtered.map((r) => {
+            <ProgressiveRows items={filtered}>{(r) => {
               const p = personById.get(r.collaborator_id);
               return (
                 <TableRow key={r.id}>
@@ -455,7 +456,7 @@ export function AsosPage() {
                   </TableCell>
                 </TableRow>
               );
-            })}
+            }}</ProgressiveRows>
           </TableBody>
         </Table>
       </div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { loadResultShared } from "@/lib/results-engine";
@@ -53,12 +53,24 @@ export function useDashboardBudget(from: string, to: string, enabled: boolean) {
   const batches = useMemo(() => financeBatches(list), [list]);
   const batchKey = batches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|");
   const raws = useQuery({ queryKey: ["fin-client-raw", batchKey, to], meta: BG, enabled: compute && !!shared.data && !!active.data && !!works.data, staleTime: 60_000, queryFn: () => shared.data ? loadFinanceRaws(batches, shared.data, { until: to }) : Promise.resolve(new Map()) });
-  const computed = useMemo(() => {
-    if (!compute || !raws.data || !works.data || !holidays.data) return null;
-    return new Map(months.map((m) => [m, list.reduce((sum, w) => {
-      const raw = raws.data.get(w.id);
-      return sum + (raw ? serviceTransportBudget(w, raw, m, { holidays: holidays.data ?? [], allWorks: works.data ?? [] })?.value ?? 0 : 0);
-    }, 0)]));
+  // Calculado em pedaços de ~12 ms com pausas: de uma vez só travava a tela ~0,5 s bem na animação de entrada.
+  const [computed, setComputed] = useState<Map<string, number> | null>(null);
+  useEffect(() => {
+    // Numa releitura fica o valor anterior até o novo sair (sem piscar o quadro).
+    if (!compute || !raws.data || !works.data || !holidays.data) return;
+    const opts = { holidays: holidays.data ?? [], allWorks: works.data ?? [] }, byWork = raws.data;
+    let cancelled = false;
+    void (async () => {
+      const out = new Map<string, number>(months.map((m) => [m, 0]));
+      let t0 = performance.now();
+      for (const m of months) for (const w of list) {
+        if (performance.now() - t0 > 12) { await new Promise((r) => setTimeout(r, 0)); if (cancelled) return; t0 = performance.now(); }
+        const raw = byWork.get(w.id);
+        if (raw) out.set(m, out.get(m)! + (serviceTransportBudget(w, raw, m, opts)?.value ?? 0));
+      }
+      if (!cancelled) setComputed(out);
+    })();
+    return () => { cancelled = true; };
   }, [compute, raws.data, works.data, holidays.data, list, months]);
 
   // Regrava o guardado com o cálculo novo (uma vez por resultado).
@@ -71,11 +83,11 @@ export function useDashboardBudget(from: string, to: string, enabled: boolean) {
   }, [computed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const data = useMemo(() => {
-    if (computed) return computed;
+    if (compute && computed && months.every((m) => computed.has(m))) return computed;
     if (!cache.data) return null;
     // Falta mês no guardado: espera o cálculo; senão mostra o guardado (mesmo velho) enquanto recalcula.
     if (months.some((m) => !cache.data.has(m))) return null;
     return new Map(months.map((m) => [m, Number(cache.data.get(m)!.value)]));
-  }, [computed, cache.data, months]);
+  }, [compute, computed, cache.data, months]);
   return { data, error: cache.error ?? (compute ? works.error ?? holidays.error ?? active.error ?? shared.error ?? raws.error : null) };
 }

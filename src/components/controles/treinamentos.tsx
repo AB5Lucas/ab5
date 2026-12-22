@@ -1,3 +1,4 @@
+import { ProgressiveRows } from "@/components/progressive-rows";
 import { LeaveNotice } from "@/components/leave-notice";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -466,7 +467,7 @@ export function TrainingsPage() {
                       <TableCell colSpan={6} className="text-sm text-muted-foreground">Todos possuem o treinamento.</TableCell>
                     </TableRow>
                   ) : (
-                    missing.map((m) => (
+                    <ProgressiveRows items={missing}>{(m) => (
                       <TableRow key={`missing-${m.personId}-${m.trainingId ?? "none"}`}>
                         <TableCell className="font-medium">{nameById.get(m.personId) ?? "—"}</TableCell>
                         <TableCell>{m.trainingId ? nameById.get(m.trainingId) ?? "—" : "Nenhum treinamento"}</TableCell>
@@ -483,14 +484,14 @@ export function TrainingsPage() {
                           </div>
                         </TableCell>
                       </TableRow>
-                    ))
+                    )}</ProgressiveRows>
                   )
                 ) : filtered.length === 0 ? (
                   <TableRow>
                     <TableCell colSpan={6} className="text-sm text-muted-foreground">Nenhum registro encontrado.</TableCell>
                   </TableRow>
                 ) : (
-                  filtered.map((r) => {
+                  <ProgressiveRows items={filtered}>{(r) => {
                     const st = statusOf(r.expires_at);
                     return (
                       <TableRow key={r.id}>
@@ -548,7 +549,7 @@ export function TrainingsPage() {
                         </TableCell>
                       </TableRow>
                     );
-                  })
+                  }}</ProgressiveRows>
                 )}
               </TableBody>
             </Table>
