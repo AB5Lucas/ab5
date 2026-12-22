@@ -1,8 +1,9 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
+import { bulkRpc } from "@/lib/bulk-rpc";
 import { integrationTravelOn } from "@/lib/schedule-box-benefits";
 import { buildDistanceLookup } from "@/lib/city-distance";
-import { loadBuiltTransport, driverBonusFor, vtForDay, travelOnFor, type BuiltTransport } from "@/lib/transport-rules";
+import { loadBuiltTransport, builtTransportOf, driverBonusFor, vtForDay, travelOnFor, type BuiltTransport } from "@/lib/transport-rules";
 import { driverBonusDays, type BonusDay } from "@/lib/driver-bonus";
 import { effectiveCity, lodgingBlocksBenefits, lodgingBlocksVtAlways, lodgingIndex, type LodgingStay } from "@/lib/lodging";
 
@@ -76,12 +77,13 @@ export type DriverBonusDay = BonusDay<any> & { toll: number };
  * (transporte montado do cliente do frete → motorista não PJ; senão o botão Prêmio de Motorista da linha).
  * Também devolve o pedágio do dia de cada motorista (ida e volta por viagem; local Indústria com pedágio próprio substitui o do cliente).
  */
-export async function loadDriverBonus(start: string, end: string, ctx: { transport?: BuiltTransport; absence?: (id: string, date: string) => string | null } = {}) {
+export async function loadDriverBonus(start: string, end: string, ctx: { transport?: BuiltTransport; absence?: (id: string, date: string) => string | null; rows?: { vsch: any[]; dbRules: any[]; clients: any[]; people: any[] } | undefined } = {}) {
+  const R = ctx.rows;
   const [vsch, { data: dbr }, { data: clients }, transport, absence] = await Promise.all([
-    all<any>((f, t) => supabase.from("vehicle_schedules").select("driver_id, client_id, work_id, driver_bonus, schedule_date, km, trips, extra_km, extra_client_ids, extra_driver_ids, extra_places, extra_work_ids, is_external, is_maintenance, external_place, is_suzano_local, place_toll")
+    R ? R.vsch : all<any>((f, t) => supabase.from("vehicle_schedules").select("driver_id, client_id, work_id, driver_bonus, schedule_date, km, trips, extra_km, extra_client_ids, extra_driver_ids, extra_places, extra_work_ids, is_external, is_maintenance, external_place, is_suzano_local, place_toll")
       .gte("schedule_date", start).lt("schedule_date", end).order("id").range(f, t)),
-    supabase.from("driver_bonus_rules").select("*").eq("active", true),
-    supabase.from("clients").select("id, name, has_toll, toll_amount"),
+    R ? { data: R.dbRules } : supabase.from("driver_bonus_rules").select("*").eq("active", true),
+    R ? { data: R.clients } : supabase.from("clients").select("id, name, has_toll, toll_amount"),
     ctx.transport ? Promise.resolve(ctx.transport) : loadBuiltTransport(start, end),
     ctx.absence ? Promise.resolve(ctx.absence) : loadAbsenceIndex(start, end),
   ]);
@@ -89,7 +91,8 @@ export async function loadDriverBonus(start: string, end: string, ctx: { transpo
   const industry = new Set((clients ?? []).filter((c) => /ind[uú]stria/i.test(c.name ?? "")).map((c) => c.id));
   const ids = [...new Set(vsch.flatMap((v) => [v.driver_id, ...(v.extra_driver_ids ?? [])]).filter(Boolean))] as string[];
   const info = new Map<string, any>();
-  for (let i = 0; i < ids.length; i += 200) {
+  if (R) { const want = new Set(ids); for (const c of R.people) if (want.has(c.id)) info.set(c.id, c); }
+  else for (let i = 0; i < ids.length; i += 200) {
     const { data } = await supabase.from("collaborators").select("id, full_name, registration_number, contract_type").in("id", ids.slice(i, i + 200));
     for (const c of data ?? []) info.set(c.id, c);
   }
@@ -115,9 +118,14 @@ export async function loadDriverBonus(start: string, end: string, ctx: { transpo
 
 export async function loadClosing(month: string): Promise<ClosingRow[]> {
   const { start, end } = periodOf(month);
+  const bulk = await bulkRpc<any>("closing_rows", { _start: start, _end: end });
+  return closingFrom(start, end, bulk ?? (await closingByTable(start, end)), !!bulk);
+}
+
+/** Leitura antiga, tabela por tabela (reserva da closing_rows). */
+async function closingByTable(start: string, end: string) {
   const { data: schedules } = await supabase.from("daily_schedules").select("id, schedule_date").gte("schedule_date", start).lt("schedule_date", end);
   const ids = (schedules ?? []).map((s) => s.id);
-  const dateById = new Map((schedules ?? []).map((s) => [s.id, s.schedule_date]));
   const empty = <T,>() => Promise.resolve({ data: [] as T[], error: null });
   // Paginado (a leitura simples parava em 1.000; um mês já chega a ~700 linhas) no mesmo formato { data }.
   const wrap = <T,>(p: Promise<T[]>) => p.then((data) => ({ data, error: null }));
@@ -153,6 +161,23 @@ export async function loadClosing(month: string): Promise<ClosingRow[]> {
     supabase.from("closing_adjustments").select("*").gte("entry_date", start).lt("entry_date", end).order("entry_date"),
   ]);
   const [{ data: cityDist }, { data: clientsR }, { data: staysR }, transport, { data: trW }, { data: clientHol }] = await sideP;
+  return {
+    schedules: schedules ?? [], allocs, entries, workVt: workVt.data ?? [], boxVt: boxVtR.data ?? [], personVt: personVtR.data ?? [], workTravel: trW ?? [],
+    holidays: holidays.data ?? [], clientHolidays: clientHol ?? [], daysOff, vacations, leaves, rdoWf, vtRules: vtRules.data ?? [], tbRules: tbRules.data ?? [],
+    adjustments: adjs.data ?? [], cityDist: cityDist ?? [], clients: clientsR ?? [], stays: staysR ?? [], transport,
+  } as any;
+}
+
+/** Cálculo do ciclo a partir das linhas lidas (de uma vez, closing_rows, ou por tabela). */
+async function closingFrom(start: string, end: string, R: any, inBulk: boolean): Promise<ClosingRow[]> {
+  const dateById = new Map<string, string>((R.schedules as any[]).map((s) => [s.id, s.schedule_date]));
+  const { allocs, entries, daysOff, vacations, leaves, rdoWf } = R as Record<string, any[]> as { allocs: any[]; entries: any[]; daysOff: any[]; vacations: any[]; leaves: any[]; rdoWf: any[] };
+  const workVt = { data: R.workVt as any[] }, boxVtR = { data: R.boxVt as any[] }, personVtR = { data: R.personVt as any[] };
+  const holidays = { data: R.holidays as any[] }, vtRules = { data: R.vtRules as any[] }, tbRules = { data: R.tbRules as any[] }, adjs = { data: R.adjustments as any[] };
+  const cityDist = R.cityDist as any[], clientsR = R.clients as any[], staysR = R.stays as any[], trW = R.workTravel as any[], clientHol = R.clientHolidays as any[];
+  const transport: BuiltTransport = inBulk
+    ? builtTransportOf(R.passengers, dateById, R.clients, allocs, (entries as any[]).filter((e) => String(e.box_key).startsWith("integracao:")), R.appts)
+    : R.transport;
   const clientByName = new Map((clientsR ?? []).map((c: any) => [String(c.name).trim().toLowerCase(), c]));
   const distFor = buildDistanceLookup(cityDist ?? []);
   // Alojamentos no mês (Americana: sem VT/prêmio na Suzano; Mogi Guaçu: como morador de Mogi Guaçu).
@@ -280,7 +305,7 @@ export async function loadClosing(month: string): Promise<ClosingRow[]> {
     if (d.prize && !d.absent) r.prizeRows.push({ date: d.date, vehicle: "—", ...d.prize });
   }
   // Prêmio Motorista (lib/driver-bonus.ts, loadDriverBonus): somado ao VT.
-  const { days: bonusDays, info: driverInfo } = await loadDriverBonus(start, end, { transport, absence: personAbsence });
+  const { days: bonusDays, info: driverInfo } = await loadDriverBonus(start, end, { transport, absence: personAbsence, rows: inBulk ? R : undefined });
   for (const d of bonusDays) {
     if (!d.amount) continue;
     get(d.driverId, driverInfo.get(d.driverId)).vtRows.push({ date: d.date, work: "Prêmio Motorista", pays: true, value: d.amount });
@@ -292,13 +317,14 @@ export async function loadClosing(month: string): Promise<ClosingRow[]> {
   // Nomes de quem só tem lançamento manual
   const missing = [...rows.values()].filter((r) => r.name === "—").map((r) => r.id);
   if (missing.length) {
-    const { data } = await supabase.from("collaborators").select("id, full_name, registration_number").in("id", missing);
+    const { data } = inBulk ? { data: (R.people as any[]).filter((c) => missing.includes(c.id)) } : await supabase.from("collaborators").select("id, full_name, registration_number").in("id", missing);
     for (const c of data ?? []) { const r = rows.get(c.id)!; r.name = c.full_name; r.reg = c.registration_number; }
   }
   const ctype = new Map<string, string>();
   const rowIds = [...rows.keys()];
   const idChunks: string[][] = [];
-  for (let i = 0; i < rowIds.length; i += 200) idChunks.push(rowIds.slice(i, i + 200));
+  if (inBulk) for (const c of R.people as any[]) ctype.set(c.id, c.contract_type ?? "efetivo");
+  else for (let i = 0; i < rowIds.length; i += 200) idChunks.push(rowIds.slice(i, i + 200));
   // Blocos ao mesmo tempo (antes um por vez).
   for (const { data } of await Promise.all(idChunks.map((c) => supabase.from("collaborators").select("id, contract_type").in("id", c))))
     for (const c of data ?? []) ctype.set(c.id, c.contract_type ?? "efetivo");

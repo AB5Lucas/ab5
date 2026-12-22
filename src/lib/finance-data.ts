@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { bulkRpc } from "@/lib/bulk-rpc";
 import { withIntegrationTravel } from "@/lib/integration-travel";
 import { activeFinancialEntries } from "./billing-sync";
 import { marginPercent } from "./result-labor";
@@ -35,6 +36,8 @@ const must = <T,>(r: { data: T | null; error: unknown }) => { if (r.error) throw
 
 /** Serviços com movimento no período (lançamentos, RDOs ou escala). */
 export async function loadFinanceActive(start: string, end: string) {
+  const bulk = await bulkRpc<string[]>("finance_active_works", { _from: start, _to: end });
+  if (bulk) return new Set<string>(bulk);
   const out = new Set<string>();
   const [ent, rdo, sch] = await Promise.all([
     fetchAll<any>((a, b) =>
@@ -69,31 +72,39 @@ export function financeBatches(list: any[]): FinanceBatch[] {
   });
 }
 
-/**
- * Equivalente em lote de loadWorkData(batch.work, batch.ids, false, shared, opts) para todos os lotes.
- * opts.until = último dia do último mês pedido: escala, RDO, Transporte e custos lidos só até ele (faturamento e
- * andamento inteiros, como em loadWorkData).
- */
-/** shared pode chegar como promessa: as leituras do lote começam sem esperar as 13 leituras de loadResultShared, que só
- * são usadas na montagem no fim (antes o lote inteiro esperava por elas). Mesmo resultado. */
-export async function loadFinanceRaws(batches: FinanceBatch[], sharedIn: Shared | PromiseLike<Shared>, opts: { until?: string | undefined } = {}): Promise<Map<string, any>> {
-  const out = new Map<string, any>();
-  const sharedP = Promise.resolve(sharedIn);
-  sharedP.catch(() => undefined); // o erro aparece no await abaixo
-  if (!batches.length) return out;
-  const until = opts.until;
+type FinanceRows = {
+  siblingRows: any[]; clientRows: any[]; clientHolRows: any[]; allocs: any[]; rdoWf: any[]; progress: any[]; entries: any[]; vs: any[];
+  workVt: any[]; workTravel: any[]; integAppts: any[]; integBoxes: any[]; rdos: any[]; support: any[]; integChoices: any[];
+  rdoAfter: string[] | undefined; driverVsAll: any[]; passengersAll: any[];
+};
+/** Tudo do lote numa ida (função finance_rows no banco); null = use a leitura por tabela. */
+type Generated = PromiseLike<{ data: unknown; error: unknown }>;
+async function financeRowsBulk(generatedP: Generated, allIds: string[], clientIds: string[], until: string | undefined): Promise<FinanceRows | null> {
+  const read = () => bulkRpc<any>("finance_rows", { _works: allIds, _clients: clientIds, _until: until ?? null });
+  // As recorrências quase nunca criam nada: lê junto e só relê se algum lançamento nasceu agora.
+  const [generated, first] = await Promise.all([generatedP, read()]);
+  if (!first) return null;
+  if (generated.error) throw generated.error;
+  const r = Number(generated.data ?? 0) > 0 ? await read() : first;
+  if (!r) return null;
+  const vsList = (ids: string[]) => { const want = new Set(ids); return (r.vs as any[]).filter((v) => want.has(v.id)); };
+  return {
+    siblingRows: r.siblings, clientRows: r.clients, clientHolRows: r.clientHolidays, allocs: r.allocs, rdoWf: r.rdoWf, progress: r.progress, entries: r.entries,
+    vs: vsList(r.vsIds), workVt: r.workVt, workTravel: r.workTravel, integAppts: r.integAppts, integBoxes: r.integBoxes, rdos: r.rdos, support: r.support,
+    integChoices: r.integChoices, rdoAfter: until ? r.rdoAfter ?? [] : undefined, driverVsAll: vsList(r.dvsIds), passengersAll: r.passengers,
+  };
+}
+/** Leitura antiga, tabela por tabela (reserva da finance_rows). */
+async function financeRowsByTable(generatedP: Generated, batches: FinanceBatch[], allIds: string[], clientIds: string[], until: string | undefined): Promise<FinanceRows> {
   const upTo = (q: any, col: string) => (until ? q.lte(col, until) : q);
   const allocCols = until ? "id, work_id, collaborator_id, schedule_id, driver, vt_override, travel_bonus_override, daily_schedules!inner(schedule_date)" : "id, work_id, collaborator_id, schedule_id, driver, vt_override, travel_bonus_override, daily_schedules(schedule_date)";
-  const allIds = [...new Set(batches.flatMap((b) => b.ids))];
-  const clientIds = [...new Set(batches.map((b) => b.work.client_id).filter(Boolean))] as string[];
   // Recorrências precisam existir antes de ler os lançamentos; rodam junto com serviços/clientes.
   const [generated, siblingRows, clientRows, clientHolRows] = await Promise.all([
-    supabase.rpc("generate_recurring_entries", { _work_ids: allIds }),
+    generatedP,
     clientIds.length ? supabase.from("works").select("id, client_id, monthly_enabled, night_shift").in("client_id", clientIds) : Promise.resolve({ data: [], error: null }),
     clientIds.length ? supabase.from("clients").select("id, name, has_toll, toll_amount, city, distance_km, needs_transport_voucher").in("id", clientIds) : Promise.resolve({ data: [], error: null }),
     clientIds.length ? supabase.from("client_holidays").select("client_id, date, is_holiday, name").in("client_id", clientIds) : Promise.resolve({ data: [], error: null }),
   ]);
-  const clientHolBy = groupBy(((clientHolRows as any)?.data ?? []) as any[], (r) => r.client_id);
   if (generated.error) throw generated.error;
   const siblingsByClient = groupBy((must(siblingRows as any) ?? []) as any[], (r) => r.client_id);
   const clientById = new Map(((must(clientRows as any) ?? []) as any[]).map((c) => [c.id, c]));
@@ -131,36 +142,64 @@ export async function loadFinanceRaws(batches: FinanceBatch[], sharedIn: Shared 
       : Promise.resolve([] as any[]),
     until ? hhRdoAfter(allIds, until) : Promise.resolve(undefined),
   ]);
-  // Prêmio motorista: todas as linhas dos motoristas que aparecem nos fretes de cada cliente (soma do dia por motorista).
-  const vsByClient = new Map<string, any[]>();
-  for (const id of clientIds) vsByClient.set(id, vs.filter((v) => vsTouchesClient(v, id, isSuzanoName(clientById.get(id)?.name))));
-  const allDrivers = vsDriverIds([...vsByClient.values()].flat());
+  const allDrivers = vsDriverIds(clientIds.flatMap((id) => vs.filter((v) => vsTouchesClient(v, id, isSuzanoName(clientById.get(id)?.name)))));
   const driverVsAll = allDrivers.length
     ? await fetchAll<any>((a, b) => upTo(supabase.from("vehicle_schedules").select(`id, ${VS_COLS}`)
         .or(`driver_id.in.(${allDrivers.join(",")}),extra_driver_ids.ov.{${allDrivers.join(",")}}`), "schedule_date").order("id").range(a, b))
     : [];
-  const driverVsBy = new Map<string, any[]>();
-  for (const [id, rows] of vsByClient) { const ds = new Set(vsDriverIds(rows)); driverVsBy.set(id, ds.size ? driverVsAll.filter((v) => vsOfDrivers(v, ds)) : []); }
   // Só ids de cliente reais (os fretes usam marcadores como __external__, que quebram o filtro).
   const passengerClients = [...new Set([...clientIds, ...vsClientIds(driverVsAll)])].filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id))).sort();
   const passengersAll = passengerClients.length
     ? (await Promise.all(chunks(passengerClients).map((part) => fetchAll<any>((a, b) => upTo(supabase.from("transport_passengers").select("id, client_id, schedule_date, collaborator_id, vehicle_schedule_id").in("client_id", part), "schedule_date").order("id").range(a, b))))).flat()
     : [];
   for (const r of [progress, support] as any[]) if (r.error) throw r.error;
+  return {
+    siblingRows: (must(siblingRows as any) ?? []) as any[], clientRows: (must(clientRows as any) ?? []) as any[], clientHolRows: ((clientHolRows as any)?.data ?? []) as any[],
+    allocs, rdoWf, progress: ((progress as any).data ?? []) as any[], entries, vs, workVt, workTravel, integAppts, integBoxes, rdos,
+    support: ((support as any).data ?? []) as any[], integChoices, rdoAfter, driverVsAll, passengersAll,
+  };
+}
+
+/**
+ * Equivalente em lote de loadWorkData(batch.work, batch.ids, false, shared, opts) para todos os lotes.
+ * opts.until = último dia do último mês pedido: escala, RDO, Transporte e custos lidos só até ele (faturamento e
+ * andamento inteiros, como em loadWorkData).
+ */
+/** shared pode chegar como promessa: as leituras do lote começam sem esperar as 13 leituras de loadResultShared, que só
+ * são usadas na montagem no fim (antes o lote inteiro esperava por elas). Mesmo resultado. */
+export async function loadFinanceRaws(batches: FinanceBatch[], sharedIn: Shared | PromiseLike<Shared>, opts: { until?: string | undefined } = {}): Promise<Map<string, any>> {
+  const out = new Map<string, any>();
+  const sharedP = Promise.resolve(sharedIn);
+  sharedP.catch(() => undefined); // o erro aparece no await abaixo
+  if (!batches.length) return out;
+  const until = opts.until;
+  const allIds = [...new Set(batches.flatMap((b) => b.ids))];
+  const clientIds = [...new Set(batches.map((b) => b.work.client_id).filter(Boolean))] as string[];
+  const generatedP = Promise.resolve(supabase.rpc("generate_recurring_entries", { _work_ids: allIds }));
+  const rows = (await financeRowsBulk(generatedP, allIds, clientIds, until)) ?? (await financeRowsByTable(generatedP, batches, allIds, clientIds, until));
+  const { siblingRows, clientRows, clientHolRows, allocs, rdoWf, progress, entries, vs, workVt, workTravel, integAppts, integBoxes, rdos, support, integChoices, rdoAfter, driverVsAll, passengersAll } = rows;
+  const clientHolBy = groupBy(clientHolRows, (r) => r.client_id);
+  const siblingsByClient = groupBy(siblingRows, (r) => r.client_id);
+  const clientById = new Map(clientRows.map((c) => [c.id, c]));
+  // Prêmio motorista: todas as linhas dos motoristas que aparecem nos fretes de cada cliente (soma do dia por motorista).
+  const vsByClient = new Map<string, any[]>();
+  for (const id of clientIds) vsByClient.set(id, vs.filter((v) => vsTouchesClient(v, id, isSuzanoName(clientById.get(id)?.name))));
+  const driverVsBy = new Map<string, any[]>();
+  for (const [id, list] of vsByClient) { const ds = new Set(vsDriverIds(list)); driverVsBy.set(id, ds.size ? driverVsAll.filter((v) => vsOfDrivers(v, ds)) : []); }
 
   // Remove colunas auxiliares (id/client_id/box_key) para manter o formato de loadWorkData
   const strip = <T extends Record<string, any>>(rows: T[], keys: string[]) => rows.map((r) => { const o: any = { ...r }; for (const k of keys) delete o[k]; return o; });
   const allocBy = groupBy(strip(allocs, ["id"]), (r) => r.work_id);
   const rdoWfBy = groupBy(strip(rdoWf, ["id"]), (r) => r.work_id);
   const sibRdoBy = groupBy(strip(rdoWf, ["id", "position_id", "collaborators"]), (r) => r.work_id);
-  const progressBy = groupBy(((progress as any).data ?? []) as any[], (r) => r.work_id);
+  const progressBy = groupBy(progress, (r) => r.work_id);
   const entriesBy = groupBy(entries, (r) => r.work_id);
   const vtBy = groupBy(workVt, (r) => r.work_id);
   const travelBy = groupBy(workTravel, (r) => r.work_id);
   const apptBy = groupBy(strip(integAppts, ["id"]), (r) => (r as any).client_id);
   const boxBy = groupBy(integBoxes, (r) => r.box_key);
   const rdosBy = groupBy(strip(rdos, ["id"]), (r) => r.work_id);
-  const supportBy = groupBy(((support as any).data ?? []) as any[], (r) => r.client_id);
+  const supportBy = groupBy(support, (r) => r.client_id);
   const choiceBy = groupBy(integChoices, (r) => (r as any).client_id);
 
   const shared = await sharedP;

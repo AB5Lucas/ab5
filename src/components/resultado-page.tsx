@@ -118,6 +118,8 @@ export function ResultadoPage({ embedded, ...props }: ResultadoProps & { embedde
   return <>{!embedded && <MoneyGuard />}<ResultadoDashboard {...props} embedded={!!embedded} onClassic={() => choose("anterior")} /></>;
 }
 
+/** Soma de todos os serviços já calculada, por lote lido (some junto com o lote) e período. */
+const AGG_MEMO = new WeakMap<Map<string, any>, Map<string, { deps: readonly unknown[]; data: AggResult }>>();
 /** embedded: dentro de um popup (Fechamento, Financeiro, Clientes › Serviços): FitScreen pela altura do popup, sem anotar esqueleto. */
 function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAll, onClassic, embedded = false }: ResultadoProps & { onClassic?: () => void; embedded?: boolean }) {
   const { canWrite, role, user, loading: userLoading } = useCurrentUser();
@@ -462,7 +464,11 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   });
   // Último resultado guardado no navegador (por pessoa, perfil e período): aparece na hora e é atualizado por trás.
   const aggStoreKey = `resultados-todos:v2:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`; // v2 (17/12): imposto 18,5%
-  const [agg, setAgg] = useState<{ key: string; data: AggResult; fresh: boolean } | null>(null);
+  // Lido já no primeiro desenho (antes entrava um quadro depois, com o esqueleto na frente).
+  const [agg, setAgg] = useState<{ key: string; data: AggResult; fresh: boolean } | null>(() => {
+    if (!aggMode || !user?.id) return null;
+    try { const t = window.localStorage.getItem(aggStoreKey); const d = t ? aggFromJSON(t) : null; return d ? { key: aggStoreKey, data: d, fresh: false } : null; } catch { return null; }
+  });
   // Mesmo processo do Financeiro (21/12): o último cálculo também fica no banco (finance_dash_cache, por pessoa, chave
   // "res:…"), então abre na hora em qualquer computador, mesmo sem nada no navegador; o recálculo roda por trás
   // (as consultas do lote têm meta.background e não seguram as animações).
@@ -485,10 +491,15 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   useEffect(() => {
     if (!aggMode || !aggActive.data || !scope.ready || !holidaysQ.data || !works.data) return;
     if (aggList.length && (!aggRaws.data || aggList.some((x: any) => !aggRaws.data!.has(x.id)))) return;
+    // Voltou à tela (ou ao período) com os mesmos dados: usa a soma já feita, sem recalcular nem regravar.
+    const memoDeps = [aggList.map((x: any) => x.id).join(","), holidaysQ.data, works.data, aggShared.data?.people] as const;
+    const memo = aggRaws.data ? AGG_MEMO.get(aggRaws.data)?.get(aggStoreKey) : undefined;
+    if (memo && memo.deps.every((d, i) => d === memoDeps[i])) { setAgg((cur) => (cur?.data === memo.data && cur.fresh ? cur : { key: aggStoreKey, data: memo.data, fresh: true })); return; }
     let cancelled = false;
     const opts = { hasPeriod: true, fromMonth: aggFrom.slice(0, 7), untilMonth: aggTo.slice(0, 7), selectedMonths: [] as string[], fromDate: aggFrom, toDate: aggTo };
     void buildAggregateAsync(aggList, aggRaws.data ?? new Map(), opts, holidaysQ.data as string[], works.data, aggShared.data?.people ?? [], () => cancelled).then((r) => {
       if (cancelled || !r) return;
+      if (aggRaws.data) { const m = AGG_MEMO.get(aggRaws.data) ?? new Map(); m.set(aggStoreKey, { deps: memoDeps, data: r }); AGG_MEMO.set(aggRaws.data, m); }
       setAgg({ key: aggStoreKey, data: r, fresh: true });
       const json = aggToJSON(r);
       try { window.localStorage.setItem(aggStoreKey, json); } catch { /* sem espaço: só não guarda */ }
@@ -1881,29 +1892,43 @@ function ResCard({ title, hint, dark, onClick, className, bodyClassName, extra, 
  * Corpos com rolagem própria (overflow-auto, ex.: listas) ficam como estão.
  * Telas estreitas (< 1024 px, layout empilhado) não encolhem.
  */
+const fitQueue = new Set<HTMLElement>();
+let fitRaf = 0;
+/** Mede todos os quadros do mesmo instante juntos (limpa todos, lê todos, grava todos): um só cálculo de layout, não um por quadro. */
+function queueFit(el: HTMLElement) {
+  fitQueue.add(el);
+  if (fitRaf) return;
+  fitRaf = requestAnimationFrame(() => {
+    fitRaf = 0;
+    const els = [...fitQueue].filter((e) => e.isConnected);
+    fitQueue.clear();
+    const old = els.map((e) => e.style.zoom);
+    els.forEach((e, i) => { if (old[i]) e.style.zoom = ""; });
+    if (window.innerWidth < 1024) return;
+    const zs = els.map((e) => Math.max(0.85, Math.min(1, e.clientHeight / Math.max(1, e.scrollHeight), e.clientWidth / Math.max(1, e.scrollWidth))));
+    els.forEach((e, i) => { if (zs[i]! < 0.995) e.style.zoom = String(Math.floor(zs[i]! * 100) / 100); });
+  });
+}
 function FitBody({ className, children }: { className?: string; children: React.ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const scrolls = /overflow-(y-)?auto/.test(className ?? "");
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || scrolls) return;
-    let raf = 0;
-    const fit = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        el.style.zoom = "";
-        if (window.innerWidth < 1024) return;
-        const z = Math.max(0.85, Math.min(1, el.clientHeight / Math.max(1, el.scrollHeight), el.clientWidth / Math.max(1, el.scrollWidth)));
-        if (z < 0.995) el.style.zoom = String(Math.floor(z * 100) / 100);
-      });
-    };
+    let late = 0;
+    const fit = () => queueFit(el);
     const ro = new ResizeObserver(fit);
     const watch = () => { ro.observe(el); for (const c of Array.from(el.children)) ro.observe(c); };
     watch();
-    const mo = new MutationObserver(() => { watch(); fit(); });
+    const mo = new MutationObserver((list) => {
+      // Só texto mudou (CountUp escreve a cada quadro): mede uma vez, quando parar. Antes media o quadro a cada passo do número.
+      const el1 = (ns: NodeList) => { for (const n of Array.from(ns)) if (n.nodeType === 1) return true; return false; };
+      if (list.some((m) => el1(m.addedNodes) || el1(m.removedNodes))) { watch(); fit(); }
+      else { clearTimeout(late); late = window.setTimeout(fit, 150); }
+    });
     mo.observe(el, { childList: true, subtree: true });
     fit();
-    return () => { ro.disconnect(); mo.disconnect(); cancelAnimationFrame(raf); };
+    return () => { ro.disconnect(); mo.disconnect(); clearTimeout(late); fitQueue.delete(el); };
   }, [scrolls]);
   return <div ref={ref} className={className}>{children}</div>;
 }

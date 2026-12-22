@@ -1,4 +1,5 @@
 import { resultHours, resultAbsenceCheck, marginPercent, supportDailyWeights, supportShare, supportWeightsFor, rdoByPersonDay, splitShare } from "./result-labor";
+import { bulkRpc } from "@/lib/bulk-rpc";
 import { withIntegrationTravel } from "@/lib/integration-travel";
 import { RATE_HISTORY_EMBED, rateOn } from "@/lib/rate-history";
 import { laborYm, PAYROLL_HOURLY_EMBED, payrollRates } from "@/lib/payroll-cost";
@@ -57,7 +58,18 @@ export { fetchAll };
 const RESPLIT_AT = new Map<string, number>();
 
 /** Query-scoped shared inputs: no singleton cache across users or requests. */
-export async function loadResultShared() {
+export async function loadResultShared(): Promise<Awaited<ReturnType<typeof loadResultSharedByTable>>> {
+  const r = await bulkRpc<any>("finance_shared_rows");
+  if (!r) return loadResultSharedByTable();
+  const ok = (data: any[]) => ({ data, error: null }) as any;
+  return {
+    people: r.people, noVtRows: r.noVtRows, leaves: r.leaves, vtRules: ok(r.vtRules), dbRules: ok(r.dbRules), tbRules: ok(r.tbRules), cityDist: ok(r.cityDist),
+    allRdoWorkforce: r.rdoWorkforce, daysOff: r.daysOff, vacations: r.vacations, lodgingStays: r.lodgingStays, industryIds: r.industryIds,
+    apptDays: apptDaysOf(r.appts), mirrorDays: r.mirrorDays as MirrorDay[],
+  };
+}
+/** Leitura antiga, tabela por tabela (reserva da finance_shared_rows). */
+async function loadResultSharedByTable() {
   const mirrorDaysP = loadMirrorDays();
   const [people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce, daysOff, vacations, lodgingStays, industryIds, apptDays] = await Promise.all([
     fetchAll<any>((a, b) => supabase.from("collaborators").select(PEOPLE_COLS).order("id").range(a, b)),
@@ -117,6 +129,9 @@ export const APPT_DAYS_FROM = "2026-11-26";
 export async function loadApptDays(): Promise<string[]> {
   const rows = await fetchAll<any>((a, b) => supabase.from("appointments").select("collaborator_id, scheduled_date, status")
     .in("type", ["aso", "treinamento", "integracao"]).gte("scheduled_date", APPT_DAYS_FROM).order("id").range(a, b));
+  return apptDaysOf(rows);
+}
+function apptDaysOf(rows: any[]): string[] {
   return rows.filter((r) => r.collaborator_id && r.scheduled_date && r.status !== "cancelado").map((r) => `${r.collaborator_id}|${String(r.scheduled_date).slice(0, 10)}`);
 }
 
@@ -401,6 +416,7 @@ export function contractCutoffs(work: any, entries: any[], isAll: boolean, allWo
  * cálculo segue o caminho original.
  */
 type ClientCtx = {
+  byAlloc?: { appt: unknown; mirror: unknown; hours: Map<any, number>; absent: Map<any, boolean> };
   deps: unknown[];
   rdoKey: Map<string, any>;
   workRdoDays: Set<string>;
@@ -490,6 +506,23 @@ function billedFallback(work: any, raw: any, d: any, works: any[], pStart: strin
   };
 }
 
+/** Índice montado uma vez por lista lida (a mesma lista serve a todos os serviços do lote) e descartado junto com ela. Só leitura. */
+const once = <V,>(make: (rows: any[]) => V) => { const memo = new WeakMap<any[], V>(); return (rows: any[]): V => { let v = memo.get(rows); if (v === undefined) { v = make(rows); memo.set(rows, v); } return v; }; };
+const NONE: any[] = [];
+const peopleIndex = once((people) => ({
+  rate: new Map<string, number>(people.map((p) => [p.id, Number(p.salary ?? 0)])),
+  person: new Map<string, any>(people.map((p) => [p.id, p])),
+  pj: new Set<string>(people.filter((p) => p.contract_type === "pj").map((p) => p.id)),
+  noPrem: new Set<string>(people.filter((p) => p.no_overtime_premium).map((p) => p.id)),
+  payRate: payrollRates(people, rateOn),
+}));
+const transportIndex = once((rows) => buildTransport(rows as PassengerRow[]));
+const staysIndex = once((rows) => lodgingIndex(rows as LodgingStay[]));
+const cityIndex = once((rows) => buildDistanceLookup(rows));
+const apptIndex = once((rows) => new Set<string>(rows));
+const noVtIndex = once((rows) => new Set<string>(rows.map((r) => `${r.schedule_id}|${r.collaborator_id}`)));
+const leavesIndex = once((rows) => { const by = new Map<string, any[]>(); for (const l of rows) { const list = by.get(l.collaborator_id); if (list) list.push(l); else by.set(l.collaborator_id, [l]); } return by; });
+
 export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: string, opts: BaseOpts) {
   if (!work || !raw) return null;
   const { isAll, workIds } = opts;
@@ -543,16 +576,12 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       progress: raw.progress.filter((p: any) => !untilMonth || String(p.month).slice(0, 7) <= untilMonth),
     };
     const idSet = new Set(workIds);
-    const rate = new Map<string, number>(d.people.map((p: any) => [p.id, Number(p.salary ?? 0)]));
-    const person = new Map<string, any>(d.people.map((p: any) => [p.id, p]));
+    const { rate, person, pj, noPrem, payRate } = peopleIndex(d.people);
     /** Valor hora do colaborador na data (histórico: valor 210h desde 16/12/2026). */
     const rateAt = (id: string, date: string) => rateOn(person.get(id), date);
-    const pj = new Set<string>(d.people.filter((p: any) => p.contract_type === "pj").map((p: any) => p.id));
-    const noPrem = new Set<string>(d.people.filter((p: any) => p.no_overtime_premium).map((p: any) => p.id));
     const enc = (id: string) => (pj.has(id) ? 1 : ENCARGOS);
     // Custo por hora equivalente pela folha (payroll-cost.ts): o real do extrato lido ou, sem extrato ainda, o
     // provisório só de folha e encargos (refeição, EPI, transporte e VT já entram pelo valor exato). Sem o × 2,6.
-    const payRate = payrollRates(d.people, rateOn);
     const realHourly = (id: string, date: string) => payRate(id, date, pj.has(id));
     // Horas vêm do RDO de qualquer serviço do cliente (um RDO pode cobrir a equipe toda)
     const ctx = clientContext(raw);
@@ -561,7 +590,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const elsewhere = ctx?.elsewhere ?? new Set<string>((raw.otherClientRdos ?? []).map((r: any) => `${r.collaborator_id}|${r.report_date}`));
     const absent = ctx?.absent ?? resultAbsenceCheck(raw);
     // Dia com ASO, treinamento ou integração (quadro na Programação) e fora de RDO: não é dia no serviço da escala.
-    const apptDay = new Set<string>(raw.apptDays ?? []);
+    const apptDay = apptIndex(raw.apptDays ?? NONE);
     // Horas reais do espelho de ponto, quando já importado: valem no lugar das do RDO (só em dia que já contaria horas).
     const mirrorH = mirrorHoursMap(raw.mirrorDays);
     const hoursOf = (key: string, workId: string) => {
@@ -569,8 +598,15 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       const h = resultHours(rdoKey.get(key), workRdoDays.has(`${workId}|${date}`) || apptDay.has(key), elsewhere.has(key), absent(id, date));
       return h > 0 && mirrorH.has(key) ? mirrorH.get(key)! : h;
     };
+    // Horas e ausência de cada escalação: a mesma linha é consultada várias vezes no cálculo e em todos os serviços do
+    // cliente; guardadas por linha (no contexto do cliente quando ele vale; senão só neste cálculo).
+    const cacheOk = ctx && (!ctx.byAlloc || (ctx.byAlloc.appt === raw.apptDays && ctx.byAlloc.mirror === raw.mirrorDays));
+    const byAlloc = cacheOk ? (ctx.byAlloc ??= { appt: raw.apptDays, mirror: raw.mirrorDays, hours: new Map(), absent: new Map() }) : { hours: new Map<any, number>(), absent: new Map<any, boolean>() };
+    const hoursA = (a: any, date: string) => { let v = byAlloc.hours.get(a); if (v === undefined) { v = hoursOf(`${a.collaborator_id}|${date}`, a.work_id); byAlloc.hours.set(a, v); } return v; };
+    const absentA = (a: any, date: string) => { let v = byAlloc.absent.get(a); if (v === undefined) { v = absent(a.collaborator_id, date); byAlloc.absent.set(a, v); } return v; };
     const supportIds = new Set<string>(raw.supportIds ?? []);
-    const weights = ctx
+    // Só o apoio usa os pesos: cliente sem pessoa de apoio não precisa calculá-los.
+    const weights = !supportIds.size ? new Map<string, Map<string, number>>() : ctx
       ? (ctx.weights ??= supportDailyWeights(raw.sibAllocs ?? [], raw.sibRdo ?? [], raw.clientRdos ?? [], supportIds, raw.otherClientRdos ?? [], absent))
       : supportDailyWeights(raw.sibAllocs ?? [], [...(raw.sibRdo ?? []), ...raw.rdoWf], raw.clientRdos ?? [], supportIds, raw.otherClientRdos ?? [], absent);
     const sourceAllocs = [...d.allocs, ...(raw.sibAllocs ?? []).filter((a: any) => supportIds.has(a.collaborator_id) && !idSet.has(a.work_id) && okDate(a.daily_schedules?.schedule_date))];
@@ -620,7 +656,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const dayWorks = new Map<string, Map<string, number>>();
     for (const a of d.sibAllocs ?? []) {
       const dt = a.daily_schedules?.schedule_date as string | undefined;
-      if (!dt || absent(a.collaborator_id, dt)) continue;
+      if (!dt || absentA(a, dt)) continue;
       const m = dayWorks.get(dt) ?? new Map<string, number>();
       m.set(a.work_id, (m.get(a.work_id) ?? 0) + 1);
       dayWorks.set(dt, m);
@@ -687,7 +723,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const laborFrac = (a: any, dt: string) => supportIds.has(a.collaborator_id) ? fraction(a, dt) : splitShare(rdoKey.get(`${a.collaborator_id}|${dt}`), idSet) ?? 1;
     for (const a of [...sourceAllocs, ...splitIn]) {
       const date = a.daily_schedules?.schedule_date as string | undefined;
-      if (!date || absent(a.collaborator_id, date) || (!supportIds.has(a.collaborator_id) && unsplit(date))) continue;
+      if (!date || absentA(a, date) || (!supportIds.has(a.collaborator_id) && unsplit(date))) continue;
       const key = `${a.collaborator_id}|${date}`;
       if (!rdoKey.has(key) && !elsewhere.has(key) && !apptDay.has(key) && workRdoDays.has(`${a.work_id}|${date}`) && idSet.has(a.work_id) && !missingSeen.has(key)) {
         missingSeen.add(key);
@@ -696,7 +732,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       if (seen.has(key)) continue;
       seen.add(key);
       if (supportIds.has(a.collaborator_id) && !supportWeightsFor(weights, date)?.size && idSet.has(a.work_id)) supportNoActivity.push({ id: a.collaborator_id, date, workId: a.work_id });
-      const hours = hoursOf(key, a.work_id);
+      const hours = hoursA(a, date);
       if (hours > 0) charge(a.collaborator_id, date, hours, laborFrac(a, date));
     }
     // Pessoa presente no RDO sem escalação em nenhum serviço do cliente: não gera MO em serviço algum
@@ -710,12 +746,12 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const dayHoursMine = new Map<string, number>();
     for (const a of d.sibAllocs) {
       const dt = a.daily_schedules?.schedule_date as string | undefined;
-      if (!dt || absent(a.collaborator_id, dt)) continue;
+      if (!dt || absentA(a, dt)) continue;
       // Apoio conta para o serviço pelo mesmo rateio da MO dele (supportShare), não pelo serviço da escalação.
       const mineFrac = supportIds.has(a.collaborator_id) ? supportShare(weights, dt, a.work_id, idSet) : idSet.has(a.work_id) ? 1 : 0;
       dayTotal.set(dt, (dayTotal.get(dt) ?? 0) + 1);
       if (mineFrac) dayMine.set(dt, (dayMine.get(dt) ?? 0) + mineFrac);
-      const h = hoursOf(`${a.collaborator_id}|${dt}`, a.work_id);
+      const h = hoursA(a, dt);
       dayHoursTotal.set(dt, (dayHoursTotal.get(dt) ?? 0) + h);
       if (mineFrac) dayHoursMine.set(dt, (dayHoursMine.get(dt) ?? 0) + h * mineFrac);
     }
@@ -753,18 +789,17 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       }
     }
     // Transporte montado na aba Serviços (VT e prêmio motorista), como no Fechamento.
-    const builtTransport = buildTransport((raw.passengers ?? []) as PassengerRow[]);
+    const builtTransport = transportIndex(raw.passengers ?? NONE);
     // VT dos colaboradores escalados neste serviço entra no transporte da obra
     // Alojados: Americana na Suzano = sem VT e sem prêmio; senão VT/prêmio pela cidade do alojamento.
-    const lodgingAt = lodgingIndex((d.lodgingStays ?? []) as LodgingStay[]);
+    const lodgingAt = staysIndex(d.lodgingStays ?? NONE);
     const lodgingBlocked = (id: string, date: string) => lodgingBlocksBenefits(lodgingAt(id, date), d.client?.name);
     const vtNever = (id: string, date: string) => lodgingBlocksVtAlways(lodgingAt(id, date), person.get(id)?.positions?.name);
     const homeCityOf = (id: string, date: string) => effectiveCity(person.get(id)?.city, lodgingAt(id, date));
     // Marcação de VT da obra no dia (schedule_id|work_id), como no Fechamento; sem linha = padrão do cliente.
     const workVt = new Map<string, boolean>(((d.workVt ?? []) as any[]).map((r) => [`${r.schedule_id}|${r.work_id}`, r.pays_vt]));
-    const leavesBy = new Map<string, any[]>();
-    for (const l of (d.leaves ?? []) as any[]) { const list = leavesBy.get(l.collaborator_id); if (list) list.push(l); else leavesBy.set(l.collaborator_id, [l]); }
-    const noVt = new Set<string>((d.noVtRows ?? []).map((r: any) => `${r.schedule_id}|${r.collaborator_id}`));
+    const leavesBy = leavesIndex(d.leaves ?? NONE);
+    const noVt = noVtIndex(d.noVtRows ?? NONE);
     const vtDay = (driver: boolean) =>
       (d.vtRules ?? []).reduce((sum: number, r: any) => {
         if (driver && !r.applies_to_drivers) return sum;
@@ -775,7 +810,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const vtByDate = new Map<string, { people: number; cost: number }>();
     for (const a of sourceAllocs) {
       const date = a.daily_schedules?.schedule_date as string | undefined;
-      if (!date || absent(a.collaborator_id, date) || (!rdoKey.has(`${a.collaborator_id}|${date}`) && hoursOf(`${a.collaborator_id}|${date}`, a.work_id) <= 0) || (!supportIds.has(a.collaborator_id) && unsplit(date)) || noVt.has(`${a.schedule_id}|${a.collaborator_id}`)) continue;
+      if (!date || absentA(a, date) || (!rdoKey.has(`${a.collaborator_id}|${date}`) && hoursA(a, date) <= 0) || (!supportIds.has(a.collaborator_id) && unsplit(date)) || noVt.has(`${a.schedule_id}|${a.collaborator_id}`)) continue;
       if ((leavesBy.get(a.collaborator_id) ?? []).some((l: any) => l.start_date <= date && l.end_date >= date)) continue;
       const p = person.get(a.collaborator_id);
       // Regra única do VT (transport-rules vtForDay), a mesma do Fechamento.
@@ -816,7 +851,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         for (const a of raw.sibAllocs ?? []) {
           const dt = a.daily_schedules?.schedule_date as string | undefined;
           if (!dt || !a.work_id || supportIds.has(a.collaborator_id) || seen.has(`${a.work_id}|${a.collaborator_id}|${dt}`)) continue;
-          order.push([a.work_id, dt.slice(0, 7), hoursOf(`${a.collaborator_id}|${dt}`, a.work_id)]);
+          order.push([a.work_id, dt.slice(0, 7), hoursA(a, dt)]);
         }
         return order;
       };
@@ -845,14 +880,14 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         days.set(k, prev ? { ...prev, travel: e.travel ?? null } : { id: e.collaborator_id, date: dt, paysVt: true, travel: e.travel ?? null });
       }
       const rIn = (r: any, km: number) => km >= Number(r.minimum_distance ?? 0) && km <= (r.maximum_distance === null ? Infinity : Number(r.maximum_distance));
-      const distF = buildDistanceLookup(d.cityDist ?? []);
+      const distF = cityIndex(d.cityDist ?? NONE);
       const vtCost = vtDay(false);
       // Desde 26/11/2026: integração no dia em que a pessoa já tem horas por escala num serviço do cliente (ex.: lançada
       // no RDO) não é cobrada de novo pelo rateio da integração.
       const laborDay = new Set<string>();
       for (const a of raw.sibAllocs ?? []) {
         const dt = a.daily_schedules?.schedule_date as string | undefined;
-        if (!dt || dt < APPT_DAYS_FROM || absent(a.collaborator_id, dt)) continue;
+        if (!dt || dt < APPT_DAYS_FROM || absentA(a, dt)) continue;
         const k = `${a.collaborator_id}|${dt}`;
         if (rdoKey.get(k)?.present) laborDay.add(k);
       }
@@ -914,18 +949,18 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     }
     const driverTotal = driverRows.reduce((s, r) => s + r.share, 0);
     // Prêmio viagem: distância cidade do colaborador → cidade da obra, regras da aba Prêmio de Viagem
-    const distFor = buildDistanceLookup(d.cityDist ?? []);
+    const distFor = cityIndex(d.cityDist ?? NONE);
     const travelByDate = new Map<string, { people: number; cost: number }>();
     const travelSeen = new Set<string>();
     const travelWorkMap = new Map<string, boolean>((raw.clientWorkTravelRows ?? d.workTravelRows ?? []).map((v: any) => [`${v.schedule_id}|${v.work_id}`, v.pays_bonus]));
     for (const a of sourceAllocs) {
       const date = a.daily_schedules?.schedule_date as string | undefined;
-      if (!date || absent(a.collaborator_id, date) || noVt.has(`${a.schedule_id}|${a.collaborator_id}`)) continue;
+      if (!date || absentA(a, date) || noVt.has(`${a.schedule_id}|${a.collaborator_id}`)) continue;
       const key = `${a.collaborator_id}|${date}`;
       if (travelSeen.has(key)) continue;
       travelSeen.add(key);
       const r = rdoKey.get(key);
-      if ((r && !r.present) || (!r && hoursOf(key, a.work_id) <= 0)) continue;
+      if ((r && !r.present) || (!r && hoursA(a, date) <= 0)) continue;
       const p = person.get(a.collaborator_id);
       // Prêmio viagem (transport-rules travelOnFor), a mesma regra do Fechamento e da Programação.
       const travelOn = travelOnFor({

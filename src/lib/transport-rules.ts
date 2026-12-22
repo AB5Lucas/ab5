@@ -49,25 +49,32 @@ export async function loadBuiltTransport(start: string, end: string): Promise<Bu
     .select("client_id, schedule_date, collaborator_id, vehicle_schedule_id")
     .gte("schedule_date", start).lt("schedule_date", end).order("id").range(a, b));
   if (!rows.length) return buildTransport([]);
-  // Quem atende o cliente no dia: escalado num serviço dele ou em integração nele (quadro ou agendamento).
-  const ok = new Set<string>();
   const { data: sch } = await supabase.from("daily_schedules").select("id, schedule_date").gte("schedule_date", start).lt("schedule_date", end);
   const dateOf = new Map((sch ?? []).map((s) => [s.id, s.schedule_date]));
   const ids = [...dateOf.keys()];
   const clientIds = [...new Set(rows.map((r) => r.client_id))];
   const { data: clients } = await supabase.from("clients").select("id, name").in("id", clientIds);
-  const clientByBox = new Map((clients ?? []).map((c) => [`integracao:${c.name}`, c.id]));
+  const allAllocs: any[] = [], allBoxes: any[] = [];
   for (let i = 0; i < ids.length; i += 100) {
     const part = ids.slice(i, i + 100);
     const [allocs, boxes] = await Promise.all([
       pages<any>((a, b) => supabase.from("daily_allocations").select("schedule_id, collaborator_id, works(client_id)").in("schedule_id", part).order("id").range(a, b)),
       pages<any>((a, b) => supabase.from("daily_status_entries").select("schedule_id, collaborator_id, box_key").in("schedule_id", part).like("box_key", "integracao:%").order("id").range(a, b)),
     ]);
-    for (const a of allocs) if (a.works?.client_id) ok.add(`${a.works.client_id}|${dateOf.get(a.schedule_id)}|${a.collaborator_id}`);
-    for (const e of boxes) { const c = clientByBox.get(e.box_key); if (c) ok.add(`${c}|${dateOf.get(e.schedule_id)}|${e.collaborator_id}`); }
+    allAllocs.push(...allocs); allBoxes.push(...boxes);
   }
   const appts = await pages<any>((a, b) => supabase.from("appointments").select("client_id, collaborator_id, scheduled_date, completed_date, status")
     .eq("type", "integracao").in("client_id", clientIds).gte("scheduled_date", start).lt("scheduled_date", end).order("id").range(a, b));
+  return builtTransportOf(rows, dateOf, clients ?? [], allAllocs, allBoxes, appts);
+}
+
+/** Índice do transporte montado a partir das linhas do período (lidas por tabela ou pela closing_rows). */
+export function builtTransportOf(rows: PassengerRow[], dateOf: Map<string, string>, clients: { id: string; name: string }[], allocs: any[], boxes: any[], appts: any[]): BuiltTransport {
+  // Quem atende o cliente no dia: escalado num serviço dele ou em integração nele (quadro ou agendamento).
+  const ok = new Set<string>();
+  const clientByBox = new Map(clients.map((c) => [`integracao:${c.name}`, c.id]));
+  for (const a of allocs) if (a.works?.client_id) ok.add(`${a.works.client_id}|${dateOf.get(a.schedule_id)}|${a.collaborator_id}`);
+  for (const e of boxes) { const c = clientByBox.get(e.box_key); if (c) ok.add(`${c}|${dateOf.get(e.schedule_id)}|${e.collaborator_id}`); }
   for (const ap of appts) {
     if (ap.status === "cancelado" || ap.status === "cancelled" || ap.status === "canceled") continue;
     ok.add(`${ap.client_id}|${String(ap.completed_date ?? ap.scheduled_date).slice(0, 10)}|${ap.collaborator_id}`);

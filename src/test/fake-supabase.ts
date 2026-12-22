@@ -97,6 +97,8 @@ export class FakeSupabase {
   }
   from(table: string) { return new Query(this, table); }
   async rpc(fn: string, args: any) {
+    // Funções de leitura em lote (lib/bulk-rpc.ts) não existem aqui: os testes cobrem a leitura por tabela (a reserva).
+    if (["finance_active_works", "finance_shared_rows", "finance_rows", "closing_rows"].includes(fn)) return { data: null, error: { message: "sem função em lote no teste" } };
     this.requests.push({ table: `rpc:${fn}`, kind: "rpc" });
     this.rpcCalls.push({ fn, args });
     return { data: 0, error: null };
