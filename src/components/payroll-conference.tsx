@@ -248,7 +248,7 @@ export function PayrollConference({ ym }: { ym: string }) {
             <Stat label="Custo total da folha" value={brl(total)} note="horas pagas com todos os encargos diluídos + afastamentos pagos pela empresa" />
             <Stat label="Custo das horas pagas" value={brl(workCost)} note={`${num(Number(t.paidEqHours ?? 0))} h equivalentes · já com comissões, 13º, férias, rescisões, INSS ${pct(Number(t.inssRate ?? 0))} e FGTS`} />
             <Stat label="MO de CLT nos serviços" value={computing ? "calculando…" : brl(sys.total)} note={`${pct(matchedCost ? sys.total / matchedCost : null)} do custo das horas pagas (com cadastro)`} />
-            <Stat label="Horas pagas sem serviço" value={computing ? "calculando…" : brl(idle)} note={`${pct(workCost ? idle / workCost : null)} do custo das horas; fica no grupo Afastamentos e treinamentos do Fechamento`} strong />
+            <Stat label="Horas pagas sem serviço" value={computing ? "calculando…" : brl(idle)} note={`${pct(workCost ? idle / workCost : null)} do custo das horas, pelo ciclo de 26 a 25. No Fechamento a conta usa o mês do calendário, para fechar com a folha`} strong />
           </div>
           <div className="rounded-lg border p-3">
             <p className="mb-2 font-medium">Encargos diluídos na hora × pagos no extrato do mês</p>

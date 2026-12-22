@@ -130,13 +130,16 @@ describe("extrato da folha", () => {
 
 describe("linha da folha no Financeiro", () => {
   it("afastamentos e horas pagas sem serviço à parte, só nos meses com folha", async () => {
-    const { buildFinanceGroups, PAYROLL_GROUP, moCycleByMonth } = await import("./finance-data");
+    const { buildFinanceGroups, PAYROLL_GROUP, moCltByMonth } = await import("./finance-data");
     const payroll = [{ ym: "2026-11", calc: "Folha Mensal", file_name: null, file_modified: null, imported_at: "", totals: { v: 2, total: 1100, workCost: 1000, afastamentos: 100 }, checks: null }];
     const g = buildFinanceGroups([], new Map(), ["2026-10", "2026-11"], "2026", [], [], [], payroll);
     const lines = g.find((x) => x.key === PAYROLL_GROUP)!.lines;
     expect(lines.map((l) => l.mo)).toEqual([100, 1000]);
+    // extrato na conta antiga: o total continua inteiro até a releitura
+    const old = [{ ...payroll[0]!, totals: { total: 1100, workCost: 900, afastamentos: 100 } }];
+    expect(buildFinanceGroups([], new Map(), ["2026-11"], "2026", [], [], [], old)[0]!.lines.map((l) => l.mo)).toEqual([100, 1000]);
     expect(buildFinanceGroups([], new Map(), ["2026-10"], "2026", [], [], [], payroll)).toHaveLength(0);
-    expect(moCycleByMonth([{ moCycle: { "2026-11": 300 } }, { moCycle: { "2026-11": 200, "2026-10": 5 } }] as never).get("2026-11")).toBe(500);
+    expect(moCltByMonth([{ moClt: { "2026-11": 300 } }, { moClt: { "2026-11": 200, "2026-10": 5 } }] as never).get("2026-11")).toBe(500);
   });
 });
 

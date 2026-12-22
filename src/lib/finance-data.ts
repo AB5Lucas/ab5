@@ -276,8 +276,6 @@ export type FinanceLine = {
   moClt?: Record<string, number>;
   /** MO de CLT por pessoa e folha que paga o dia ("colaborador|AAAA-MM", ciclo 26–25); não vai para o cache do dashboard. */
   moPerson?: Record<string, number>;
-  /** MO de CLT dos dias pagos pela folha do mês (ciclo 26–25), para achar as horas pagas sem serviço. */
-  moCycle?: Record<string, number>;
 };
 
 // Cálculo pesado (buildBase) guardado por serviço: o "full" não depende dos meses escolhidos e o
@@ -300,12 +298,10 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
   let realized = 0;
   const moClt: Record<string, number> = {};
   const moPerson: Record<string, number> = {};
-  const moCycle: Record<string, number> = {};
   for (const [k, v] of (full.laborCltPersonCycle ?? new Map()) as Map<string, number>) {
     const ym = k.slice(-7);
     if (!sel.has(ym)) continue;
     moPerson[k] = v;
-    moCycle[ym] = (moCycle[ym] ?? 0) + v;
   }
   (full.rows as any[]).forEach((r, i) => {
     if (!sel.has(r.ym)) return;
@@ -338,7 +334,7 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
   }
   // Margem total usa todo o histórico até o último mês; margem do período permanece inalterada.
   const total = totalMargin(w, upto);
-  return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, compBilled), total, full, raw, hours, realized, compBilled, moClt, moPerson, moCycle };
+  return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, compBilled), total, full, raw, hours, realized, compBilled, moClt, moPerson };
 }
 
 /**
@@ -383,7 +379,8 @@ function histPairs(rows: FinanceBackfillRow[] | undefined, sel: Set<string>): [a
  * Folha real (0357; regra de 22/12/2026): férias, 13º, rescisões, INSS, FGTS, feriados e comissões estão diluídos no valor
  * da hora de cada pessoa. À parte, num grupo sem faturamento do Fechamento, ficam só os custos de quem não estava em serviço:
  * - afastamentos e atestados pagos pela empresa (extrato da folha);
- * - horas pagas sem serviço = custo das horas da folha do mês − MO de CLT lançada nos dias que essa folha paga (26 a 25);
+ * - horas pagas sem serviço = custo das horas da folha do mês − MO de CLT lançada nos serviços no mês do calendário, para o
+ *   total do mês fechar com a folha (a conferência por pessoa no Comparativo usa o ciclo 26–25, que a folha paga);
  * - treinamentos, ASOs e segurança do trabalho, das compras (serviço fixo SIDE_WORK_ID, migração 0364).
  */
 export type PayrollMonthRow = { ym: string; calc: string; file_name: string | null; file_modified: string | null; imported_at: string; totals: Partial<PayrollTotals>; checks: { proventos?: number; parsed?: number } | null };
@@ -397,10 +394,10 @@ export async function loadPayrollMonths(year: string): Promise<PayrollMonthRow[]
   return (data ?? []) as PayrollMonthRow[];
 }
 export const isPayrollLine = (l: { work?: any } | null | undefined) => !!l?.work?.payroll;
-/** MO de CLT lançada nos serviços por folha (dias de 26 a 25), somando todas as linhas. */
-export function moCycleByMonth(lines: FinanceLine[]): Map<string, number> {
+/** MO de CLT lançada nos serviços por mês do calendário, somando todas as linhas. */
+export function moCltByMonth(lines: FinanceLine[]): Map<string, number> {
   const out = new Map<string, number>();
-  for (const l of lines) for (const [ym, v] of Object.entries(l.moCycle ?? {})) out.set(ym, (out.get(ym) ?? 0) + v);
+  for (const l of lines) for (const [ym, v] of Object.entries(l.moClt ?? {})) out.set(ym, (out.get(ym) ?? 0) + v);
   return out;
 }
 function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, FinanceLine][], sel: Set<string>): [any, FinanceLine][] {
@@ -411,11 +408,12 @@ function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, Financ
     const w = { id, payroll: true, name, client_id: null, client: PAYROLL_GROUP_NAME, clients: { name: PAYROLL_GROUP_NAME }, orders: [], order_value: 0, months: ms.map((m) => m.ym) };
     return [w, { work: w, billed: 0, tax: 0, mo, transport: 0, materials: 0, margin: -mo, progress: 0, monthPct: null, total: { margin: -mo, pct: null }, full: null, raw: { entries: [] }, realized: 0, compBilled: 0, hours: { normal: 0, extra: 0 }, moClt: {} }];
   };
-  const sys = moCycleByMonth(pairs.map(([, l]) => l));
-  // Mês lido na conta antiga (sem workCost separado) só até ser relido no Comparativo.
+  const sys = moCltByMonth(pairs.map(([, l]) => l));
+  // Mês lido na conta antiga (totals.v < 2), só até ser relido no Comparativo: usa o total, para nada sumir das telas.
+  const hoursCost = (m: PayrollMonthRow) => Number(m.totals?.v ?? 1) >= 2 ? Number(m.totals?.workCost ?? 0) : Number(m.totals?.total ?? 0) - Number(m.totals?.afastamentos ?? 0);
   return [
     line("payroll-away", PAYROLL_AWAY_NAME, (m) => Number(m.totals?.afastamentos ?? 0)),
-    line("payroll", PAYROLL_LINE_NAME, (m) => Number(m.totals?.workCost ?? 0) - (sys.get(m.ym) ?? 0)),
+    line("payroll", PAYROLL_LINE_NAME, (m) => hoursCost(m) - (sys.get(m.ym) ?? 0)),
   ];
 }
 

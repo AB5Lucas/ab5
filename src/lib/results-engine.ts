@@ -636,7 +636,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const addHoursYm = (date: string, normal: number, extra: number) => { const k = date.slice(0, 7); const h = laborHoursYm.get(k) ?? { normal: 0, extra: 0 }; h.normal += normal; h.extra += extra; laborHoursYm.set(k, h); };
     // MO de CLT por pessoa e mês ("colaborador|AAAA-MM"): conferência com a folha real (custo × horas pagas).
     const laborCltPersonYm = new Map<string, number>();
-    // A mesma MO pela folha que paga o dia (ciclo 26–25): o que sobra da folha do mês são horas pagas sem serviço.
+    // A mesma MO pela folha que paga o dia (ciclo 26–25), para a conferência por pessoa no Comparativo.
     const laborCltPersonCycle = new Map<string, number>();
     // Folhas (ciclos) que pagaram as horas de cada pessoa neste cálculo, para abrir o demonstrativo da hora.
     const laborCycles = new Map<string, Set<string>>();

@@ -52,8 +52,6 @@ function FinanceiroPage() {
   }, []);
   const saveHidden = (h: string[]) => { setHidden(h); localStorage.setItem("fin-hidden-clients", JSON.stringify(h)); };
   const yms = useMemo(() => [...months].sort((a, b) => a - b).map((m) => `${year}-${String(m).padStart(2, "0")}`), [year, months]);
-  const start = yms.length ? `${yms[0]}-01` : `${year}-01-01`;
-  const end = yms.length ? monthEnd(yms[yms.length - 1]!) : `${year}-12-31`;
 
   const works = useQuery({
     queryKey: ["fin-works"],
@@ -63,15 +61,17 @@ function FinanceiroPage() {
     queryKey: ["holidays-dates"],
     queryFn: async () => ((await supabase.from("holidays").select("date")).data ?? []).map((h) => h.date as string),
   });
-  // Serviços com movimento no período (lançamentos, RDOs ou escala)
+  // Lê o ano inteiro, como o Financeiro (o motor separa os meses): a regra do "dia sem divisão" depende dos dias já divididos
+  // do ano; cortando a leitura em setembro, a equipe inteira de INDUSTRIA e MARS MM caía num serviço, por cima do histórico.
+  const yStart = `${year}-01-01`, yEnd = `${year}-12-31`;
   const active = useQuery({
-    queryKey: ["fin-active", start, end],
-    queryFn: () => loadFinanceActive(start, end),
+    queryKey: ["fin-active", yStart, yEnd],
+    queryFn: () => loadFinanceActive(yStart, yEnd),
   });
   // Qualquer serviço (inclusive concluído/inativo) com movimento ou pedido datado no período
   // Só os clientes/serviços liberados para a pessoa (coordenador: clientes vinculados; encarregado/cliente: obras vinculadas).
   const scope = useWorkScope();
-  const list = useMemo(() => financeList(works.data ?? [], active.data, start, end).filter((w: any) => scope.allowWork(w)), [works.data, active.data, start, end, scope.allowWork]); // eslint-disable-line react-hooks/exhaustive-deps
+  const list = useMemo(() => financeList(works.data ?? [], active.data, yStart, yEnd).filter((w: any) => scope.allowWork(w)), [works.data, active.data, yStart, yEnd, scope.allowWork]); // eslint-disable-line react-hooks/exhaustive-deps
   // Histórico do ano antes do sistema (finance_backfill; só admin lê).
   const hist = useQuery({ queryKey: ["fin-backfill", year], staleTime: 30 * 60_000, queryFn: () => loadFinanceBackfill(year) });
   // Folha real importada (só admin lê): linha "Folha" com o que a folha custou além da MO dos serviços.
@@ -82,12 +82,11 @@ function FinanceiroPage() {
   // Um carregamento em lote para todos os clientes do período (antes: ~17 consultas por cliente)
   const batchKey = useMemo(() => clientBatches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [clientBatches]);
   const raws = useQuery({
-    queryKey: ["fin-client-raw", batchKey, end],
+    queryKey: ["fin-client-raw", batchKey, yEnd],
     staleTime: 60_000,
     // Não espera fin-shared: o lote começa já e só a montagem final aguarda (mesma consulta, deduplicada).
     enabled: !!active.data,
-    // Lê só até o fim do último mês pedido (andamento acumulado: o começo não é cortado).
-    queryFn: () => loadFinanceRaws(clientBatches, shared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 60_000, queryFn: loadResultShared }), { until: end }),
+    queryFn: () => loadFinanceRaws(clientBatches, shared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 60_000, queryFn: loadResultShared }), { until: yEnd }),
   });
   const rawByWork = raws.data ?? EMPTY_RAWS;
   const loading = !scope.ready || works.isLoading || active.isLoading || shared.isLoading || (list.length > 0 && raws.isPending);
