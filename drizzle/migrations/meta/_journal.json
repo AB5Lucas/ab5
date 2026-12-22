@@ -2479,6 +2479,13 @@
       "when": 1797961404761,
       "tag": "0353_compras_cronograma_varios_lembretes",
       "breakpoints": true
+    },
+    {
+      "idx": 354,
+      "version": "7",
+      "when": 1797962193111,
+      "tag": "0354_compras_cronograma_cor_evento",
+      "breakpoints": true
     }
   ]
 }

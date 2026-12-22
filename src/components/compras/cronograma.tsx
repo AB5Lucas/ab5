@@ -23,11 +23,11 @@ type Participant = { user_id: string; required: boolean };
 type Reminder = { days: number; time: string };
 type EventRow = {
   id: string; month: string; kind: ScheduleKind; label: string; dates: string[]; due: string | null; note: string | null; guidance: string | null;
-  participants: Participant[]; reminders: Reminder[]; reminders_sent: string[]; reminded_at: string | null; auto: boolean; moved_from: string[] | null;
+  participants: Participant[]; reminders: Reminder[]; reminders_sent: string[]; color: string | null; reminded_at: string | null; auto: boolean; moved_from: string[] | null;
 };
 type EventForm = {
   id?: string | undefined; month: string; kind: ScheduleKind; label: string; dates: string[]; guidance: string; participants: Participant[];
-  reminders: { days: string; time: string }[]; sent: string[]; auto: boolean; moved_from: string[] | null; note: string | null;
+  reminders: { days: string; time: string }[]; sent: string[]; color: string | null; auto: boolean; moved_from: string[] | null; note: string | null;
 };
 
 const KIND_CLASS: Record<ScheduleKind, string> = {
@@ -40,6 +40,18 @@ const KIND_CLASS: Record<ScheduleKind, string> = {
   papelaria: "bg-rose-500/15 text-rose-700 dark:text-rose-300",
   manual: "bg-primary/15 text-primary",
 };
+/** Cores que o usuário pode escolher para o evento (vazio = cor do tipo). */
+const COLORS: { key: string; label: string; chip: string; dot: string }[] = [
+  { key: "azul", label: "Azul", chip: "bg-blue-500/20 text-blue-700 dark:text-blue-300", dot: "bg-blue-500" },
+  { key: "verde", label: "Verde", chip: "bg-green-500/20 text-green-700 dark:text-green-300", dot: "bg-green-500" },
+  { key: "amarelo", label: "Amarelo", chip: "bg-yellow-400/25 text-yellow-800 dark:text-yellow-300", dot: "bg-yellow-400" },
+  { key: "laranja", label: "Laranja", chip: "bg-orange-500/20 text-orange-700 dark:text-orange-300", dot: "bg-orange-500" },
+  { key: "vermelho", label: "Vermelho", chip: "bg-red-500/20 text-red-700 dark:text-red-300", dot: "bg-red-500" },
+  { key: "rosa", label: "Rosa", chip: "bg-pink-500/20 text-pink-700 dark:text-pink-300", dot: "bg-pink-500" },
+  { key: "roxo", label: "Roxo", chip: "bg-purple-500/20 text-purple-700 dark:text-purple-300", dot: "bg-purple-500" },
+  { key: "cinza", label: "Cinza", chip: "bg-zinc-500/20 text-zinc-700 dark:text-zinc-300", dot: "bg-zinc-500" },
+];
+const chipClass = (kind: ScheduleKind, color: string | null | undefined) => COLORS.find((c) => c.key === color)?.chip ?? KIND_CLASS[kind] ?? KIND_CLASS.manual;
 const REMIND = [
   { v: "0", l: "No dia" }, { v: "1", l: "1 dia antes" }, { v: "2", l: "2 dias antes" },
   { v: "3", l: "3 dias antes" }, { v: "7", l: "1 semana antes" },
@@ -149,7 +161,7 @@ export function CronogramaPanel() {
         const o = prev.get(e.label);
         return {
           month, kind: e.kind, label: e.label, dates: e.dates, due: e.due ?? null, note: e.note ?? null, auto: true,
-          guidance: o?.guidance ?? (REQUEST_KINDS.includes(e.kind) ? DEFAULT_GUIDANCE : null),
+          guidance: o?.guidance ?? (REQUEST_KINDS.includes(e.kind) ? DEFAULT_GUIDANCE : null), color: o?.color ?? null,
           participants: o?.participants ?? [], reminders: o?.reminders ?? [],
         };
       });
@@ -169,11 +181,11 @@ export function CronogramaPanel() {
   const openEvent = (e: EventRow) => setEv({
     id: e.id, month: e.month, kind: e.kind, label: e.label, dates: e.dates.slice().sort(), guidance: e.guidance ?? "", participants: e.participants ?? [],
     reminders: (e.reminders ?? []).map((r) => ({ days: String(r.days), time: r.time.slice(0, 5) })), sent: e.reminders_sent ?? [], auto: e.auto, moved_from: e.moved_from,
-    note: e.note,
+    note: e.note, color: e.color ?? null,
   });
   const newEvent = (date?: string) => {
     const d = date ?? (today.slice(0, 7) === curMonth.slice(0, 7) ? today : curMonth);
-    setEv({ month: monthKey(d), kind: "manual", label: "", dates: [d], guidance: "", participants: [], reminders: [{ days: "1", time: "08:00" }], sent: [], auto: false, moved_from: null, note: null });
+    setEv({ month: monthKey(d), kind: "manual", label: "", dates: [d], guidance: "", participants: [], reminders: [{ days: "1", time: "08:00" }], sent: [], auto: false, moved_from: null, note: null, color: null });
   };
   const setDate = (i: number, v: string) => setEv((f) => f && { ...f, dates: f.dates.map((d, j) => (j === i ? v : d)) });
   const saveEvent = useMutation({
@@ -187,6 +199,7 @@ export function CronogramaPanel() {
       const month = f.id ? f.month : monthKey(dates[0]!);
       const row = {
         month, kind: f.kind, label: f.label.trim(), dates, guidance: f.guidance.trim() || null, participants: f.participants,
+        color: f.color,
         reminders: [...new Map(f.reminders.map((r) => [`${r.days}|${r.time || "08:00"}`, { days: Number(r.days), time: r.time || "08:00" }])).values()],
         remind_days: null, auto: f.auto,
         moved_from: f.auto && changed ? orig!.moved_from ?? orig!.dates.slice().sort() : f.moved_from,
@@ -247,7 +260,7 @@ export function CronogramaPanel() {
                 {exc !== undefined && inMonth && <div className="mb-1 truncate rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground" title={exc || "Sem compra programada"}>Sem compra: {exc || "exceção"}</div>}
                 <div className="space-y-1">
                   {(byDay.get(d) ?? []).map((e) => (
-                    <button key={e.id} type="button" className={`block w-full rounded px-1 py-0.5 text-left leading-tight hover:ring-1 hover:ring-current ${KIND_CLASS[e.kind] ?? KIND_CLASS.manual}`}
+                    <button key={e.id} type="button" className={`block w-full rounded px-1 py-0.5 text-left leading-tight hover:ring-1 hover:ring-current ${chipClass(e.kind, e.color)}`}
                       title={[e.label, e.note, e.participants?.length ? `${e.participants.length} participante(s)` : null].filter(Boolean).join(" · ")}
                       onClick={(x) => { x.stopPropagation(); openEvent(e); }}>
                       {e.reminders?.length > 0 && e.participants?.length > 0 && <Bell className="mr-0.5 inline h-2.5 w-2.5" aria-label="Com lembrete" />}{e.label}
@@ -324,6 +337,19 @@ export function CronogramaPanel() {
             <div className="space-y-1">
               <Label htmlFor="ev-title">Título</Label>
               <Input id="ev-title" value={ev.label} disabled={!canEdit} placeholder="Ex.: Enviar SC de itens de papelaria" onChange={(e) => setEv({ ...ev, label: e.target.value })} />
+            </div>
+            <div className="space-y-1">
+              <Label>Cor</Label>
+              <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Cor do evento">
+                <button type="button" role="radio" aria-checked={!ev.color} disabled={!canEdit} onClick={() => setEv({ ...ev, color: null })}
+                  className={`rounded px-2 py-1 text-xs ${KIND_CLASS[ev.kind] ?? KIND_CLASS.manual} ${!ev.color ? "ring-2 ring-foreground" : ""}`}>Padrão</button>
+                {COLORS.map((c) => (
+                  <button key={c.key} type="button" role="radio" aria-checked={ev.color === c.key} aria-label={c.label} title={c.label} disabled={!canEdit}
+                    onClick={() => setEv({ ...ev, color: c.key })}
+                    className={`h-6 w-6 rounded-full ${c.dot} ${ev.color === c.key ? "ring-2 ring-foreground ring-offset-2 ring-offset-background" : ""}`} />
+                ))}
+                <span className={`ml-2 rounded px-1.5 py-0.5 text-xs ${chipClass(ev.kind, ev.color)}`}>{ev.label || "Prévia"}</span>
+              </div>
             </div>
             <div className="space-y-1">
               <Label>Data{ev.dates.length > 1 ? "s" : ""}</Label>
