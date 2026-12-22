@@ -2472,6 +2472,13 @@
       "when": 1797957155227,
       "tag": "0352_rdo_pendente_sem_administrativo",
       "breakpoints": true
+    },
+    {
+      "idx": 353,
+      "version": "7",
+      "when": 1797961404761,
+      "tag": "0353_compras_cronograma_varios_lembretes",
+      "breakpoints": true
     }
   ]
 }

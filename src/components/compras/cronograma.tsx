@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Bell, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Copy, Plus, Trash2, X } from "lucide-react";
+import { Bell, CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Copy, CopyPlus, Plus, Trash2, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useAccess } from "@/hooks/use-access";
@@ -20,13 +20,14 @@ import {
 
 type Saved = { month: string; exceptions: ScheduleException[]; message: string | null };
 type Participant = { user_id: string; required: boolean };
+type Reminder = { days: number; time: string };
 type EventRow = {
   id: string; month: string; kind: ScheduleKind; label: string; dates: string[]; due: string | null; note: string | null; guidance: string | null;
-  participants: Participant[]; remind_days: number | null; remind_time: string; reminded_at: string | null; auto: boolean; moved_from: string[] | null;
+  participants: Participant[]; reminders: Reminder[]; reminders_sent: string[]; reminded_at: string | null; auto: boolean; moved_from: string[] | null;
 };
 type EventForm = {
   id?: string | undefined; month: string; kind: ScheduleKind; label: string; dates: string[]; guidance: string; participants: Participant[];
-  remind: string; time: string; auto: boolean; moved_from: string[] | null; reminded_at: string | null; note: string | null;
+  reminders: { days: string; time: string }[]; sent: string[]; auto: boolean; moved_from: string[] | null; note: string | null;
 };
 
 const KIND_CLASS: Record<ScheduleKind, string> = {
@@ -40,13 +41,15 @@ const KIND_CLASS: Record<ScheduleKind, string> = {
   manual: "bg-primary/15 text-primary",
 };
 const REMIND = [
-  { v: "none", l: "Sem lembrete" }, { v: "0", l: "No dia" }, { v: "1", l: "1 dia antes" }, { v: "2", l: "2 dias antes" },
+  { v: "0", l: "No dia" }, { v: "1", l: "1 dia antes" }, { v: "2", l: "2 dias antes" },
   { v: "3", l: "3 dias antes" }, { v: "7", l: "1 semana antes" },
 ];
 const WEEK = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 const ym = (y: number, m: number) => iso(y, m, 1);
 const todaySP = () => new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
 const monthKey = (d: string) => `${d.slice(0, 7)}-01`;
+/** Mesma chave que purchase_schedule_remind() grava em reminders_sent (dias|HH:MI|{datas}). */
+const reminderKey = (days: string | number, time: string, dates: string[]) => `${Number(days)}|${(time || "08:00").slice(0, 5)}|{${[...dates].sort().join(",")}}`;
 
 /** Aba Cronograma do Comprador: calendário mensal da programação de compras (só orientação, não trava nada). Cada evento
  *  abre com data, orientação, participantes e lembrete (enviado pelas notificações do HUB); dá para incluir evento à mão. */
@@ -147,7 +150,7 @@ export function CronogramaPanel() {
         return {
           month, kind: e.kind, label: e.label, dates: e.dates, due: e.due ?? null, note: e.note ?? null, auto: true,
           guidance: o?.guidance ?? (REQUEST_KINDS.includes(e.kind) ? DEFAULT_GUIDANCE : null),
-          participants: o?.participants ?? [], remind_days: o?.remind_days ?? null, remind_time: o?.remind_time ?? "08:00",
+          participants: o?.participants ?? [], reminders: o?.reminders ?? [],
         };
       });
       const { error } = await supabase.from("purchase_schedule_events" as never).insert(rows as never);
@@ -165,12 +168,12 @@ export function CronogramaPanel() {
   const [addUser, setAddUser] = useState("");
   const openEvent = (e: EventRow) => setEv({
     id: e.id, month: e.month, kind: e.kind, label: e.label, dates: e.dates.slice().sort(), guidance: e.guidance ?? "", participants: e.participants ?? [],
-    remind: e.remind_days == null ? "none" : String(e.remind_days), time: e.remind_time.slice(0, 5), auto: e.auto, moved_from: e.moved_from,
-    reminded_at: e.reminded_at, note: e.note,
+    reminders: (e.reminders ?? []).map((r) => ({ days: String(r.days), time: r.time.slice(0, 5) })), sent: e.reminders_sent ?? [], auto: e.auto, moved_from: e.moved_from,
+    note: e.note,
   });
   const newEvent = (date?: string) => {
     const d = date ?? (today.slice(0, 7) === curMonth.slice(0, 7) ? today : curMonth);
-    setEv({ month: monthKey(d), kind: "manual", label: "", dates: [d], guidance: "", participants: [], remind: "1", time: "08:00", auto: false, moved_from: null, reminded_at: null, note: null });
+    setEv({ month: monthKey(d), kind: "manual", label: "", dates: [d], guidance: "", participants: [], reminders: [{ days: "1", time: "08:00" }], sent: [], auto: false, moved_from: null, note: null });
   };
   const setDate = (i: number, v: string) => setEv((f) => f && { ...f, dates: f.dates.map((d, j) => (j === i ? v : d)) });
   const saveEvent = useMutation({
@@ -184,7 +187,8 @@ export function CronogramaPanel() {
       const month = f.id ? f.month : monthKey(dates[0]!);
       const row = {
         month, kind: f.kind, label: f.label.trim(), dates, guidance: f.guidance.trim() || null, participants: f.participants,
-        remind_days: f.remind === "none" ? null : Number(f.remind), remind_time: f.time || "08:00", auto: f.auto,
+        reminders: [...new Map(f.reminders.map((r) => [`${r.days}|${r.time || "08:00"}`, { days: Number(r.days), time: r.time || "08:00" }])).values()],
+        remind_days: null, auto: f.auto,
         moved_from: f.auto && changed ? orig!.moved_from ?? orig!.dates.slice().sort() : f.moved_from,
         ...(f.id ? {} : { note: null }),
       };
@@ -246,7 +250,7 @@ export function CronogramaPanel() {
                     <button key={e.id} type="button" className={`block w-full rounded px-1 py-0.5 text-left leading-tight hover:ring-1 hover:ring-current ${KIND_CLASS[e.kind] ?? KIND_CLASS.manual}`}
                       title={[e.label, e.note, e.participants?.length ? `${e.participants.length} participante(s)` : null].filter(Boolean).join(" · ")}
                       onClick={(x) => { x.stopPropagation(); openEvent(e); }}>
-                      {e.remind_days != null && e.participants?.length > 0 && <Bell className="mr-0.5 inline h-2.5 w-2.5" aria-label="Com lembrete" />}{e.label}
+                      {e.reminders?.length > 0 && e.participants?.length > 0 && <Bell className="mr-0.5 inline h-2.5 w-2.5" aria-label="Com lembrete" />}{e.label}
                     </button>
                   ))}
                 </div>
@@ -361,24 +365,35 @@ export function CronogramaPanel() {
               {canEdit && <SearchSelect value={addUser} placeholder="Adicionar participante" options={userOptions.filter((o) => !ev.participants.some((p) => p.user_id === o.value))}
                 onChange={(v) => { if (v) setEv({ ...ev, participants: [...ev.participants, { user_id: v, required: true }] }); setAddUser(""); }} />}
             </div>
-            <div className="space-y-1">
-              <Label>Lembrete</Label>
-              <div className="flex flex-wrap items-center gap-2">
-                <Select value={ev.remind} disabled={!canEdit} onValueChange={(v) => setEv({ ...ev, remind: v })}>
-                  <SelectTrigger className="w-44" aria-label="Quando enviar o lembrete"><SelectValue /></SelectTrigger>
-                  <SelectContent>{REMIND.map((r) => <SelectItem key={r.v} value={r.v}>{r.l}</SelectItem>)}</SelectContent>
-                </Select>
-                {ev.remind !== "none" && <><span className="text-sm text-muted-foreground">às</span>
-                  <Input type="time" aria-label="Horário do lembrete" className="w-28" value={ev.time} disabled={!canEdit} onChange={(e) => setEv({ ...ev, time: e.target.value })} /></>}
-              </div>
-              {ev.remind !== "none" && ev.dates[0] && <p className="text-xs text-muted-foreground">
-                Enviado em {dm(addDays([...ev.dates].sort()[0]!, -Number(ev.remind)))} às {ev.time || "08:00"}{ev.participants.length ? ` para ${ev.participants.length} participante(s)` : ", quando houver participantes"}.
-                {ev.reminded_at && ` Já enviado em ${new Date(ev.reminded_at).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", dateStyle: "short", timeStyle: "short" })}; mudando a data ou o lembrete, é enviado de novo.`}
-              </p>}
+            <div className="space-y-2">
+              <Label>Lembretes</Label>
+              {ev.reminders.length === 0 && <p className="text-xs text-muted-foreground">Sem lembrete.</p>}
+              {ev.reminders.map((r, i) => {
+                const first = [...ev.dates].filter(Boolean).sort()[0];
+                const sent = ev.sent.includes(reminderKey(r.days, r.time, ev.dates.filter(Boolean)));
+                return (
+                  <div key={i} className="flex flex-wrap items-center gap-2">
+                    <Bell className="h-4 w-4 text-muted-foreground" />
+                    <Select value={r.days} disabled={!canEdit} onValueChange={(v) => setEv({ ...ev, reminders: ev.reminders.map((x, j) => (j === i ? { ...x, days: v } : x)) })}>
+                      <SelectTrigger className="w-40" aria-label={`Quando enviar o lembrete ${i + 1}`}><SelectValue /></SelectTrigger>
+                      <SelectContent>{REMIND.map((o) => <SelectItem key={o.v} value={o.v}>{o.l}</SelectItem>)}</SelectContent>
+                    </Select>
+                    <span className="text-sm text-muted-foreground">às</span>
+                    <Input type="time" aria-label={`Horário do lembrete ${i + 1}`} className="w-28" value={r.time} disabled={!canEdit} onChange={(e) => setEv({ ...ev, reminders: ev.reminders.map((x, j) => (j === i ? { ...x, time: e.target.value } : x)) })} />
+                    {first && <span className="text-xs text-muted-foreground">{sent ? "já enviado" : `envia em ${dm(addDays(first, -Number(r.days)))}`}</span>}
+                    {canEdit && <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Remover lembrete ${i + 1}`} onClick={() => setEv({ ...ev, reminders: ev.reminders.filter((_, j) => j !== i) })}><X className="h-4 w-4" /></Button>}
+                  </div>
+                );
+              })}
+              {canEdit && <Button variant="outline" size="sm" onClick={() => setEv({ ...ev, reminders: [...ev.reminders, { days: ev.reminders.length ? "0" : "1", time: "08:00" }] })}><Plus className="h-3.5 w-3.5" /> Adicionar lembrete</Button>}
+              {ev.reminders.length > 0 && <p className="text-xs text-muted-foreground">{ev.participants.length ? `Vai para ${ev.participants.length} participante(s), pelo horário de Brasília.` : "Inclua participantes para o lembrete ser enviado."} Mudando a data, os lembretes voltam a valer.</p>}
             </div>
           </div>}
           <DialogFooter className="gap-2 sm:justify-between">
-            <div>{canEdit && ev?.id && <Button variant="ghost" className="text-destructive" disabled={deleteEvent.isPending} onClick={() => { if (confirm(`Excluir o evento "${ev.label}"?`)) deleteEvent.mutate(); }}><Trash2 className="h-4 w-4" /> Excluir</Button>}</div>
+            <div className="flex gap-1">
+              {canEdit && ev?.id && <Button variant="ghost" className="text-destructive" disabled={deleteEvent.isPending} onClick={() => { if (confirm(`Excluir o evento "${ev.label}"?`)) deleteEvent.mutate(); }}><Trash2 className="h-4 w-4" /> Excluir</Button>}
+              {canEdit && ev?.id && <Button variant="ghost" title="Abre uma cópia deste evento para ajustar a data e salvar" onClick={() => { setEv({ ...ev, id: undefined, auto: false, label: `${ev.label} (cópia)`, moved_from: null, sent: [], note: null }); toast.info("Cópia aberta: ajuste o título e a data e clique em Salvar"); }}><CopyPlus className="h-4 w-4" /> Copiar evento</Button>}
+            </div>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setEv(null)}>{canEdit ? "Cancelar" : "Fechar"}</Button>
               {canEdit && <Button disabled={saveEvent.isPending} onClick={() => saveEvent.mutate()}>Salvar</Button>}
