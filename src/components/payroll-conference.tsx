@@ -86,6 +86,13 @@ function useMonthLines(ym: string, payroll: PayrollMonthRow[] | undefined) {
 
 /** Meses já conferidos nesta aba do navegador (a leitura automática roda uma vez por mês). */
 const triedMonths = new Set<string>();
+/** Meses de PAYROLL_FROM até ym (no máximo os últimos 24). */
+function monthsUpTo(ym: string): string[] {
+  const out: string[] = [];
+  let [y = 0, m = 1] = PAYROLL_FROM.split("-").map(Number);
+  for (let s = `${PAYROLL_FROM}`; s <= ym; ) { out.push(s); m += 1; if (m > 12) { m = 1; y += 1; } s = `${y}-${String(m).padStart(2, "0")}`; }
+  return out.slice(-24);
+}
 /**
  * Leitura automática do extrato do mês (junto com os espelhos de ponto, no Comparativo): se o "114-Extrato Mensal.pdf"
  * da pasta do mês é novo ou foi atualizado no SharePoint, lê e grava; a MO das obras passa a usar o custo real/h.
@@ -101,24 +108,37 @@ export function usePayrollImport(ym: string, enabled: boolean) {
   const payrollQ = useQuery({ queryKey: ["fin-payroll", ym.slice(0, 4)], enabled: on, staleTime: 30 * 60_000, queryFn: () => loadPayrollMonths(ym.slice(0, 4)) });
   const payroll = payrollQ.data ?? [];
   const [busy, setBusy] = useState<string | null>(null);
+  // Todos os meses da folha real até o ciclo aberto (no máximo 24): qualquer extrato novo ou atualizado (inclusive pelo
+  // extrato do 13º) é lido sozinho junto com os espelhos, sem precisar abrir mês por mês.
+  const months = monthsUpTo(ym);
   const files = useQuery({
     queryKey: ["payroll-files", ym], enabled: on, staleTime: 5 * 60_000, retry: false,
-    queryFn: () => find({ data: { months: [ym] } }),
+    queryFn: () => find({ data: { months } }),
   });
+  const otherYears = [...new Set(months.map((m) => m.slice(0, 4)))].filter((y) => y !== ym.slice(0, 4));
+  const prevQ = useQuery({ queryKey: ["fin-payroll", otherYears[0] ?? "-"], enabled: on && otherYears.length > 0, staleTime: 30 * 60_000, queryFn: () => loadPayrollMonths(otherYears[0]!) });
   const month = payroll.find((p) => p.ym === ym) ?? null;
   const file = files.data?.found.find((f) => f.ym === ym) ?? null;
   const outdated = !!file && (!month || (!!file.modified && (!month.file_modified || new Date(file.modified).getTime() > new Date(month.file_modified).getTime() + 1000)));
-  const run = async () => {
-    if (!file) return;
-    setBusy(`Lendo o extrato da folha de ${label(ym)}…`);
+  const isOutdated = (f: { ym: string; modified: string | null }) => {
+    const m = [...payroll, ...(prevQ.data ?? [])].find((p) => p.ym === f.ym);
+    return !m || (!!f.modified && (!m.file_modified || new Date(f.modified).getTime() > new Date(m.file_modified).getTime() + 1000));
+  };
+  const runOne = async (f: { ym: string; name: string; modified: string | null }) => {
+    setBusy(`Lendo o extrato da folha de ${label(f.ym)}…`);
     try {
-      const r = await importMonth(ym, file, download, download13);
+      const r = await importMonth(f.ym, f, download, download13);
       // Café da manhã da folha: rateado nos serviços pelas horas do mês (lançamentos com descrição própria).
-      const c = await cafe({ data: { ym } });
-      toast.success(`Folha de ${label(ym)} lida: ${r.people} pessoas, ${r.matched} no cadastro, ${r.hourly} com custo real/h nas obras. Café da manhã: ${brl(c.total)} em ${c.works} serviços.`);
+      const c = await cafe({ data: { ym: f.ym } });
+      toast.success(`Folha de ${label(f.ym)} lida: ${r.people} pessoas, ${r.matched} no cadastro, ${r.hourly} com custo real/h nas obras. Café da manhã: ${brl(c.total)} em ${c.works} serviços.`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : String(e));
     }
+  };
+  const run = async (all = false) => {
+    const list = all ? (files.data?.found ?? []).filter(isOutdated) : file ? [file] : [];
+    if (!list.length) return;
+    for (const f of list) await runOne(f);
     setBusy(null);
     // Custo real/h entra no cálculo: relê as pessoas (embutido em collaborators) e refaz Financeiro, Fechamento e Resultados.
     await Promise.all([
@@ -129,10 +149,10 @@ export function usePayrollImport(ym: string, enabled: boolean) {
     ]);
   };
   useEffect(() => {
-    if (!on || !files.data || !payrollQ.data || triedMonths.has(ym)) return;
+    if (!on || !files.data || !payrollQ.data || (otherYears.length > 0 && !prevQ.data) || triedMonths.has(ym)) return;
     triedMonths.add(ym);
-    if (outdated) void run();
-  }, [on, files.data, payrollQ.data, ym]); // eslint-disable-line react-hooks/exhaustive-deps
+    if ((files.data.found ?? []).some(isOutdated)) void run(true);
+  }, [on, files.data, payrollQ.data, prevQ.data, ym]); // eslint-disable-line react-hooks/exhaustive-deps
   return { on, payrollQ, payroll, month, file, files, outdated, busy, run };
 }
 
