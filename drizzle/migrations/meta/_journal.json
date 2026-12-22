@@ -2465,6 +2465,13 @@
       "when": 1797955743678,
       "tag": "0351_rdo_pendente_tres_coracoes",
       "breakpoints": true
+    },
+    {
+      "idx": 352,
+      "version": "7",
+      "when": 1797957155227,
+      "tag": "0352_rdo_pendente_sem_administrativo",
+      "breakpoints": true
     }
   ]
 }
