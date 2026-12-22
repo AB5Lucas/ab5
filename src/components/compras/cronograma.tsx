@@ -99,6 +99,8 @@ export function CronogramaPanel({ readOnly = false }: { readOnly?: boolean } = {
   const curMonth = ym(cur.y, cur.m);
   const [refreshing, setRefreshing] = useState(false);
   const prevMonth = ym(cur.m === 1 ? cur.y - 1 : cur.y, cur.m === 1 ? 12 : cur.m - 1);
+  // Evento guardado no mês seguinte mas movido para este (ex.: inventário de janeiro feito em 28-30/12) também aparece aqui.
+  const nextMonth = ym(cur.m === 12 ? cur.y + 1 : cur.y, cur.m === 12 ? 1 : cur.m + 1);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["purchase-schedule"] }); qc.invalidateQueries({ queryKey: ["purchase-schedule-events"] }); };
 
   const saved = useQuery({
@@ -108,7 +110,7 @@ export function CronogramaPanel({ readOnly = false }: { readOnly?: boolean } = {
   // Eventos do mês e do anterior (compras do fim do mês caem no seguinte).
   const events = useQuery({
     queryKey: ["purchase-schedule-events", curMonth],
-    queryFn: async () => ((await supabase.from("purchase_schedule_events" as never).select("*").in("month", [prevMonth, curMonth])).data ?? []) as EventRow[],
+    queryFn: async () => ((await supabase.from("purchase_schedule_events" as never).select("*").in("month", [prevMonth, curMonth, nextMonth])).data ?? []) as EventRow[],
   });
   const users = useScUsers();
   const userName = useMemo(() => new Map((users.data ?? []).map((u) => [u.id, u.full_name || u.email || "—"])), [users.data]);
@@ -352,7 +354,7 @@ export function CronogramaPanel({ readOnly = false }: { readOnly?: boolean } = {
         </div>
       </div>
 
-      {saved.data?.message ? (
+      {readOnly ? null : saved.data?.message ? (
         <div className="space-y-2 rounded-md border p-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-medium">Mensagem para o WhatsApp</h3>
