@@ -57,6 +57,7 @@ const RESPLIT_AT = new Map<string, number>();
 
 /** Query-scoped shared inputs: no singleton cache across users or requests. */
 export async function loadResultShared() {
+  const mirrorDaysP = loadMirrorDays();
   const [people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce, daysOff, vacations, lodgingStays, industryIds, apptDays] = await Promise.all([
     fetchAll<any>((a, b) => supabase.from("collaborators").select(PEOPLE_COLS).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("daily_status_entries").select("schedule_id, collaborator_id, daily_schedules(schedule_date)").in("box_key", ["folga", "ferias", "afastado", "falta", "atestado", "medico", "interjornada", "licenca", "abono"]).order("id").range(a, b)),
@@ -73,7 +74,40 @@ export async function loadResultShared() {
     loadApptDays(),
   ]);
   for (const result of [vtRules, dbRules, tbRules, cityDist]) if (result.error) throw result.error;
-  return { people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce, daysOff, vacations, lodgingStays, industryIds, apptDays };
+  const mirrorDays = await mirrorDaysP;
+  return { people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce, daysOff, vacations, lodgingStays, industryIds, apptDays, mirrorDays };
+}
+
+/**
+ * Horas reais do espelho de ponto (22/12/2026, pedido do usuário): dias "trabalho" com minutos dos espelhos importados
+ * (Remuneração › Comparativo; timesheet_mirror_days). No custo de mão de obra a pessoa/dia com espelho usa essas horas
+ * (normais + extras) no lugar das do RDO; a divisão entre serviços no mesmo dia continua pela do RDO/escala.
+ */
+export type MirrorDay = { collaborator_id: string; work_date: string; minutes: number };
+export async function loadMirrorDays(): Promise<MirrorDay[]> {
+  const rows = await fetchAll<any>((a, b) =>
+    supabase.from("timesheet_mirror_days")
+      .select("id, work_date, normal_min, extra_min, holiday_min, timesheet_mirrors!inner(collaborator_id)")
+      .eq("day_kind", "trabalho").not("timesheet_mirrors.collaborator_id", "is", null)
+      .order("id").range(a, b),
+  ).catch(() => [] as any[]);
+  return rows
+    .map((r: any) => ({ collaborator_id: r.timesheet_mirrors?.collaborator_id as string, work_date: String(r.work_date).slice(0, 10), minutes: Number(r.normal_min ?? 0) + Number(r.extra_min ?? 0) + Number(r.holiday_min ?? 0) }))
+    .filter((r) => r.collaborator_id && r.minutes > 0);
+}
+const MIRROR_MAPS = new WeakMap<object, Map<string, number>>();
+/** colaborador|data → horas do espelho (dois espelhos no mesmo dia: o maior). */
+export function mirrorHoursMap(days: MirrorDay[] | null | undefined): Map<string, number> {
+  if (!days) return new Map();
+  const hit = MIRROR_MAPS.get(days);
+  if (hit) return hit;
+  const m = new Map<string, number>();
+  for (const d of days) {
+    const k = `${d.collaborator_id}|${d.work_date}`;
+    m.set(k, Math.max(m.get(k) ?? 0, d.minutes / 60));
+  }
+  MIRROR_MAPS.set(days, m);
+  return m;
 }
 
 /** A partir do ciclo de 26/11/2026: dia com ASO, treinamento ou integração agendado não conta como dia no serviço da escala. */
@@ -129,6 +163,7 @@ export function sliceResultRaw(raw: any, workId: string) {
  * em cache entre serviços; o RDO das pessoas em outros clientes continua lido só para quem aparece no serviço. */
 export type ResultSharedInput = Omit<Awaited<ReturnType<typeof loadResultShared>>, "allRdoWorkforce"> & { allRdoWorkforce?: any[] | null };
 export async function loadResultSharedLite(): Promise<ResultSharedInput> {
+  const mirrorDaysP = loadMirrorDays();
   const [people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, daysOff, vacations, lodgingStays, industryIds, apptDays] = await Promise.all([
     fetchAll<any>((a, b) => supabase.from("collaborators").select(PEOPLE_COLS).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("daily_status_entries").select("schedule_id, collaborator_id, daily_schedules(schedule_date)").in("box_key", ["folga", "ferias", "afastado", "falta", "atestado", "medico", "interjornada", "licenca", "abono"]).order("id").range(a, b)),
@@ -144,7 +179,7 @@ export async function loadResultSharedLite(): Promise<ResultSharedInput> {
     loadApptDays(),
   ]);
   for (const result of [vtRules, dbRules, tbRules, cityDist]) if (result.error) throw result.error;
-  return { people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce: null, daysOff, vacations, lodgingStays, industryIds, apptDays };
+  return { people, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, allRdoWorkforce: null, daysOff, vacations, lodgingStays, industryIds, apptDays, mirrorDays: await mirrorDaysP };
 }
 
 /** Carrega os dados brutos de um serviço (ou de vários, em "Todos os serviços"). */
@@ -281,7 +316,7 @@ export async function loadWorkData(work: any, workIds: string[], canWrite: boole
         workVt, workTravelRows, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, daysOff, vacations,
         vs, driverVs, passengers, industryIds, rdoAfter,
         sibAllocs, sibRdo, integAppts, integBoxes, clientRdos, supportRows, otherRdo, integChoices,
-        clientHolidays, lodgingStays, sibIds, apptDays,
+        clientHolidays, lodgingStays, sibIds, apptDays, mirrorDays,
       ] = await Promise.all([
         allocsP, rdoWfP, progressP, entriesP, peopleP, siblingsP, clientP,
         workVtP, workTravelRowsP, noVtRowsP, leavesP, vtRulesP, dbRulesP, tbRulesP, cityDistP, daysOffP, vacationsP,
@@ -289,11 +324,13 @@ export async function loadWorkData(work: any, workIds: string[], canWrite: boole
         sibAllocsP, sibRdoP, integApptsP, integBoxesP, clientRdosP, supportRowsP, otherRdoP, integChoicesP,
         clientHolidaysP, lodgingStaysP, sibIdsP,
         sharedP ? sharedP.then((s: any) => s.apptDays ?? loadApptDays()) : loadApptDays(),
+        sharedP ? sharedP.then((s: any) => s.mirrorDays ?? loadMirrorDays()) : loadMirrorDays(),
       ]);
       const supportResult = supportRows as { data: { collaborator_id: string }[] | null; error?: unknown };
       if (supportResult.error) throw supportResult.error;
       return {
         apptDays,
+        mirrorDays,
         clientHolidays,
         clientRdos, otherClientRdos: ((own) => otherRdo.filter((r: any) => !own.has(r.work_id)))(new Set<string>([...workIds, ...sibIds])), supportIds: (supportResult.data ?? []).map((r) => r.collaborator_id),
         allocs,
@@ -520,9 +557,12 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const absent = ctx?.absent ?? resultAbsenceCheck(raw);
     // Dia com ASO, treinamento ou integração (quadro na Programação) e fora de RDO: não é dia no serviço da escala.
     const apptDay = new Set<string>(raw.apptDays ?? []);
+    // Horas reais do espelho de ponto, quando já importado: valem no lugar das do RDO (só em dia que já contaria horas).
+    const mirrorH = mirrorHoursMap(raw.mirrorDays);
     const hoursOf = (key: string, workId: string) => {
       const [id = "", date = ""] = key.split("|");
-      return resultHours(rdoKey.get(key), workRdoDays.has(`${workId}|${date}`) || apptDay.has(key), elsewhere.has(key), absent(id, date));
+      const h = resultHours(rdoKey.get(key), workRdoDays.has(`${workId}|${date}`) || apptDay.has(key), elsewhere.has(key), absent(id, date));
+      return h > 0 && mirrorH.has(key) ? mirrorH.get(key)! : h;
     };
     const supportIds = new Set<string>(raw.supportIds ?? []);
     const weights = ctx

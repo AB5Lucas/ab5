@@ -125,4 +125,19 @@ describe("apoio diário incluindo mensais", () => {
     // Nem o mês anterior tem horas: fica no serviço da escalação.
     expect(supportShare(weights, "2027-02-01", "y", new Set(["y"]))).toBe(1);
   });
+});describe("horas do espelho de ponto no custo", () => {
+  it("dia com espelho usa as horas do espelho no lugar das do RDO; sem espelho segue o RDO", () => {
+    const a = alloc("p", "a");
+    const rdo = [{ work_id: "a", collaborator_id: "p", report_date: "2026-10-27", present: true, worked_hours: 9 }];
+    const base = { ...empty, allocs: [a], sibAllocs: [a], rdoWf: rdo, people: [{ id: "p", salary: 10 }] };
+    expect(calc(base)?.laborRows[0]?.hours).toBe(9);
+    const withMirror = calc({ ...base, mirrorDays: [{ collaborator_id: "p", work_date: "2026-10-27", minutes: 527 }] });
+    expect(withMirror?.laborRows[0]?.hours).toBeCloseTo(527 / 60, 5);
+  });
+  it("espelho não cria horas em dia que o RDO zera (ausente)", () => {
+    const a = alloc("p", "a");
+    const rdo = [{ work_id: "a", collaborator_id: "p", report_date: "2026-10-27", present: false, worked_hours: 0 }];
+    const b = calc({ ...empty, allocs: [a], sibAllocs: [a], rdoWf: rdo, people: [{ id: "p", salary: 10 }], mirrorDays: [{ collaborator_id: "p", work_date: "2026-10-27", minutes: 540 }] });
+    expect(b?.tot.labor).toBe(0);
+  });
 });

@@ -193,6 +193,7 @@ export async function loadFinanceRaws(batches: FinanceBatch[], sharedIn: Shared 
           : e,
       ),
       people: shared.people,
+      mirrorDays: (shared as any).mirrorDays ?? [],
       monthlyIds: siblings.filter((x: any) => x.monthly_enabled).map((x: any) => x.id as string),
       nightIds: siblings.filter((x: any) => x.night_shift).map((x: any) => x.id as string),
       siblingCount: Math.max(1, siblings.length || 1),
