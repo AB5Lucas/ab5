@@ -116,6 +116,10 @@ export async function downloadFrs(s: Session, frs: string): Promise<Uint8Array> 
 
 /** Texto do PDF, uma linha por item (pdfjs legado, sem worker). */
 export async function pdfText(data: Uint8Array): Promise<string> {
+  // O build do servidor não leva o pdf.worker.mjs como arquivo; o pdfjs aceita o worker
+  // carregado no próprio processo quando ele está em globalThis.pdfjsWorker.
+  const g = globalThis as unknown as { pdfjsWorker?: unknown };
+  if (!g.pdfjsWorker) g.pdfjsWorker = await import("pdfjs-dist/legacy/build/pdf.worker.mjs");
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const doc = await pdfjs.getDocument({ data, useSystemFonts: true, disableFontFace: true, isEvalSupported: false }).promise;
   const lines: string[] = [];
@@ -167,9 +171,9 @@ const hourBrasilia = () => Number(new Intl.DateTimeFormat("en-US", { timeZone: "
 /** "2026-12-11 09:07:39" (hora de Brasília no portal) → ISO. */
 const portalIso = (s: string | null | undefined) => (s && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? new Date(s.replace(" ", "T") + "-03:00").toISOString() : null);
 
-async function notify(db: Db, users: string[], kind: string, title: string, body: string, dedupe: string) {
+async function notify(db: Db, users: string[], kind: string, title: string, body: string, dedupe: string, ref = "FRs Suzano") {
   for (const u of users) {
-    await db.rpc("notify_user", { _user: u, _module: "financeiro", _kind: kind, _title: title, _body: body.slice(0, 300), _link: "/fechamentos/suzano", _ref: "FR Suzano", _entity_type: "suzano_frs", _entity_id: null, _dedupe: `${dedupe}:${u}` });
+    await db.rpc("notify_user", { _user: u, _module: "financeiro", _kind: kind, _title: title, _body: body.slice(0, 300), _link: "/fechamentos/suzano", _ref: ref, _entity_type: "suzano_frs", _entity_id: null, _dedupe: `${dedupe}:${u}` });
   }
 }
 
@@ -267,9 +271,9 @@ async function dispatch(db: Db, cfg: Config, today: string, details: SuzanoFrsDe
     if (!still) {
       await db.from("suzano_frs").update({ email_status: "enviado", sent_at: nowIso(), updated_at: nowIso() }).eq("confirmation_id", r.confirmation_id);
       details.enviados++;
-      await notify(db, cfg.notify_user_ids, "frs_enviada", `E-mail da FR ${r.frs_number} enviado`, "Faturamento SUZANO FR " + r.frs_number, `suzano-frs:enviada:${r.frs_number}`);
+      await notify(db, cfg.notify_user_ids, "frs_enviada", `E-mail da FR ${r.frs_number} enviado`, "Faturamento SUZANO FR " + r.frs_number, `suzano-frs:enviada:${r.frs_number}`, `FR ${r.frs_number}`);
     } else if (Date.now() - Date.parse(r.queued_at) > 24 * 3600_000) {
-      await notify(db, cfg.notify_user_ids, "frs_fila", `FR ${r.frs_number} parada na fila de envio`, "O fluxo do Power Automate não enviou o e-mail em 24 h. Confira a pasta Faturamento/FR Suzano/enviar.", `suzano-frs:fila:${r.frs_number}:${today}`);
+      await notify(db, cfg.notify_user_ids, "frs_fila", `FR ${r.frs_number} parada na fila de envio`, "O fluxo do Power Automate não enviou o e-mail em 24 h. Confira a pasta Faturamento/FR Suzano/enviar.", `suzano-frs:fila:${r.frs_number}:${today}`, `FR ${r.frs_number}`);
     }
   }
   const waiting = await db.from("suzano_frs").select("frs_number, send_on").eq("email_status", "aguardando_data");
@@ -278,7 +282,7 @@ async function dispatch(db: Db, cfg: Config, today: string, details: SuzanoFrsDe
   if (n) {
     const sendOn = (waiting.data as any[]).map((w) => w.send_on).sort()[0];
     await notify(db, cfg.notify_user_ids, "frs_pendente", `${n} FR${n > 1 ? "s" : ""} da Suzano aguardando o dia 1 para envio`,
-      `A Suzano não fatura depois do dia ${cfg.last_send_day}. O${n > 1 ? "s" : ""} e-mail${n > 1 ? "s" : ""} já está${n > 1 ? "ão" : ""} pronto${n > 1 ? "s" : ""} e sa${n > 1 ? "em" : "i"} em ${sendOn.split("-").reverse().join("/")}.`,
+      `A Suzano não fatura depois do dia ${cfg.last_send_day}. O${n > 1 ? "s" : ""} e-mail${n > 1 ? "s" : ""} já está${n > 1 ? "ão" : ""} pronto${n > 1 ? "s" : ""} e sa${n > 1 ? "em" : "i"} em ${sendOn.split("-").reverse().join("/")}: FR ${(waiting.data as any[]).map((w) => w.frs_number).join(", ")}.`,
       `suzano-frs:aguardando:${sendOn}:${n}`);
   }
 }
