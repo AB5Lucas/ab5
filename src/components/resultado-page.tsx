@@ -1285,7 +1285,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     <div>
       {/* Embutido (popup): o painel inteiro é desenhado no tamanho da tela de referência e reduzido por igual até caber no
           popup, como os dashboards de tela cheia. Todos os quadros mantêm a proporção; só letras e gráficos mudam de tamanho. */}
-      {embedded ? <div className="xl:h-[calc(96vh-5.5rem)]"><FitScreen fill minWindow={1280} noSave>{body}</FitScreen></div> : <FitScreen>{body}</FitScreen>}
+      {/* min-w-0: dentro do popup (grid), a largura é a do popup, nunca a do painel de dentro. */}
+      {embedded ? <div className="min-w-0 xl:h-[calc(96vh-5.5rem)]"><FitScreen fill minWindow={1280} noSave>{body}</FitScreen></div> : <FitScreen>{body}</FitScreen>}
 
       {/* Diálogos */}
       {hour && <HourCostDialog id={hour.id} name={hour.name} yms={hour.yms} onClose={() => setHour(null)} />}

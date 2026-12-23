@@ -95,7 +95,10 @@ export function FitScreen({ children, fill, minWindow = 1024, noSave }: {
   }, []);
 
   return (
-    <div ref={ref} className={ready ? "w-full" : "ov-hold w-full"} style={fit ? { height: fit.h * fit.scale } : undefined}>
+    // contain: inline-size — a largura desta caixa não depende do que tem dentro. A caixa de dentro tem a largura da tela
+    // de referência (fit.w, maior que a daqui quando o painel é reduzido) e, sem isto, num pai que cresce com o conteúdo
+    // (o popup de Resultados é um grid) ela alargava o pai, a medida seguinte saía maior e o painel esticava sem parar (24/12).
+    <div ref={ref} className={ready ? "w-full" : "ov-hold w-full"} style={fit ? { height: fit.h * fit.scale, contain: "inline-size" } : undefined}>
       <MotionReadyProvider value={ready}>
         {/* A caixa existe sempre (antes, trocar de "sem caixa" para "com caixa" desmontava e montava o dashboard de novo). */}
         <div className={fit ? undefined : "contents"} style={fit ? { width: fit.w, height: fit.h, transform: fit.scale === 1 ? undefined : `scale(${fit.scale})`, transformOrigin: "top left", marginLeft: fit.ml } : undefined}>
