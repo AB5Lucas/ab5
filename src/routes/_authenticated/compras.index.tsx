@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
 import { useAccess } from "@/hooks/use-access";
+import { useCurrentUser } from "@/hooks/use-auth";
 import { useWorkScope } from "@/hooks/use-work-scope";
 import { MoneyGuard } from "@/components/money-guard";
 import { MENU_GROUPS } from "@/lib/menu";
@@ -32,12 +33,19 @@ const days = (v: number | null) => (v == null ? "—" : v.toLocaleString("pt-BR"
 /** Visão geral do módulo Compras (05/12): esteira das SCs no quadro principal + quadros das abas. */
 function ComprasOverview() {
   const { canAccess, loading } = useAccess();
+  const { user, canSeeValues } = useCurrentUser();
+  // Exceção da Vitória Brasilino (23/12): vê os R$ deste dashboard sem ser coordenadora. Espera a resposta antes de mostrar,
+  // porque o MoneyGuard troca os dígitos na tela; se a consulta falhar, segue borrado.
+  const vitoria = useQuery({
+    queryKey: ["purchase-fa-vitoria"], staleTime: Infinity, enabled: !loading && !canSeeValues,
+    queryFn: async () => { const { data, error } = await supabase.rpc("purchase_fa_vitoria" as never); if (error) throw error; return data as unknown as string | null; },
+  });
   const nav = useNavigate();
   const allowed = (MENU_GROUPS.find((g) => g.overview === "/compras")?.items ?? []).some((i) => canAccess(i.url));
   useEffect(() => { if (!loading && !allowed) nav({ to: "/dashboard", replace: true }); }, [loading, allowed]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (loading) return <DashboardSkeleton />;
+  if (loading || (!canSeeValues && vitoria.isPending)) return <DashboardSkeleton />;
   if (!allowed) return null;
-  return <><MoneyGuard /><Overview reportOk={canAccess("/obras/compras")} /></>;
+  return <><MoneyGuard allow={!!user && vitoria.data === user.id} /><Overview reportOk={canAccess("/obras/compras")} /></>;
 }
 
 type Sc = OvSc & { rec_criteria: string[] | null };

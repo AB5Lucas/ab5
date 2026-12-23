@@ -44,10 +44,10 @@ function scan(root: Node) {
 
 let mounted = 0;
 
-/** Coloque uma vez no dashboard. Não faz nada para quem pode ver os valores. */
-export function MoneyGuard() {
+/** Coloque uma vez no dashboard. Não faz nada para quem pode ver os valores (`allow` = exceção daquela página). */
+export function MoneyGuard({ allow = false }: { allow?: boolean }) {
   const { canSeeValues, loading } = useCurrentUser();
-  const hide = !loading && !canSeeValues;
+  const hide = !loading && !canSeeValues && !allow;
   useEffect(() => {
     if (!hide) return;
     mounted++;
