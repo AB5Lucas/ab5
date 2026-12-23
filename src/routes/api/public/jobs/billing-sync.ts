@@ -43,7 +43,7 @@ export const Route = createFileRoute("/api/public/jobs/billing-sync")({
       // FRs da Suzano (0382): Portal EVA → PDF da FR → fila do e-mail de faturamento; uma vez por dia, 8h (0383).
       const { executeSuzanoFrsSync } = await import("@/lib/suzano-frs.server");
       const { deferBilling } = await import("@/lib/billing-background.server");
-      const bg = executeSuzanoFrsSync("daily").catch(e => console.error("Suzano FRS sync failed", e));
+      const bg = executeSuzanoFrsSync("daily", { origin: new URL(request.url).origin, chain: Number(body.chain) || 0 }).catch(e => console.error("Suzano FRS sync failed", e));
       if ("waitUntil" in request && typeof request.waitUntil === "function") request.waitUntil(bg);
       else if (!deferBilling(bg)) await bg;
       return Response.json({ status: "accepted" }, { status: 202 });

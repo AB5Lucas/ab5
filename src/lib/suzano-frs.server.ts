@@ -181,10 +181,20 @@ export type SuzanoFrsDetails = { novos: number; frs_novas: number; enfileirados:
 export type SuzanoFrsResult = { status: "ok" | "skipped" | "error"; message?: string; details?: SuzanoFrsDetails };
 
 /** Conferência completa: lê o portal, baixa FRs novas, enfileira e-mails na janela e avisa os pendentes. */
-export async function executeSuzanoFrsSync(kind: "daily" | "manual"): Promise<SuzanoFrsResult> {
+/** O servidor corta cada chamada em ~30 s: login + lista levam ~10 s e cada FR (PDF) ~2,5 s. Passado o orçamento, a rodada
+ *  guarda o que leu e chama a si mesma de novo (até CHAIN_MAX vezes) para as FRs que faltaram. */
+const PDF_BUDGET_MS = 17_000;
+const CHAIN_MAX = 8;
+export async function executeSuzanoFrsSync(kind: "daily" | "manual", opts: { origin?: string | undefined; chain?: number | undefined } = {}): Promise<SuzanoFrsResult> {
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const db = supabaseAdmin as unknown as Db;
   const details: SuzanoFrsDetails = { novos: 0, frs_novas: 0, enfileirados: 0, enviados: 0, aguardando: 0 };
+  const t0 = Date.now();
+  let runId: number | null = null;
+  const finish = async (ok: boolean, message: string) => {
+    if (runId) await db.from("suzano_frs_runs").update({ ok, message, details }).eq("id", runId);
+    else await db.from("suzano_frs_runs").insert({ kind, ok, message, details });
+  };
   try {
     const cfgRes = await db.from("suzano_frs_config").select("*").eq("id", 1).maybeSingle();
     if (cfgRes.error) throw new Error(cfgRes.error.message);
@@ -194,18 +204,23 @@ export async function executeSuzanoFrsSync(kind: "daily" | "manual"): Promise<Su
     const user = process.env["SUZANO_PORTAL_USER"] ?? process.env["SUZANO_USER"], password = process.env["SUZANO_PORTAL_PASSWORD"] ?? process.env["SUZANO_PASSWORD"];
     if (!user || !password) throw new Error("Falta cadastrar SUZANO_PORTAL_USER e SUZANO_PORTAL_PASSWORD nos segredos do servidor");
     const today = todayBrasilia();
+    // Registrada já no início: cortada pelo tempo do servidor, fica visível como interrompida.
+    const start = await db.from("suzano_frs_runs").insert({ kind, ok: false, message: "Interrompida antes do fim (tempo do servidor); continua na próxima conferência", details }).select("id").single();
+    runId = (start.data as { id: number } | null)?.id ?? null;
     const s = await openPortal(user, password);
     const rows = await listConfirmations(s);
     const existing = await db.from("suzano_frs").select("confirmation_id, frs_number, pdf_path, email_status");
     if (existing.error) throw new Error(existing.error.message);
     const known = new Map<string, { frs_number: string | null; pdf_path: string | null; email_status: string }>((existing.data as any[]).map((r) => [r.confirmation_id, r]));
     const startedAt = Date.parse(cfg.started_at);
+    let faltam = 0;
     for (const r of rows) {
       const old = known.get(r.id);
       const base = { confirmation_id: r.id, po_number: r.poNumber, title: r.title ?? "", portal_status: r.status, portal_updated_at: portalIso(r.updatedAt), checked_at: nowIso(), updated_at: nowIso() };
       if (!old) details.novos++;
       const patch: Record<string, unknown> = { ...base };
-      if (r.status === "CONFIRMED" && !old?.pdf_path) {
+      if (r.status === "CONFIRMED" && !old?.pdf_path && Date.now() - t0 > PDF_BUDGET_MS) faltam++;
+      else if (r.status === "CONFIRMED" && !old?.pdf_path) {
         const refs = (await listFrs(s, r.id)).filter((f) => f.isDeleted !== "X" && f.isReleased === "X");
         const ref = refs[0];
         if (ref) {
@@ -226,13 +241,27 @@ export async function executeSuzanoFrsSync(kind: "daily" | "manual"): Promise<Su
       const up = await db.from("suzano_frs").upsert(patch, { onConflict: "confirmation_id" });
       if (up.error) throw new Error(up.error.message);
     }
+    if (faltam > 0) {
+      const chain = opts.chain ?? 0;
+      const secret = process.env["LOVABLE_CRON_SECRET"];
+      const again = chain < CHAIN_MAX && !!opts.origin && !!secret;
+      await finish(true, `parcial: ${rows.length} apontamento(s), faltam ${faltam} FR(s)${again ? "; continua em seguida" : "; continua na próxima conferência"}`);
+      if (again) {
+        const r = await fetch(`${opts.origin}/api/public/jobs/billing-sync`, {
+          method: "POST", headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: "suzano-frs", chain: chain + 1 }), signal: AbortSignal.timeout(8000),
+        }).catch((e: Error) => ({ ok: false, status: 0, statusText: e.message }));
+        if (!r.ok) console.error("Suzano FRS: não conseguiu encadear a próxima rodada", r.status, r.statusText);
+      }
+      return { status: "ok", message: `faltam ${faltam} FR(s)`, details };
+    }
     await dispatch(db, cfg, today, details);
-    await db.from("suzano_frs_runs").insert({ kind, ok: true, message: `${rows.length} apontamento(s) conferido(s)`, details });
+    await finish(true, `${rows.length} apontamento(s) conferido(s)`);
     return { status: "ok", details };
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     console.error("Suzano FRS sync failed", message);
-    await db.from("suzano_frs_runs").insert({ kind, ok: false, message, details });
+    await finish(false, message);
     const cfg = (await db.from("suzano_frs_config").select("notify_user_ids").eq("id", 1).maybeSingle()).data as { notify_user_ids: string[] } | null;
     const prev = (await db.from("suzano_frs_runs").select("message").eq("ok", false).order("at", { ascending: false }).range(1, 1)).data as { message: string }[] | null;
     if (prev?.[0]?.message !== message) await notify(db, cfg?.notify_user_ids ?? [], "frs_erro", "Conferência das FRs da Suzano falhou", message, `suzano-frs:erro:${Date.now().toString(36)}`);

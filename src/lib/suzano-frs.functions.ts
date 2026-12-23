@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { getRequest } from "@tanstack/react-start/server";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 type Ctx = { supabase: { rpc: (f: string, a: unknown) => PromiseLike<{ data: unknown }> }; userId: string };
@@ -13,7 +14,8 @@ const ID = (v: unknown) => { const s = String(v ?? "").trim(); if (!/^\d{10,20}$
 export const syncSuzanoFrsNow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   await assertOrders(context as unknown as Ctx);
   const { executeSuzanoFrsSync } = await import("./suzano-frs.server");
-  const res = await executeSuzanoFrsSync("manual");
+  const origin = (process.env["APP_PUBLIC_URL"] ?? "").trim().replace(/\/+$/, "") || new URL(getRequest().url).origin;
+  const res = await executeSuzanoFrsSync("manual", { origin });
   if (res.status === "error") throw new Error(res.message);
   return res.details ?? null;
 });
@@ -49,7 +51,8 @@ export const setSuzanoFrsEmail = createServerFn({ method: "POST" }).middleware([
     if (up.error) throw new Error(up.error.message);
     if (data.action === "enviar") {
       const { executeSuzanoFrsSync } = await import("./suzano-frs.server");
-      const res = await executeSuzanoFrsSync("manual");
+      const origin = (process.env["APP_PUBLIC_URL"] ?? "").trim().replace(/\/+$/, "") || new URL(getRequest().url).origin;
+  const res = await executeSuzanoFrsSync("manual", { origin });
       if (res.status === "error") throw new Error(res.message);
     }
     return null;
