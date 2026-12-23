@@ -33,6 +33,7 @@ import { Route as AuthenticatedAdminAcessosRouteImport } from './routes/_authent
 import { Route as AuthenticatedAdminConfiguracoesRouteImport } from './routes/_authenticated/admin.configuracoes'
 import { Route as AuthenticatedAdminUsuariosRouteImport } from './routes/_authenticated/admin.usuarios'
 import { Route as AuthenticatedAlmoxarifadoIndexRouteImport } from './routes/_authenticated/almoxarifado.index'
+import { Route as AuthenticatedAlmoxarifadoAlmoxarifeRouteImport } from './routes/_authenticated/almoxarifado.almoxarife'
 import { Route as AuthenticatedAlmoxarifadoCadastrosRouteImport } from './routes/_authenticated/almoxarifado.cadastros'
 import { Route as AuthenticatedAlmoxarifadoEntregaEpiRouteImport } from './routes/_authenticated/almoxarifado.entrega-epi'
 import { Route as AuthenticatedAlmoxarifadoEstoqueRouteImport } from './routes/_authenticated/almoxarifado.estoque'
@@ -224,6 +225,12 @@ const AuthenticatedAlmoxarifadoIndexRoute =
   AuthenticatedAlmoxarifadoIndexRouteImport.update({
     id: '/almoxarifado/',
     path: '/almoxarifado/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAlmoxarifadoAlmoxarifeRoute =
+  AuthenticatedAlmoxarifadoAlmoxarifeRouteImport.update({
+    id: '/almoxarifado/almoxarife',
+    path: '/almoxarifado/almoxarife',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedAlmoxarifadoCadastrosRoute =
@@ -617,6 +624,7 @@ export interface FileRoutesByFullPath {
   '/admin/acessos': typeof AuthenticatedAdminAcessosRoute
   '/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
   '/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
+  '/almoxarifado/almoxarife': typeof AuthenticatedAlmoxarifadoAlmoxarifeRoute
   '/almoxarifado/cadastros': typeof AuthenticatedAlmoxarifadoCadastrosRoute
   '/almoxarifado/entrega-epi': typeof AuthenticatedAlmoxarifadoEntregaEpiRoute
   '/almoxarifado/estoque': typeof AuthenticatedAlmoxarifadoEstoqueRoute
@@ -704,6 +712,7 @@ export interface FileRoutesByTo {
   '/admin/acessos': typeof AuthenticatedAdminAcessosRoute
   '/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
   '/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
+  '/almoxarifado/almoxarife': typeof AuthenticatedAlmoxarifadoAlmoxarifeRoute
   '/almoxarifado/cadastros': typeof AuthenticatedAlmoxarifadoCadastrosRoute
   '/almoxarifado/entrega-epi': typeof AuthenticatedAlmoxarifadoEntregaEpiRoute
   '/almoxarifado/estoque': typeof AuthenticatedAlmoxarifadoEstoqueRoute
@@ -793,6 +802,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/acessos': typeof AuthenticatedAdminAcessosRoute
   '/_authenticated/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
   '/_authenticated/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
+  '/_authenticated/almoxarifado/almoxarife': typeof AuthenticatedAlmoxarifadoAlmoxarifeRoute
   '/_authenticated/almoxarifado/cadastros': typeof AuthenticatedAlmoxarifadoCadastrosRoute
   '/_authenticated/almoxarifado/entrega-epi': typeof AuthenticatedAlmoxarifadoEntregaEpiRoute
   '/_authenticated/almoxarifado/estoque': typeof AuthenticatedAlmoxarifadoEstoqueRoute
@@ -882,6 +892,7 @@ export interface FileRouteTypes {
     | '/admin/acessos'
     | '/admin/configuracoes'
     | '/admin/usuarios'
+    | '/almoxarifado/almoxarife'
     | '/almoxarifado/cadastros'
     | '/almoxarifado/entrega-epi'
     | '/almoxarifado/estoque'
@@ -969,6 +980,7 @@ export interface FileRouteTypes {
     | '/admin/acessos'
     | '/admin/configuracoes'
     | '/admin/usuarios'
+    | '/almoxarifado/almoxarife'
     | '/almoxarifado/cadastros'
     | '/almoxarifado/entrega-epi'
     | '/almoxarifado/estoque'
@@ -1057,6 +1069,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/acessos'
     | '/_authenticated/admin/configuracoes'
     | '/_authenticated/admin/usuarios'
+    | '/_authenticated/almoxarifado/almoxarife'
     | '/_authenticated/almoxarifado/cadastros'
     | '/_authenticated/almoxarifado/entrega-epi'
     | '/_authenticated/almoxarifado/estoque'
@@ -1303,6 +1316,13 @@ declare module '@tanstack/react-router' {
       path: '/almoxarifado'
       fullPath: '/almoxarifado/'
       preLoaderRoute: typeof AuthenticatedAlmoxarifadoIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/almoxarifado/almoxarife': {
+      id: '/_authenticated/almoxarifado/almoxarife'
+      path: '/almoxarifado/almoxarife'
+      fullPath: '/almoxarifado/almoxarife'
+      preLoaderRoute: typeof AuthenticatedAlmoxarifadoAlmoxarifeRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/almoxarifado/cadastros': {
@@ -1761,6 +1781,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminAcessosRoute: typeof AuthenticatedAdminAcessosRoute
   AuthenticatedAdminConfiguracoesRoute: typeof AuthenticatedAdminConfiguracoesRoute
   AuthenticatedAdminUsuariosRoute: typeof AuthenticatedAdminUsuariosRoute
+  AuthenticatedAlmoxarifadoAlmoxarifeRoute: typeof AuthenticatedAlmoxarifadoAlmoxarifeRoute
   AuthenticatedAlmoxarifadoCadastrosRoute: typeof AuthenticatedAlmoxarifadoCadastrosRoute
   AuthenticatedAlmoxarifadoEntregaEpiRoute: typeof AuthenticatedAlmoxarifadoEntregaEpiRoute
   AuthenticatedAlmoxarifadoEstoqueRoute: typeof AuthenticatedAlmoxarifadoEstoqueRoute
@@ -1840,6 +1861,8 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminAcessosRoute: AuthenticatedAdminAcessosRoute,
   AuthenticatedAdminConfiguracoesRoute: AuthenticatedAdminConfiguracoesRoute,
   AuthenticatedAdminUsuariosRoute: AuthenticatedAdminUsuariosRoute,
+  AuthenticatedAlmoxarifadoAlmoxarifeRoute:
+    AuthenticatedAlmoxarifadoAlmoxarifeRoute,
   AuthenticatedAlmoxarifadoCadastrosRoute:
     AuthenticatedAlmoxarifadoCadastrosRoute,
   AuthenticatedAlmoxarifadoEntregaEpiRoute:

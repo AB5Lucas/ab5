@@ -19,6 +19,7 @@ describe("Almoxarifado fase 1", () => {
     expect(requestStatus([it_("SC GERADA", false, "x")], false)).toBe("SC GERADA");
     expect(requestStatus([it_("ALMOXARIFADO")], false)).toBe("ATENDIDA");
     expect(requestStatus([it_("ALMOXARIFADO")], true)).toBe("CANCELADA");
+    expect(requestStatus([], false, false)).toBe("EM PREPARAÇÃO");
   });
   it("prazo do almoxarifado só conta com item sem resposta", () => {
     expect(deadlineState("2026-11-29", "2026-11-30", true)).toBe("Atrasada");

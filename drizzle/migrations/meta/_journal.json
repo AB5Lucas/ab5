@@ -2577,6 +2577,13 @@
       "when": 1797983711291,
       "tag": "0367_permissao_por_lista",
       "breakpoints": true
+    },
+    {
+      "idx": 368,
+      "version": "7",
+      "when": 1798030091242,
+      "tag": "0368_alm_requisicoes_e_almoxarife",
+      "breakpoints": true
     }
   ]
 }

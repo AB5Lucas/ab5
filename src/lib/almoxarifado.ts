@@ -10,9 +10,10 @@ export const itemStatusClass = (s: string) =>
   : s === "CANCELADO" ? "bg-muted text-muted-foreground line-through"
   : "bg-secondary text-foreground";
 
-/** Situação da requisição a partir dos itens. */
-export function requestStatus(items: AlmItemLite[], cancelled: boolean): string {
+/** Situação da requisição a partir dos itens (sent = já enviada ao almoxarifado; antes disso é rascunho). */
+export function requestStatus(items: AlmItemLite[], cancelled: boolean, sent = true): string {
   if (cancelled) return "CANCELADA";
+  if (!sent) return "EM PREPARAÇÃO";
   const live = items.filter((i) => i.status !== "CANCELADO");
   if (!live.length) return "CANCELADA";
   if (live.some((i) => i.status === "REQUISIÇÃO ENVIADA")) return live.some((i) => i.status !== "REQUISIÇÃO ENVIADA") ? "EM ATENDIMENTO" : "REQUISIÇÃO ENVIADA";

@@ -20,10 +20,10 @@ export function useAlmPerms() {
   const { user } = useCurrentUser();
   const q = useQuery({ queryKey: ["alm-perms", user?.id], enabled: !!user, staleTime: 5 * 60_000,
     queryFn: async () => {
-      const [m, ge] = await Promise.all([rpc("alm_is_manager"), rpc("alm_general", { _edit: true })]);
-      return { manager: !!m.data, generalEdit: !!ge.data };
+      const [m, ge, gv] = await Promise.all([rpc("alm_is_manager"), rpc("alm_general", { _edit: true }), rpc("alm_general", { _edit: false })]);
+      return { manager: !!m.data, generalEdit: !!ge.data, generalView: !!gv.data };
     } });
-  return { manager: !!q.data?.manager, generalEdit: !!q.data?.generalEdit, userId: user?.id ?? null };
+  return { loading: q.isLoading, manager: !!q.data?.manager, generalEdit: !!q.data?.generalEdit, generalView: !!q.data?.generalView, userId: user?.id ?? null };
 }
 
 export function useAlmRequests() {

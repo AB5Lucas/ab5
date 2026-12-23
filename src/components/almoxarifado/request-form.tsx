@@ -54,17 +54,19 @@ export function AlmRequestForm({ onClose, onCreated, prefill }: { onClose: () =>
   const miss = [!wh && "almoxarifado", !f.category && "categoria", !f.nature && "natureza", !f.priority && "prioridade", !f.client && "cliente",
     f.delivery === "outro" && !f.place.trim() && "local de entrega", !f.justification.trim() && "justificativa"].filter(Boolean);
   const headMissing = miss.length ? `Preencha: ${miss.join(", ")}.` : due;
-  const missing = headMissing ?? (!full.length ? "Inclua ao menos um item completo" : full.length < started.length ? "Há item incompleto (quantidade, unidade e descrição)"
+  // Rascunho pode ficar sem itens; o que foi começado precisa estar completo para não se perder.
+  const draftMissing = headMissing ?? (full.length < started.length ? "Há item incompleto (quantidade, unidade e descrição)"
     : full.some((l) => l.budget.trim() && !((num(l.budget) ?? 0) > 0)) ? "A verba do item deve ser maior que zero" : null);
+  const missing = draftMissing ?? (!full.length ? "Inclua ao menos um item completo" : null);
   const total = full.reduce((s, l) => s + (num(l.budget) ?? 0), 0);
   const create = useMutation({
-    mutationFn: () => almRpc<string>("alm_request_create", {
-      _p: { warehouse_id: wh!.id, category: f.category, nature: f.nature, priority: f.priority, client_id: f.client, delivery_kind: f.delivery,
+    mutationFn: (send: boolean) => almRpc<string>("alm_request_create", {
+      _p: { send, warehouse_id: wh!.id, category: f.category, nature: f.nature, priority: f.priority, client_id: f.client, delivery_kind: f.delivery,
         delivery_place: f.delivery === "outro" ? f.place.trim() : "", warehouse_due: f.warehouseDue, items_due: f.itemsDue, justification: f.justification.trim(), notes: f.notes, observer_ids: observers },
       _items: full.map((l) => ({ quantity: num(l.quantity), unit: l.unit, description: l.description, notes: l.notes, work_id: l.work_id === RATEIO ? "" : l.work_id,
         cc_code: l.cc.trim(), photo_path: l.photo_path ?? "", budget: l.budget.trim() ? num(l.budget) : null })),
     }),
-    onSuccess: (id) => { qc.invalidateQueries({ queryKey: ["alm-requests"] }); toast.success("Requisição enviada ao almoxarifado."); onClose(); onCreated?.(id); },
+    onSuccess: (id, send) => { qc.invalidateQueries({ queryKey: ["alm-requests"] }); toast.success(send ? "Requisição enviada ao almoxarifado." : "Rascunho salvo. Quando terminar, clique em Enviar ao Almoxarifado."); onClose(); onCreated?.(id); },
     onError: (e: Error) => toast.error(e.message),
   });
   const upd = (k: number, patch: Partial<Line>) => setLines((s) => s.map((l) => (l.k === k ? { ...l, ...patch } : l)));
@@ -77,10 +79,10 @@ export function AlmRequestForm({ onClose, onCreated, prefill }: { onClose: () =>
       </Select>
     </div>
   );
-  // Duas telas, como a Nova SC: 1) cabeçalho (até os observadores); 2) itens. O envio cria tudo de uma vez.
+  // Duas telas, como a Nova SC: 1) cabeçalho (até os observadores); 2) itens. No fim, salva o rascunho ou já envia.
   return <Dialog open onOpenChange={(o) => !o && onClose()}><DialogContent className={step === 1 ? "max-h-[96vh] max-w-2xl overflow-y-auto" : "max-h-[96vh] w-[96vw] max-w-6xl overflow-y-auto"}>
     <DialogHeader><DialogTitle>Nova requisição{step === 2 ? " · itens" : ""}</DialogTitle>
-      <DialogDescription>{step === 1 ? `Data, requisitante (${profile?.full_name ?? "—"}) e número (REQ-NOME-001) são preenchidos sozinhos. Depois do cabeçalho, você inclui os itens.` : "Inclua os itens. O almoxarifado atende o que tem e o resto vira SC."}</DialogDescription></DialogHeader>
+      <DialogDescription>{step === 1 ? `Data, requisitante (${profile?.full_name ?? "—"}) e número (REQ-NOME-001) são preenchidos sozinhos. Depois do cabeçalho, você inclui os itens.` : "Inclua os itens. Salve o rascunho para continuar depois ou envie ao almoxarifado; depois de enviada, a requisição não pode mais ser editada."}</DialogDescription></DialogHeader>
     {step === 1 && <>
     <div className="grid gap-3 sm:grid-cols-2">
       {active.length !== 1
@@ -148,7 +150,8 @@ export function AlmRequestForm({ onClose, onCreated, prefill }: { onClose: () =>
     </div>
     <DialogFooter className="items-center gap-2">{missing && <span className="mr-auto text-xs text-muted-foreground">{missing}</span>}
       <Button variant="outline" onClick={() => setStep(1)}>Voltar ao cabeçalho</Button>
-      <Button disabled={!!missing || create.isPending} onClick={() => create.mutate()}>{create.isPending ? "Enviando…" : "Enviar requisição"}</Button></DialogFooter>
+      <Button variant="outline" disabled={!!draftMissing || create.isPending} onClick={() => create.mutate(false)}>Salvar rascunho</Button>
+      <Button disabled={!!missing || create.isPending} onClick={() => create.mutate(true)}>{create.isPending ? "Salvando…" : "Enviar ao Almoxarifado"}</Button></DialogFooter>
     </>}
   </DialogContent></Dialog>;
 }

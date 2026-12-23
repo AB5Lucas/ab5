@@ -15,6 +15,7 @@ import { brl, fmtQty, ITEM_KINDS, KIND_LABEL, type ItemKind } from "@/lib/almoxa
 import { SC_UNITS } from "@/lib/purchase-requests";
 import { useAlmCategories } from "@/components/almoxarifado/use-alm";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SearchSelect } from "@/components/search-select";
 import { useAlmItems } from "./use-epi";
 import { cdSpotKey, cdSpotLabel, parseCdSpot, type CdSpot } from "@/lib/almoxarifado-cd-zones";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
@@ -92,8 +93,8 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
         <AlmField label="TAG" id="f-tag"><Input id="f-tag" value={form.tag} onChange={(e) => setForm({ ...form, tag: e.target.value.toUpperCase() })} placeholder="Opcional" /></AlmField>
         <div className="sm:col-span-2"><AlmField label="Descrição" id="f-name"><Input id="f-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></AlmField></div>
         <AlmField label="Unidade" id="f-unit"><Input id="f-unit" list="f-units" value={form.unit} onChange={(e) => setForm({ ...form, unit: e.target.value.toUpperCase() })} /><datalist id="f-units">{SC_UNITS.map((u) => <option key={u} value={u} />)}</datalist></AlmField>
-        <AlmField label="Categoria" id="f-cat"><Select value={form.category} onValueChange={(v) => setForm({ ...form, category: v })}><SelectTrigger id="f-cat"><SelectValue placeholder="Selecione" /></SelectTrigger>
-          <SelectContent>{[...cats, ...(form.category && !cats.includes(form.category) ? [form.category] : [])].map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></AlmField>
+        <AlmField label="Categoria" id="f-cat"><SearchSelect id="f-cat" value={form.category} onChange={(v) => setForm({ ...form, category: v })} placeholder="Selecione" searchPlaceholder="Digite a categoria"
+          options={[...cats, ...(form.category && !cats.includes(form.category) ? [form.category] : [])].map((c) => ({ value: c, label: c }))} /></AlmField>
         <AlmField label="Tipo" id="f-kind"><Select value={form.kind} onValueChange={(v) => setForm({ ...form, kind: v as ItemKind, is_epi: v === "epi" })}><SelectTrigger id="f-kind"><SelectValue /></SelectTrigger>
           <SelectContent>{ITEM_KINDS.map((k) => <SelectItem key={k} value={k}>{KIND_LABEL[k]}{k === "epi" ? " (exige CA)" : ""}</SelectItem>)}</SelectContent></Select></AlmField>
         <AlmField label="Estoque mínimo padrão" id="f-min"><Input id="f-min" inputMode="decimal" value={form.min_qty} onChange={(e) => setForm({ ...form, min_qty: e.target.value.replace(",", ".") })} placeholder="Opcional" /></AlmField>

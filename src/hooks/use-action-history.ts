@@ -34,8 +34,10 @@ export function useActionHistory() {
       }
     } finally { busy.current = false; refresh(); }
   }, []);
+  /** Esquece os passos (ex.: depois de enviar, quando desfazer já não vale). */
+  const clear = useCallback(() => { past.current = []; future.current = []; refresh(); }, []);
   return {
-    push, undo, redo,
+    push, undo, redo, clear,
     undoLabels: [...past.current].reverse().map((s) => s.label),
     redoLabels: [...future.current].reverse().map((s) => s.label),
   };

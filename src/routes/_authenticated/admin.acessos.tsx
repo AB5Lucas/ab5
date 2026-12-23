@@ -15,7 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ForemanWorksButton } from "@/components/foreman-works-dialog";
 import { MENU_GROUPS } from "@/lib/menu";
 import { useCurrentUser, ROLE_LABEL, type AppRole } from "@/hooks/use-auth";
-import { defaultAllowed } from "@/hooks/use-access";
+import { ALM_SERVER_URL, defaultAllowed } from "@/hooks/use-access";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authenticated/admin/acessos")({
@@ -34,7 +34,8 @@ export const Route = createFileRoute("/_authenticated/admin/acessos")({
 });
 
 type Person = { id: string; full_name: string; email: string; active: boolean; pending: boolean; role: AppRole };
-const MODULES = MENU_GROUPS.map((g) => ({ label: g.label, icon: g.icon, items: g.items }));
+// Almoxarife fica de fora: o acesso vem de Almoxarifado › Cadastros (responsáveis e gestão).
+const MODULES = MENU_GROUPS.map((g) => ({ label: g.label, icon: g.icon, items: g.items.filter((i) => i.url !== ALM_SERVER_URL) }));
 const ALL_PATHS = MODULES.flatMap((m) => m.items.map((i) => i.url));
 /** Marcações individuais que não são páginas (gravadas em user_page_access com "@"). */
 const FLAGS = [

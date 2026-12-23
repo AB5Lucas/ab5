@@ -738,6 +738,7 @@ export type Database = {
           purchase_request_ids: string[]
           requester_id: string
           requester_name: string
+          sent_at: string | null
           seq: number
           warehouse_due: string
           warehouse_id: string
@@ -762,6 +763,7 @@ export type Database = {
           purchase_request_ids?: string[]
           requester_id: string
           requester_name: string
+          sent_at?: string | null
           seq: number
           warehouse_due: string
           warehouse_id: string
@@ -785,6 +787,7 @@ export type Database = {
           purchase_request_ids?: string[]
           requester_id?: string
           requester_name?: string
+          sent_at?: string | null
           seq?: number
           warehouse_due?: string
           warehouse_id?: string
