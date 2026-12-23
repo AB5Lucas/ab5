@@ -51,7 +51,9 @@ import {
 export type MenuItem = { title: string; url: string; icon?: LucideIcon; to?: string };
 /** userMenu = grupo que fica no menu do usuário (rodapé), fora da lista principal (ex.: Administração). */
 /** overview: página de visão geral do módulo (aberta ao clicar no título do módulo no menu). */
-export type MenuGroup = { label: string; icon: typeof Users; items: MenuItem[]; userMenu?: boolean; overview?: string };
+export type MenuGroup = {
+  /** Páginas na ordem escrita aqui; sem isso, ordem alfabética. */
+  fixedOrder?: boolean; label: string; icon: typeof Users; items: MenuItem[]; userMenu?: boolean; overview?: string };
 
 /**
  * Menu real do sistema — fonte única para o menu lateral e a página Acessos.
@@ -126,6 +128,7 @@ const RAW_GROUPS: MenuGroup[] = [
     label: "Compras",
     icon: ShoppingCart,
     overview: "/compras",
+    fixedOrder: true,
     items: [
       { title: "Solicitações", url: "/compras/solicitacoes", icon: FilePlus },
       { title: "Validação", url: "/compras/aprovacao", icon: BadgeCheck },
@@ -183,7 +186,7 @@ const RAW_GROUPS: MenuGroup[] = [
 
 const byName = (a: string, b: string) => a.localeCompare(b, "pt-BR");
 /** Módulos na ordem acima; páginas de cada módulo em ordem alfabética. */
-export const MENU_GROUPS: MenuGroup[] = RAW_GROUPS.map((g) => ({ ...g, items: [...g.items].sort((a, b) => byName(a.title, b.title)) }));
+export const MENU_GROUPS: MenuGroup[] = RAW_GROUPS.map((g) => ({ ...g, items: g.fixedOrder ? g.items : [...g.items].sort((a, b) => byName(a.title, b.title)) }));
 
 export const ALL_MENU_URLS = MENU_GROUPS.flatMap((g) => g.items.map((i) => i.url));
 
