@@ -16,6 +16,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { IndustryOrders } from "@/components/industry-billing";
 import { MarsOrders } from "@/components/mars-orders";
 import { TcOrders } from "@/components/tc-orders";
+import { SuzanoFrs } from "@/components/suzano-frs";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { monthEnd } from "@/lib/results-engine";
 import { billingMatchesOrder } from "@/lib/billing-sync";
@@ -58,7 +59,8 @@ function SuzanoPage() {
   const showInd = !scope.scoped || scope.allowClient(idOf(/^ind[uú]stria$/i));
   const showMars = !scope.scoped || scope.allowClient(idOf(/^mars mm$/i));
   const showTc = !scope.scoped || scope.allowClient(idOf(/^tr[eê]s cora[cç][oõ]es$/i));
-  return <div className="space-y-6"><PageHeader title="Pedidos" description="Pedidos e faturamentos do cliente selecionado." /><Tabs pageTabs defaultValue="servicos"><TabsList><TabsTrigger value="servicos">Serviços</TabsTrigger>{showInd && <TabsTrigger value="industria">Indústria</TabsTrigger>}{showMars && <TabsTrigger value="mars">MARS MM</TabsTrigger>}{showTc && <TabsTrigger value="tres-coracoes">Três Corações</TabsTrigger>}</TabsList><TabsContent value="servicos"><ServicesOrders /></TabsContent>{showInd && <TabsContent value="industria"><IndustryOrders /></TabsContent>}{showMars && <TabsContent value="mars" className="mt-4"><MarsOrders /></TabsContent>}{showTc && <TabsContent value="tres-coracoes" className="mt-4"><TcOrders /></TabsContent>}</Tabs></div>;
+  const showSuz = !scope.scoped || scope.allowClient(idOf(/^suzano$/i));
+  return <div className="space-y-6"><PageHeader title="Pedidos" description="Pedidos e faturamentos do cliente selecionado." /><Tabs pageTabs defaultValue="servicos"><TabsList><TabsTrigger value="servicos">Serviços</TabsTrigger>{showInd && <TabsTrigger value="industria">Indústria</TabsTrigger>}{showMars && <TabsTrigger value="mars">MARS MM</TabsTrigger>}{showTc && <TabsTrigger value="tres-coracoes">Três Corações</TabsTrigger>}{showSuz && <TabsTrigger value="frs-suzano">FRs Suzano</TabsTrigger>}</TabsList><TabsContent value="servicos"><ServicesOrders /></TabsContent>{showInd && <TabsContent value="industria"><IndustryOrders /></TabsContent>}{showMars && <TabsContent value="mars" className="mt-4"><MarsOrders /></TabsContent>}{showTc && <TabsContent value="tres-coracoes" className="mt-4"><TcOrders /></TabsContent>}{showSuz && <TabsContent value="frs-suzano" className="mt-4"><SuzanoFrs /></TabsContent>}</Tabs></div>;
 }
 
 function ServicesOrders() {

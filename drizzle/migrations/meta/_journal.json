@@ -2675,6 +2675,13 @@
       "when": 1798043356979,
       "tag": "0381_emergencial_abas_por_pessoa",
       "breakpoints": true
+    },
+    {
+      "idx": 382,
+      "version": "7",
+      "when": 1798054482566,
+      "tag": "0382_suzano_frs",
+      "breakpoints": true
     }
   ]
 }
