@@ -8,7 +8,7 @@ import { Pill, useClientsList, useScUsers, todayISO } from "@/components/compras
 import { itemStatusClass, pendingForSc, requestStatus, deadlineState } from "@/lib/almoxarifado";
 import { FIXED_OBSERVERS, SC_CATEGORIES, SC_NATURES, SC_PRIORITIES, SC_UNITS, brDate, priorityClass, statusClass } from "@/lib/purchase-requests";
 import { fmtQty } from "@/lib/almoxarifado-stock";
-import { useAlmItems } from "@/components/epi/use-epi";
+import { useAlmItems } from "@/components/almoxarifado/use-catalog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";

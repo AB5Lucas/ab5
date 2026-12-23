@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { consumption, isBelowMin, kindFromText, lastMonths, matches, parseNumberBR, stockRowFromSheet, stockValue, warehouseLayout } from "./almoxarifado-stock";
-import { catalogRowFromSheet } from "./epi-delivery";
+import { catalogRowFromSheet } from "./almoxarifado-catalog";
 
 describe("estoque do almoxarifado", () => {
   it("números no formato brasileiro", () => {

@@ -9,7 +9,7 @@ import { almRpc } from "./use-alm";
 // Tabelas da migração 0238 ainda fora dos tipos gerados.
 const sb = supabase as any;
 
-/** Quem pode ver o estoque (gestão, acesso geral, responsáveis e liberados na Entrega de EPI). */
+/** Quem pode ver o estoque (gestão, acesso geral, responsáveis de almoxarifado). */
 export function useStockReader() {
   return useQuery({ queryKey: ["alm-stock-reader"], staleTime: 5 * 60_000, queryFn: async () => !!(await sb.rpc("alm_stock_reader")).data });
 }

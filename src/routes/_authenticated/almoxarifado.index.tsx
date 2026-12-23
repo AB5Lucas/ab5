@@ -4,7 +4,7 @@ import { Box, Lock, Search, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useWarehouses } from "@/components/almoxarifado/use-alm";
 import { useStock, useStockReader } from "@/components/almoxarifado/use-stock";
-import { useAlmItems } from "@/components/epi/use-epi";
+import { useAlmItems } from "@/components/almoxarifado/use-catalog";
 import { fmtQty, isBelowMin, matches, type ItemRow, type StockRow } from "@/lib/almoxarifado-stock";
 import { cn } from "@/lib/utils";
 import { cdSpotKey, cdSpotLabel, parseCdSpot, type CdSpot } from "@/lib/almoxarifado-cd-zones";

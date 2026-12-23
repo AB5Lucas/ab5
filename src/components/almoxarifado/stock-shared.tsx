@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { SearchSelect } from "@/components/search-select";
 import { useClientsList } from "@/components/compras/sc-shared";
-import { useAlmItems, useEpiCollaborators, useEpiWorks } from "@/components/epi/use-epi";
+import { useAlmItems, useAlmCollaborators, useAlmWorks } from "@/components/almoxarifado/use-catalog";
 import { fmtQty, KIND_LABEL, type ItemKind } from "@/lib/almoxarifado-stock";
 import { AlmField } from "./fields";
 import { useWarehouses } from "./use-alm";
@@ -31,7 +31,7 @@ export function ItemPick({ value, onChange, warehouseId, kinds, label = "Item", 
 export function ClientWorkPick({ client, work, onChange, clientLabel = "Cliente (custo)", optionalClient }: {
   client: string; work: string; onChange: (v: { client: string; work: string }) => void; clientLabel?: string; optionalClient?: boolean;
 }) {
-  const clients = useClientsList(); const works = useEpiWorks();
+  const clients = useClientsList(); const works = useAlmWorks();
   const wopts = (works.data ?? []).filter((w) => (!client || w.client_id === client) && (w.active || w.is_stock || w.id === work));
   return <>
     <AlmField label={clientLabel}><SearchSelect value={client} onChange={(v) => onChange({ client: v, work: (works.data ?? []).find((w) => w.id === work)?.client_id === v ? work : "" })}
@@ -42,7 +42,7 @@ export function ClientWorkPick({ client, work, onChange, clientLabel = "Cliente 
 }
 
 export function CollaboratorPick({ value, onChange, label = "Funcionário", placeholder = "Escolha o funcionário" }: { value: string; onChange: (v: string) => void; label?: string; placeholder?: string }) {
-  const cols = useEpiCollaborators();
+  const cols = useAlmCollaborators();
   const opts = (cols.data ?? []).filter((c) => c.status === "active" || c.id === value).map((c) => ({ value: c.id, label: c.full_name, hint: c.registration_number ?? undefined }));
   return <AlmField label={label}><SearchSelect value={value} onChange={onChange} placeholder={placeholder} searchPlaceholder="Nome ou matrícula" options={opts} /></AlmField>;
 }

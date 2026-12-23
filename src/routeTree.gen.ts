@@ -35,7 +35,6 @@ import { Route as AuthenticatedAdminUsuariosRouteImport } from './routes/_authen
 import { Route as AuthenticatedAlmoxarifadoIndexRouteImport } from './routes/_authenticated/almoxarifado.index'
 import { Route as AuthenticatedAlmoxarifadoAlmoxarifeRouteImport } from './routes/_authenticated/almoxarifado.almoxarife'
 import { Route as AuthenticatedAlmoxarifadoCadastrosRouteImport } from './routes/_authenticated/almoxarifado.cadastros'
-import { Route as AuthenticatedAlmoxarifadoEntregaEpiRouteImport } from './routes/_authenticated/almoxarifado.entrega-epi'
 import { Route as AuthenticatedAlmoxarifadoEstoqueRouteImport } from './routes/_authenticated/almoxarifado.estoque'
 import { Route as AuthenticatedAlmoxarifadoFerramentasRouteImport } from './routes/_authenticated/almoxarifado.ferramentas'
 import { Route as AuthenticatedAlmoxarifadoItensRouteImport } from './routes/_authenticated/almoxarifado.itens'
@@ -89,8 +88,6 @@ import { Route as AuthenticatedVeiculosIndexRouteImport } from './routes/_authen
 import { Route as AuthenticatedVeiculosMotoristasRouteImport } from './routes/_authenticated/veiculos.motoristas'
 import { Route as AuthenticatedVeiculosRelatoriosRouteImport } from './routes/_authenticated/veiculos.relatorios'
 import { Route as AuthenticatedVeiculosTransporteRouteImport } from './routes/_authenticated/veiculos.transporte'
-import { Route as EpiAssinarTokenRouteImport } from './routes/epi.assinar.$token'
-import { Route as EpiVCodeRouteImport } from './routes/epi.v.$code'
 import { Route as AuthenticatedComprasSolicitacoesIndexRouteImport } from './routes/_authenticated/compras.solicitacoes.index'
 import { Route as AuthenticatedComprasSolicitacoesIdRouteImport } from './routes/_authenticated/compras.solicitacoes.$id'
 import { Route as ApiPublicJobsBillingSyncRouteImport } from './routes/api/public/jobs/billing-sync'
@@ -237,12 +234,6 @@ const AuthenticatedAlmoxarifadoCadastrosRoute =
   AuthenticatedAlmoxarifadoCadastrosRouteImport.update({
     id: '/almoxarifado/cadastros',
     path: '/almoxarifado/cadastros',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedAlmoxarifadoEntregaEpiRoute =
-  AuthenticatedAlmoxarifadoEntregaEpiRouteImport.update({
-    id: '/almoxarifado/entrega-epi',
-    path: '/almoxarifado/entrega-epi',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
 const AuthenticatedAlmoxarifadoEstoqueRoute =
@@ -560,16 +551,6 @@ const AuthenticatedVeiculosTransporteRoute =
     path: '/veiculos/transporte',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
-const EpiAssinarTokenRoute = EpiAssinarTokenRouteImport.update({
-  id: '/epi/assinar/$token',
-  path: '/epi/assinar/$token',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const EpiVCodeRoute = EpiVCodeRouteImport.update({
-  id: '/epi/v/$code',
-  path: '/epi/v/$code',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuthenticatedComprasSolicitacoesIndexRoute =
   AuthenticatedComprasSolicitacoesIndexRouteImport.update({
     id: '/compras/solicitacoes/',
@@ -626,7 +607,6 @@ export interface FileRoutesByFullPath {
   '/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
   '/almoxarifado/almoxarife': typeof AuthenticatedAlmoxarifadoAlmoxarifeRoute
   '/almoxarifado/cadastros': typeof AuthenticatedAlmoxarifadoCadastrosRoute
-  '/almoxarifado/entrega-epi': typeof AuthenticatedAlmoxarifadoEntregaEpiRoute
   '/almoxarifado/estoque': typeof AuthenticatedAlmoxarifadoEstoqueRoute
   '/almoxarifado/ferramentas': typeof AuthenticatedAlmoxarifadoFerramentasRoute
   '/almoxarifado/itens': typeof AuthenticatedAlmoxarifadoItensRoute
@@ -671,8 +651,6 @@ export interface FileRoutesByFullPath {
   '/veiculos/motoristas': typeof AuthenticatedVeiculosMotoristasRoute
   '/veiculos/relatorios': typeof AuthenticatedVeiculosRelatoriosRoute
   '/veiculos/transporte': typeof AuthenticatedVeiculosTransporteRoute
-  '/epi/assinar/$token': typeof EpiAssinarTokenRoute
-  '/epi/v/$code': typeof EpiVCodeRoute
   '/almoxarifado/': typeof AuthenticatedAlmoxarifadoIndexRoute
   '/andaimes/': typeof AuthenticatedAndaimesIndexRoute
   '/ausencias/': typeof AuthenticatedAusenciasIndexRoute
@@ -714,7 +692,6 @@ export interface FileRoutesByTo {
   '/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
   '/almoxarifado/almoxarife': typeof AuthenticatedAlmoxarifadoAlmoxarifeRoute
   '/almoxarifado/cadastros': typeof AuthenticatedAlmoxarifadoCadastrosRoute
-  '/almoxarifado/entrega-epi': typeof AuthenticatedAlmoxarifadoEntregaEpiRoute
   '/almoxarifado/estoque': typeof AuthenticatedAlmoxarifadoEstoqueRoute
   '/almoxarifado/ferramentas': typeof AuthenticatedAlmoxarifadoFerramentasRoute
   '/almoxarifado/itens': typeof AuthenticatedAlmoxarifadoItensRoute
@@ -759,8 +736,6 @@ export interface FileRoutesByTo {
   '/veiculos/motoristas': typeof AuthenticatedVeiculosMotoristasRoute
   '/veiculos/relatorios': typeof AuthenticatedVeiculosRelatoriosRoute
   '/veiculos/transporte': typeof AuthenticatedVeiculosTransporteRoute
-  '/epi/assinar/$token': typeof EpiAssinarTokenRoute
-  '/epi/v/$code': typeof EpiVCodeRoute
   '/almoxarifado': typeof AuthenticatedAlmoxarifadoIndexRoute
   '/andaimes': typeof AuthenticatedAndaimesIndexRoute
   '/ausencias': typeof AuthenticatedAusenciasIndexRoute
@@ -804,7 +779,6 @@ export interface FileRoutesById {
   '/_authenticated/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
   '/_authenticated/almoxarifado/almoxarife': typeof AuthenticatedAlmoxarifadoAlmoxarifeRoute
   '/_authenticated/almoxarifado/cadastros': typeof AuthenticatedAlmoxarifadoCadastrosRoute
-  '/_authenticated/almoxarifado/entrega-epi': typeof AuthenticatedAlmoxarifadoEntregaEpiRoute
   '/_authenticated/almoxarifado/estoque': typeof AuthenticatedAlmoxarifadoEstoqueRoute
   '/_authenticated/almoxarifado/ferramentas': typeof AuthenticatedAlmoxarifadoFerramentasRoute
   '/_authenticated/almoxarifado/itens': typeof AuthenticatedAlmoxarifadoItensRoute
@@ -849,8 +823,6 @@ export interface FileRoutesById {
   '/_authenticated/veiculos/motoristas': typeof AuthenticatedVeiculosMotoristasRoute
   '/_authenticated/veiculos/relatorios': typeof AuthenticatedVeiculosRelatoriosRoute
   '/_authenticated/veiculos/transporte': typeof AuthenticatedVeiculosTransporteRoute
-  '/epi/assinar/$token': typeof EpiAssinarTokenRoute
-  '/epi/v/$code': typeof EpiVCodeRoute
   '/_authenticated/almoxarifado/': typeof AuthenticatedAlmoxarifadoIndexRoute
   '/_authenticated/andaimes/': typeof AuthenticatedAndaimesIndexRoute
   '/_authenticated/ausencias/': typeof AuthenticatedAusenciasIndexRoute
@@ -894,7 +866,6 @@ export interface FileRouteTypes {
     | '/admin/usuarios'
     | '/almoxarifado/almoxarife'
     | '/almoxarifado/cadastros'
-    | '/almoxarifado/entrega-epi'
     | '/almoxarifado/estoque'
     | '/almoxarifado/ferramentas'
     | '/almoxarifado/itens'
@@ -939,8 +910,6 @@ export interface FileRouteTypes {
     | '/veiculos/motoristas'
     | '/veiculos/relatorios'
     | '/veiculos/transporte'
-    | '/epi/assinar/$token'
-    | '/epi/v/$code'
     | '/almoxarifado/'
     | '/andaimes/'
     | '/ausencias/'
@@ -982,7 +951,6 @@ export interface FileRouteTypes {
     | '/admin/usuarios'
     | '/almoxarifado/almoxarife'
     | '/almoxarifado/cadastros'
-    | '/almoxarifado/entrega-epi'
     | '/almoxarifado/estoque'
     | '/almoxarifado/ferramentas'
     | '/almoxarifado/itens'
@@ -1027,8 +995,6 @@ export interface FileRouteTypes {
     | '/veiculos/motoristas'
     | '/veiculos/relatorios'
     | '/veiculos/transporte'
-    | '/epi/assinar/$token'
-    | '/epi/v/$code'
     | '/almoxarifado'
     | '/andaimes'
     | '/ausencias'
@@ -1071,7 +1037,6 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/usuarios'
     | '/_authenticated/almoxarifado/almoxarife'
     | '/_authenticated/almoxarifado/cadastros'
-    | '/_authenticated/almoxarifado/entrega-epi'
     | '/_authenticated/almoxarifado/estoque'
     | '/_authenticated/almoxarifado/ferramentas'
     | '/_authenticated/almoxarifado/itens'
@@ -1116,8 +1081,6 @@ export interface FileRouteTypes {
     | '/_authenticated/veiculos/motoristas'
     | '/_authenticated/veiculos/relatorios'
     | '/_authenticated/veiculos/transporte'
-    | '/epi/assinar/$token'
-    | '/epi/v/$code'
     | '/_authenticated/almoxarifado/'
     | '/_authenticated/andaimes/'
     | '/_authenticated/ausencias/'
@@ -1141,8 +1104,6 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   PrivacidadeRoute: typeof PrivacidadeRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
-  EpiAssinarTokenRoute: typeof EpiAssinarTokenRoute
-  EpiVCodeRoute: typeof EpiVCodeRoute
   ApiPublicJobsBillingSyncRoute: typeof ApiPublicJobsBillingSyncRoute
   ApiPublicJobsNotificationsRoute: typeof ApiPublicJobsNotificationsRoute
   ApiPublicJobsRecurringEntriesRoute: typeof ApiPublicJobsRecurringEntriesRoute
@@ -1330,13 +1291,6 @@ declare module '@tanstack/react-router' {
       path: '/almoxarifado/cadastros'
       fullPath: '/almoxarifado/cadastros'
       preLoaderRoute: typeof AuthenticatedAlmoxarifadoCadastrosRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/almoxarifado/entrega-epi': {
-      id: '/_authenticated/almoxarifado/entrega-epi'
-      path: '/almoxarifado/entrega-epi'
-      fullPath: '/almoxarifado/entrega-epi'
-      preLoaderRoute: typeof AuthenticatedAlmoxarifadoEntregaEpiRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/almoxarifado/estoque': {
@@ -1710,20 +1664,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedVeiculosTransporteRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/epi/assinar/$token': {
-      id: '/epi/assinar/$token'
-      path: '/epi/assinar/$token'
-      fullPath: '/epi/assinar/$token'
-      preLoaderRoute: typeof EpiAssinarTokenRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/epi/v/$code': {
-      id: '/epi/v/$code'
-      path: '/epi/v/$code'
-      fullPath: '/epi/v/$code'
-      preLoaderRoute: typeof EpiVCodeRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_authenticated/compras/solicitacoes/': {
       id: '/_authenticated/compras/solicitacoes/'
       path: '/compras/solicitacoes'
@@ -1783,7 +1723,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminUsuariosRoute: typeof AuthenticatedAdminUsuariosRoute
   AuthenticatedAlmoxarifadoAlmoxarifeRoute: typeof AuthenticatedAlmoxarifadoAlmoxarifeRoute
   AuthenticatedAlmoxarifadoCadastrosRoute: typeof AuthenticatedAlmoxarifadoCadastrosRoute
-  AuthenticatedAlmoxarifadoEntregaEpiRoute: typeof AuthenticatedAlmoxarifadoEntregaEpiRoute
   AuthenticatedAlmoxarifadoEstoqueRoute: typeof AuthenticatedAlmoxarifadoEstoqueRoute
   AuthenticatedAlmoxarifadoFerramentasRoute: typeof AuthenticatedAlmoxarifadoFerramentasRoute
   AuthenticatedAlmoxarifadoItensRoute: typeof AuthenticatedAlmoxarifadoItensRoute
@@ -1865,8 +1804,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedAlmoxarifadoAlmoxarifeRoute,
   AuthenticatedAlmoxarifadoCadastrosRoute:
     AuthenticatedAlmoxarifadoCadastrosRoute,
-  AuthenticatedAlmoxarifadoEntregaEpiRoute:
-    AuthenticatedAlmoxarifadoEntregaEpiRoute,
   AuthenticatedAlmoxarifadoEstoqueRoute: AuthenticatedAlmoxarifadoEstoqueRoute,
   AuthenticatedAlmoxarifadoFerramentasRoute:
     AuthenticatedAlmoxarifadoFerramentasRoute,
@@ -1954,8 +1891,6 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   PrivacidadeRoute: PrivacidadeRoute,
   ResetPasswordRoute: ResetPasswordRoute,
-  EpiAssinarTokenRoute: EpiAssinarTokenRoute,
-  EpiVCodeRoute: EpiVCodeRoute,
   ApiPublicJobsBillingSyncRoute: ApiPublicJobsBillingSyncRoute,
   ApiPublicJobsNotificationsRoute: ApiPublicJobsNotificationsRoute,
   ApiPublicJobsRecurringEntriesRoute: ApiPublicJobsRecurringEntriesRoute,

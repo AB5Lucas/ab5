@@ -10,13 +10,13 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AlmField } from "@/components/almoxarifado/fields";
-import { catalogRowFromSheet, caExpired } from "@/lib/epi-delivery";
+import { catalogRowFromSheet, caExpired } from "@/lib/almoxarifado-catalog";
 import { brl, fmtQty, ITEM_KINDS, KIND_LABEL, type ItemKind } from "@/lib/almoxarifado-stock";
 import { SC_UNITS } from "@/lib/purchase-requests";
 import { useAlmCategories } from "@/components/almoxarifado/use-alm";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SearchSelect } from "@/components/search-select";
-import { useAlmItems } from "./use-epi";
+import { useAlmItems } from "./use-catalog";
 import { cdSpotKey, cdSpotLabel, parseCdSpot, type CdSpot } from "@/lib/almoxarifado-cd-zones";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
@@ -27,11 +27,11 @@ const d = (s: string | null) => s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slic
 const empty = { id: "", code: "", tag: "", name: "", unit: "UN", category: "", kind: "epi" as ItemKind, is_epi: true, ca_number: "", ca_valid_until: "", replace_days: "", min_qty: "", active: true, cd_spot: null as CdSpot | null };
 const in30 = () => { const t = new Date(); t.setDate(t.getDate() + 30); return t.toISOString().slice(0, 10); };
 
-/** general: catálogo inteiro do almoxarifado (Itens); sem ele, a aba da Entrega de EPI (começa só com EPIs). */
-export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; general?: boolean }) {
+/** Catálogo inteiro do almoxarifado (Itens). */
+export function CatalogTab({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient(); const items = useAlmItems();
   const categories = useAlmCategories(); const cats = (categories.data ?? []).filter((c) => c.active).map((c) => c.name).sort((a, b) => a.localeCompare(b, "pt-BR"));
-  const [text, setText] = useState(""); const [onlyEpi, setOnlyEpi] = useState(!general);
+  const [text, setText] = useState(""); const [onlyEpi, setOnlyEpi] = useState(false);
   const [form, setForm] = useState<typeof empty | null>(null);
   const [picking, setPicking] = useState<CdSpot | null | undefined>(undefined); // undefined = maquete fechada
   const file = useRef<HTMLInputElement>(null);
@@ -72,7 +72,7 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
         <Button variant="ghost" onClick={template}><Download className="h-4 w-4" />Modelo</Button>
         <Button variant="outline" disabled={!canEdit} onClick={() => file.current?.click()}><Upload className="h-4 w-4" />Importar planilha</Button>
         <input ref={file} type="file" accept=".xlsx,.xls,.csv" hidden onChange={(e) => e.target.files?.[0] && importFile(e.target.files[0])} />
-        <Button disabled={!canEdit} onClick={() => setForm({ ...empty, ...(general ? { kind: "consumo" as ItemKind, is_epi: false } : {}) })}><Plus className="h-4 w-4" />Incluir item</Button>
+        <Button disabled={!canEdit} onClick={() => setForm({ ...empty, kind: "consumo", is_epi: false })}><Plus className="h-4 w-4" />Incluir item</Button>
       </div></div>
     <div className="panel overflow-x-auto"><Table className="text-xs"><TableHeader><TableRow>{["Código", "TAG", "Item", "Un.", "Tipo", "Categoria", "CA", "Validade CA", "Troca", "Mínimo", "Custo médio", "Ativo", ""].map((c) => <TableHead key={c}>{c}</TableHead>)}</TableRow></TableHeader>
       <TableBody>{rows.length ? rows.map((i) => {
@@ -86,7 +86,7 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
       }) : <TableRow><TableCell colSpan={13} className="h-24 text-center text-muted-foreground">{items.isLoading ? "Carregando…" : "Nenhum item. Inclua ou importe uma planilha (baixe o Modelo)."}</TableCell></TableRow>}</TableBody></Table></div>
 
     {form && <Dialog open onOpenChange={(o) => !o && setForm(null)}><DialogContent className="max-w-lg">
-      <DialogHeader><DialogTitle>{form.id ? "Editar item" : "Novo item"}</DialogTitle><DialogDescription>Consulte o CA em caepi.mte.gov.br. Vários CAs: separe por vírgula. EPI sem CA ou com CA vencido não pode ser entregue pelo HUB.</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{form.id ? "Editar item" : "Novo item"}</DialogTitle><DialogDescription>Consulte o CA em caepi.mte.gov.br. Vários CAs: separe por vírgula.</DialogDescription></DialogHeader>
       {/* Campos em pares de mesma altura: Código | TAG, Descrição (linha inteira), Unidade | Categoria, Tipo | Estoque mínimo. */}
       <div className="grid gap-3 sm:grid-cols-2">
         <AlmField label="Código" id="f-code"><Input id="f-code" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></AlmField>
@@ -96,7 +96,7 @@ export function CatalogTab({ canEdit, general = false }: { canEdit: boolean; gen
         <AlmField label="Categoria" id="f-cat"><SearchSelect id="f-cat" value={form.category} onChange={(v) => setForm({ ...form, category: v })} placeholder="Selecione" searchPlaceholder="Digite a categoria"
           options={[...cats, ...(form.category && !cats.includes(form.category) ? [form.category] : [])].map((c) => ({ value: c, label: c }))} /></AlmField>
         <AlmField label="Tipo" id="f-kind"><Select value={form.kind} onValueChange={(v) => setForm({ ...form, kind: v as ItemKind, is_epi: v === "epi" })}><SelectTrigger id="f-kind"><SelectValue /></SelectTrigger>
-          <SelectContent>{ITEM_KINDS.map((k) => <SelectItem key={k} value={k}>{KIND_LABEL[k]}{k === "epi" ? " (CA para entregar)" : ""}</SelectItem>)}</SelectContent></Select></AlmField>
+          <SelectContent>{ITEM_KINDS.map((k) => <SelectItem key={k} value={k}>{KIND_LABEL[k]}</SelectItem>)}</SelectContent></Select></AlmField>
         <AlmField label="Estoque mínimo padrão" id="f-min"><Input id="f-min" inputMode="decimal" value={form.min_qty} onChange={(e) => setForm({ ...form, min_qty: e.target.value.replace(",", ".") })} placeholder="Opcional" /></AlmField>
         {form.kind === "epi" && <>
           <AlmField label="Nº do CA" id="f-ca"><Input id="f-ca" placeholder="Ex.: 16553, 38316" value={form.ca_number} onChange={(e) => setForm({ ...form, ca_number: e.target.value })} /></AlmField>

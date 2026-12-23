@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MultiFilter } from "@/components/multi-filter";
 import { SearchSelect } from "@/components/search-select";
-import { useAlmItems } from "@/components/epi/use-epi";
+import { useAlmItems } from "@/components/almoxarifado/use-catalog";
 import { brl, effectiveMin, fmtQty, isBelowMin, ITEM_KINDS, KIND_LABEL, matches, stockRowFromSheet, type ItemKind } from "@/lib/almoxarifado-stock";
 import { AlmField } from "./fields";
 import { useWarehouses } from "./use-alm";

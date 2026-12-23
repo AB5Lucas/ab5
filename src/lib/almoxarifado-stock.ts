@@ -12,7 +12,7 @@ export const MOVEMENT_LABEL: Record<string, string> = {
   caixa_saida: "Para caixa de ferramentas", caixa_retorno: "Volta da caixa", manut_saida: "Enviado à manutenção", manut_retorno: "Volta da manutenção", perda: "Perda",
 };
 export const ORIGIN_LABEL: Record<string, string> = {
-  manual: "Manual", compra: "Compra", requisicao: "Requisição", epi: "Entrega de EPI", transferencia: "Transferência", inventario: "Inventário",
+  manual: "Manual", compra: "Compra", requisicao: "Requisição", transferencia: "Transferência", inventario: "Inventário",
   importacao: "Planilha", valida: "Valida EPI", caixa: "Caixa de ferramentas", manutencao: "Manutenção", perda: "Perda",
 };
 export const LOSS_KINDS = ["perda", "quebra", "furto"] as const;

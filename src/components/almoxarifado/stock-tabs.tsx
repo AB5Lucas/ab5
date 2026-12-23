@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MultiFilter } from "@/components/multi-filter";
 import { useClientsList, useScUsers } from "@/components/compras/sc-shared";
-import { useAlmItems, useEpiCollaborators, useEpiWorks } from "@/components/epi/use-epi";
+import { useAlmItems, useAlmCollaborators, useAlmWorks } from "@/components/almoxarifado/use-catalog";
 import { brl, fmtQty, MOVEMENT_LABEL, ORIGIN_LABEL, matches } from "@/lib/almoxarifado-stock";
 import { AlmField } from "./fields";
 import { useWarehouses } from "./use-alm";
@@ -22,8 +22,8 @@ const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n
 
 export function MovementsTab() {
   const [from, setFrom] = useState(daysAgo(30));
-  const mv = useMovements(from); const items = useAlmItems(); const whs = useWarehouses(); const clients = useClientsList(); const works = useEpiWorks();
-  const users = useScUsers(); const cols = useEpiCollaborators();
+  const mv = useMovements(from); const items = useAlmItems(); const whs = useWarehouses(); const clients = useClientsList(); const works = useAlmWorks();
+  const users = useScUsers(); const cols = useAlmCollaborators();
   const [whF, setWhF] = useState<string[]>([]); const [kindF, setKindF] = useState<string[]>([]); const [clF, setClF] = useState<string[]>([]); const [text, setText] = useState("");
   const m = useMemo(() => ({
     item: new Map((items.data ?? []).map((i) => [i.id, i])), wh: new Map((whs.data ?? []).map((w) => [w.id, w.name])), cl: new Map((clients.data ?? []).map((c) => [c.id, c.name])),

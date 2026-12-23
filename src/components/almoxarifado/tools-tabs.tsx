@@ -12,7 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { MultiFilter } from "@/components/multi-filter";
 import { SearchSelect } from "@/components/search-select";
 import { useClientsList } from "@/components/compras/sc-shared";
-import { useAlmItems, useEpiCollaborators, useEpiWorks } from "@/components/epi/use-epi";
+import { useAlmItems, useAlmCollaborators, useAlmWorks } from "@/components/almoxarifado/use-catalog";
 import { brl, fmtQty, LOSS_KINDS, LOSS_LABEL, matches } from "@/lib/almoxarifado-stock";
 import { AlmField } from "./fields";
 import { useWarehouses } from "./use-alm";
@@ -25,7 +25,7 @@ const d = (s: string | null | undefined) => (s ? `${s.slice(8, 10)}/${s.slice(5,
 const today = () => new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
 
 function useNames() {
-  const items = useAlmItems(); const cols = useEpiCollaborators(); const whs = useWarehouses(); const clients = useClientsList(); const works = useEpiWorks();
+  const items = useAlmItems(); const cols = useAlmCollaborators(); const whs = useWarehouses(); const clients = useClientsList(); const works = useAlmWorks();
   return useMemo(() => ({
     item: new Map((items.data ?? []).map((i) => [i.id, i])), col: new Map((cols.data ?? []).map((c) => [c.id, c])), wh: new Map((whs.data ?? []).map((w) => [w.id, w.name])),
     cl: new Map((clients.data ?? []).map((c) => [c.id, c.name])), wk: new Map((works.data ?? []).map((w) => [w.id, w.name])),
