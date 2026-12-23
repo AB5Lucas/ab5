@@ -68,8 +68,8 @@ export function sendDateFor(today: string, lastDay = 20): { now: boolean; sendOn
 export const EMAIL_STATUS: Record<string, string> = {
   historico: "Enviado antes da rotina",
   aguardando_fr: "Em aprovação na Suzano",
-  aguardando_data: "Aprovada · envia dia 1",
-  enviar: "Aprovada · envio na próxima conferência",
+  aguardando_data: "Aprovada · pronta no dia 1",
+  enviar: "Pronta para enviar",
   na_fila: "Na fila de envio",
   enviado: "E-mail enviado",
   erro: "Erro",
@@ -77,3 +77,31 @@ export const EMAIL_STATUS: Record<string, string> = {
 
 /** Nome do arquivo da FR como vai no anexo. */
 export const frsFileName = (frs: string) => `${frs}.pdf`;
+
+const b64utf8 = (t: string) => { const b = new TextEncoder().encode(t); let bin = ""; for (let i = 0; i < b.length; i += 0x8000) bin += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(bin); };
+const wrap76 = (b64: string) => b64.replace(/.{76}/g, "$&\r\n");
+/**
+ * Arquivo .eml do e-mail de faturamento, pronto para abrir no Outlook: "X-Unsent: 1" faz o Outlook abrir a mensagem
+ * em modo de escrita (com o botão Enviar), já com destinatários, assunto, texto e o PDF da FR anexado com o nome da FR.
+ * pdfBase64 = PDF em base64; nada é enviado pelo HUB.
+ */
+export function buildEml(m: { to: string[]; cc: string[]; subject: string; text: string; html: string; attachmentName: string; pdfBase64: string }): string {
+  const B = "=_ab5_frs_" + Date.now().toString(36), A = "=_ab5_alt_" + Date.now().toString(36);
+  const hdr = (name: string, v: string) => `${name}: ${v}`;
+  const L = [
+    hdr("X-Unsent", "1"), hdr("MIME-Version", "1.0"), hdr("To", m.to.join(", ")),
+    ...(m.cc.length ? [hdr("Cc", m.cc.join(", "))] : []),
+    hdr("Subject", `=?UTF-8?B?${b64utf8(m.subject)}?=`),
+    hdr("Content-Type", `multipart/mixed; boundary="${B}"`), "",
+    `--${B}`, hdr("Content-Type", `multipart/alternative; boundary="${A}"`), "",
+    `--${A}`, hdr("Content-Type", "text/plain; charset=UTF-8"), hdr("Content-Transfer-Encoding", "base64"), "", wrap76(b64utf8(m.text)),
+    `--${A}`, hdr("Content-Type", "text/html; charset=UTF-8"), hdr("Content-Transfer-Encoding", "base64"), "", wrap76(b64utf8(m.html)),
+    `--${A}--`,
+    `--${B}`, hdr("Content-Type", `application/pdf; name="${m.attachmentName}"`), hdr("Content-Disposition", `attachment; filename="${m.attachmentName}"`),
+    hdr("Content-Transfer-Encoding", "base64"), "", wrap76(m.pdfBase64.replace(/\s/g, "")),
+    `--${B}--`, "",
+  ];
+  return L.join("\r\n");
+}
+/** Nome do arquivo .eml que o usuário baixa e abre no Outlook. */
+export const emlFileName = (frs: string) => `Faturamento SUZANO FR ${frs}.eml`;

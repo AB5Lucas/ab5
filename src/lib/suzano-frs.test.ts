@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildFrsEmail, parseFrsPdfText, sendDateFor } from "./suzano-frs";
+import { buildEml, buildFrsEmail, parseFrsPdfText, sendDateFor } from "./suzano-frs";
 
 // Texto como o pdfjs devolve a FR 1001004983 (ordem das linhas diferente da impressa).
 const TEXT = `Ativ. Serviço Código Tarifa Fiscal Qtde. Preço Unit. Valor Bruto
@@ -50,5 +50,18 @@ describe("sendDateFor", () => {
     expect(sendDateFor("2026-12-20")).toEqual({ now: true, sendOn: "2026-12-20" });
     expect(sendDateFor("2026-12-21")).toEqual({ now: false, sendOn: "2027-01-01" });
     expect(sendDateFor("2026-11-30")).toEqual({ now: false, sendOn: "2026-12-01" });
+  });
+});
+
+describe("buildEml", () => {
+  it("monta o .eml com X-Unsent, destinatários, assunto, texto e o PDF anexado com o nome da FR", () => {
+    const eml = buildEml({ to: ["a@ab5.com.br", "b@ab5.com.br"], cc: ["c@ab5.com.br"], subject: "Faturamento SUZANO FR 1001004983", text: "Boa tarde Laura!\nFR: 1001004983", html: "<p>x</p>", attachmentName: "1001004983.pdf", pdfBase64: btoa("%PDF-1.4 teste") });
+    expect(eml.startsWith("X-Unsent: 1\r\n")).toBe(true);
+    expect(eml).toContain("To: a@ab5.com.br, b@ab5.com.br\r\n");
+    expect(eml).toContain("Cc: c@ab5.com.br\r\n");
+    expect(eml).toContain(`Subject: =?UTF-8?B?${btoa("Faturamento SUZANO FR 1001004983")}?=`);
+    expect(eml).toContain('Content-Disposition: attachment; filename="1001004983.pdf"');
+    expect(eml).toContain(btoa("%PDF-1.4 teste"));
+    expect(eml).toContain(btoa(unescape(encodeURIComponent("Boa tarde Laura!\nFR: 1001004983"))));
   });
 });

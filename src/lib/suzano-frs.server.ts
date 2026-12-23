@@ -1,17 +1,15 @@
 /**
  * FRs da Suzano no servidor: entra no Portal EVA por HTTP (sem navegador), lê os apontamentos de serviço do fornecedor,
- * baixa o PDF de cada FR aprovada, guarda no bucket suzano-frs e põe o e-mail de faturamento na fila de envio
- * (pasta Faturamento/FR Suzano/enviar do servidordados; um fluxo do Power Automate envia pelo Outlook e move para enviados).
+ * baixa o PDF de cada FR aprovada, guarda no bucket suzano-frs e deixa o e-mail de faturamento pronto: o usuário baixa o .eml
+ * (destinatários, assunto, texto e PDF anexado) na aba FRs Suzano, abre no Outlook e clica em Enviar; nada sai sozinho.
  * Segredos: SUZANO_PORTAL_USER / SUZANO_PORTAL_PASSWORD (ou SUZANO_USER / SUZANO_PASSWORD).
  */
 import { todayBrasilia } from "./notifications";
-import { buildFrsEmail, frsFileName, parseFrsPdfText, sendDateFor } from "./suzano-frs";
+import { buildFrsEmail, parseFrsPdfText, sendDateFor } from "./suzano-frs";
 
 const PORTAL = "https://portaleva.suzano.com.br";
 const SUBACCOUNT = "c0fa51ae-f0ef-4958-8e2c-82418fad2772";
 const APP_FALLBACK = "/d4a26af7-0706-4941-b683-c57be84c5b96.eva-frontend-s4-app-router.evaserviceconfirmations4/~c3d2ed6c-a5f7-4849-86f3-a426c1ce0bac~/";
-const DRIVE = "/drives/b!5V4Lk-rJCUCH4KwrKzBCgQtORfWyeVZNr7N5qacwdyb7xsyD9fxASIPz40EKW7xL";
-const SP_FOLDER = "Faturamento/FR Suzano";
 const UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
 const TIMEOUT = 30_000;
 
@@ -132,37 +130,7 @@ export async function pdfText(data: Uint8Array): Promise<string> {
   return lines.join("\n");
 }
 
-// ---------------------------------------------------------------- SharePoint (fila do fluxo de e-mail)
 
-function spConnections(): { name: string; key: string }[] {
-  const lk = process.env["LOVABLE_API_KEY"]; if (!lk) return [];
-  const list = [["microsoft_sharepoint", "MICROSOFT_SHAREPOINT_API_KEY"], ["microsoft_onedrive", "MICROSOFT_ONEDRIVE_API_KEY"], ["microsoft_excel", "MICROSOFT_EXCEL_API_KEY"]] as const;
-  return list.flatMap(([name, env]) => (process.env[env] ? [{ name, key: process.env[env]! }] : []));
-}
-const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
-async function spCall(path: string, init: RequestInit): Promise<Response> {
-  const conns = spConnections(); if (!conns.length) throw new Error("Conexão da Microsoft não configurada no projeto");
-  let last: Response | null = null;
-  for (const c of conns) {
-    const res = await fetch(`https://connector-gateway.lovable.dev/${c.name}${DRIVE}/root:/${enc(path)}${init.method === "GET" ? "" : ":/content"}`, {
-      ...init, headers: { Authorization: `Bearer ${process.env["LOVABLE_API_KEY"]}`, "X-Connection-Api-Key": c.key, ...(init.headers ?? {}) }, signal: AbortSignal.timeout(TIMEOUT) });
-    if (res.status !== 401 && res.status !== 403) return res;
-    last = res;
-  }
-  return last!;
-}
-export async function spUpload(path: string, bytes: Uint8Array, contentType: string) {
-  const res = await spCall(path, { method: "PUT", body: bytes as unknown as BodyInit, headers: { "Content-Type": contentType } });
-  if (!res.ok) throw new Error(`Não gravou ${path} no servidordados (${res.status}): ${(await res.text()).slice(0, 160)}`);
-}
-/** true se o arquivo ainda existe na pasta. */
-export async function spExists(path: string): Promise<boolean> {
-  const res = await spCall(path, { method: "GET" });
-  if (res.status === 404) return false;
-  if (!res.ok) throw new Error(`Não consultou ${path} no servidordados (${res.status})`);
-  await res.arrayBuffer().catch(() => undefined);
-  return true;
-}
 
 // ---------------------------------------------------------------- Rotina
 
@@ -269,41 +237,24 @@ export async function executeSuzanoFrsSync(kind: "daily" | "manual", opts: { ori
   }
 }
 
-/** Fila de e-mails: libera os que chegaram no dia 1, grava os prontos na pasta do fluxo e confirma os que o fluxo já enviou. */
+/** E-mails prontos: libera os que chegaram no dia 1 e avisa; grava assunto e texto dos que ficaram prontos agora. Nada é enviado pelo HUB. */
 async function dispatch(db: Db, cfg: Config, today: string, details: SuzanoFrsDetails) {
-  const due = await db.from("suzano_frs").update({ email_status: "enviar", updated_at: nowIso() }).eq("email_status", "aguardando_data").lte("send_on", today);
+  const due = await db.from("suzano_frs").update({ email_status: "enviar", updated_at: nowIso() }).eq("email_status", "aguardando_data").lte("send_on", today).select("frs_number");
   if (due.error) throw new Error(due.error.message);
-  const ready = await db.from("suzano_frs").select("*").eq("email_status", "enviar").not("pdf_path", "is", null);
+  const liberadas = (due.data as { frs_number: string }[] | null) ?? [];
+  if (liberadas.length) {
+    const n = liberadas.length;
+    await notify(db, cfg.notify_user_ids, "frs_pronta", `${n} FR${n > 1 ? "s" : ""} da Suzano pronta${n > 1 ? "s" : ""} para enviar hoje`,
+      `Abra Pedidos › FRs Suzano, baixe o e-mail pronto e clique em Enviar no Outlook: FR ${liberadas.map((r) => r.frs_number).join(", ")}.`, `suzano-frs:pronto:${today}:${n}`);
+  }
+  const ready = await db.from("suzano_frs").select("*").eq("email_status", "enviar").not("pdf_path", "is", null).is("email_subject", null);
   if (ready.error) throw new Error(ready.error.message);
   for (const r of ready.data as any[]) {
-    try {
-      const file = await db.storage.from("suzano-frs").download(r.pdf_path);
-      if (file.error) throw new Error(file.error.message);
-      const pdf = new Uint8Array(await file.data.arrayBuffer());
-      const mail = buildFrsEmail({ frsNumber: r.frs_number, poNumber: r.po_number, amount: Number(r.amount), paymentTerm: r.payment_term, description: r.description ?? r.title, hour: hourBrasilia() });
-      const name = frsFileName(r.frs_number);
-      await spUpload(`${SP_FOLDER}/enviar/${name}`, pdf, "application/pdf");
-      const job = { frs: r.frs_number, to: cfg.to_emails, cc: cfg.cc_emails, subject: mail.subject, bodyHtml: mail.html, bodyText: mail.text, attachment: name, createdAt: nowIso() };
-      await spUpload(`${SP_FOLDER}/enviar/${r.frs_number}.json`, new TextEncoder().encode(JSON.stringify(job, null, 2)), "application/json");
-      await db.from("suzano_frs").update({ email_status: "na_fila", queued_at: nowIso(), email_subject: mail.subject, email_text: mail.text, error: null, updated_at: nowIso() }).eq("confirmation_id", r.confirmation_id);
-      details.enfileirados++;
-    } catch (e) {
-      const message = e instanceof Error ? e.message : String(e);
-      await db.from("suzano_frs").update({ email_status: "erro", error: message, updated_at: nowIso() }).eq("confirmation_id", r.confirmation_id);
-    }
-  }
-  const queued = await db.from("suzano_frs").select("confirmation_id, frs_number, queued_at").eq("email_status", "na_fila");
-  if (queued.error) throw new Error(queued.error.message);
-  for (const r of queued.data as any[]) {
-    if (Date.now() - Date.parse(r.queued_at) < 90_000) continue;
-    const still = await spExists(`${SP_FOLDER}/enviar/${r.frs_number}.json`).catch(() => true);
-    if (!still) {
-      await db.from("suzano_frs").update({ email_status: "enviado", sent_at: nowIso(), updated_at: nowIso() }).eq("confirmation_id", r.confirmation_id);
-      details.enviados++;
-      await notify(db, cfg.notify_user_ids, "frs_enviada", `E-mail da FR ${r.frs_number} enviado`, "Faturamento SUZANO FR " + r.frs_number, `suzano-frs:enviada:${r.frs_number}`, `FR ${r.frs_number}`);
-    } else if (Date.now() - Date.parse(r.queued_at) > 24 * 3600_000) {
-      await notify(db, cfg.notify_user_ids, "frs_fila", `FR ${r.frs_number} parada na fila de envio`, "O fluxo do Power Automate não enviou o e-mail em 24 h. Confira a pasta Faturamento/FR Suzano/enviar.", `suzano-frs:fila:${r.frs_number}:${today}`, `FR ${r.frs_number}`);
-    }
+    const mail = buildFrsEmail({ frsNumber: r.frs_number, poNumber: r.po_number, amount: Number(r.amount), paymentTerm: r.payment_term, description: r.description ?? r.title, hour: hourBrasilia() });
+    await db.from("suzano_frs").update({ email_subject: mail.subject, email_text: mail.text, error: null, updated_at: nowIso() }).eq("confirmation_id", r.confirmation_id);
+    details.enfileirados++;
+    if (!liberadas.some((l) => l.frs_number === r.frs_number))
+      await notify(db, cfg.notify_user_ids, "frs_pronta", `FR ${r.frs_number} aprovada: e-mail pronto para enviar`, `${mail.subject} · ${r.description ?? r.title}. Abra Pedidos › FRs Suzano, baixe o e-mail e clique em Enviar.`, `suzano-frs:pronta:${r.frs_number}`, `FR ${r.frs_number}`);
   }
   const waiting = await db.from("suzano_frs").select("frs_number, send_on").eq("email_status", "aguardando_data");
   const n = (waiting.data as any[] | null)?.length ?? 0;
