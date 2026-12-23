@@ -194,6 +194,63 @@ export function ExpensesBody({ entries, loading, catLabel, workName }: {
   );
 }
 
+type LaborRow = { id: string; name: string; hours: number; cost: number; days: number; rate: number; cycles?: string[] };
+const num1 = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+
+/** Custo de MO por colaborador: total e a lista (maior custo primeiro) com horas, valor médio da hora e custo; os dias vão embaixo do nome. */
+export function LaborBody({ rows, total, loading, onRate }: {
+  rows: LaborRow[]; total: number; loading?: boolean;
+  /** Ação do valor da hora (abre o que entra nele), quando a pessoa tem folha no período. */
+  onRate?: ((l: LaborRow) => (() => void) | undefined) | undefined;
+}) {
+  const grow = useGrow(rows.length);
+  const hours = rows.reduce((a, l) => a + l.hours, 0);
+  const cols = "grid grid-cols-[minmax(0,1fr)_2.5rem_3rem_3.25rem] items-center gap-x-1.5";
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex items-end justify-between gap-2">
+        <div>
+          <p className="font-display text-2xl font-semibold tabular-nums" title={brl(total)}>{loading ? "…" : <CountUp value={brlK(total)} />}</p>
+          <p className="text-[11px] text-muted-foreground">{rows.length} colaborador{rows.length === 1 ? "" : "es"} no período</p>
+        </div>
+        {!loading && rows.length > 0 && (
+          <div className="text-right text-[11px] leading-tight">
+            <p><b className="tabular-nums">{num1(hours)}</b> <span className="text-muted-foreground">horas</span></p>
+            <p><b className="tabular-nums">{hours > 0 ? brl(total / hours) : "—"}</b> <span className="text-muted-foreground">por hora</span></p>
+          </div>
+        )}
+      </div>
+      {/* Cabeçalho dentro da rolagem (fixo no topo): fica alinhado com as linhas mesmo com a barra de rolagem. */}
+      <div className="mt-2 min-h-0 flex-1 overflow-auto border-t">
+        {loading ? <div className="space-y-1.5 pt-2">{Array.from({ length: 8 }, (_, i) => <span key={i} className="block h-6 animate-pulse rounded bg-muted" />)}</div>
+          : rows.length ? <>
+            <div className={cn(cols, "sticky top-0 z-10 border-b bg-card py-1.5 text-[10.5px] text-muted-foreground")}>
+              <span>Colaborador</span><span className="text-right">Horas</span><span className="text-right">R$/h</span><span className="text-right">Custo</span>
+            </div>
+            {rows.slice(0, grow.count).map((l, i) => {
+              const rate = l.hours > 0 ? l.cost / l.hours : l.rate;
+              const open = onRate?.(l);
+              const rateText = brl(rate).replace(/^R\$\s*/, "");
+              return (
+                <div key={l.id} className={cn(cols, "ov-fade border-b border-border/50 py-1.5 text-[11px] tabular-nums last:border-0")} style={{ animationDelay: `${Math.min(i, 15) * 30}ms` }}>
+                  <div className="min-w-0">
+                    <p className="truncate font-medium" title={l.name}>{l.name}</p>
+                    <p className="text-[10px] text-muted-foreground">{l.days} dia{l.days === 1 ? "" : "s"}</p>
+                  </div>
+                  <span className="text-right">{num1(l.hours)}</span>
+                  {open ? <button type="button" className="text-right underline decoration-dotted underline-offset-2" title="Custo médio por hora no período. Clique para ver o que entra no valor da hora." onClick={(e) => { e.stopPropagation(); open(); }}>{rateText}</button>
+                    : <span className="text-right">{rateText}</span>}
+                  <span className="text-right font-medium" title={brl(l.cost)}>{Math.round(l.cost).toLocaleString("pt-BR")}</span>
+                </div>
+              );
+            })}
+            {grow.more && <div ref={grow.ref} className="h-8" />}
+          </> : <p className="pt-2 text-[11px] text-muted-foreground">Sem mão de obra no período.</p>}
+      </div>
+    </div>
+  );
+}
+
 type Order = { number?: unknown; value?: unknown; date?: unknown; workName?: string };
 
 /** Pedidos e valores: total, faturado × saldo e a lista dos pedidos (maior primeiro). */
