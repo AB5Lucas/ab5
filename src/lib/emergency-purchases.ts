@@ -17,14 +17,16 @@ export const EMERGENCY_CATEGORIES: { v: string; hint?: string }[] = [
   { v: OTHER },
 ];
 export const PAYMENTS = ["CARTÃO DE CRÉDITO", "DINHEIRO", "BOLETO/PIX"];
-export const NF_MISSING = ["O arquivo ou foto não está comigo agora", "A NF ainda não foi entregue pelo fornecedor", "A NF ficou com outra pessoa", "Vou enviar depois", OTHER];
 
 export type EmergencyPurchase = {
   id: string; user_id: string; authorized_by: string; authorized_how: string; category: string; destination: string; department: string | null; execution: string | null;
   client_id: string | null; work_id: string | null; cc_code: string | null;
-  purchase_date: string; supplier: string; reason: string; amount: number; payment: string; refund: boolean; nf_path: string | null; nf_missing_reason: string | null;
+  purchase_date: string; supplier: string; reason: string; amount: number; payment: string; refund: boolean; nf_path: string | null; nf_paths: string[]; nf_missing_reason: string | null;
   counts: boolean; counts_by: string | null; counts_at: string | null; created_at: string;
 };
+
+/** Arquivos da nota fiscal (nf_path sozinho só em registro feito por tela antiga). */
+export const nfFiles = (r: Pick<EmergencyPurchase, "nf_path" | "nf_paths">) => (r.nf_paths?.length ? r.nf_paths : r.nf_path ? [r.nf_path] : []);
 
 const cents = (v: number) => Math.round(Number(v) * 100);
 const sum = (rows: { amount: number }[]) => rows.reduce((s, r) => s + cents(r.amount), 0) / 100;

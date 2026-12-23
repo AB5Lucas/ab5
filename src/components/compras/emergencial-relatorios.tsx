@@ -10,9 +10,9 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useScUsers } from "@/components/compras/sc-shared";
-import { MonthNav, NfLink, monthName } from "@/components/compras/emergencial-shared";
+import { MonthNav, NfLinks, monthName } from "@/components/compras/emergencial-shared";
 import { brDate, brl } from "@/lib/purchase-requests";
-import { EMERGENCY_LIMIT, byPerson, shiftMonth, totalBy, totalOf, type EmergencyPurchase, type LimitState } from "@/lib/emergency-purchases";
+import { EMERGENCY_LIMIT, byPerson, nfFiles, shiftMonth, totalBy, totalOf, type EmergencyPurchase, type LimitState } from "@/lib/emergency-purchases";
 
 const STATE: Record<LimitState, { label: string; bar: string; text: string; Icon: typeof CircleCheck }> = {
   over: { label: "Ultrapassou", bar: "bg-destructive", text: "text-destructive", Icon: CircleAlert },
@@ -67,7 +67,7 @@ export function EmergencialRelatorios({ today }: { today: string }) {
   const rows = all.filter((r) => r.purchase_date.startsWith(month));
   const people = byPerson(rows);
   const count = (s: LimitState) => people.filter((p) => p.state === s).length;
-  const noNf = rows.filter((r) => !r.nf_path);
+  const noNf = rows.filter((r) => !nfFiles(r).length);
   const refunds = rows.filter((r) => r.refund);
   const scale = Math.max(EMERGENCY_LIMIT * 1.2, ...people.map((p) => p.spent * 1.02));
   const trend = Array.from({ length: 6 }, (_, i) => { const m = shiftMonth(first, i); const list = all.filter((r) => r.purchase_date.startsWith(m)); return { m, value: totalOf(list), n: list.length }; });
@@ -143,7 +143,7 @@ export function EmergencialRelatorios({ today }: { today: string }) {
                   <TableCell className="min-w-32 text-xs">{[r.destination, r.department].filter(Boolean).join(" · ")}{r.cc_code && <span className="block font-mono text-xs text-muted-foreground">CC {r.cc_code}</span>}</TableCell>
                   <TableCell className="min-w-40 text-xs">{r.authorized_by} ({r.authorized_how})</TableCell>
                   <TableCell className="min-w-28 text-xs">{r.payment}{r.refund ? " · reembolsar" : ""}</TableCell>
-                  <TableCell className="text-xs">{r.nf_path ? <NfLink path={r.nf_path} /> : <span title={r.nf_missing_reason ?? ""}>Falta: {r.nf_missing_reason}</span>}</TableCell>
+                  <TableCell className="text-xs">{nfFiles(r).length ? <NfLinks paths={nfFiles(r)} /> : <span title={r.nf_missing_reason ?? ""}>Falta: {r.nf_missing_reason}</span>}</TableCell>
                   {review.data && <TableCell><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Excluir compra" title="Excluir compra" disabled={remove.isPending}
                     onClick={() => { if (confirm(`Excluir a compra de ${brl(r.amount)} de ${nameOf(r.user_id)}? Não dá para desfazer.`)) remove.mutate(r.id); }}><Trash2 className="h-4 w-4 text-destructive" /></Button></TableCell>}
                 </TableRow>
@@ -162,7 +162,7 @@ export function EmergencialRelatorios({ today }: { today: string }) {
         <Tile label="Gasto no mês" value={brl(totalOf(rows))} sub={`${rows.length} compra(s) de ${people.length} pessoa(s)`} />
         <Tile label="Ultrapassaram o limite" value={count("over")} hot={count("over") > 0} sub={`${brl(people.reduce((s, p) => s + p.over, 0))} acima do limite, somados`} />
         <Tile label="Atingiram ou estão perto" value={count("reached") + count("near")} sub={`${count("reached")} em ${brl(EMERGENCY_LIMIT)} exatos, ${count("near")} com 80% ou mais`} />
-        <Tile label="Sem nota fiscal" value={noNf.length} sub={`${brl(totalOf(refunds))} a reembolsar em ${refunds.length} compra(s)`} />
+        <Tile label="A reembolsar" value={brl(totalOf(refunds))} sub={`${refunds.length} compra(s)${noNf.length ? `; ${noNf.length} sem nota fiscal` : ""}`} />
       </div>
       <section className="panel p-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">

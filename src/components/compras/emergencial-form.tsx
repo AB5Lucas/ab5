@@ -1,7 +1,7 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { TriangleAlert } from "lucide-react";
+import { FileText, Paperclip, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -14,14 +14,17 @@ import { todayISO, useClientsList } from "@/components/compras/sc-shared";
 import { parseBrNumber } from "@/lib/sc-import";
 import { brl } from "@/lib/purchase-requests";
 import {
-  AUTHORIZERS, AUTH_HOW, EMERGENCY_CATEGORIES, EMERGENCY_LIMIT, NF_MISSING, OTHER, PAYMENTS,
+  AUTHORIZERS, AUTH_HOW, EMERGENCY_CATEGORIES, EMERGENCY_LIMIT, OTHER, PAYMENTS,
 } from "@/lib/emergency-purchases";
 
 export const NF_ACCEPT = "image/*,application/pdf";
+/** Mensagem de erro do arquivo, ou null se serve. */
+export const nfProblem = (file: File) =>
+  !/^image\/|^application\/pdf$/.test(file.type) ? `"${file.name}": envie a nota fiscal em foto ou PDF` : file.size > 20 * 1024 * 1024 ? `"${file.name}" passa de 20 MB` : null;
 /** Envia a nota para a pasta da própria pessoa e devolve o caminho. */
 export async function uploadNf(uid: string, file: File) {
-  if (!/^image\/|^application\/pdf$/.test(file.type)) throw new Error("Envie a nota fiscal em foto ou PDF");
-  if (file.size > 20 * 1024 * 1024) throw new Error("O arquivo passa de 20 MB");
+  const bad = nfProblem(file);
+  if (bad) throw new Error(bad);
   const path = `${uid}/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]/g, "_")}`;
   const { error } = await supabase.storage.from("emergency-nf").upload(path, file);
   if (error) throw error;
@@ -38,7 +41,7 @@ const workLabel = (w: Work) => {
 
 const empty = () => ({
   authorizedBy: "", how: "", howOther: "", category: "", categoryOther: "", client: "", work: RATEIO, cc: "",
-  date: todayISO(), supplier: "", amount: "", reason: "", payment: "", refund: "", nfWhy: "", nfWhyOther: "",
+  date: todayISO(), supplier: "", amount: "", reason: "", payment: "", refund: "",
 });
 type Form = ReturnType<typeof empty>;
 const pick = (v: string, other: string) => (v === OTHER ? other.trim() : v);
@@ -57,7 +60,17 @@ function Field({ id, label, optional, hint, children }: { id: string; label: str
 export function EmergencialForm({ uid, spentIn, onClose }: { uid: string; spentIn: (month: string) => number; onClose: () => void }) {
   const qc = useQueryClient();
   const [f, setF] = useState<Form>(empty);
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  // Um seletor só: replacing = posição do arquivo a trocar (null = incluir).
+  const picker = useRef<HTMLInputElement>(null);
+  const replacing = useRef<number | null>(null);
+  const choose = (i: number | null) => { replacing.current = i; if (picker.current) { picker.current.multiple = i == null; picker.current.click(); } };
+  const picked = (list: File[]) => {
+    const ok = list.filter((x) => { const bad = nfProblem(x); if (bad) toast.error(bad); return !bad; });
+    if (!ok.length) return;
+    const at = replacing.current;
+    setFiles((l) => (at == null ? [...l, ...ok] : l.map((x, k) => (k === at ? ok[0]! : x))));
+  };
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
   const amount = parseBrNumber(f.amount);
   const valid = amount != null && Number.isFinite(amount) && amount > 0;
@@ -86,17 +99,16 @@ export function EmergencialForm({ uid, spentIn, onClose }: { uid: string; spentI
         client_id: f.client || null, work_id: work?.id ?? null, cc_code: f.cc.trim() || ccOf(f.work) || null,
         destination: client?.name ?? "", department: work ? workLabel(work) : "Rateio geral do cliente",
         purchase_date: f.date, supplier: f.supplier.trim(), reason: f.reason.trim(), amount: valid ? Math.round(amount * 100) / 100 : 0, payment: f.payment, refund: f.refund === "sim",
-        nf_missing_reason: file ? null : pick(f.nfWhy, f.nfWhyOther) || null,
       };
       const miss = [
         !row.authorized_by && "quem autorizou", !row.authorized_how && "como foi autorizada", !row.category && "categoria", !row.destination && "destino",
         !row.purchase_date && "data da compra", !row.supplier && "fornecedor",
-        !row.amount && "valor total", !row.reason && "motivo", !row.payment && "forma de pagamento", !f.refund && "reembolso", !file && !row.nf_missing_reason && "nota fiscal ou o motivo de não anexar",
+        !row.amount && "valor total", !row.reason && "motivo", !row.payment && "forma de pagamento", !f.refund && "reembolso", !files.length && "nota fiscal",
       ].filter(Boolean);
       if (miss.length) throw new Error(`Preencha: ${miss.join(", ")}`);
       if (row.purchase_date > todayISO()) throw new Error("A data da compra não pode ser futura");
-      const nf_path = file ? await uploadNf(uid, file) : null;
-      const { error } = await supabase.from("emergency_purchases" as never).insert({ ...row, nf_path } as never);
+      const nf_paths = await Promise.all(files.map((x) => uploadNf(uid, x)));
+      const { error } = await supabase.from("emergency_purchases" as never).insert({ ...row, nf_path: nf_paths[0], nf_paths } as never);
       if (error) throw error;
     },
     onSuccess: () => { toast.success("Compra emergencial registrada"); qc.invalidateQueries({ queryKey: ["emergency-purchases"] }); onClose(); },
@@ -165,11 +177,23 @@ export function EmergencialForm({ uid, spentIn, onClose }: { uid: string; spentI
               </Select>
             </Field>
           </div>
-          <div className="grid gap-3 border-t pt-4 sm:grid-cols-2">
-            <Field id="em-nf" label="Nota fiscal" optional={!!f.nfWhy} hint="Foto ou PDF.">
-              <Input id="em-nf" type="file" accept={NF_ACCEPT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-            </Field>
-            {!file && <Field id="em-nfWhy" label="Sem a nota agora? Diga o motivo" optional hint="Depois, anexe a nota na sua lista de compras.">{choice("nfWhy", NF_MISSING)}{other("nfWhyOther", f.nfWhy === OTHER)}</Field>}
+          <div className="space-y-2 border-t pt-4">
+            <Label htmlFor="em-nf">Nota fiscal<span className="text-destructive"> *</span></Label>
+            {files.length > 0 && (
+              <ul className="divide-y rounded-md border">
+                {files.map((file, i) => (
+                  <li key={i} className="flex items-center gap-1 px-3 py-1 text-sm">
+                    <FileText className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    <span className="ml-1 min-w-0 flex-1 truncate" title={file.name}>{file.name}</span>
+                    <Button type="button" variant="ghost" size="sm" aria-label={`Trocar ${file.name}`} disabled={save.isPending} onClick={() => choose(i)}><RefreshCw className="h-3.5 w-3.5" /> Trocar</Button>
+                    <Button type="button" variant="ghost" size="icon" className="h-8 w-8" title="Remover" aria-label={`Remover ${file.name}`} disabled={save.isPending} onClick={() => setFiles((l) => l.filter((_, k) => k !== i))}><X className="h-4 w-4" /></Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <Button id="em-nf" type="button" variant="outline" className="w-full" disabled={save.isPending} onClick={() => choose(null)}><Paperclip className="h-4 w-4" /> {files.length ? "Adicionar mais arquivos" : "Escolher arquivos"}</Button>
+            <input ref={picker} type="file" accept={NF_ACCEPT} multiple hidden onChange={(e) => { picked([...(e.target.files ?? [])]); e.target.value = ""; }} />
+            <p className="text-xs text-muted-foreground">Foto ou PDF. Dá para escolher mais de um arquivo de uma vez.</p>
           </div>
         </form>
         <DialogFooter>

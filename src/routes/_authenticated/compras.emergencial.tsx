@@ -11,11 +11,11 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { todayISO } from "@/components/compras/sc-shared";
-import { EmergencialForm, NF_ACCEPT, uploadNf } from "@/components/compras/emergencial-form";
+import { EmergencialForm, NF_ACCEPT, nfProblem, uploadNf } from "@/components/compras/emergencial-form";
 import { EmergencialRelatorios } from "@/components/compras/emergencial-relatorios";
-import { MonthNav, NfLink, monthName } from "@/components/compras/emergencial-shared";
+import { MonthNav, NfLinks, monthName } from "@/components/compras/emergencial-shared";
 import { brDate, brl } from "@/lib/purchase-requests";
-import { EMERGENCY_LIMIT, limitStatus, type EmergencyPurchase } from "@/lib/emergency-purchases";
+import { EMERGENCY_LIMIT, limitStatus, nfFiles, type EmergencyPurchase } from "@/lib/emergency-purchases";
 
 export const Route = createFileRoute("/_authenticated/compras/emergencial")({
   head: () => ({ meta: [{ title: "Emergencial | AB5 Hub" }, { name: "description", content: "Compras emergenciais de baixo valor, com limite mensal por pessoa." }] }),
@@ -59,13 +59,18 @@ function Mine({ uid }: { uid: string }) {
   const rows = inMonth(month);
   const s = limitStatus(rows);
   const attach = useMutation({
-    mutationFn: async ({ id, file }: { id: string; file: File }) => {
-      const path = await uploadNf(uid, file);
-      const { error } = await supabase.rpc("emergency_purchase_attach_nf" as never, { _id: id, _path: path } as never);
-      if (error) throw error;
+    mutationFn: async ({ id, files }: { id: string; files: File[] }) => {
+      const bad = files.map(nfProblem).find(Boolean);
+      if (bad) throw new Error(bad);
+      for (const file of files) {
+        const path = await uploadNf(uid, file);
+        const { error } = await supabase.rpc("emergency_purchase_attach_nf" as never, { _id: id, _path: path } as never);
+        if (error) throw error;
+      }
     },
-    onSuccess: () => { toast.success("Nota fiscal anexada"); return qc.invalidateQueries({ queryKey: ["emergency-purchases"] }); },
+    onSuccess: () => { toast.success("Nota fiscal anexada"); },
     onError: (e: Error) => toast.error(e.message),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["emergency-purchases"] }),
   });
   if (q.isLoading) return <p className="text-sm text-muted-foreground">Carregando...</p>;
   if (q.error) return <p className="text-sm text-destructive">Não foi possível carregar: {(q.error as Error).message}</p>;
@@ -98,11 +103,14 @@ function Mine({ uid }: { uid: string }) {
                 <TableCell className="min-w-48"><p>{r.supplier}</p><p className="whitespace-pre-line text-xs text-muted-foreground">{r.reason}</p></TableCell>
                 <TableCell>{[r.destination, r.department].filter(Boolean).join(" · ")}{r.cc_code && <span className="block font-mono text-xs text-muted-foreground">CC {r.cc_code}</span>}</TableCell>
                 <TableCell className="whitespace-nowrap text-right tabular-nums"><p className="font-medium">{brl(r.amount)}</p>{!r.counts && <p className="text-xs text-muted-foreground">não desconta do limite</p>}</TableCell>
-                <TableCell>{r.nf_path ? <NfLink path={r.nf_path} /> : (
-                  <Button asChild size="sm" variant="outline"><label className="cursor-pointer"><Paperclip className="h-3.5 w-3.5" /> Anexar nota
-                    <input type="file" accept={NF_ACCEPT} className="sr-only" disabled={attach.isPending} onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) attach.mutate({ id: r.id, file }); }} />
-                  </label></Button>
-                )}</TableCell>
+                <TableCell>
+                  <div className="flex items-center gap-3">
+                    <NfLinks paths={nfFiles(r)} />
+                    <Button asChild size="sm" variant="ghost"><label className="cursor-pointer" title="Incluir mais arquivos nesta compra"><Paperclip className="h-3.5 w-3.5" /> Adicionar
+                      <input type="file" accept={NF_ACCEPT} multiple className="sr-only" disabled={attach.isPending} onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; if (files.length) attach.mutate({ id: r.id, files }); }} />
+                    </label></Button>
+                  </div>
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
