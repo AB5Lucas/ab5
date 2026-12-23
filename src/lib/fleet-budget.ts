@@ -1,5 +1,6 @@
 import { bdiBudget, buildBase, monthlyOrderRevenue } from "./results-engine";
 import { billedUntil, contractValueFraction } from "./contract";
+import { yieldToMain } from "./yield";
 
 /** Uma parcela do orçado de transporte do mês, para o detalhamento ao clicar em "Orçado". */
 export type BudgetPart = { workId: string; clientKey: string; client: string; service: string; rule: string; base: string; value: number };
@@ -23,6 +24,48 @@ const pct = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits:
  * VT não entra no que vem do real: a despesa real da frota é só combustível, pedágio, locação e manutenção.
  */
 export function serviceTransportBudget(work: any, raw: any, ym: string, opts: { holidays: string[]; allWorks: any[] }): BudgetPart | null {
+  // Guardado por serviço e mês enquanto os dados lidos forem os mesmos (mesmos objetos): o dashboard de Veículos e a
+  // Visão Geral da frota pedem as mesmas parcelas, e trocar o mês na Visão Geral reaproveita 11 dos 12 meses.
+  let byMonth = partMemo.get(raw);
+  if (!byMonth) partMemo.set(raw, (byMonth = new Map()));
+  const hit = byMonth.get(ym);
+  if (hit && hit.work === work && hit.holidays === opts.holidays && hit.allWorks === opts.allWorks) return hit.part;
+  const part = computeTransportBudget(work, raw, ym, opts);
+  byMonth.set(ym, { work, holidays: opts.holidays, allWorks: opts.allWorks, part });
+  return part;
+}
+const partMemo = new WeakMap<object, Map<string, { work: any; holidays: string[]; allWorks: any[]; part: BudgetPart | null }>>();
+
+/**
+ * Parcelas do orçado de transporte de vários meses (na ordem pedida; em cada mês, na ordem da lista de serviços),
+ * calculadas em pedaços de ~12 ms com pausas. De uma vez só travava a tela: 12 meses × todos os serviços = ~6 s na
+ * Frota › Visão Geral (23/12). onMonth avisa a cada mês pronto; devolve null se cancelado.
+ */
+export async function transportBudgetAsync(
+  list: any[], raws: Map<string, any>, months: string[], opts: { holidays: string[]; allWorks: any[] },
+  isCancelled: () => boolean, onMonth?: (ym: string, parts: BudgetPart[]) => void,
+): Promise<Map<string, BudgetPart[]> | null> {
+  const out = new Map<string, BudgetPart[]>();
+  let t0 = performance.now();
+  for (const ym of months) {
+    const parts: BudgetPart[] = [];
+    for (const w of list) {
+      if (performance.now() - t0 > 12) {
+        await yieldToMain();
+        if (isCancelled()) return null;
+        t0 = performance.now();
+      }
+      const raw = raws.get(w.id);
+      const p = raw ? serviceTransportBudget(w, raw, ym, opts) : null;
+      if (p) parts.push(p);
+    }
+    out.set(ym, parts);
+    onMonth?.(ym, parts);
+  }
+  return out;
+}
+
+function computeTransportBudget(work: any, raw: any, ym: string, opts: { holidays: string[]; allWorks: any[] }): BudgetPart | null {
   const base = buildBase(work, raw, ym, ym, { isAll: false, workIds: [work.id], holidays: opts.holidays, allWorks: opts.allWorks });
   if (!base) return null;
   const realItems = Object.fromEntries(base.items.map((i) => [i.key, i.real]));

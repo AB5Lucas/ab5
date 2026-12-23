@@ -13,6 +13,7 @@ import { CountUp } from "@/components/count-up";
 import { AllocTreemap, BenefitStrip, RadialRank, SegmentRing } from "@/components/overview/remuneracao-charts";
 import { DashboardSkeleton } from "@/components/dashboard-skeleton";
 import { HoursCompareCard } from "@/components/overview/hours-compare-card";
+import { loadHoursCompare } from "@/lib/hours-compare";
 import { loadClosing, periodOf } from "@/lib/closing";
 import { cn } from "@/lib/utils";
 
@@ -74,6 +75,10 @@ function Overview() {
     queryFn: async () => fetchAll<any>((a, b) => supabase.from("daily_allocations").select("id, collaborator_id, works(name, clients(name)), daily_schedules!inner(schedule_date)")
       .gte("daily_schedules.schedule_date", start).lte("daily_schedules.schedule_date", last).order("id").range(a, b)),
   });
+
+  // Leitura do quadro "Apontado × espelho" (mesma chave do HoursCompareCard): começa junto com as outras. O quadro só
+  // monta depois que o resto chega, e a leitura dele começava só aí, atrasando as animações de todos (23/12).
+  useQuery({ queryKey: ["hours-compare", month], staleTime: 60_000, queryFn: () => loadHoursCompare(month) });
 
   const fresh = useMemo(() => {
     if (!closeQ.data || !vaQ.data || !alQ.data) return null;

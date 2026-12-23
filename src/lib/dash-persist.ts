@@ -4,7 +4,8 @@
  * (os dados restaurados chegam "velhos", então o React Query relê assim que a tela os usa).
  *
  * Quais consultas: as que estavam em uso enquanto um dashboard (FitScreen) estava montado — inclusive os montados
- * escondidos pelo aquecimento (dashboard-warmup). Ficam de fora consultas com staleTime infinito (nunca se releriam).
+ * escondidos pelo aquecimento (dashboard-warmup). Ficam de fora consultas com staleTime infinito (nunca se releriam),
+ * a não ser as marcadas com meta.persist (o retrato de um painel, que a tela troca pelo cálculo novo em seguida).
  * Quem guarda: só quem vê os valores (admin/coordenador). Para quem vê os valores borrados nada é salvo e o que houver
  * é apagado. Sair do sistema também apaga. Cada registro tem o id do usuário e vale por 7 dias.
  * IndexedDB guarda Map/Set e objetos como estão (clone estruturado), sem passar por JSON.
@@ -48,6 +49,11 @@ export function markDashQueries(qc: QueryClient) {
 
 const neverStale = (q: Query) => ((q as unknown as { observers?: { options?: { staleTime?: unknown } }[] }).observers ?? [])
   .some((o) => o.options?.staleTime === Infinity);
+/**
+ * meta.persist: guardada mesmo com staleTime infinito. Só para o retrato de um painel que a própria tela substitui
+ * pelo cálculo novo logo depois (ex.: Financeiro), então não faz falta reler.
+ */
+const keepAnyway = (q: Query) => (q.meta as { persist?: boolean } | undefined)?.persist === true;
 
 /** Põe no cache os dados guardados deste usuário (se houver e tiverem menos de 7 dias). */
 export async function restoreDash(qc: QueryClient, userId: string) {
@@ -65,7 +71,7 @@ export function startDashPersist(qc: QueryClient, userId: string) {
   const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
   const save = () => {
     if (stopped || !dashHashes.size) return;
-    const state = dehydrate(qc, { shouldDehydrateQuery: (q) => dashHashes.has(q.queryHash) && q.state.status === "success" && q.state.data !== undefined && !neverStale(q) });
+    const state = dehydrate(qc, { shouldDehydrateQuery: (q) => dashHashes.has(q.queryHash) && q.state.status === "success" && q.state.data !== undefined && (!neverStale(q) || keepAnyway(q)) });
     if (!state.queries.length) return;
     const put = (st: DehydratedState) => tx<IDBValidKey>("readwrite", (s) => s.put({ userId, savedAt: Date.now(), hashes: [...dashHashes], state: st } satisfies Rec, KEY));
     // Se algum dado não puder ser guardado (ex.: objeto com função), guarda os outros.

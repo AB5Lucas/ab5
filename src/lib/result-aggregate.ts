@@ -5,6 +5,7 @@
  * página para valerem igual no serviço sozinho e na soma. aggregateViews soma os resultados de cada serviço (mesmo
  * motor, mesmo período): totais = soma dos serviços; percentuais = sobre as somas.
  */
+import { yieldToMain } from "./yield";
 import { billedUntil, contractValueFraction } from "@/lib/contract";
 import { isResultMonth } from "@/lib/result-period";
 import { marginPercent } from "@/lib/result-labor";
@@ -228,7 +229,7 @@ export async function buildAggregateAsync(list: any[], rawByWork: Map<string, an
   let t0 = performance.now();
   for (const w of list) {
     if (performance.now() - t0 > 12) {
-      await new Promise((r) => setTimeout(r, 0));
+      await yieldToMain();
       if (isCancelled()) return null;
       t0 = performance.now();
     }

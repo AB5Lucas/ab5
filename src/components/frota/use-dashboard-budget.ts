@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { loadResultShared } from "@/lib/results-engine";
 import { fetchAll } from "@/lib/fetch-all";
 import { financeBatches, financeList, loadFinanceActive, loadFinanceRaws } from "@/lib/finance-data";
-import { serviceTransportBudget } from "@/lib/fleet-budget";
+import { transportBudgetAsync } from "@/lib/fleet-budget";
 
 /** Validade do orçado guardado: mês corrente (ou futuro) 3 h; meses passados 3 dias. */
 const FRESH_CURRENT_MS = 3 * 3600_000, FRESH_PAST_MS = 3 * 86400_000;
@@ -58,18 +58,12 @@ export function useDashboardBudget(from: string, to: string, enabled: boolean) {
   useEffect(() => {
     // Numa releitura fica o valor anterior até o novo sair (sem piscar o quadro).
     if (!compute || !raws.data || !works.data || !holidays.data) return;
-    const opts = { holidays: holidays.data ?? [], allWorks: works.data ?? [] }, byWork = raws.data;
+    const opts = { holidays: holidays.data ?? [], allWorks: works.data ?? [] };
     let cancelled = false;
-    void (async () => {
-      const out = new Map<string, number>(months.map((m) => [m, 0]));
-      let t0 = performance.now();
-      for (const m of months) for (const w of list) {
-        if (performance.now() - t0 > 12) { await new Promise((r) => setTimeout(r, 0)); if (cancelled) return; t0 = performance.now(); }
-        const raw = byWork.get(w.id);
-        if (raw) out.set(m, out.get(m)! + (serviceTransportBudget(w, raw, m, opts)?.value ?? 0));
-      }
-      if (!cancelled) setComputed(out);
-    })();
+    void transportBudgetAsync(list, raws.data, months, opts, () => cancelled).then((parts) => {
+      if (cancelled || !parts) return;
+      setComputed(new Map(months.map((m) => [m, (parts.get(m) ?? []).reduce((sum, p) => sum + p.value, 0)])));
+    });
     return () => { cancelled = true; };
   }, [compute, raws.data, works.data, holidays.data, list, months]);
 

@@ -41,7 +41,9 @@ export const Route = createFileRoute("/_authenticated/financeiro")({
 const ResultadoPage = lazy(() => import("@/components/resultado-page").then((m) => ({ default: m.ResultadoPage })));
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 const NO_DATES: string[] = [];
-const NO_WORKS: any[] = [];
+type Groups = NonNullable<Awaited<ReturnType<typeof buildFinanceGroupsAsync>>>;
+/** Último cálculo de uma seleção de meses e as entradas (por identidade) que o geraram. */
+type GroupsMemo = { deps: unknown[]; groups: Groups };
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const brlK = (v: number) => Math.abs(v) >= 1e6 ? `R$ ${(v / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} mi` : Math.abs(v) >= 1e4 ? `R$ ${(v / 1e3).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mil` : brl(v);
 const hrs = (v: number) => `${Math.round(v).toLocaleString("pt-BR")} h`;
@@ -112,17 +114,23 @@ function Overview() {
   const raws = useQuery({
     queryKey: ["fin-client-raw", batchKey, yEnd], meta: BG, staleTime: 10 * 60_000, placeholderData: (prev) => prev,
     // Não espera fin-shared: o lote começa já e só a montagem final aguarda (mesma consulta, deduplicada pelo React Query).
-    enabled: !!active.data && !active.isPlaceholderData && !works.isPlaceholderData,
+    // Espera as obras: sem elas a lista sai vazia, o lote vinha vazio e a tela mostrava um painel zerado por um instante (23/12).
+    enabled: !!works.data && !!active.data && !active.isPlaceholderData && !works.isPlaceholderData,
     queryFn: () => loadFinanceRaws(batches, shared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: yEnd }),
   });
-  // Conta feita em pedaços (sem travar a tela); mantém o resultado anterior enquanto refaz.
-  const [groups, setGroups] = useState<NonNullable<Awaited<ReturnType<typeof buildFinanceGroupsAsync>>>>([]);
-  const [computing, setComputing] = useState(false);
-  const [groupsKey, setGroupsKey] = useState("");
   // Último cálculo guardado por pessoa e seleção de meses (finance_dash_cache): abre na hora e refaz por trás.
   const cacheKey = `v5:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte
+  // Conta feita em pedaços (sem travar a tela); mantém o resultado anterior enquanto refaz.
+  // O último cálculo desta seleção fica na memória (cache do React Query, some ao sair do sistema) com as entradas que o
+  // geraram: voltar à tela mostra o resultado completo na hora e, se nada mudou, nem refaz a conta.
+  const memoKey = ["fin-groups-memo", cacheKey];
+  const [groups, setGroups] = useState<Groups>(() => qc.getQueryData<GroupsMemo>(memoKey)?.groups ?? []);
+  const [computing, setComputing] = useState(false);
+  const [groupsKey, setGroupsKey] = useState(() => (qc.getQueryData<GroupsMemo>(memoKey) ? cacheKey : ""));
   const cached = useQuery({
-    queryKey: ["fin-dash-cache", cacheKey], staleTime: Infinity,
+    // meta.persist: o retrato também fica no navegador de quem vê os valores (lib/dash-persist.ts) e aparece assim que a
+    // tela monta, sem esperar o banco; o cálculo novo o substitui em seguida.
+    queryKey: ["fin-dash-cache", cacheKey], staleTime: Infinity, meta: { persist: true },
     queryFn: async () => {
       const { data } = await supabase.from("finance_dash_cache" as never).select("data").eq("key", cacheKey).maybeSingle();
       return ((data as { data?: unknown } | null)?.data ?? null) as typeof groups | null;
@@ -130,21 +138,33 @@ function Overview() {
   });
   const fromCache = groupsKey !== cacheKey && !!cached.data?.length;
   const groupsShown = fromCache ? cached.data! : groups;
+  const listKey = useMemo(() => list.map((w: any) => w.id).join(","), [list]);
   useEffect(() => {
-    if (!raws.data || !hist.data || !payroll.data) return;
+    // Só calcula com tudo do período certo na mão. Com dado provisório (lote do ano anterior enquanto o novo chega, obras
+    // ainda carregando) a conta saía errada, aparecia por um instante e era gravada no finance_dash_cache (23/12).
+    if (!works.data || !active.data || active.isPlaceholderData || !raws.data || raws.isPlaceholderData || holidays.isLoading || !hist.data || !payroll.data) return;
+    const deps: unknown[] = [listKey, raws.data, holidays.data, works.data, hist.data, payroll.data];
+    const memo = qc.getQueryData<GroupsMemo>(memoKey);
+    if (memo && memo.deps.length === deps.length && memo.deps.every((x, i) => x === deps[i])) {
+      setGroups(memo.groups); setGroupsKey(cacheKey); setComputing(false);
+      return;
+    }
     let cancelled = false;
     setComputing(true);
-    void buildFinanceGroupsAsync(list, raws.data, yms, year, holidays.data ?? NO_DATES, works.data ?? NO_WORKS, () => cancelled, hist.data, payroll.data).then((g) => {
+    void buildFinanceGroupsAsync(list, raws.data, yms, year, holidays.data ?? NO_DATES, works.data, () => cancelled, hist.data, payroll.data).then((g) => {
       if (!cancelled && g) {
         setGroups(g); setGroupsKey(cacheKey); setComputing(false);
+        qc.setQueryData<GroupsMemo>(memoKey, { deps, groups: g });
         // Guarda só o que a tela usa (sem o cálculo pesado "full" e só os faturamentos do raw).
         const slim = g.map((gr: any) => ({ ...gr, lines: gr.lines.map((l: any) => ({ ...l, full: null, moPerson: undefined,
           raw: { entries: (l.raw?.entries ?? []).filter((e: any) => e.category === "faturamento").map((e: any) => ({ category: e.category, entry_date: e.entry_date, amount: e.amount })) } })) }));
+        // Mesmo retrato na memória: reabrir a tela depois que a memória acima expirou não espera o banco.
+        qc.setQueryData(["fin-dash-cache", cacheKey], slim);
         void supabase.from("finance_dash_cache" as never).upsert({ key: cacheKey, data: slim, computed_at: new Date().toISOString() } as never, { onConflict: "user_id,key" }).then(() => undefined);
       }
     });
     return () => { cancelled = true; };
-  }, [list, raws.data, yms, year, holidays.data, works.data, hist.data, payroll.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [listKey, raws.data, raws.isPlaceholderData, active.isPlaceholderData, yms, year, holidays.data, holidays.isLoading, works.data, hist.data, payroll.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = useMemo(() => groupsShown.filter((g) => !hidden.includes(g.key)), [groupsShown, hidden]);
 
   const d = useMemo(() => {
@@ -172,8 +192,10 @@ function Overview() {
   }, [shown, end]);
 
   const years = Array.from({ length: 5 }, (_, i) => String(now.getFullYear() - 3 + i));
-  const loading = !fromCache && (!scope.ready || !works.data || !active.data || (list.length > 0 && (!raws.data || (computing && !groups.length))));
-  const stale = fromCache || raws.isPlaceholderData || active.isPlaceholderData || computing;
+  // Esqueleto só enquanto não há nada para mostrar: nem o cálculo desta seleção, nem o guardado, nem o da seleção anterior
+  // (que fica na tela com "atualizando…"). Antes dependia de cada consulta e a tela ia esqueleto → painel vazio → esqueleto.
+  const loading = !fromCache && groupsKey !== cacheKey && !groups.length;
+  const stale = !loading && (groupsKey !== cacheKey || raws.isPlaceholderData || active.isPlaceholderData || computing);
   const when = !yms.length ? "Selecione ao menos um mês" : yms.length === 1 ? `${MONTHS[months[0]! - 1]}/${year}` : `${yms.length} meses de ${year}`;
   const maxBilled = Math.max(1, ...shown.map((g) => g.lines.reduce((a, l) => a + l.billed, 0)));
 

@@ -32,4 +32,12 @@ describe("casamento", () => {
   it("menor distância desempata ativos", () => expect(matchCollaborator("Reginaldo Escavasani",[...list,person("21","Reginaldo Escavasani")]).match?.id).toBe("21"));
   it("empate mostra candidatos", () => expect(matchCollaborator("Reginaldo Escavasani",[...list,person("21","Reginaldo Escavassani")]).reason).toContain("21"));
   it("exige demais palavras contidas", () => expect(matchCollaborator("Reginaldo Silva Escavassani",list).match).toBeNull());
+  // Empate entre quem tem o nome inteiro e quem só contém o nome (José Souza × José Pereira Souza)
+  const joses = [person("10","José Souza"),person("11","José Pereira Souza")];
+  it("nome inteiro do atestado vence quem só contém o nome", () => expect(matchCollaborator("Jose Souza",joses).match?.id).toBe("10"));
+  it("dois que só contêm o nome continuam ambíguos", () => expect(matchCollaborator("Jose Souza",[person("11","José Pereira Souza"),person("12","José Carlos Souza")]).reason).toContain("nome ambíguo"));
+  it("nome curto do arquivo sozinho não desempata", () => expect(matchCollaborator("José P. Souza",joses,null,"Jose Souza 16.11.pdf").reason).toContain("nome ambíguo"));
+  it("arquivo e atestado com o mesmo nome inteiro desempatam", () => expect(matchCollaborator("José Souza",joses,null,"Jose Souza 16.11.pdf").match?.id).toBe("10"));
+  it("ativo continua vencendo o inativo de nome inteiro", () => expect(matchCollaborator("Jose Souza",[person("10","José Souza","inactive"),person("11","José Pereira Souza")]).match?.id).toBe("11"));
+  it("nome social inteiro também desempata", () => expect(matchCollaborator("Jô Souza",[{ ...person("10","José Souza"), social_name: "Jô Souza" },person("13","Jô Pereira Souza")]).match?.id).toBe("10"));
 });

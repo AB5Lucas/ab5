@@ -1,3 +1,4 @@
+import { yieldToMain } from "./yield";
 import { supabase } from "@/integrations/supabase/client";
 import { bulkRpc } from "@/lib/bulk-rpc";
 import { withIntegrationTravel } from "@/lib/integration-travel";
@@ -455,7 +456,7 @@ export async function buildFinanceGroupsAsync(list: any[], rawByWork: Map<string
   let t0 = performance.now();
   for (const w of list) {
     if (performance.now() - t0 > 12) {
-      await new Promise((r) => setTimeout(r, 0));
+      await yieldToMain();
       if (isCancelled()) return null;
       t0 = performance.now();
     }

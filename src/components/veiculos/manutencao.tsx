@@ -1,4 +1,4 @@
-import { Fragment, lazy, Suspense, useMemo, useState } from "react";
+import { Fragment, lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { CountUp } from "@/components/count-up";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -16,7 +16,7 @@ import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, Table
 import { loadResultShared } from "@/lib/results-engine";
 import { fetchAll } from "@/lib/fetch-all";
 import { BUDGET_KM_RATE, dayKm, dayToll, normalizePlate, vehicleMonth, type VehicleMonth } from "@/lib/fleet-costs";
-import { budgetByClient, serviceTransportBudget, type BudgetPart } from "@/lib/fleet-budget";
+import { budgetByClient, transportBudgetAsync, type BudgetPart } from "@/lib/fleet-budget";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { financeBatches, financeList, loadFinanceActive, loadFinanceRaws } from "@/lib/finance-data";
 import { syncFleetCostsNow } from "@/lib/fleet-costs.functions";
@@ -36,6 +36,10 @@ const lastDay = (ym: string) => {
   const [y, m] = ym.split("-").map(Number) as [number, number];
   return `${ym}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, "0")}`;
 };
+
+const NO_PARTS = new Map<string, BudgetPart[]>();
+const NO_DATES: string[] = [];
+const NO_WORKS: any[] = [];
 
 type Vehicle = { id: string; plate: string; model: string | null; type: string | null; ownership: string; monthly_rent: number };
 type Row = VehicleMonth & { id: string; plate: string; label: string; ownership: string };
@@ -153,27 +157,33 @@ export function FleetMaintenancePage() {
   }, [schedules.data, expenses.data, byPlate, month]);
 
   const months = useMemo(() => Array.from({ length: 12 }, (_, i) => addMonths(first, i)), [first]);
-  /** Orçado de transporte da frota por mês: soma dos serviços (mensal inteiro; demais pelo andamento do mês). */
-  const budgetParts = useMemo(() => {
+  /**
+   * Orçado de transporte da frota por mês: soma dos serviços (mensal inteiro; demais pelo andamento do mês).
+   * Calculado em pedaços (lib/fleet-budget transportBudgetAsync): os 12 meses de uma vez travavam a tela por ~6 s (23/12).
+   * O mês escolhido sai primeiro (números do topo e tabela); os outros 11 só alimentam o gráfico dos 12 meses.
+   */
+  const [budgetParts, setBudgetParts] = useState<Map<string, BudgetPart[]>>(NO_PARTS);
+  useEffect(() => {
+    if (!raws.data) { setBudgetParts(NO_PARTS); return; }
+    const opts = { holidays: holidays.data ?? NO_DATES, allWorks: allWorks.data ?? NO_WORKS };
+    const byValue = (parts: BudgetPart[]) => [...parts].sort((a, b) => b.value - a.value);
+    let cancelled = false;
+    // Mês já calculado para estes mesmos dados sai na hora (guardado em serviceTransportBudget), ex.: ao trocar o mês.
     const out = new Map<string, BudgetPart[]>();
-    if (!raws.data) return out;
-    const opts = { holidays: holidays.data ?? [], allWorks: allWorks.data ?? [] };
-    for (const ym of months) {
-      const parts: BudgetPart[] = [];
-      for (const w of serviceList) {
-        const raw = raws.data.get(w.id);
-        const p = raw ? serviceTransportBudget(w, raw, ym, opts) : null;
-        if (p) parts.push(p);
-      }
-      out.set(ym, parts.sort((a, b) => b.value - a.value));
-    }
-    return out;
-  }, [raws.data, serviceList, months, holidays.data, allWorks.data]);
+    const order = [month, ...months.filter((ym) => ym !== month)];
+    void transportBudgetAsync(serviceList, raws.data, order, opts, () => cancelled, (ym, parts) => {
+      out.set(ym, byValue(parts));
+      if (!cancelled && ym === month) setBudgetParts(new Map(out));
+    }).then((all) => { if (!cancelled && all) setBudgetParts(new Map(out)); });
+    return () => { cancelled = true; };
+  }, [raws.data, serviceList, months, month, holidays.data, allWorks.data]);
   const fleetBudget = useMemo(
     () => new Map([...budgetParts].map(([ym, parts]) => [ym, Math.round(parts.reduce((s, p) => s + p.value, 0) * 100) / 100])),
     [budgetParts],
   );
   const [showBudget, setShowBudget] = useState(false);
+  /** Ainda falta algum dos 12 meses (lendo os dados ou calculando). */
+  const budgetBusy = allWorks.isLoading || active.isLoading || shared.isLoading || (serviceList.length > 0 && (raws.isPending || months.some((ym) => !budgetParts.has(ym))));
 
   /** O orçado da frota no mês é dividido entre os veículos pelo km rodado de cada um. */
   const rowFor = (v: Vehicle, ym: string): Row => {
@@ -193,12 +203,14 @@ export function FleetMaintenancePage() {
   const diff = total.budget - total.real;
   const trend = months.map((ym) => {
     const t = sumRows(shownVehicles.map((v) => rowFor(v, ym)));
-    return { label: monthLabel(ym), Orçado: Math.round(vehicleFilter === "all" ? fleetBudget.get(ym) ?? 0 : t.budget), Real: Math.round(t.real), "Km × 1,35": Math.round(t.kmCost) };
+    // Mês cujo orçado ainda está sendo calculado fica sem ponto na linha (em vez de aparecer como zero).
+    const budget = !fleetBudget.has(ym) && budgetBusy ? null : Math.round(vehicleFilter === "all" ? fleetBudget.get(ym) ?? 0 : t.budget);
+    return { label: monthLabel(ym), Orçado: budget, Real: Math.round(t.real), "Km × 1,35": Math.round(t.kmCost) };
   });
   const unmatched = [...table.unmatched].map(([plate, u]) => ({ plate, ...u })).sort((a, b) => b.fuel + b.maintenance - (a.fuel + a.maintenance));
   const unmatchedTotal = unmatched.reduce((s, u) => s + u.fuel + u.maintenance, 0);
   const loading = vehicles.isLoading || schedules.isLoading || expenses.isLoading;
-  const budgetLoading = allWorks.isLoading || active.isLoading || shared.isLoading || (serviceList.length > 0 && raws.isPending);
+  const budgetLoading = allWorks.isLoading || active.isLoading || shared.isLoading || (serviceList.length > 0 && (raws.isPending || !budgetParts.has(month)));
 
   return (
     <div className="space-y-4">

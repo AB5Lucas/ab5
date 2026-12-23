@@ -87,7 +87,12 @@ export function matchCollaborator(name: string, list: CollabLite[], reg?: string
   for (const candidate of [fileName ? filePersonName(fileName) : "", name].filter(Boolean)) {
     const hits = list.map(c => ({ c, score: Math.min(nameScore(candidate, c.full_name), c.social_name ? nameScore(candidate, c.social_name) : Infinity) })).filter(h => Number.isFinite(h.score));
     const active = hits.filter(h => h.c.status === "active"); const pool = active.length ? active : hits;
-    const best = Math.min(...pool.map(h => h.score)); const winners = pool.filter(h => h.score === best);
+    const best = Math.min(...pool.map(h => h.score)); const tied = pool.filter(h => h.score === best);
+    // Empate: se o nome lido no atestado é o nome inteiro de um só deles, esse vence quem apenas contém o nome
+    // (José Souza × José Pereira Souza). O nome curto do arquivo sozinho (primeiro + último, digitado pelo RH) não desempata.
+    const key = normName(candidate);
+    const whole = key === normName(name) ? tied.filter(h => normName(h.c.full_name) === key || normName(h.c.social_name) === key) : [];
+    const winners = whole.length === 1 ? whole : tied;
     if (winners.length === 1 && winners[0]) return { match: winners[0].c };
     if (winners.length > 1) return { match: null, reason: `nome ambíguo: ${winners.map(h => `${h.c.full_name} (${h.c.registration_number ?? "sem matrícula"})`).join(", ")}` };
   }

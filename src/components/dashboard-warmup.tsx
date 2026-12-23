@@ -4,6 +4,8 @@
  * (mesmas chaves do React Query), então ao clicar no módulo o código e os dados já estão em memória e o dashboard
  * aparece na hora (as consultas velhas se atualizam por trás). Só monta o que passa no mesmo filtro de acesso da
  * página (senão a página redirecionaria) e nunca o dashboard que já está aberto.
+ * 23/12: também espera o dashboard aberto terminar de abrir e animar e as leituras em andamento acabarem; trocar de
+ * página ou qualquer interação desmonta na hora (antes só na conferência seguinte, até 0,5 s depois).
  * Leveza (02/12; 4 s desde 21/12): só monta com a pessoa parada (4 s sem mexer o mouse/teclado/rolar); qualquer interação desmonta na
  * hora e espera de novo; a montagem é em transição (o React interrompe para atender um clique). Antes os dashboards
  * eram calculados por trás enquanto a pessoa trocava de página, e a tela travava.
@@ -14,6 +16,7 @@ import { useRouter, useRouterState } from "@tanstack/react-router";
 import { useAccess } from "@/hooks/use-access";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { MENU_GROUPS } from "@/lib/menu";
+import { HiddenDashProvider, dashboardOpening } from "@/components/overview/motion-gate";
 
 const IDLE_MS = 4000, START_MS = 2500, REPEAT_MS = 25 * 60_000, MIN_MS = 3000, MAX_MS = 45_000;
 
@@ -27,6 +30,11 @@ export function DashboardWarmup() {
   const running = useRef(false);
   const pathRef = useRef(pathname);
   pathRef.current = pathname;
+  // Interrompe o que estiver montado escondido (definido no efeito abaixo).
+  const interrupt = useRef<() => void>(() => {});
+  // Trocar de página desmonta na hora: as consultas do dashboard escondido não podem segurar as animações do que abriu
+  // (motion-gate) nem disputar o navegador com a página nova.
+  useEffect(() => { interrupt.current(); }, [pathname]);
 
   useEffect(() => {
     if (loading || roleLoading) return;
@@ -58,11 +66,16 @@ export function DashboardWarmup() {
     }, START_MS);
     let cancelled = false;
     let lastInput = Date.now();
-    const onInput = () => { lastInput = Date.now(); };
+    let mounted = false;
+    // Qualquer interação desmonta na hora (antes só na conferência seguinte, até 0,5 s depois, já com o clique atendido).
+    const onInput = () => { lastInput = Date.now(); if (mounted) { mounted = false; setCurrent(null); } };
+    interrupt.current = onInput;
     const evs = ["pointerdown", "pointermove", "keydown", "wheel", "touchstart", "scroll"] as const;
     for (const ev of evs) window.addEventListener(ev, onInput, { passive: true, capture: true });
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-    const idle = () => Date.now() - lastInput >= IDLE_MS && document.visibilityState === "visible";
+    // Parada = pessoa sem mexer há 4 s, aba visível, nenhum dashboard abrindo na tela e nenhuma leitura em andamento
+    // (a página aberta ainda carregando, ou o resto de um aquecimento interrompido).
+    const idle = () => Date.now() - lastInput >= IDLE_MS && document.visibilityState === "visible" && !dashboardOpening() && qc.isFetching() === 0;
     const waitIdle = async () => { while (!cancelled && !idle()) await wait(1000); };
     const run = async () => {
       if (running.current || document.visibilityState !== "visible") return;
@@ -81,6 +94,7 @@ export function DashboardWarmup() {
           const C = route.options.component as ComponentType | undefined;
           if (!C || cancelled) continue;
           if (!idle()) { await waitIdle(); if (cancelled) break; }
+          mounted = true;
           startTransition(() => setCurrent({ path, C }));
           // Espera as consultas assentarem (mínimo 3 s, máximo 45 s) e desmonta; os dados ficam no cache.
           const t0 = Date.now();
@@ -92,6 +106,7 @@ export function DashboardWarmup() {
             quiet = qc.isFetching() === 0 ? quiet + 1 : 0;
             if (Date.now() - t0 >= MIN_MS && quiet >= 4) break;
           }
+          mounted = false;
           setCurrent(null);
           await wait(300);
           // Interrompido pela pessoa: tenta o mesmo dashboard de novo quando ela parar (os dados já baixados ficam).
@@ -101,7 +116,7 @@ export function DashboardWarmup() {
     };
     const first = setTimeout(() => void run(), START_MS);
     const again = setInterval(() => void run(), REPEAT_MS);
-    return () => { cancelled = true; clearTimeout(idle3d); clearTimeout(chunks); clearTimeout(first); clearInterval(again); setCurrent(null); for (const ev of evs) window.removeEventListener(ev, onInput, { capture: true }); };
+    return () => { cancelled = true; mounted = false; interrupt.current = () => {}; clearTimeout(idle3d); clearTimeout(chunks); clearTimeout(first); clearInterval(again); setCurrent(null); for (const ev of evs) window.removeEventListener(ev, onInput, { capture: true }); };
   }, [loading, roleLoading, role]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!current) return null;
@@ -109,7 +124,7 @@ export function DashboardWarmup() {
   return (
     <div aria-hidden="true" inert
       style={{ position: "fixed", left: -20000, top: 0, width: 1600, height: 900, overflow: "hidden", visibility: "hidden", pointerEvents: "none", contain: "strict" }}>
-      <Suspense fallback={null}><C /></Suspense>
+      <HiddenDashProvider value><Suspense fallback={null}><C /></Suspense></HiddenDashProvider>
     </div>
   );
 }

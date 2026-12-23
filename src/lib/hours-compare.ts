@@ -96,27 +96,17 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
   const p0 = periodOf(month); // fim exclusivo (dia 26) → período 26–25 inclusivo
   const endIncl = new Date(p0.end + "T12:00:00"); endIncl.setDate(endIncl.getDate() - 1);
   const period = { start: p0.start, end: endIncl.toISOString().slice(0, 10) };
-  const { data: mirrorsRaw, error: mErr } = await supabase.from("timesheet_mirrors")
+  // Tudo o que dá para ler de uma vez sai junto (23/12): antes era em fila (espelhos → dias dos espelhos, de 100 em 100 →
+  // as nove leituras), e o quadro "Apontado × espelho" segurava a abertura da Remuneração por mais de 1 s.
+  const mirrorsP = supabase.from("timesheet_mirrors")
     .select("id, collaborator_id, registration_number, name, kind, period_start, period_end, normal_min, he60_min, he100_min, abonadas_min, days_worked")
-    .eq("cycle_month", month);
-  if (mErr) throw mErr;
-  const mirrors = mirrorsRaw ?? [];
-  let from = period.start, to = period.end;
-  for (const m of mirrors) {
-    if (m.period_start && m.period_start < from) from = m.period_start;
-    if (m.period_end && m.period_end > to) to = m.period_end;
-  }
-  const mirrorIds = mirrors.map((m) => m.id);
-  const dayRows: any[] = [];
-  for (let i = 0; i < mirrorIds.length; i += 100) {
-    const part = mirrorIds.slice(i, i + 100);
-    dayRows.push(...(await fetchAll<any>((a, b) => supabase.from("timesheet_mirror_days").select("id, mirror_id, work_date, day_kind, justification, mark, normal_min, extra_min, holiday_min").in("mirror_id", part).order("id").range(a, b))));
-  }
-  const daysByMirror = new Map<string, any[]>();
-  for (const d of dayRows) daysByMirror.set(d.mirror_id, [...(daysByMirror.get(d.mirror_id) ?? []), d]);
-
-  const [people, allocs, rdoRows, daysOff, vacations, leaves, hol, boxes, works] = await Promise.all([
-    fetchAll<any>((a, b) => supabase.from("collaborators").select("id, full_name, registration_number, contract_type, positions(name)").order("id").range(a, b)),
+    .eq("cycle_month", month).then((r) => r);
+  // Não dependem do período.
+  const peopleP = fetchAll<any>((a, b) => supabase.from("collaborators").select("id, full_name, registration_number, contract_type, positions(name)").order("id").range(a, b));
+  const worksP = fetchAll<any>((a, b) => supabase.from("works").select("id, name").order("id").range(a, b));
+  // Dependem do período, que pode crescer se algum espelho cobrir dias fora do ciclo: começam já com o ciclo 26–25
+  // (o caso normal) e só são refeitas se o período dos espelhos for maior.
+  const ranged = (from: string, to: string) => Promise.all([
     fetchAll<any>((a, b) => supabase.from("daily_allocations").select("id, work_id, collaborator_id, daily_schedules!inner(schedule_date)")
       .gte("daily_schedules.schedule_date", from).lte("daily_schedules.schedule_date", to).order("id").range(a, b)),
     fetchAll<any>((a, b) => supabase.from("rdo_workforce").select("id, work_id, collaborator_id, report_date, present, worked_hours, split_from_id")
@@ -127,8 +117,30 @@ export async function loadHoursCompare(month: string): Promise<{ rows: CompareRo
     supabase.from("holidays").select("date, city").gte("date", from).lte("date", to),
     fetchAll<any>((a, b) => supabase.from("daily_status_entries").select("id, collaborator_id, daily_schedules!inner(schedule_date)")
       .gte("daily_schedules.schedule_date", from).lte("daily_schedules.schedule_date", to).order("id").range(a, b)),
-    fetchAll<any>((a, b) => supabase.from("works").select("id, name").order("id").range(a, b)),
   ]);
+  const cycleP = ranged(period.start, period.end);
+  // Se a leitura dos espelhos falhar, as outras (já em andamento) não podem virar erro solto.
+  for (const x of [peopleP, worksP, cycleP]) x.catch(() => {});
+  const { data: mirrorsRaw, error: mErr } = await mirrorsP;
+  if (mErr) throw mErr;
+  const mirrors = mirrorsRaw ?? [];
+  let from = period.start, to = period.end;
+  for (const m of mirrors) {
+    if (m.period_start && m.period_start < from) from = m.period_start;
+    if (m.period_end && m.period_end > to) to = m.period_end;
+  }
+  const mirrorIds = mirrors.map((m) => m.id);
+  const idParts: string[][] = [];
+  for (let i = 0; i < mirrorIds.length; i += 100) idParts.push(mirrorIds.slice(i, i + 100));
+  const [dayParts, people, works, [allocs, rdoRows, daysOff, vacations, leaves, hol, boxes]] = await Promise.all([
+    Promise.all(idParts.map((part) => fetchAll<any>((a, b) => supabase.from("timesheet_mirror_days").select("id, mirror_id, work_date, day_kind, justification, mark, normal_min, extra_min, holiday_min").in("mirror_id", part).order("id").range(a, b)))),
+    peopleP, worksP,
+    from === period.start && to === period.end ? cycleP : ranged(from, to),
+  ]);
+  const dayRows: any[] = dayParts.flat();
+  const daysByMirror = new Map<string, any[]>();
+  for (const d of dayRows) daysByMirror.set(d.mirror_id, [...(daysByMirror.get(d.mirror_id) ?? []), d]);
+
   const workNames: Record<string, string> = Object.fromEntries(works.map((w) => [w.id, w.name ?? ""]));
   const inBox = new Set<string>(boxes.filter((b) => b.daily_schedules?.schedule_date).map((b) => `${b.collaborator_id}|${b.daily_schedules.schedule_date}`));
   const holidays = new Set(((hol.data ?? []) as any[]).filter((h) => !h.city).map((h) => h.date as string));
