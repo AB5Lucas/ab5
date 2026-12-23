@@ -14,6 +14,7 @@ import { brl, effectiveMin, fmtQty, isBelowMin, ITEM_KINDS, KIND_LABEL, matches,
 import { AlmField } from "./fields";
 import { useWarehouses } from "./use-alm";
 import { useLocations, useServeWarehouses, useStock, useStockAction } from "./use-stock";
+import { ValidaStatus } from "./valida-status";
 import { ClientWorkPick, CollaboratorPick, ItemPick, WarehousePick } from "./stock-shared";
 import { num } from "@/lib/almoxarifado-stock";
 
@@ -146,6 +147,7 @@ export function BalancesTab() {
         <Button disabled={!canMove} onClick={() => setMove({ mode: "entrada" })}><ArrowDownToLine className="h-4 w-4" />Entrada</Button>
       </div>
     </div>
+    <ValidaStatus canSync={canMove} />
     <p className="text-sm text-muted-foreground">{rows.length} saldo(s) · valor <b className="text-foreground">{brl(total)}</b> pelo custo médio</p>
     <div className="panel overflow-x-auto"><Table className="text-xs"><TableHeader><TableRow>{["Almoxarifado", "Código", "Item", "Tipo", "Saldo", "Mínimo", "Custo médio", "Valor", "Posição", ""].map((c) => <TableHead key={c} className="whitespace-nowrap">{c}</TableHead>)}</TableRow></TableHeader>
       <TableBody>{rows.length ? rows.map((s) => { const it = itemMap.get(s.item_id)!; const low = isBelowMin(s, it); const can = serve.data?.has(s.warehouse_id);

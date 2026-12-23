@@ -977,6 +977,7 @@ export type Database = {
           substitute_id: string | null
           titular_id: string
           updated_at: string
+          valida_cc: string | null
         }
         ComputedFields: never
         Insert: {
@@ -990,6 +991,7 @@ export type Database = {
           substitute_id?: string | null
           titular_id: string
           updated_at?: string
+          valida_cc?: string | null
         }
         Update: {
           active?: boolean
@@ -1002,6 +1004,7 @@ export type Database = {
           substitute_id?: string | null
           titular_id?: string
           updated_at?: string
+          valida_cc?: string | null
         }
         Relationships: [
           {

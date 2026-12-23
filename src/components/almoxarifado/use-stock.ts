@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
 import type { Loc, StockRow } from "@/lib/almoxarifado-stock";
+import type { ValidaResult } from "@/lib/valida-epi";
 import { almRpc } from "./use-alm";
 
 // Tabelas da migração 0238 ainda fora dos tipos gerados.
@@ -26,6 +27,18 @@ export function useServeWarehouses() {
 export function useStock() {
   return useQuery({ queryKey: ["alm-stock"],
     queryFn: async () => await fetchAll<StockRow>((a, b) => sb.from("alm_stock").select("warehouse_id, item_id, qty, min_qty, location_id").order("warehouse_id").order("item_id").range(a, b)) });
+}
+
+export type ValidaRun = { at: string; ok: boolean; message: string | null; details: Partial<ValidaResult> };
+/** Leituras do Valida EPI (0369): a última e a última que deu certo. */
+export function useValidaRuns() {
+  return useQuery({ queryKey: ["alm-valida-runs"], staleTime: 60_000,
+    queryFn: async () => {
+      const q = () => sb.from("alm_valida_runs").select("at, ok, message, details").order("at", { ascending: false }).limit(1);
+      const [last, good] = await Promise.all([q(), q().eq("ok", true)]);
+      if (last.error) throw last.error;
+      return { last: (last.data?.[0] ?? null) as ValidaRun | null, good: (good.data?.[0] ?? null) as ValidaRun | null };
+    } });
 }
 
 export function useLocations() {
