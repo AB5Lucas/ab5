@@ -33,7 +33,7 @@ import { DayMoneyTiles } from "@/components/overview/remuneracao-charts";
 import { FitScreen } from "@/components/overview/fit-screen";
 import { CashFlowBody, ResultBody, StatusBody } from "@/components/overview/finance-top-cards";
 import { ExpensesBody, LaborBody, OrdersBody, useObraExpenses, useObraRdos } from "@/components/resultado/obra-cards";
-import { TeamCalendarBody } from "@/components/resultado/team-calendar";
+import { TeamCalendarBody, TeamMonthPager, useTeamCalendar, type TeamDay } from "@/components/resultado/team-calendar";
 import { MonthWheel } from "@/components/month-wheel";
 import { Pie3D } from "@/components/overview/pie-3d";
 import { MARGIN_GOAL } from "@/lib/director-overview";
@@ -1235,11 +1235,10 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
 
           {/* Equipe por dia em calendário (embaixo dos Custos orçados × realizado, ao lado dos RDOs). As horas normais ×
               extras do período ficam na barra do Custo de MO por colaborador. */}
-          <ResCard title="Equipe por dia" hint={`Quantas pessoas trabalharam no serviço em cada dia do período (RDO; escalado sem RDO conta 8 h). Quanto mais escuro o dia, mais gente. A barra vermelha mostra a parte das horas do dia que foi extra (o que passa da jornada do dia e todo sábado, domingo e feriado). Passe o mouse num dia para ver os números.${aggMode ? "" : " Clique para ver por pessoa."}`}
-            onClick={aggMode ? undefined : () => setDetail("mo")} className={tall} bodyClassName="flex min-h-0 flex-col">
-            {loading ? <Skel className="h-24 w-full" /> : <TeamCalendarBody days={hourDays} from={spanFrom} to={spanTo}
-              emptyNote={(vCalc?.laborRows?.length ?? 0) > 0 ? "A mão de obra do quadro ao lado vem de rateio (apoio ou integração), sem dia de escala aqui." : undefined} />}
-          </ResCard>
+          <TeamCard hint={`Quantas pessoas trabalharam no serviço em cada dia do período (RDO; escalado sem RDO conta 8 h). Quanto mais escuro o dia, mais gente. A barra vermelha mostra a parte das horas do dia que foi extra (o que passa da jornada do dia e todo sábado, domingo e feriado). Passe o mouse num dia para ver os números. Com mais de um mês no período, as setas ao lado do título passam pelos meses.${aggMode ? "" : " Clique para ver por pessoa."}`}
+            onClick={aggMode ? undefined : () => setDetail("mo")} className={tall} loading={loading}
+            days={hourDays} from={spanFrom} to={spanTo} resetKey={obraIds.join(",")}
+            emptyNote={(vCalc?.laborRows?.length ?? 0) > 0 ? "A mão de obra do quadro ao lado vem de rateio (apoio ou integração), sem dia de escala aqui." : undefined} />
 
           {/* RDOs em pizza: finalizados, rascunho e dias com equipe sem RDO → Relatório Diário */}
           <ResCard title="RDOs preenchidos" hint="RDOs do período: finalizados, em rascunho e dias com equipe escalada sem nenhum RDO (até hoje). Clique numa fatia para ver a lista; a seta abre o Relatório Diário."
@@ -1793,6 +1792,23 @@ function barItemsOf(src: { key: string; label: string; budget: number; real: num
   }
   mat.used = mat.budget ? (mat.real / mat.budget) * 100 : mat.real ? 100 : 0;
   return out.filter((i) => i.budget || i.real);
+}
+
+/**
+ * Quadro "Equipe por dia". O mês em exibição mora aqui, e não na página, para a troca de mês redesenhar só este quadro;
+ * com mais de um mês no período as setas ficam ao lado do título.
+ */
+function TeamCard({ days, from, to, resetKey, emptyNote, loading, hint, onClick, className }: {
+  days: Map<string, TeamDay>; from: string | undefined; to: string | undefined; resetKey: string; emptyNote: string | undefined;
+  loading: boolean; hint: string; onClick: (() => void) | undefined; className: string;
+}) {
+  const cal = useTeamCalendar(days, from, to, resetKey);
+  return (
+    <ResCard title="Equipe por dia" hint={hint} onClick={onClick} className={className} bodyClassName="flex min-h-0 flex-col"
+      extra={loading ? undefined : <TeamMonthPager cal={cal} />}>
+      {loading ? <Skel className="h-24 w-full" /> : <TeamCalendarBody cal={cal} emptyNote={emptyNote} />}
+    </ResCard>
+  );
 }
 
 function ResCard({ title, hint, dark, onClick, className, bodyClassName, extra, children, arrowOnly }: {
