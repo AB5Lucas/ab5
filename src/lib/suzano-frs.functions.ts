@@ -9,7 +9,7 @@ async function assertOrders(context: Ctx) {
 const admin = async () => (await import("@/integrations/supabase/client.server")).supabaseAdmin as unknown as { from: (t: string) => any; storage: any };
 const ID = (v: unknown) => { const s = String(v ?? "").trim(); if (!/^\d{10,20}$/.test(s)) throw new Error("Apontamento inválido"); return s; };
 
-/** Pedidos › FRs Suzano › "Conferir agora": mesma leitura das 9h/12h/15h/18h, na hora. */
+/** Pedidos › FRs Suzano › "Conferir agora": mesma leitura das 8h, na hora. */
 export const syncSuzanoFrsNow = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth]).handler(async ({ context }) => {
   await assertOrders(context as unknown as Ctx);
   const { executeSuzanoFrsSync } = await import("./suzano-frs.server");

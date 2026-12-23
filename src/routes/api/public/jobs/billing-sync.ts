@@ -40,7 +40,7 @@ export const Route = createFileRoute("/api/public/jobs/billing-sync")({
       return Response.json({ status: "accepted" }, { status: 202 });
     }
     if (body.kind === "suzano-frs") {
-      // FRs da Suzano (0382): Portal EVA → PDF da FR → fila do e-mail de faturamento; 9h/12h/15h/18h e 8h do dia 1.
+      // FRs da Suzano (0382): Portal EVA → PDF da FR → fila do e-mail de faturamento; uma vez por dia, 8h (0383).
       const { executeSuzanoFrsSync } = await import("@/lib/suzano-frs.server");
       const { deferBilling } = await import("@/lib/billing-background.server");
       const bg = executeSuzanoFrsSync("daily").catch(e => console.error("Suzano FRS sync failed", e));

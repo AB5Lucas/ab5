@@ -50,7 +50,7 @@ export function SuzanoFrs() {
       <Button size="sm" variant="ghost" disabled={sync.isPending} onClick={() => sync.mutate()}><RefreshCw className={sync.isPending ? "h-4 w-4 animate-spin" : "h-4 w-4"} />{sync.isPending ? "Conferindo…" : "Conferir agora"}</Button>
       <Button size="sm" variant="ghost" onClick={() => setCfgOpen(true)}><Settings2 className="h-4 w-4" />Destinatários e avisos</Button>
     </div>
-    <p className="text-xs text-muted-foreground">Conferência automática às 9h, 12h, 15h e 18h. FR aprovada até o dia {cfg.data?.last_send_day ?? 20}: o e-mail "Faturamento SUZANO FR" sai na mesma conferência; depois disso fica pronto e sai às 8h do dia 1. O valor e o prazo vêm do PDF da FR.</p>
+    <p className="text-xs text-muted-foreground">Conferência automática todo dia às 8h. FR aprovada até o dia {cfg.data?.last_send_day ?? 20}: o e-mail "Faturamento SUZANO FR" sai na conferência seguinte; depois disso fica pronto e sai na conferência do dia 1. O valor e o prazo vêm do PDF da FR.</p>
     <Table>
       <TableHeader><TableRow><TableHead>Apontamento</TableHead><TableHead>Pedido / item</TableHead><TableHead>Serviço</TableHead><TableHead>Portal</TableHead><TableHead>FR</TableHead><TableHead className="text-right">Valor</TableHead><TableHead>Prazo</TableHead><TableHead>E-mail</TableHead><TableHead /></TableRow></TableHeader>
       <TableBody>
