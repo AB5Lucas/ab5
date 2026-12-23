@@ -59,11 +59,14 @@ export function DashboardWarmup() {
       const load = () => { void import("@/components/almoxarifado/cd-model-3d").catch(() => {}); };
       idle3d = window.setTimeout(() => { if (w.requestIdleCallback) w.requestIdleCallback(load, { timeout: 5000 }); else load(); }, START_MS + 4000);
     }
-    if (!list.length) return () => clearTimeout(idle3d);
+    // Só o código, sem montar escondido: o Financeiro faz conta pesada, a maquete do Almoxarifado usa WebGL (que não
+    // roda escondido) e Compras fica como estava. Sem isto, o 1º clique neles esperava o download com a tela anterior parada.
+    const codeOnly = ["/financeiro", "/compras", "/almoxarifado"].filter((p) => anyOf(p));
     // Código de todos os dashboards baixado logo no início (só o download, sem montar): o clique não espera o arquivo.
     const chunks = window.setTimeout(() => {
-      for (const path of list) { const route = (router.routesByPath as Record<string, any>)[path]; if (route) void router.loadRouteChunk(route)?.catch(() => {}); }
+      for (const path of [...list, ...codeOnly]) { const route = (router.routesByPath as Record<string, any>)[path]; if (route) void router.loadRouteChunk(route)?.catch(() => {}); }
     }, START_MS);
+    if (!list.length) return () => { clearTimeout(idle3d); clearTimeout(chunks); };
     let cancelled = false;
     let lastInput = Date.now();
     let mounted = false;

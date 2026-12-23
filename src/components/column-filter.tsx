@@ -23,6 +23,7 @@ export type ColumnDef<T> = {
 export type ColumnFilters = Record<string, Set<string> | undefined>;
 export type ColumnSort = { key: string; dir: "asc" | "desc" } | null;
 export const EMPTY_VALUE = "(vazias)";
+const NO_VALUES: string[] = [];
 
 const cellValues = <T,>(c: ColumnDef<T>, row: T) => {
   const v = c.values(row).map((x) => (x ?? "").trim()).filter(Boolean);
@@ -55,18 +56,22 @@ export function FilterHead<T>({ column, rows, filters, setFilters, sort, setSort
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [draft, setDraft] = useState<Set<string>>(new Set());
-  const all = useMemo(() => {
+  // Valores distintos da coluna, em ordem. Só com o filtro aberto: fechado ninguém usa a lista, e montá-la em todas as
+  // colunas a cada redesenho da tabela (linhas × colunas, com ordenação) pesava em cada tecla e clique da página.
+  const compute = () => {
     const s = new Set<string>();
     for (const r of rows) for (const v of cellValues(column, r)) s.add(v);
     // Datas dd/mm/aaaa em ordem de calendário (não pelo dia).
     const key = (v: string) => v.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, "$3-$2-$1");
     return [...s].sort((a, b) => (a === EMPTY_VALUE ? 1 : b === EMPTY_VALUE ? -1 : key(a).localeCompare(key(b), "pt-BR", { numeric: true })));
-  }, [rows, column]);
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const all = useMemo(() => (open ? compute() : NO_VALUES), [open, rows, column]);
   const current = filters[column.key];
   const list = all.filter((v) => v.toLowerCase().includes(q.trim().toLowerCase()));
   const allChecked = list.length > 0 && list.every((v) => draft.has(v));
   const sorted = sort?.key === column.key ? sort.dir : null;
-  const onOpen = (o: boolean) => { setOpen(o); if (o) { setQ(""); setDraft(new Set(current ?? all)); } };
+  const onOpen = (o: boolean) => { setOpen(o); if (o) { setQ(""); setDraft(new Set(current ?? compute())); } };
   const apply = () => {
     const next = { ...filters };
     if (draft.size === 0 || all.every((v) => draft.has(v))) delete next[column.key];

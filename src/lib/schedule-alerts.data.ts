@@ -22,7 +22,9 @@ export const readClientsCadastro = (qc?: QueryClient) => readCadastro(qc, "clien
 export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
   const prev = addDaysIso(date, -1);
   const today = todayISO();
-  const [schedules, holidays, works, clients, people, vehicles, appts, future] = await Promise.all([
+  // 3 levas de leitura (eram 6 em série): tudo que só depende da data vai na 1ª; o que depende do dia da programação,
+  // na 2ª; o que depende de quem está escalado, na 3ª. As leituras e o resultado são os mesmos.
+  const [schedules, holidays, works, clients, people, vehicles, appts, future, catalog, decisions, clientHol] = await Promise.all([
     safe(fetchAll<any>((a, b) => supabase.from("daily_schedules").select("id, schedule_date").gte("schedule_date", addDaysIso(date, -14)).lte("schedule_date", date).order("id").range(a, b))),
     safe(fetchAll<any>((a, b) => supabase.from("holidays").select("date").gte("date", addDaysIso(today, -1)).lte("date", addDaysIso(date, 40)).order("id").range(a, b))),
     safe(readWorksCadastro(qc)),
@@ -31,6 +33,9 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
     safe(fetchAll<any>((a, b) => supabase.from("vehicle_schedules").select("driver_id, extra_driver_ids, client_id, extra_client_ids, is_maintenance, is_external, is_suzano_local, trips, vehicles(plate, model, passenger_capacity)").eq("schedule_date", date).order("id").range(a, b))),
     safe(fetchAll<any>((a, b) => supabase.from("appointments").select("collaborator_id, type, status, client_booked, training_id, client_id, needs_transport, trainings(name), clients(name)").eq("scheduled_date", date).neq("status", "cancelado").order("id").range(a, b))),
     safe(fetchAll<any>((a, b) => supabase.from("appointments").select("collaborator_id, type, training_id, client_id").eq("status", "agendado").gte("scheduled_date", today).order("id").range(a, b))),
+    safe(readCadastro(qc, "city_holiday_catalog", () => fetchAll<any>((a, b) => supabase.from("city_holiday_catalog").select("*").order("id").range(a, b)))) as Promise<CityHoliday[]>,
+    safe(fetchAll<any>((a, b) => supabase.from("holiday_alert_decisions").select("client_id").eq("date", date).order("client_id").range(a, b))),
+    safe(fetchAll<any>((a, b) => supabase.from("client_holidays").select("client_id").eq("date", date).order("client_id").range(a, b))),
   ]);
   const sched = schedules.find((s) => s.schedule_date === date);
   const prevSched = schedules.find((s) => s.schedule_date === prev);
@@ -45,11 +50,6 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
     safe(fetchAll<any>((a, b) => supabase.from("medical_leaves").select("collaborator_id").lte("start_date", date).gte("end_date", date).order("id").range(a, b))),
     sched ? safe(fetchAll<any>((a, b) => supabase.from("schedule_work_vt").select("work_id, pays_vt").eq("schedule_id", sched.id).order("id").range(a, b))) : [],
     safe(fetchAll<any>((a, b) => supabase.from("transport_passengers").select("client_id, collaborator_id").eq("schedule_date", date).order("id").range(a, b))),
-  ]);
-  const [catalog, decisions, clientHol] = await Promise.all([
-    safe(readCadastro(qc, "city_holiday_catalog", () => fetchAll<any>((a, b) => supabase.from("city_holiday_catalog").select("*").order("id").range(a, b)))) as Promise<CityHoliday[]>,
-    safe(fetchAll<any>((a, b) => supabase.from("holiday_alert_decisions").select("client_id").eq("date", date).order("client_id").range(a, b))),
-    safe(fetchAll<any>((a, b) => supabase.from("client_holidays").select("client_id").eq("date", date).order("client_id").range(a, b))),
   ]);
   const decided = new Set([...decisions.map((x: any) => x.client_id), ...clientHol.map((x: any) => x.client_id)]);
   const municipal = clients.filter((c) => !decided.has(c.id)).flatMap((c) =>
@@ -70,13 +70,23 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
   const chunk = <T,>(l: T[], n = 150) => Array.from({ length: Math.ceil(l.length / n) }, (_, i) => l.slice(i * n, i * n + n));
   const byStaff = async (table: string, cols: string) => (await Promise.all(chunk(staffIds).map((ids) =>
     safe(fetchAll<any>((a, b) => supabase.from(table as any).select(cols).in("collaborator_id", ids).order("id").range(a, b)))))).flat();
-  const [asos, ints, trns] = staffIds.length
-    ? await Promise.all([byStaff("asos", "collaborator_id, expires_at"), byStaff("client_integrations", "collaborator_id, client_id, expires_at, documentation"), byStaff("collaborator_trainings", "collaborator_id, training_id, expires_at, trainings(name)")])
-    : [[], [], []];
-
-  // Conferência: clientes ainda não OK (conference_checks.approved = false) no documento mais recente de cada pessoa.
-  const confRows = staffIds.length ? (await Promise.all(chunk(staffIds).map((ids) =>
-    safe(fetchAll<any>((a, b) => supabase.from("conference_items").select("collaborator_id, type, training_id, created_at, conference_checks(approved, clients(name))").in("collaborator_id", ids).in("type", ["aso", "treinamento"]).order("id").range(a, b)))))).flat() : [];
+  // Três Corações: só precisa de carro se alguém escalado tem prêmio viagem ativo (transportNeedsTravel).
+  const travelAllocs = allocs.filter((a: any) => transportNeedsTravel(clientBy.get(workBy.get(a.work_id)?.client_id)?.name));
+  const [staffDocs, confRows, traveling] = await Promise.all([
+    staffIds.length
+      ? Promise.all([byStaff("asos", "collaborator_id, expires_at"), byStaff("client_integrations", "collaborator_id, client_id, expires_at, documentation"), byStaff("collaborator_trainings", "collaborator_id, training_id, expires_at, trainings(name)")])
+      : ([[], [], []] as any[][]),
+    // Conferência: clientes ainda não OK (conference_checks.approved = false) no documento mais recente de cada pessoa.
+    staffIds.length ? Promise.all(chunk(staffIds).map((ids) =>
+      safe(fetchAll<any>((a, b) => supabase.from("conference_items").select("collaborator_id, type, training_id, created_at, conference_checks(approved, clients(name))").in("collaborator_id", ids).in("type", ["aso", "treinamento"]).order("id").range(a, b))))).then((l) => l.flat()) : ([] as any[]),
+    travelAllocs.length
+      ? travelActiveIds(date, sched?.id ?? null, travelAllocs, travelAllocs.map((a: any) => {
+          const c = clientBy.get(workBy.get(a.work_id)?.client_id);
+          return { id: a.work_id, client_name: c?.name, client_city: c?.city, client_distance_km: c?.distance_km };
+        })).catch(() => new Set<string>())
+      : new Set<string>(),
+  ]);
+  const [asos, ints, trns] = staffDocs as [any[], any[], any[]];
   const latestConf = new Map<string, any>();
   for (const c of confRows) {
     const k = c.type === "aso" ? `aso|${c.collaborator_id}` : `trn|${c.collaborator_id}|${c.training_id}`;
@@ -99,14 +109,6 @@ export async function fetchScheduleAlerts(date: string, qc?: QueryClient) {
   }
   // Suzano Local (sem cliente na Transporte) atende a Suzano, como nas Necessidades de transporte.
   const suzanoId = (clients.find((c) => /^suzano$/i.test(String(c.name ?? "").trim())) ?? clients.find((c) => /suzano/i.test(String(c.name ?? ""))))?.id ?? null;
-  // Três Corações: só precisa de carro se alguém escalado tem prêmio viagem ativo (transportNeedsTravel).
-  const travelAllocs = allocs.filter((a: any) => transportNeedsTravel(clientBy.get(workBy.get(a.work_id)?.client_id)?.name));
-  const traveling = travelAllocs.length
-    ? await travelActiveIds(date, sched?.id ?? null, travelAllocs, travelAllocs.map((a: any) => {
-        const c = clientBy.get(workBy.get(a.work_id)?.client_id);
-        return { id: a.work_id, client_name: c?.name, client_city: c?.city, client_distance_km: c?.distance_km };
-      })).catch(() => new Set<string>())
-    : new Set<string>();
   const seats = new Map<string, number>();
   for (const v of vehicles as any[]) {
     const cap = Number(v.vehicles?.passenger_capacity ?? 0) || 0;

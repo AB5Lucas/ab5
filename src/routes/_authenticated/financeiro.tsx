@@ -85,8 +85,9 @@ function Overview() {
   // Clientes recolhidos (padrão: todos abertos).
   const [closed, setClosed] = useState<Set<string>>(new Set());
   // Mesma lista de clientes ocultos do Fechamento (salva no navegador).
-  const [hidden, setHidden] = useState<string[]>([]);
-  useEffect(() => { try { setHidden(JSON.parse(localStorage.getItem("fin-hidden-clients") ?? "[]")); } catch { /* ignore */ } }, []);
+  // Lido já na primeira montagem (a rota não roda no servidor): com clientes ocultos, o painel não monta inteiro para
+  // logo remontar filtrado.
+  const [hidden, setHidden] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem("fin-hidden-clients") ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } });
   const saveHidden = (h: string[]) => { setHidden(h); localStorage.setItem("fin-hidden-clients", JSON.stringify(h)); };
   const yms = useMemo(() => [...months].sort((a, b) => a - b).map((m) => `${year}-${String(m).padStart(2, "0")}`), [year, months]);
   const start = yms.length ? `${yms[0]}-01` : `${year}-01-01`;
@@ -116,7 +117,9 @@ function Overview() {
     // Não espera fin-shared: o lote começa já e só a montagem final aguarda (mesma consulta, deduplicada pelo React Query).
     // Espera as obras: sem elas a lista sai vazia, o lote vinha vazio e a tela mostrava um painel zerado por um instante (23/12).
     enabled: !!works.data && !!active.data && !active.isPlaceholderData && !works.isPlaceholderData,
-    queryFn: () => loadFinanceRaws(batches, shared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: yEnd }),
+    // As listas comuns vêm sempre por fetchQuery (não de shared.data): se as do cache passaram dos 10 min, a leitura
+    // das linhas espera as novas, e uma conta nunca mistura linhas de agora com listas (férias, folgas, regras) antigas.
+    queryFn: () => loadFinanceRaws(batches, qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: yEnd }),
   });
   // Último cálculo guardado por pessoa e seleção de meses (finance_dash_cache): abre na hora e refaz por trás.
   const cacheKey = `v5:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte
@@ -195,6 +198,11 @@ function Overview() {
   // Esqueleto só enquanto não há nada para mostrar: nem o cálculo desta seleção, nem o guardado, nem o da seleção anterior
   // (que fica na tela com "atualizando…"). Antes dependia de cada consulta e a tela ia esqueleto → painel vazio → esqueleto.
   const loading = !fromCache && groupsKey !== cacheKey && !groups.length;
+  // Os quadros remontam (e refazem a animação de entrada) pela seleção dos números que estão na tela, não pela seleção
+  // clicada: ao trocar o mês, os números anteriores ficam parados com "atualizando…" e a animação roda uma vez só, já
+  // com os números novos. Antes ela rodava no clique com os números do período anterior e eles trocavam no meio.
+  // O quadro "Status gerais" não entra: tem a roda dos meses, que não pode remontar debaixo do mouse.
+  const shownKey = `${fromCache ? cacheKey : groupsKey}|${hidden.join(",")}`;
   const stale = !loading && (groupsKey !== cacheKey || raws.isPlaceholderData || active.isPlaceholderData || computing);
   const when = !yms.length ? "Selecione ao menos um mês" : yms.length === 1 ? `${MONTHS[months[0]! - 1]}/${year}` : `${yms.length} meses de ${year}`;
   const maxBilled = Math.max(1, ...shown.map((g) => g.lines.reduce((a, l) => a + l.billed, 0)));
@@ -231,25 +239,25 @@ function Overview() {
         </div>
 
         {loading || !yms.length ? (yms.length ? <DashboardSkeleton /> : <p className="text-sm text-muted-foreground">Selecione ao menos um mês.</p>) : (
-          <div key={`${year}|${yms.join(",")}|${hidden.join(",")}`} className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)]">
-            <OverviewCard quiet dark title="Resultado do período" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Faturado, todas as despesas e a margem; os % são sobre o faturado" className="min-h-0">
+          <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)]">
+            <OverviewCard key={`res|${shownKey}`} quiet dark title="Resultado do período" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Faturado, todas as despesas e a margem; os % são sobre o faturado" className="min-h-0">
               <ResultBody billed={d.billed} spent={d.spent} margin={d.margin} tax={d.tax} mo={d.mo} transport={d.transport} materials={d.materials} />
             </OverviewCard>
 
-            <OverviewCard quiet dark title="Fluxo de caixa" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − 18,5%) − despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
+            <OverviewCard key={`cash|${shownKey}`} quiet dark title="Fluxo de caixa" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − 18,5%) − despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
               <CashFlowBody pct={d.cashPct} cash={d.cash} realized={d.realized} billed={d.compBilled} note={`${d.cashBelow} de ${d.cashN} abaixo da meta`} />
             </OverviewCard>
 
-            <OverviewCard quiet arrowOnly title="Status gerais" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
+            <OverviewCard key="status" quiet arrowOnly title="Status gerais" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
               <StatusBody ordered={d.ordered} billedToDate={d.billedToDate} wheel={wheel} filter={clientFilter} />
             </OverviewCard>
 
-            <OverviewCard quiet title="Horas normais × extras" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Horas de MO dos serviços exibidos: normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado" className="min-h-0">
+            <OverviewCard key={`hours|${shownKey}`} quiet title="Horas normais × extras" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Horas de MO dos serviços exibidos: normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado" className="min-h-0">
               <HoursBody n={d.hN} e={d.hE} top={d.heByClient} topLabel="Clientes com mais hora extra" />
             </OverviewCard>
 
             {/* Resumo das obras: colunas com largura fixa, números alinhados à direita, cliente com subtotal (sempre aberto). */}
-            <div className="ov-card flex min-h-0 flex-col rounded-2xl border bg-card md:col-span-2 lg:col-span-4">
+            <div key={`table|${shownKey}`} className="ov-card flex min-h-0 flex-col rounded-2xl border bg-card md:col-span-2 lg:col-span-4">
               <div className="flex items-center justify-between px-4 pt-3 text-sm">
                 <p className="font-medium text-muted-foreground">Resumo das obras · {shown.length} clientes · {d.lines.length} serviços</p>
                 <p className="text-muted-foreground">Clique no cliente para o resultado geral, no serviço para o detalhe</p>

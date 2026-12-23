@@ -3,10 +3,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Building2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAll } from "@/lib/fetch-all";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+
+const LINKED_KEY = ["fw-linked-all"];
+const NONE: ReadonlySet<string> = new Set<string>();
 
 /** Administrador escolhe quais obras o encarregado pode acessar no RDO. */
 export function ForemanWorksButton({ userId, name, perWork = false }: { userId: string; name: string; perWork?: boolean }) {
@@ -22,12 +26,17 @@ export function ForemanWorksButton({ userId, name, perWork = false }: { userId: 
       return data ?? [];
     },
   });
+  // Uma leitura só para todas as linhas da página (antes era uma por usuário: dezenas de requisições ao abrir Usuários);
+  // cada botão pega daqui as obras do seu usuário.
   const linked = useQuery({
-    queryKey: ["fw-linked", userId],
+    queryKey: LINKED_KEY,
     queryFn: async () => {
-      const { data } = await supabase.from("foreman_works").select("work_id").eq("user_id", userId);
-      return new Set((data ?? []).map((r) => r.work_id));
+      const rows = await fetchAll<{ user_id: string; work_id: string }>((a, b) => supabase.from("foreman_works").select("user_id, work_id").order("user_id").order("work_id").range(a, b));
+      const by = new Map<string, Set<string>>();
+      for (const r of rows) { let set = by.get(r.user_id); if (!set) by.set(r.user_id, (set = new Set())); set.add(r.work_id); }
+      return by;
     },
+    select: (by) => by.get(userId) ?? NONE,
   });
 
   // Agrupa os serviços por cliente
@@ -53,7 +62,7 @@ export function ForemanWorksButton({ userId, name, perWork = false }: { userId: 
         : await supabase.from("foreman_works").delete().eq("user_id", userId).in("work_id", workIds);
       if (error) throw error;
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["fw-linked", userId] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: LINKED_KEY }),
     onError: (e: Error) => toast.error(e.message),
   });
 
@@ -68,7 +77,7 @@ export function ForemanWorksButton({ userId, name, perWork = false }: { userId: 
     void supabase
       .from("foreman_works")
       .insert(missing.map((work_id) => ({ user_id: userId, work_id })))
-      .then(() => qc.invalidateQueries({ queryKey: ["fw-linked", userId] }));
+      .then(() => qc.invalidateQueries({ queryKey: LINKED_KEY }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [missingKey, userId]);
 

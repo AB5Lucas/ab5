@@ -116,21 +116,23 @@ type CtxWork = {
   clients: { name: string; city: string | null; distance_km: number | null; requires_integration: boolean | null; needs_transport_voucher: boolean | null } | null;
 };
 
-/** Data needed to build a schedule for a given date. */
-export async function fetchScheduleContext(date: string) {
+/** Chave dos cadastros do contexto. Fica sob ["schedule-ctx"]: quem invalida esse prefixo (ASOs, integrações, Conferência,
+ * clientes, ausências, colaboradores) também faz os cadastros serem relidos. */
+export const SCHEDULE_BASE_KEY = ["schedule-ctx", "base"] as const;
+
+/**
+ * Cadastros do contexto que não dependem do dia (serviços, colaboradores, cargos, veículos, treinamentos, integrações,
+ * ASOs, exigências dos clientes e aceites da Conferência), com os índices montados a partir deles.
+ */
+export async function fetchScheduleBase() {
   // Listas que passam de 1000 linhas são lidas em páginas (antes cortava em silêncio no limite do Supabase).
   const [
     works,
     collaborators,
     positions,
     vehicles,
-    baseTeams,
     trainings,
     collabTrainings,
-    vacations,
-    leaves,
-    daysOff,
-    holidays,
     integrations,
     asos,
     required,
@@ -143,18 +145,9 @@ export async function fetchScheduleContext(date: string) {
       .order("full_name").order("id").range(f, t)),
     supabase.from("positions").select("id, name").order("name"),
     supabase.from("vehicles").select("id, plate, model, passenger_capacity, status").order("plate"),
-    supabase.from("work_base_teams").select("*").eq("active", true).lte("start_date", date),
     supabase.from("trainings").select("id, name, validity_months"),
     fetchAll<{ collaborator_id: string; training_id: string; expires_at: string | null }>((f, t) =>
       supabase.from("collaborator_trainings").select("collaborator_id, training_id, expires_at").order("id").range(f, t)),
-    supabase.from("vacations").select("collaborator_id").lte("start_date", date).gte("end_date", date),
-    supabase.from("medical_leaves").select("collaborator_id").lte("start_date", date).gte("end_date", date),
-    supabase
-      .from("days_off")
-      .select("collaborator_id")
-      .lte("date", date)
-      .or(`end_date.gte.${date},and(end_date.is.null,date.eq.${date})`),
-    supabase.from("holidays").select("name").eq("date", date),
     fetchAll<Integration>((f, t) => supabase.from("client_integrations").select("collaborator_id, client_id, integration_date, expires_at, documentation").order("id").range(f, t)),
     fetchAll<Aso>((f, t) => supabase.from("asos").select("collaborator_id, exam_date, expires_at").order("id").range(f, t)),
     // Treinamentos exigidos pelo cliente (cadastro do cliente). Falha (ex.: tabela ainda não criada) = nenhum exigido.
@@ -181,11 +174,6 @@ export async function fetchScheduleContext(date: string) {
     (r.approved ? conferenceAccepted : conferencePending).add(key);
   }
 
-  const absences = new Map<string, string>();
-  (vacations.data ?? []).forEach((v) => absences.set(v.collaborator_id, "Férias"));
-  (leaves.data ?? []).forEach((v) => absences.set(v.collaborator_id, "Atestado"));
-  (daysOff.data ?? []).forEach((v) => absences.set(v.collaborator_id, "Folga"));
-
   const allPeople = collaborators;
   const trainingList = trainings.data ?? [];
   const trainingName = new Map(trainingList.map((t) => [t.id, t.name]));
@@ -211,15 +199,12 @@ export async function fetchScheduleContext(date: string) {
     inactiveCollaborators: allPeople.filter((p) => p.status !== "active"),
     positions: positions.data ?? [],
     vehicles: vehicles.data ?? [],
-    baseTeams: (baseTeams.data ?? []).filter((b) => !b.end_date || b.end_date >= date),
     /** Requisitos de cada serviço = treinamentos exigidos pelo cliente do serviço (bloqueiam a escalação). */
     requirements,
     /** Treinamentos exigidos por cliente (client_id → training_ids). */
     requiredTrainings: requiredByClient,
     trainings: trainingList,
     collabTrainings,
-    absences,
-    holiday: holidays.data?.[0]?.name ?? null,
     integrations,
     asos,
     conferenceAccepted,
@@ -233,6 +218,39 @@ export async function fetchScheduleContext(date: string) {
     collabTrainingsBy,
     requirementsByWork,
   };
+}
+
+/** O que muda com o dia: equipes base vigentes, ausências (férias, atestado, folga) e feriado. */
+export async function fetchScheduleDay(date: string) {
+  const [baseTeams, vacations, leaves, daysOff, holidays] = await Promise.all([
+    supabase.from("work_base_teams").select("*").eq("active", true).lte("start_date", date),
+    supabase.from("vacations").select("collaborator_id").lte("start_date", date).gte("end_date", date),
+    supabase.from("medical_leaves").select("collaborator_id").lte("start_date", date).gte("end_date", date),
+    supabase
+      .from("days_off")
+      .select("collaborator_id")
+      .lte("date", date)
+      .or(`end_date.gte.${date},and(end_date.is.null,date.eq.${date})`),
+    supabase.from("holidays").select("name").eq("date", date),
+  ]);
+  const absences = new Map<string, string>();
+  (vacations.data ?? []).forEach((v) => absences.set(v.collaborator_id, "Férias"));
+  (leaves.data ?? []).forEach((v) => absences.set(v.collaborator_id, "Atestado"));
+  (daysOff.data ?? []).forEach((v) => absences.set(v.collaborator_id, "Folga"));
+  return {
+    baseTeams: (baseTeams.data ?? []).filter((b) => !b.end_date || b.end_date >= date),
+    absences,
+    holiday: holidays.data?.[0]?.name ?? null,
+  };
+}
+
+/**
+ * Data needed to build a schedule for a given date (as 15 leituras de uma vez).
+ * As telas da Programação usam useScheduleContext, que guarda os cadastros entre um dia e outro.
+ */
+export async function fetchScheduleContext(date: string) {
+  const [base, day] = await Promise.all([fetchScheduleBase(), fetchScheduleDay(date)]);
+  return { ...base, ...day };
 }
 
 /** Serviço do contexto pelo id (índice quando existe). */

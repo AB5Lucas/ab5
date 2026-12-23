@@ -45,7 +45,6 @@ import {
   pendingForWork,
   checkIntegration,
   checkRequirements,
-  fetchScheduleContext,
   formatBR,
   formatDateBR,
   todayISO,
@@ -53,6 +52,7 @@ import {
   INTEGRATION_LABEL,
 } from "@/lib/scheduling";
 import type { ScheduleContext } from "@/lib/scheduling";
+import { useScheduleContext } from "@/hooks/use-schedule-context";
 import { cn } from "@/lib/utils";
 import { copySkipReason } from "@/lib/schedule-copy";
 import { scheduleWriteError } from "@/lib/schedule-write-error";
@@ -166,7 +166,7 @@ export function SchedulePlannerBoard({
     },
   });
 
-  const ctx = useQuery({ queryKey: ["schedule-ctx", date], queryFn: () => fetchScheduleContext(date) });
+  const ctx = useScheduleContext(date);
 
   const schedule = useQuery({
     queryKey: ["schedule", date],
@@ -1089,7 +1089,9 @@ export function SchedulePlannerBoard({
         </div>
       </div>
 
-      {(ctx.isLoading || schedule.isLoading) && (
+      {/* As escalações e as situações são a 2ª leitura (dependem do id do dia): enquanto não chegam, o aviso continua,
+          para o quadro ainda sem ninguém não parecer um dia vazio. */}
+      {(ctx.isLoading || schedule.isLoading || allocations.isLoading || statusEntries.isLoading) && (
         <p className="text-sm text-muted-foreground">Carregando programação...</p>
       )}
 

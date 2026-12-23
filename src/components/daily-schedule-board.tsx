@@ -33,11 +33,11 @@ import { Switch } from "@/components/ui/switch";
 import {
   addDays,
   checkRequirements,
-  fetchScheduleContext,
   formatBR,
   todayISO,
   previousScheduleDay,
 } from "@/lib/scheduling";
+import { useScheduleContext } from "@/hooks/use-schedule-context";
 
 const NONE = "__none__";
 
@@ -88,7 +88,7 @@ export function DailyScheduleBoard({
   const [form, setForm] = useState<FormState>(emptyForm);
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
-  const ctx = useQuery({ queryKey: ["schedule-ctx", date], queryFn: () => fetchScheduleContext(date) });
+  const ctx = useScheduleContext(date);
 
   const schedule = useQuery({
     queryKey: ["schedule", date],
@@ -427,11 +427,13 @@ export function DailyScheduleBoard({
         </div>
       </div>
 
-      {(ctx.isLoading || schedule.isLoading) && (
+      {/* As escalações são a 2ª leitura (dependem do id do dia): enquanto não chegam, o dia ainda está carregando.
+          Antes aparecia "Nenhuma alocação nesta data" por um instante em dia que tinha gente escalada. */}
+      {(ctx.isLoading || schedule.isLoading || allocations.isLoading) && (
         <p className="text-sm text-muted-foreground">Carregando programação...</p>
       )}
 
-      {!schedule.isLoading && rows.length === 0 && (
+      {!schedule.isLoading && !allocations.isLoading && rows.length === 0 && (
         <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
           Nenhuma alocação nesta data. Use "Equipes base" ou "Dia anterior" para começar.
         </p>

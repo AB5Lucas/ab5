@@ -27,6 +27,9 @@ export function useGrow(total: number, first = 40, step = 80) {
 type IdleWin = Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number; cancelIdleCallback?: (id: number) => void };
 export function useProgressive(total: number, first = 40, step = 60) {
   const [n, setN] = useState(first);
+  // A lista encolheu (busca ou filtro): a contagem volta junto. Sem isto, ao limpar o filtro a lista inteira voltava
+  // de uma vez só, num único quadro, em vez de aos poucos.
+  if (n > first && total < n) setN(Math.max(first, total));
   useEffect(() => {
     if (n >= total) return;
     const w = window as IdleWin;

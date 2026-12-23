@@ -2,7 +2,7 @@ import { TrainingDateInput } from "@/components/training-date-input";
 import { futureSameKind, replacedText } from "@/lib/appointment-replace";
 import { LeaveNotice } from "@/components/leave-notice";
 import { findDateConflicts } from "@/lib/date-conflicts";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { CalendarClock, Check, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -96,21 +96,117 @@ type AppointmentDialogProps = {
   onOpenChange?: (open: boolean) => void;
 };
 
-export function AppointmentDialog({ type, iconOnly, initialValues, open: openProp, onOpenChange }: AppointmentDialogProps) {
-  const { canWrite, isAdmin } = useCurrentUser();
-  const qc = useQueryClient();
+// Listas da janela. Ficam aqui fora porque o botão do cabeçalho as deixa carregadas (prefetch) e a janela as usa.
+const collaboratorsQuery = {
+  queryKey: ["collaborators-min", "all-pos"] /* mesma chave com dados diferentes misturava o cache (14/12) */,
+  queryFn: async () => {
+    const { data, error } = await supabase
+      .from("collaborators")
+      .select("id, full_name, registration_number, position_id")
+      .order("full_name");
+    if (error) throw error;
+    return data;
+  },
+};
+const trainingsQuery = {
+  queryKey: ["trainings-min"],
+  queryFn: async () => {
+    const { data, error } = await supabase
+      .from("trainings")
+      .select("id, name, description")
+      .eq("active", true)
+      .order("name");
+    if (error) throw error;
+    return data;
+  },
+};
+const clientsQuery = {
+  queryKey: ["clients-min"],
+  queryFn: async () => {
+    const { data, error } = await supabase
+      .from("clients")
+      .select("id, name, city")
+      .order("name");
+    if (error) throw error;
+    return data;
+  },
+};
 
+/**
+ * Botão + janela de agendamento. O botão é leve; a janela (consultas, listas, gravações) só é montada na primeira vez
+ * que abre e daí em diante fica montada, guardando os filtros como antes. As tabelas de ASO, Integração e Treinamento
+ * põem um destes em cada linha: montar a janela inteira em todas (com o mapa de todos os colaboradores em cada uma)
+ * travava a abertura da tela (24/12).
+ */
+export function AppointmentDialog({ type, iconOnly, initialValues, open: openProp, onOpenChange }: AppointmentDialogProps) {
+  const qc = useQueryClient();
   const controlled = openProp !== undefined;
   const [openState, setOpenState] = useState(false);
   const open = controlled ? openProp : openState;
   const setOpen = (v: boolean) => (controlled ? onOpenChange?.(v) : setOpenState(v));
-  const [form, setForm] = useState<FormState>(() => (controlled ? { ...emptyForm(), ...initialValues } : emptyForm()));
+  // Cada clique no botão da linha recomeça o formulário com os dados da linha (o número avisa a janela já montada).
+  const [request, setRequest] = useState(0);
+  const [mounted, setMounted] = useState(false);
+  if (open && !mounted) setMounted(true);
+  // O botão do cabeçalho (um por tela) deixa as listas carregadas ao abrir a tela, como antes fazia cada linha.
+  useEffect(() => {
+    if (controlled || iconOnly) return;
+    void qc.prefetchQuery(collaboratorsQuery);
+    if (type === "treinamento") void qc.prefetchQuery(trainingsQuery);
+    if (type === "integracao") void qc.prefetchQuery(clientsQuery);
+  }, [qc, controlled, iconOnly, type]);
+
+  return (
+    <>
+      {controlled ? null : iconOnly ? (
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Agendar"
+          title="Agendar"
+          onClick={() => {
+            setRequest((n) => n + 1);
+            setOpen(true);
+          }}
+        >
+          <CalendarClock className="h-4 w-4" />
+        </Button>
+      ) : (
+        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
+          <CalendarClock className="h-4 w-4" /> Agendamento
+        </Button>
+      )}
+      {mounted && <AppointmentDialogBody type={type} fromRow={!controlled && !!iconOnly} initialValues={initialValues} controlled={controlled} open={!!open} setOpen={setOpen} request={request} />}
+    </>
+  );
+}
+
+function AppointmentDialogBody({ type, fromRow, initialValues, controlled, open, setOpen, request }: Pick<AppointmentDialogProps, "type"> & {
+  initialValues: AppointmentDialogProps["initialValues"] | undefined;
+  /** Aberta pelo botão de uma linha: começa (e recomeça a cada clique) com os dados da linha. */
+  fromRow: boolean;
+  controlled: boolean;
+  open: boolean;
+  setOpen: (v: boolean) => void;
+  request: number;
+}) {
+  const { canWrite, isAdmin } = useCurrentUser();
+  const qc = useQueryClient();
+
+  const [form, setForm] = useState<FormState>(() => (controlled || fromRow ? { ...emptyForm(), ...initialValues } : emptyForm()));
   const [editing, setEditing] = useState<Row | null>(null);
   const [personQuery, setPersonQuery] = useState("");
   const [fFrom, setFFrom] = useState("");
   const [fTo, setFTo] = useState("");
-  const [fPerson, setFPerson] = useState(controlled ? initialValues?.collaborator_id ?? "all" : "all");
+  const [fPerson, setFPerson] = useState(controlled || fromRow ? initialValues?.collaborator_id ?? "all" : "all");
   const [fStatus, setFStatus] = useState("agendado");
+  // Novo clique no botão da linha com a janela já montada: mesmo efeito do clique de antes (formulário e filtro da pessoa).
+  const [seenRequest, setSeenRequest] = useState(request);
+  if (request !== seenRequest) {
+    setSeenRequest(request);
+    setForm({ ...emptyForm(), ...initialValues });
+    setFPerson(initialValues?.collaborator_id ?? "all");
+  }
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm((f) => ({ ...f, [k]: v }));
 
@@ -128,44 +224,9 @@ export function AppointmentDialog({ type, iconOnly, initialValues, open: openPro
     },
   });
 
-  const collaborators = useQuery({
-    queryKey: ["collaborators-min", "all-pos"] /* mesma chave com dados diferentes misturava o cache (14/12) */,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("collaborators")
-        .select("id, full_name, registration_number, position_id")
-        .order("full_name");
-      if (error) throw error;
-      return data;
-    },
-  });
-
-  const trainings = useQuery({
-    queryKey: ["trainings-min"],
-    enabled: type === "treinamento",
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("trainings")
-        .select("id, name, description")
-        .eq("active", true)
-        .order("name");
-      if (error) throw error;
-      return data;
-    },
-  });
-
-  const clients = useQuery({
-    queryKey: ["clients-min"],
-    enabled: type === "integracao",
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("clients")
-        .select("id, name, city")
-        .order("name");
-      if (error) throw error;
-      return data;
-    },
-  });
+  const collaborators = useQuery(collaboratorsQuery);
+  const trainings = useQuery({ ...trainingsQuery, enabled: type === "treinamento" });
+  const clients = useQuery({ ...clientsQuery, enabled: type === "integracao" });
 
   const personById = useMemo(() => {
     const m = new Map<string, { full_name: string; registration_number: string }>();
@@ -316,26 +377,6 @@ export function AppointmentDialog({ type, iconOnly, initialValues, open: openPro
 
   return (
     <>
-      {controlled ? null : iconOnly ? (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Agendar"
-          title="Agendar"
-          onClick={() => {
-            setForm({ ...emptyForm(), ...initialValues });
-            setFPerson(initialValues?.collaborator_id ?? "all");
-            setOpen(true);
-          }}
-        >
-          <CalendarClock className="h-4 w-4" />
-        </Button>
-      ) : (
-        <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-          <CalendarClock className="h-4 w-4" /> Agendamento
-        </Button>
-      )}
-
       <Dialog
         open={open}
         onOpenChange={(v) => {

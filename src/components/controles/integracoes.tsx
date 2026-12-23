@@ -39,6 +39,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ProgressiveRows } from "@/components/progressive-rows";
 import { ImportDialog, type ImportColumn, type ImportRow } from "@/components/import-dialog";
 import { AppointmentDialog } from "@/components/appointment-dialog";
 import { useInConference, useScheduled } from "@/hooks/use-scheduled";
@@ -527,7 +528,8 @@ export function IntegrationsPage() {
                 </TableCell>
               </TableRow>
             )}
-            {statusFilter === "missing" && missing.map((p) => (
+            {/* Aos poucos (60 por vez), como nas abas de ASO e Treinamento: a lista inteira de uma vez travava a abertura. */}
+            {statusFilter === "missing" && <ProgressiveRows items={missing}>{(p) => (
               <TableRow key={`missing-${p.id}`}>
                 <TableCell className="font-medium">{p.full_name}</TableCell>
                 <TableCell className="hidden lg:table-cell">{p.position_id ? positionById.get(p.position_id) ?? "—" : "—"}</TableCell>
@@ -545,8 +547,8 @@ export function IntegrationsPage() {
                   </div>
                 </TableCell>
               </TableRow>
-            ))}
-            {statusFilter !== "missing" && filtered.map((r) => {
+            )}</ProgressiveRows>}
+            {statusFilter !== "missing" && <ProgressiveRows items={filtered}>{(r) => {
               const p = personById.get(r.collaborator_id);
               const st = statusOf(r.expires_at, today, r.documentation);
               
@@ -597,7 +599,7 @@ export function IntegrationsPage() {
                   </TableCell>
                 </TableRow>
               );
-            })}
+            }}</ProgressiveRows>}
           </TableBody>
         </Table>
       </div>
