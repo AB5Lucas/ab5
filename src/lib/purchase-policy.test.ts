@@ -6,6 +6,7 @@ describe("exclusões em todos os clientes", () => {
   it("SA00038 continua gerando custo fora da MARS", () => expect(clientPurchaseExclusionReason("SA00038", "Suzano")).toBeNull());
   it("outros itens da MARS não são excluídos por gestão de contrato", () => expect(clientPurchaseExclusionReason("SA00039", "MARS MM")).toBeNull());
   it.each(["VC00001", "VC00214", "SP00064", "SP00010", "RH00062"])("%s já está no km", (code) => expect(exclusionReason(code, DEFAULT_EXCLUSION_RULES)).toBe("Incluso no km rodado"));
+  it.each(["SA00036", "SA00028"])("%s já está na alíquota de impostos", (code) => expect(exclusionReason(code, DEFAULT_EXCLUSION_RULES)).toMatch(/alíquota/));
   it("RH00043 já está no VT", () => expect(exclusionReason("RH00043", DEFAULT_EXCLUSION_RULES)).toBe("Incluso no VT"));
   it("RH00076 gera custo normalmente, sem exclusão", () => expect(exclusionReason("RH00076", DEFAULT_EXCLUSION_RULES)).toBeNull());
   it.each(["RH00026", "RH00024", "RH00013", "RH00060", "RH00029", "RH00064", "RH00035"])("%s é benefício e gera custo, sem exclusão", (code) => expect(exclusionReason(code, DEFAULT_EXCLUSION_RULES)).toBeNull());
