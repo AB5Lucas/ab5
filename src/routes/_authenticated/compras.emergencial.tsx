@@ -96,7 +96,7 @@ function Mine({ uid }: { uid: string }) {
               <TableRow key={r.id}>
                 <TableCell className="whitespace-nowrap">{brDate(r.purchase_date)}</TableCell>
                 <TableCell className="min-w-48"><p>{r.supplier}</p><p className="whitespace-pre-line text-xs text-muted-foreground">{r.reason}</p></TableCell>
-                <TableCell>{[r.destination, r.department, r.execution].filter(Boolean).join(" · ")}</TableCell>
+                <TableCell>{[r.destination, r.department].filter(Boolean).join(" · ")}{r.cc_code && <span className="block font-mono text-xs text-muted-foreground">CC {r.cc_code}</span>}</TableCell>
                 <TableCell className="whitespace-nowrap text-right tabular-nums"><p className="font-medium">{brl(r.amount)}</p>{!r.counts && <p className="text-xs text-muted-foreground">não desconta do limite</p>}</TableCell>
                 <TableCell>{r.nf_path ? <NfLink path={r.nf_path} /> : (
                   <Button asChild size="sm" variant="outline"><label className="cursor-pointer"><Paperclip className="h-3.5 w-3.5" /> Anexar nota

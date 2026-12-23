@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { TriangleAlert } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -10,11 +10,11 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { SearchSelect } from "@/components/search-select";
-import { todayISO } from "@/components/compras/sc-shared";
+import { todayISO, useClientsList } from "@/components/compras/sc-shared";
 import { parseBrNumber } from "@/lib/sc-import";
 import { brl } from "@/lib/purchase-requests";
 import {
-  AUTHORIZERS, AUTH_HOW, DEPARTMENTS, DESTINATIONS, EMERGENCY_CATEGORIES, EMERGENCY_LIMIT, EXECUTIONS, NF_MISSING, OTHER, PAYMENTS,
+  AUTHORIZERS, AUTH_HOW, EMERGENCY_CATEGORIES, EMERGENCY_LIMIT, NF_MISSING, OTHER, PAYMENTS,
 } from "@/lib/emergency-purchases";
 
 export const NF_ACCEPT = "image/*,application/pdf";
@@ -28,9 +28,17 @@ export async function uploadNf(uid: string, file: File) {
   return path;
 }
 
+/** Sem serviço escolhido, o centro de custo é o rateio geral do cliente (prefixo + 999), como nas Solicitações. */
+const RATEIO = "__rateio__";
+type Work = { name: string; order_number: string | null };
+const workLabel = (w: Work) => {
+  const orders = (w.order_number ?? "").split(/[\s/;,]+/).filter(Boolean);
+  return orders.length ? `${orders[0]}${orders.length > 1 ? "…" : ""} - ${w.name}` : w.name;
+};
+
 const empty = () => ({
-  authorizedBy: "", how: "", howOther: "", category: "", categoryOther: "", destination: "", destinationOther: "", department: "", departmentOther: "",
-  execution: "", executionOther: "", date: todayISO(), supplier: "", amount: "", reason: "", payment: "", refund: "", nfWhy: "", nfWhyOther: "",
+  authorizedBy: "", how: "", howOther: "", category: "", categoryOther: "", client: "", work: RATEIO, cc: "",
+  date: todayISO(), supplier: "", amount: "", reason: "", payment: "", refund: "", nfWhy: "", nfWhyOther: "",
 });
 type Form = ReturnType<typeof empty>;
 const pick = (v: string, other: string) => (v === OTHER ? other.trim() : v);
@@ -53,22 +61,36 @@ export function EmergencialForm({ uid, spentIn, onClose }: { uid: string; spentI
   const set = (p: Partial<Form>) => setF((x) => ({ ...x, ...p }));
   const amount = parseBrNumber(f.amount);
   const valid = amount != null && Number.isFinite(amount) && amount > 0;
-  const depts = DEPARTMENTS[f.destination];
-  const isTres = f.destination === "TRÊS CORAÇÕES";
+  const clients = useClientsList();
+  const client = (clients.data ?? []).find((c) => c.id === f.client);
+  const prefix = useQuery({
+    queryKey: ["sc-client-prefix", f.client], enabled: !!f.client,
+    queryFn: async () => { const { data, error } = await supabase.from("clients").select("cc_prefix").eq("id", f.client).maybeSingle(); if (error) throw error; return data?.cc_prefix ?? null; },
+  });
+  const works = useQuery({
+    queryKey: ["emergency-works", f.client], enabled: !!f.client,
+    queryFn: async () => { const { data, error } = await supabase.from("works").select("id, name, cc_suffix, order_number").eq("client_id", f.client).eq("active", true).order("name"); if (error) throw error; return data; },
+  });
+  const work = (works.data ?? []).find((w) => w.id === f.work);
+  const ccOf = (id: string) => {
+    const suffix = id === RATEIO ? "999" : (works.data ?? []).find((w) => w.id === id)?.cc_suffix;
+    return prefix.data && suffix ? `${prefix.data}${suffix}` : "";
+  };
   const after = valid && f.date ? EMERGENCY_LIMIT - spentIn(f.date.slice(0, 7)) - amount : null;
 
   const save = useMutation({
     mutationFn: async () => {
-      const department = depts ? pick(f.department, f.departmentOther) : f.department.trim();
+      if (f.client && (prefix.isLoading || works.isLoading)) throw new Error("Aguarde carregar os centros de custo");
       const row = {
         user_id: uid, authorized_by: f.authorizedBy, authorized_how: pick(f.how, f.howOther), category: pick(f.category, f.categoryOther),
-        destination: pick(f.destination, f.destinationOther), department: department || null, execution: isTres ? pick(f.execution, f.executionOther) || null : null,
+        client_id: f.client || null, work_id: work?.id ?? null, cc_code: f.cc.trim() || ccOf(f.work) || null,
+        destination: client?.name ?? "", department: work ? workLabel(work) : "Rateio geral do cliente",
         purchase_date: f.date, supplier: f.supplier.trim(), reason: f.reason.trim(), amount: valid ? Math.round(amount * 100) / 100 : 0, payment: f.payment, refund: f.refund === "sim",
         nf_missing_reason: file ? null : pick(f.nfWhy, f.nfWhyOther) || null,
       };
       const miss = [
         !row.authorized_by && "quem autorizou", !row.authorized_how && "como foi autorizada", !row.category && "categoria", !row.destination && "destino",
-        depts && !row.department && "departamento", isTres && !row.execution && "execução", !row.purchase_date && "data da compra", !row.supplier && "fornecedor",
+        !row.purchase_date && "data da compra", !row.supplier && "fornecedor",
         !row.amount && "valor total", !row.reason && "motivo", !row.payment && "forma de pagamento", !f.refund && "reembolso", !file && !row.nf_missing_reason && "nota fiscal ou o motivo de não anexar",
       ].filter(Boolean);
       if (miss.length) throw new Error(`Preencha: ${miss.join(", ")}`);
@@ -109,15 +131,18 @@ export function EmergencialForm({ uid, spentIn, onClose }: { uid: string; spentI
                 {choice("category", EMERGENCY_CATEGORIES.map((c) => c.v))}{other("categoryOther", f.category === OTHER)}
               </Field>
             </div>
-            <Field id="em-destination" label="Destino do material">
-              <SearchSelect id="em-destination" value={f.destination} onChange={(v) => set({ destination: v, department: "", departmentOther: "", execution: "", executionOther: "" })} options={DESTINATIONS.map((n) => ({ value: n, label: n }))} />
-              {other("destinationOther", f.destination === OTHER)}
+            <Field id="em-client" label="Destino do material">
+              <SearchSelect id="em-client" value={f.client} onChange={(v) => set({ client: v, work: RATEIO, cc: "" })} placeholder="Selecione o cliente" searchPlaceholder="Digite o cliente"
+                options={(clients.data ?? []).map((c) => ({ value: c.id, label: c.name }))} />
             </Field>
-            <Field id="em-department" label="Obra ou departamento" optional={!depts} hint={depts ? undefined : "Obra, número do pedido do cliente ou local onde foi usado."}>
-              {depts ? choice("department", depts) : <Input id="em-department" value={f.department} onChange={(e) => set({ department: e.target.value })} />}
-              {other("departmentOther", !!depts && f.department === OTHER)}
+            <Field id="em-work" label="Centro de custo">
+              <SearchSelect id="em-work" value={f.client ? f.work : ""} disabled={!f.client || works.isLoading} onChange={(v) => set({ work: v, cc: "" })}
+                placeholder={f.client ? "Selecione" : "Escolha o destino antes"} searchPlaceholder="Digite o pedido, serviço ou CC"
+                options={[{ value: RATEIO, label: "Rateio geral do cliente", hint: ccOf(RATEIO) }, ...(works.data ?? []).map((w) => ({ value: w.id, label: workLabel(w), hint: [w.order_number, ccOf(w.id)].filter(Boolean).join(" ") }))]} />
             </Field>
-            {isTres && <Field id="em-execution" label="Qual execução?">{choice("execution", EXECUTIONS)}{other("executionOther", f.execution === OTHER)}</Field>}
+            <Field id="em-cc" label="CC" optional hint="Preenchido sozinho pelo centro de custo. Digite só para trocar.">
+              <Input id="em-cc" className="font-mono" value={f.cc} placeholder={f.client ? ccOf(f.work) || "—" : ""} disabled={!f.client} onChange={(e) => set({ cc: e.target.value.replace(/[^\w]/g, "") })} />
+            </Field>
           </div>
           <div className="grid gap-3 border-t pt-4 sm:grid-cols-2">
             <Field id="em-date" label="Data da compra"><Input id="em-date" type="date" max={todayISO()} value={f.date} onChange={(e) => set({ date: e.target.value })} /></Field>

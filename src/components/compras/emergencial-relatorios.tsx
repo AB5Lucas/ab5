@@ -140,7 +140,7 @@ export function EmergencialRelatorios({ today }: { today: string }) {
                   <TableCell className="whitespace-nowrap text-right font-medium tabular-nums">{brl(r.amount)}</TableCell>
                   <TableCell className="min-w-56"><p>{r.supplier}</p><p className="whitespace-pre-line text-xs text-muted-foreground">{r.reason}</p></TableCell>
                   <TableCell className="min-w-40 text-xs">{r.category}</TableCell>
-                  <TableCell className="min-w-32 text-xs">{[r.destination, r.department, r.execution].filter(Boolean).join(" · ")}</TableCell>
+                  <TableCell className="min-w-32 text-xs">{[r.destination, r.department].filter(Boolean).join(" · ")}{r.cc_code && <span className="block font-mono text-xs text-muted-foreground">CC {r.cc_code}</span>}</TableCell>
                   <TableCell className="min-w-40 text-xs">{r.authorized_by} ({r.authorized_how})</TableCell>
                   <TableCell className="min-w-28 text-xs">{r.payment}{r.refund ? " · reembolsar" : ""}</TableCell>
                   <TableCell className="text-xs">{r.nf_path ? <NfLink path={r.nf_path} /> : <span title={r.nf_missing_reason ?? ""}>Falta: {r.nf_missing_reason}</span>}</TableCell>

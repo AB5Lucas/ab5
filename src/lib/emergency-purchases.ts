@@ -16,22 +16,12 @@ export const EMERGENCY_CATEGORIES: { v: string; hint?: string }[] = [
   { v: "FERRAMENTA EM FALTA PARA REALIZAÇÃO DO SERVIÇO" },
   { v: OTHER },
 ];
-export const DESTINATIONS = [
-  "ADIMAX", "INDÚSTRIA", "BOEHRINGER", "CASTERTECH", "COCA COLA", "CORTEVA", "CRISTÁLIA ITAPIRA", "CRISTÁLIA JAGUARIÚNA", "HYSTER-YALE", "MARS", "MARS GUARAREMA",
-  "SERVIÇOS", "SUZANO", "SYENSQO", "TENNECO", "TRÊS CORAÇÕES", "TODAS AS OBRAS", "YARA", OTHER,
-];
-/** Destinos com departamento em lista (obrigatório); nos demais o campo é livre e opcional. */
-export const DEPARTMENTS: Record<string, string[]> = {
-  "INDÚSTRIA": ["Geral", "Pátio", "Escritório", "Comercial", "Portaria", "Almoxarifado", "Pintura a Pó", "Jato", "Remoção/Banhos", "Pintura Líquida", "Cliente Externo (in loco)"],
-  "MARS": ["Geral", "Almoxarifado", "Caldeiraria", "Operações", "Sanitização"],
-  "TRÊS CORAÇÕES": ["Geral", "Batatas", "Yokitos", "Amendoim", OTHER],
-};
-export const EXECUTIONS = ["Week 1", "Week 2", "Week 3", "Week 4", "Week 5", OTHER];
 export const PAYMENTS = ["CARTÃO DE CRÉDITO", "DINHEIRO", "BOLETO/PIX"];
 export const NF_MISSING = ["O arquivo ou foto não está comigo agora", "A NF ainda não foi entregue pelo fornecedor", "A NF ficou com outra pessoa", "Vou enviar depois", OTHER];
 
 export type EmergencyPurchase = {
   id: string; user_id: string; authorized_by: string; authorized_how: string; category: string; destination: string; department: string | null; execution: string | null;
+  client_id: string | null; work_id: string | null; cc_code: string | null;
   purchase_date: string; supplier: string; reason: string; amount: number; payment: string; refund: boolean; nf_path: string | null; nf_missing_reason: string | null;
   counts: boolean; counts_by: string | null; counts_at: string | null; created_at: string;
 };
