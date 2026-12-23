@@ -1,7 +1,7 @@
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { applyLine, cleanupStockWorks, loadRefs } from "./purchases.server";
 import type { CcItem } from "./purchases";
-import { clientOnDay, EPI_BY_MOVEMENT_REASON, EPI_CC_PREFIX, EPI_COST_FROM, epiCostLines, epiPrices, isEpiCode } from "./valida-epi-cost";
+import { clientOnDay, EPI_BY_MOVEMENT_REASON, EPI_CC_PREFIX, EPI_COST_FROM, epiCostLines, epiPrices, epiRunDone, isEpiCode } from "./valida-epi-cost";
 import { readValidaMovements } from "./valida-epi.server";
 
 const FILE = "Valida EPI";
@@ -69,14 +69,20 @@ export async function buildEpiCosts(user: string, password: string) {
 export async function executeEpiCosts(kind: "daily" | "manual"): Promise<{ status: "ok" | "skipped" | "error"; message?: string }> {
   // alm_valida_runs (0369) fora dos tipos gerados.
   const db = supabaseAdmin as unknown as { from: (t: string) => any };
+  let runId: string | null = null;
   try {
     if (kind === "daily") {
-      const last = await db.from("alm_valida_runs").select("at").eq("kind", "custo").eq("ok", true).order("at", { ascending: false }).limit(1).maybeSingle();
-      if (last.error) throw new Error(last.error.message);
-      if (last.data && Date.parse(last.data.at) >= Date.parse(`${day(Date.now())}T11:00:00Z`)) return { status: "skipped" };
+      const today = await db.from("alm_valida_runs").select("at, ok").eq("kind", "custo").gte("at", `${day(Date.now())}T11:00:00Z`).order("at", { ascending: false }).limit(20);
+      if (today.error) throw new Error(today.error.message);
+      if (epiRunDone(today.data ?? [])) return { status: "skipped" };
     }
     const user = process.env["VALIDA_EPI_USER"], password = process.env["VALIDA_EPI_PASSWORD"];
     if (!user || !password) throw new Error("Falta cadastrar o usuário e a senha do Valida EPI nos segredos do servidor");
+    // Registrada como não concluída já no início: cortada pelo tempo do servidor no meio (EPI novo lançado e o do relatório
+    // de compras ainda não retirado = custo em dobro), a próxima chamada do cron continua de onde parou.
+    const start = await db.from("alm_valida_runs").insert({ kind: "custo", ok: false, message: "Interrompida antes do fim: continua na próxima tentativa" }).select("id").single();
+    if (start.error) throw new Error(start.error.message);
+    runId = start.data.id;
     const { from, result, have, report } = await buildEpiCosts(user, password);
     const sig = (amount: unknown, items: CcItem[]) => JSON.stringify([Number(amount), items.map((i) => [i.code, Number(i.qty), Number(i.amount)])]);
     const old = new Map(have.map((x) => [`${x.ref_month}|${x.cc_code}`, x]));
@@ -106,12 +112,13 @@ export async function executeEpiCosts(kind: "daily" | "manual"): Promise<{ statu
     }
     await cleanupStockWorks();
     const { lines, ...warnings } = result;
-    await db.from("alm_valida_runs").insert({ kind: "custo", ok: true, details: { ...warnings, linhas: lines.map((l) => ({ mes: l.ym, cc: l.cc, nome: l.name, valor: l.amount })) } });
+    const done = await db.from("alm_valida_runs").update({ at: new Date().toISOString(), ok: true, message: null, details: { ...warnings, linhas: lines.map((l) => ({ mes: l.ym, cc: l.cc, nome: l.name, valor: l.amount })) } }).eq("id", runId);
+    if (done.error) throw new Error(done.error.message);
     return { status: "ok" };
   } catch (e) {
     const message = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? e);
     console.error("Valida EPI custo failed", message);
-    await db.from("alm_valida_runs").insert({ kind: "custo", ok: false, message });
+    await (runId ? db.from("alm_valida_runs").update({ message }).eq("id", runId) : db.from("alm_valida_runs").insert({ kind: "custo", ok: false, message }));
     return { status: "error", message };
   }
 }

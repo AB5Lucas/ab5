@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clientOnDay, epiCostLines, epiPrices, epiReplacedByMovement, type ValidaDelivery } from "./valida-epi-cost";
+import { clientOnDay, epiCostLines, epiPrices, epiReplacedByMovement, epiRunDone, type ValidaDelivery } from "./valida-epi-cost";
 import type { ValidaRawMove } from "./valida-epi";
 
 const mv = (o: Partial<ValidaRawMove>): ValidaRawMove => ({ id: "1", data_movimentacao: "2026-11-10 08:00:10", operacao: "2", epi: "LUVA", quantidade: "2.000", motivo: "DISTRIBUIÇÃO", centrodecusto: "INDUSTRIA", departamento: null, usuario: null, nro_documento: null, observacao: null, ...o });
@@ -56,5 +56,13 @@ describe("custo de EPI pela movimentação", () => {
     expect(epiReplacedByMovement("EP00474", "2004999", "2026-12", m)).toBe(false);
     expect(epiReplacedByMovement("EP00474", "EPI:2004999", "2026-11", m)).toBe(false);
     expect(epiReplacedByMovement("EPX", "2004999", "2026-11", m)).toBe(false);
+  });
+  it("rotina cortada no meio continua na próxima chamada; terminada ou com 8 falhas, espera o dia seguinte", () => {
+    const no = { ok: false }, ok = { ok: true };
+    expect(epiRunDone([])).toBe(false);
+    expect(epiRunDone([no])).toBe(false);
+    expect(epiRunDone([ok, no])).toBe(true);
+    expect(epiRunDone([no, ok])).toBe(false);
+    expect(epiRunDone(Array(8).fill(no))).toBe(true);
   });
 });

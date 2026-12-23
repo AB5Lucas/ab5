@@ -17,6 +17,9 @@ export const isEpiCode = (code: string) => /^EP\d/i.test(code.trim());
 export const epiReplacedByMovement = (code: string, ccCode: string, ym: string, epiMonths: Set<string>) =>
   !ccCode.startsWith(EPI_CC_PREFIX) && epiMonths.has(ym) && isEpiCode(code);
 
+/** Rotina do dia encerrada: a execução mais nova terminou bem, ou já falhou 8 vezes (não insiste até amanhã). runs = mais nova primeiro. */
+export const epiRunDone = (runs: { ok: boolean }[]) => !!runs[0]?.ok || runs.filter((r) => !r.ok).length >= 8;
+
 export type ValidaDelivery = { data_entrega: string; epi: string; funcionario: string | null; funcionario_cpf: string | null };
 export type EpiClient = { id: string; name: string; prefix: string | null };
 export type EpiCostLine = { ym: string; cc: string; name: string; amount: number; items: CcItem[] };

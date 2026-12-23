@@ -2605,6 +2605,13 @@
       "when": 1798034136317,
       "tag": "0371_compras_emergencial",
       "breakpoints": true
+    },
+    {
+      "idx": 372,
+      "version": "7",
+      "when": 1798034895890,
+      "tag": "0372_epi_sem_dobro",
+      "breakpoints": true
     }
   ]
 }

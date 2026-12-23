@@ -7,7 +7,12 @@ const FOLDER = "01FSZSL2Z6G3GHBF3CLNBLV7FKL4CE5HP2"; // Serviços/FATURAMENTO - 
 const SHEET = "CONTROLE DE FATURAMENTOS";
 async function readExcel(path: string, credentials: Credentials): Promise<any> {
   for (let attempt = 0; attempt < 3; attempt++) {
-    const response = await fetch(`https://connector-gateway.lovable.dev/microsoft_excel${path}`, { headers: { Authorization: `Bearer ${credentials.lovableKey}`, "X-Connection-Api-Key": credentials.excelKey }, signal: AbortSignal.timeout(9000) });
+    const response = await fetch(`https://connector-gateway.lovable.dev/microsoft_excel${path}`, { headers: { Authorization: `Bearer ${credentials.lovableKey}`, "X-Connection-Api-Key": credentials.excelKey }, signal: AbortSignal.timeout(9000) }).catch((e: Error) => {
+      // Planilha lenta: tenta mais uma vez, senão o faturamento do dia só entraria no dia seguinte.
+      if (e.name === "TimeoutError" && attempt === 0) return null;
+      throw e;
+    });
+    if (!response) continue;
     if (response.ok) return response.json();
     const body = await response.text();
     console.error(`Excel [${response.status}]: ${body}`);
