@@ -31,6 +31,11 @@ export function parseValidaBalance(rows: unknown[][]): ValidaBalance[] {
   return out;
 }
 
+/** Código de cada item pelo nome, de todos os blocos do relatório de saldo (inclusive departamentos). */
+export function validaCodes(rows: unknown[][]): Map<string, string> {
+  return new Map(rows.flatMap((r) => typeof r[0] === "number" && clean(r[2]) ? [[clean(r[1]), clean(r[2])] as const] : []));
+}
+
 /** Movimentações da tela: só do estoque principal do centro de custo; o código vem do nome do item no relatório de saldo. */
 export function parseValidaMoves(raw: ValidaRawMove[], codeByName: Map<string, string>): ValidaMove[] {
   return raw.flatMap((m) => {

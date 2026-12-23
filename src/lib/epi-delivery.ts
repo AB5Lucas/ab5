@@ -94,6 +94,7 @@ export function shortName(name: string | null | undefined): string {
 }
 
 /** Linha da planilha de catálogo → item (aceita cabeçalhos com ou sem acento). */
+const SHEET_UNITS: Record<string, string> = { unidade: "UN", caixa: "CX", galao: "GL", conjunto: "JG", metro: "M" };
 export function catalogRowFromSheet(row: Record<string, unknown>) {
   const norm = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
   const m = new Map(Object.entries(row).map(([k, v]) => [norm(k), v]));
@@ -105,13 +106,15 @@ export function catalogRowFromSheet(row: Record<string, unknown>) {
   if (typeof rawDate === "number") ca_valid_until = new Date(Date.UTC(1899, 11, 30) + rawDate * 86400000).toISOString().slice(0, 10);
   else if (rawDate instanceof Date) ca_valid_until = rawDate.toISOString().slice(0, 10);
   else { const s = str(rawDate); const br = s.match(/^(\d{2})\/(\d{2})\/(\d{4})$/); ca_valid_until = br ? `${br[3]}-${br[2]}-${br[1]}` : /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : ""; }
-  const ca = str(get("ca", "numeroca", "nca", "certificadodeaprovacao"));
+  // Item com mais de um CA traz todos, separados por vírgula: ficam todos no cadastro. Traço = sem CA.
+  const ca = str(get("ca", "numeroca", "nca", "certificadodeaprovacao")).split(/[,;]/).map((x) => x.trim()).filter((x) => x && !/^[-–—]$/.test(x)).join(", ");
+  const uniform = norm(epi).startsWith("uniforme");
   const days = Number(str(get("trocadias", "troca", "periodicidade", "periodicidadedias", "validadedias")).replace(",", "."));
   return {
     code: str(get("codigo", "cod", "sku")),
     name: str(get("nome", "descricao", "item", "produto")),
-    unit: str(get("unidade", "un", "und")).toUpperCase() || "UN",
-    category: "", // a planilha não traz mais Categoria (pedido do usuário)
+    unit: SHEET_UNITS[norm(str(get("unidade", "un", "und")))] ?? (str(get("unidade", "un", "und")).toUpperCase() || "UN"),
+    category: uniform ? "Uniforme" : "", // a planilha não traz mais Categoria (pedido do usuário); uniforme vem do Tipo
     is_epi: ["s", "sim", "x", "epi", "true", "1"].includes(epi) || !!ca,
     ca_number: ca,
     ca_valid_until,

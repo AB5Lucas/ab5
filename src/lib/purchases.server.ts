@@ -5,6 +5,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
 import { STOCK_REASON, STOCK_WORK_NAME, allocatePurchase, clientFromCcName, isIndustryClient, parsePurchaseReportChecked, purchaseFileMonth, purchaseItemEntries, type CcItem, type PClient, type PWork } from "./purchases";
 import { assetCategory, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, installmentPlan, segmentPlan, hoursSplitBenefit, sideLineCost, SIDE_WORK_ID, splitInstallmentsDue, currentMonthSP, purchaseItemKeys, purchaseDecisionRequired, matchPurchaseDecisions, adjustDecisionAmount, type AssetDecision, type ExclusionRule, type PurchaseItemState } from "./purchase-policy";
+import { EPI_BY_MOVEMENT_REASON, EPI_CC_PREFIX, epiReplacedByMovement } from "./valida-epi-cost";
 import { purchaseMonthHours } from "./purchase-hours";
 import { resolvePurchaseAssetAllocation } from "./purchase-asset-allocation";
 
@@ -59,8 +60,8 @@ function pjMatch(r: { pjCodes: Map<string, PjCode>; pjByDesc: PjCode[] }, code: 
   return r.pjCodes.get(c) ?? (/^S[AP]/.test(c) ? r.pjByDesc.find((x) => d.includes(x.desc_match!.toUpperCase())) : undefined);
 }
 
-async function loadRefs() {
-  const [c, w, rules, redirects, saldoIn, pjCodes] = await Promise.all([
+export async function loadRefs() {
+  const [c, w, rules, redirects, saldoIn, pjCodes, epi] = await Promise.all([
     supabaseAdmin.from("clients").select("id, name, cc_prefix, cc_alt_prefixes"),
     supabaseAdmin.from("works").select("id, client_id, cc_suffix, is_stock"),
     supabaseAdmin.from("purchase_exclusion_rules").select("*"),
@@ -69,17 +70,20 @@ async function loadRefs() {
     supabaseAdmin.from("mars_sync_items").select("work_id").like("key", "SC:%").not("work_id", "is", null),
     // PJ pela nota (0361): código do relatório → serviço ou reembolso do PJ.
     supabaseAdmin.from("pj_purchase_codes" as never).select("code, kind, desc_match, target_client_id"),
+    // Meses com custo de EPI pela movimentação do Valida: neles o EPI do relatório de compras não é lançado.
+    supabaseAdmin.from("purchase_cc_lines").select("ref_month").like("cc_code", `${EPI_CC_PREFIX}%`),
   ]);
   const noSplit = new Set((saldoIn.data ?? []).map((x) => x.work_id as string));
   if (c.error) throw c.error;
   if (w.error) throw w.error;
   if (rules.error) throw rules.error;
   if (redirects.error) throw redirects.error;
+  if (epi.error) throw epi.error;
   const clients: PClient[] = (c.data ?? []).map((x) => ({ id: x.id, prefix: x.cc_prefix, altPrefixes: ((x as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []) }));
   const works: PWork[] = (w.data ?? []).flatMap((x) => x.client_id ? [{ id: x.id, client_id: x.client_id, suffix: x.cc_suffix, stock: !!(x as { is_stock?: boolean }).is_stock, noSplit: noSplit.has(x.id) }] : []);
   const industryClients = new Set((c.data ?? []).filter((x) => isIndustryClient(x.name)).map((x) => x.id));
   const industryWorkIds = new Set(works.filter((x) => industryClients.has(x.client_id)).map((x) => x.id));
-  return { clients, works, clientNames: new Map((c.data ?? []).map((x) => [x.id, x.name])), industryWorkIds, rules: rules.data as ExclusionRule[], redirects: redirects.data,
+  return { clients, works, clientNames: new Map((c.data ?? []).map((x) => [x.id, x.name])), industryWorkIds, epiMonths: new Set((epi.data ?? []).map((x) => x.ref_month)), rules: rules.data as ExclusionRule[], redirects: redirects.data,
     pjCodes: new Map(((pjCodes.data ?? []) as PjCode[]).filter((x) => x.code !== "*").map((x) => [x.code.trim().toUpperCase(), x] as const)),
     // Código ainda não criado (0362): reconhece o PJ pelo nome na descrição de um serviço (SA/SP…).
     pjByDesc: ((pjCodes.data ?? []) as PjCode[]).filter((x) => x.code === "*" && x.desc_match) };
@@ -122,7 +126,10 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
   hoursCache ??= new Map();
   let hours = hoursCache?.get(line.ref_month);
   if (!hours) { hours = await monthHours(line.ref_month); hoursCache?.set(line.ref_month, hours); }
-  const cc = effectivePurchaseCc(line.cc_code, r.redirects, !!(line.target_client_id || line.target_work_id));
+  // Linha de EPI do Valida ("EPI:2004999"): mesmo rateio das compras, pelo centro de custo depois do prefixo.
+  const epiLine = line.cc_code.startsWith(EPI_CC_PREFIX);
+  const ccCode = epiLine ? line.cc_code.slice(EPI_CC_PREFIX.length) : line.cc_code;
+  const cc = effectivePurchaseCc(ccCode, r.redirects, !!(line.target_client_id || line.target_work_id));
   let direction = { client_id: line.target_client_id, work_id: line.target_work_id };
   let alloc = allocatePurchase(cc, Number(line.amount), r.clients, r.works, hours, direction);
   // Prefixo de nenhum cliente: identifica o cliente pelo nome do CC (ex.: "ALMOXARIFADO PRO LINE") e direciona a linha.
@@ -192,7 +199,7 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
       decision = { ...adj, item_key: key };
     }
     const asset = decision ? decision.is_asset : !!detectPurchaseAsset(item);
-    const needsDecision = purchaseDecisionRequired(item, decision);
+    const needsDecision = !epiLine && purchaseDecisionRequired(item, decision);
     const targetWork = decision?.target_work_id ?? direction.work_id;
     const targetClient = targetWork ? r.works.find((w) => w.id === targetWork)?.client_id : decision?.target_client_id ?? direction.client_id ?? r.clients.find((c) => c.prefix === cc.slice(0, 4))?.id;
     // PJ pela nota (0361): de out/2026 em diante a nota do PJ (serviço e reembolso) entra nas obras pelo centro de custo;
@@ -201,10 +208,10 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
     const pjKind = pj?.kind;
     // PJ com cliente fixo (ex.: Cristiano e Julio → MARS): a nota vai para o cliente, rateada pelas horas dos serviços dele.
     const controlled = asset || !!decision || needsDecision || !!pj?.target_client_id;
-    const benefit = hoursSplitBenefit(item.code, line.cc_code, line.ref_month, PAYROLL_FROM);
+    const benefit = hoursSplitBenefit(item.code, ccCode, line.ref_month, PAYROLL_FROM);
     // Decisão manual do usuário (destino, parcelas) vale mais que a linha à parte.
     const side = decision ? null : sideLineCost(item.code, line.ref_month, PAYROLL_FROM);
-    const reason = pjKind || benefit || side ? null : clientPurchaseExclusionReason(item.code, targetClient ? r.clientNames.get(targetClient) ?? "" : "") ?? (asset || decision ? null : exclusionReason(item.code, r.rules));
+    const reason = epiLine ? null : epiReplacedByMovement(item.code, line.cc_code, line.ref_month, r.epiMonths) ? EPI_BY_MOVEMENT_REASON : pjKind || benefit || side ? null : clientPurchaseExclusionReason(item.code, targetClient ? r.clientNames.get(targetClient) ?? "" : "") ?? (asset || decision ? null : exclusionReason(item.code, r.rules));
     const state: PurchaseItemState = { key, index, asset, status: "launched", reason: null, category: decision?.category ?? (asset ? assetCategory(item) : null), excluded: 0, pending: 0, launched: 0 };
     if (reason) { Object.assign(state, { status: "excluded", reason, excluded: item.amount }); }
     else if (needsDecision || decision?.mode === "pending") {
@@ -215,7 +222,7 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
         : [{ month: line.ref_month, amount: item.amount }];
       const itemDirection = decision?.target_work_id || decision?.target_client_id ? { client_id: decision.target_client_id ?? null, work_id: decision.target_work_id ?? null }
         : pj?.target_client_id ? { client_id: pj.target_client_id, work_id: null } : direction;
-      const itemCc = effectivePurchaseCc(line.cc_code, r.redirects, !!(itemDirection.client_id || itemDirection.work_id));
+      const itemCc = effectivePurchaseCc(ccCode, r.redirects, !!(itemDirection.client_id || itemDirection.work_id));
       const planned: typeof entries = [];
       let pendingReason: string | null = null;
       // Parcela só é lançada quando o mês dela chega; as futuras ficam agendadas (numeração do plano completo).
@@ -224,7 +231,7 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
         const partIndex = part.n - 1;
         // Trecho com destino próprio (segments) passa por cima do destino da decisão.
         const partDirection = part.target_work_id || part.target_client_id ? { client_id: part.target_client_id ?? null, work_id: part.target_work_id ?? null } : itemDirection;
-        const partCc = partDirection === itemDirection ? itemCc : effectivePurchaseCc(line.cc_code, r.redirects, true);
+        const partCc = partDirection === itemDirection ? itemCc : effectivePurchaseCc(ccCode, r.redirects, true);
         const resolved = side
           ? { allocation: { status: "launched" as const, reason: null, parts: [{ work_id: SIDE_WORK_ID, amount: 0 }] }, hours: new Map([[SIDE_WORK_ID, 1]]) }
           : benefit
@@ -327,7 +334,7 @@ export async function executePurchaseSync(c: Credentials, opts: { force?: boolea
     const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, defval: "" });
     // CC com total divergente fica de fora (sem lançar e sem apagar o que já havia); os demais entram.
     const { lines, issues } = parsePurchaseReportChecked(rows, { lenient: true });
-    const { data: existing, error } = await supabaseAdmin.from("purchase_cc_lines").select("id, cc_code, target_client_id, target_work_id, file_path, synced_at, amount, items, status").eq("ref_month", ym);
+    const { data: existing, error } = await supabaseAdmin.from("purchase_cc_lines").select("id, cc_code, target_client_id, target_work_id, file_path, synced_at, amount, items, status").eq("ref_month", ym).not("cc_code", "like", `${EPI_CC_PREFIX}%`);
     if (error) throw error;
     const keep = new Set([...lines.map((l) => l.cc), ...issues.map((i) => i.cc)]);
     const staleRows = (existing ?? []).filter((e) => !keep.has(e.cc_code));

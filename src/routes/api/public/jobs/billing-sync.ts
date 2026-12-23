@@ -5,7 +5,7 @@ export const Route = createFileRoute("/api/public/jobs/billing-sync")({
     const failure = await authenticateCronRequest(request);
     if (failure) return failure;
     const body = await request.json().catch(() => null);
-    if (!body || !["daily", "industry", "mars", "tc", "candidates", "purchases", "valida"].includes(body.kind)) return Response.json({ error: "Invalid request" }, { status: 400 });
+    if (!body || !["daily", "industry", "mars", "tc", "candidates", "purchases", "valida", "valida-custo"].includes(body.kind)) return Response.json({ error: "Invalid request" }, { status: 400 });
     if (body.kind === "candidates") {
       // Banco de currículos: lotes seguidos 06:00–08:00 enquanto houver pendência (lease = nunca dois ao mesmo tempo).
       const lk = process.env["LOVABLE_API_KEY"]; const ek = process.env["MICROSOFT_EXCEL_API_KEY"];
@@ -35,6 +35,15 @@ export const Route = createFileRoute("/api/public/jobs/billing-sync")({
       const { executeValidaSync } = await import("@/lib/valida-epi.server");
       const { deferBilling } = await import("@/lib/billing-background.server");
       const bg = executeValidaSync("daily").catch(e => console.error("Valida EPI sync failed", e));
+      if ("waitUntil" in request && typeof request.waitUntil === "function") request.waitUntil(bg);
+      else if (!deferBilling(bg)) await bg;
+      return Response.json({ status: "accepted" }, { status: 202 });
+    }
+    if (body.kind === "valida-custo") {
+      // Custo de EPI por obra pela movimentação do Valida (0370), separado do saldo para cada um ter o seu tempo de servidor.
+      const { executeEpiCosts } = await import("@/lib/valida-epi-cost.server");
+      const { deferBilling } = await import("@/lib/billing-background.server");
+      const bg = executeEpiCosts("daily").catch(e => console.error("Valida EPI custo failed", e));
       if ("waitUntil" in request && typeof request.waitUntil === "function") request.waitUntil(bg);
       else if (!deferBilling(bg)) await bg;
       return Response.json({ status: "accepted" }, { status: 202 });

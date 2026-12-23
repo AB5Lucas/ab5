@@ -31,13 +31,14 @@ export function useStock() {
 
 export type ValidaRun = { at: string; ok: boolean; message: string | null; details: Partial<ValidaResult> };
 /** Leituras do Valida EPI (0369): a última e a última que deu certo. */
+type EpiCostDetails = { semPreco?: { ym: string; codigo: string; item: string; qtd: number }[]; semCodigo?: string[]; semObra?: string[]; semCliente?: string[] };
 export function useValidaRuns() {
   return useQuery({ queryKey: ["alm-valida-runs"], staleTime: 60_000,
     queryFn: async () => {
-      const q = () => sb.from("alm_valida_runs").select("at, ok, message, details").order("at", { ascending: false }).limit(1);
-      const [last, good] = await Promise.all([q(), q().eq("ok", true)]);
+      const q = () => sb.from("alm_valida_runs").select("at, ok, message, details").neq("kind", "custo").order("at", { ascending: false }).limit(1);
+      const [last, good, cost] = await Promise.all([q(), q().eq("ok", true), sb.from("alm_valida_runs").select("at, ok, message, details").eq("kind", "custo").order("at", { ascending: false }).limit(1)]);
       if (last.error) throw last.error;
-      return { last: (last.data?.[0] ?? null) as ValidaRun | null, good: (good.data?.[0] ?? null) as ValidaRun | null };
+      return { cost: (cost.data?.[0] ?? null) as (Omit<ValidaRun, "details"> & { details: EpiCostDetails }) | null, last: (last.data?.[0] ?? null) as ValidaRun | null, good: (good.data?.[0] ?? null) as ValidaRun | null };
     } });
 }
 

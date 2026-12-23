@@ -1,3 +1,4 @@
+import { EPI_CC_PREFIX } from "@/lib/valida-epi-cost";
 import { createFileRoute } from "@tanstack/react-router";
 import { useWorkScope } from "@/hooks/use-work-scope";
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
@@ -43,6 +44,8 @@ const ALL = "__all";
 
 const CAT_LABEL = Object.fromEntries(PURCHASE_CATEGORIES.map((c) => [c.key, c.label])) as Record<PurchaseCategory, string>;
 
+/** Linha de EPI do Valida ("EPI:2004999"): o centro de custo vem depois do prefixo. */
+const plainCc = (cc: string) => cc.startsWith(EPI_CC_PREFIX) ? cc.slice(EPI_CC_PREFIX.length) : cc;
 type Line = { id: string; ref_month: string; cc_code: string; cc_name: string | null; amount: number; status: string; reason: string | null; target_client_id: string | null; target_work_id: string | null; items: unknown; excluded_amount: number; pending_amount: number; launched_amount: number; effective_cc: string | null; item_states: unknown };
 
 const PAGE_SIZE = 100;
@@ -109,7 +112,7 @@ function ComprasPage() {
         const cl = c.data.find((x) => x.cc_prefix && String(cc ?? "").startsWith(x.cc_prefix)) ?? c.data.find((x) => ((x as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []).includes(String(cc ?? "").slice(0, 4)));
         return !!cl && scope.allowClient(cl.id);
       };
-      const lines = (l.data as Line[]).filter((x) => prefOk((x as { cc_code?: string | null }).cc_code));
+      const lines = (l.data as Line[]).filter((x) => prefOk(plainCc(x.cc_code)));
       return { lines, clients: scope.scoped ? c.data.filter((x) => scope.allowClient(x.id)) : c.data, works: w.data.filter((x) => scope.allowWork(x)), entries, decisions: decisions.data };
     },
   });
@@ -155,7 +158,7 @@ function ComprasPage() {
         if (to && (date ?? `${l.ref_month}-01`) > to) continue;
         const targetWork = l.target_work_id ? idx.worksById.get(l.target_work_id) : undefined;
         const clientId = targetWork?.client_id ?? l.target_client_id;
-        const pre = (l.effective_cc ?? l.cc_code).slice(0, 4);
+        const pre = plainCc(l.effective_cc ?? l.cc_code).slice(0, 4);
         const client = clientId ? idx.clientsById.get(clientId) : (idx.byPrefix.get(pre) ?? idx.byAlt.get(pre));
         const cat = (state.category ?? purchaseCategory(it.code, isIndustryClient(client?.name))) as PurchaseCategory;
         if (hiddenCats.has(cat)) continue;
@@ -232,7 +235,7 @@ function ComprasPage() {
   }
   // Centro de custo sem cliente (prefixo desconhecido) e sem direcionamento: a decisão precisa escolher o cliente.
   const assetNeedsClient = !!asset && assetMode !== "pending" && assetClient === ALL && !asset.line.target_client_id && !asset.line.target_work_id
-    && !(d?.clients ?? []).some((c) => { const pre = asset.line.cc_code.slice(0, 4); return c.cc_prefix === pre || ((c as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []).includes(pre); })
+    && !(d?.clients ?? []).some((c) => { const pre = plainCc(asset.line.cc_code).slice(0, 4); return c.cc_prefix === pre || ((c as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []).includes(pre); })
     && !clientFromCcName(asset.line.cc_name, d?.clients ?? []);
   let preview: ReturnType<typeof installmentPlan> = [];
   let previewError = "";
@@ -307,7 +310,7 @@ function ComprasPage() {
               return (
                 <TableRow key={`${l.id}-${curPage * PAGE_SIZE + i}`}>
                   <TableCell className="whitespace-nowrap">{it.date ? it.date.split("-").reverse().join("/") : `${l.ref_month.slice(5)}/${l.ref_month.slice(0, 4)}`}</TableCell>
-                  <TableCell><span className="font-mono text-xs">{l.cc_code}</span> <span className="text-xs text-muted-foreground">{l.cc_name}</span>{l.effective_cc && l.effective_cc !== l.cc_code && <div className="text-xs text-primary">Redirecionado → {l.effective_cc}</div>}</TableCell>
+                  <TableCell><span className="font-mono text-xs">{l.cc_code}</span> <span className="text-xs text-muted-foreground">{l.cc_name}</span>{l.effective_cc && l.effective_cc !== plainCc(l.cc_code) && <div className="text-xs text-primary">Redirecionado → {l.effective_cc}</div>}</TableCell>
                   <TableCell><span className="font-mono text-xs">{it.code}</span> <span className="text-sm">{it.desc}</span></TableCell>
                   <TableCell className="text-xs">{it.cat === "andaimes" ? "Insumos" : CAT_LABEL[it.cat]}</TableCell>
                   <TableCell className="text-right">{it.qty.toLocaleString("pt-BR")}</TableCell>
