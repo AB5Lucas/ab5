@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { SearchSelect } from "@/components/search-select";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { readPurchaseQuote } from "@/lib/purchase-quotes.functions";
@@ -411,16 +412,13 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
           <div className="flex flex-wrap items-end gap-2">
             <div className="space-y-1">
               <Label className="block text-xs">Repetir item da cotação neste item</Label>
-              <Select value="" onValueChange={(v) => void repeat(v)} disabled={repeating}>
-                <SelectTrigger className="h-8 w-[34rem] max-w-full text-xs"><SelectValue placeholder="Escolha um item já vinculado a outro item da SC…" /></SelectTrigger>
-                <SelectContent className="max-h-72">
-                  {lines.filter((l) => !ed(l.id).discarded && ed(l.id).request_item_id !== cur.id).map((l) => {
-                    const it = items.find((i) => i.id === ed(l.id).request_item_id);
-                    const up = quoteUnitPrice(l);
-                    return <SelectItem key={l.id} value={l.id}>{qById.get(l.quote_id)?.supplier ?? "—"} · {l.description.slice(0, 45)}{up != null ? ` · ${brl(up)}` : ""}{it ? ` (no item ${it.item_no})` : " (sem vínculo)"}</SelectItem>;
-                  })}
-                </SelectContent>
-              </Select>
+              <SearchSelect words value="" onChange={(v) => void repeat(v)} disabled={repeating} className="h-8 w-[34rem] max-w-full text-xs" contentClassName="w-[46rem] max-w-[90vw]"
+                placeholder="Escolha um item já vinculado a outro item da SC…" searchPlaceholder="Digite o produto, fornecedor, valor ou nº do item"
+                options={lines.filter((l) => !ed(l.id).discarded && ed(l.id).request_item_id !== cur.id).map((l) => {
+                  const it = items.find((i) => i.id === ed(l.id).request_item_id);
+                  const up = quoteUnitPrice(l);
+                  return { value: l.id, label: `${qById.get(l.quote_id)?.supplier ?? "—"} · ${l.description}${up != null ? ` · ${brl(up)}` : ""}${it ? ` (no item ${it.item_no})` : " (sem vínculo)"}` };
+                })} />
             </div>
             {repeating && <Loader2 className="mb-2 h-4 w-4 animate-spin text-muted-foreground" />}
           </div>
@@ -498,13 +496,9 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
                     {cur && <TableCell className="text-right tabular-nums font-medium">{brl(scPrice != null ? scPrice * Number(cur.quantity) : null)}</TableCell>}
                     <TableCell>
                       <div className="flex items-center gap-1">
-                        <Select value={target(l)} onValueChange={(v) => set(l.id, { discarded: false, request_item_id: v === NONE ? null : v })}>
-                          <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
-                          <SelectContent className="max-h-72">
-                            {items.map((i) => <SelectItem key={i.id} value={i.id}>{i.item_no}. {i.description.slice(0, 50)}</SelectItem>)}
-                            {!cur && <SelectItem value={NONE}>Sem vínculo</SelectItem>}
-                          </SelectContent>
-                        </Select>
+                        <SearchSelect words value={target(l)} onChange={(v) => set(l.id, { discarded: false, request_item_id: v === NONE ? null : v })} className="h-7 min-w-40 text-xs" contentClassName="w-[28rem] max-w-[90vw]"
+                          searchPlaceholder="Digite o produto ou nº do item"
+                          options={[...items.map((i) => ({ value: i.id, label: `${i.item_no}. ${i.description}` })), ...(!cur ? [{ value: NONE, label: "Sem vínculo" }] : [])]} />
                         <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" title="Descartar este item da cotação" aria-label="Descartar"
                           onClick={() => set(l.id, { discarded: true, request_item_id: null })}>
                           <Trash2 className="h-3.5 w-3.5 text-destructive" />
