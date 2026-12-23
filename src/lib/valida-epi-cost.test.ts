@@ -3,7 +3,7 @@ import { clientOnDay, epiCostLines, epiPrices, epiReplacedByMovement, type Valid
 import type { ValidaRawMove } from "./valida-epi";
 
 const mv = (o: Partial<ValidaRawMove>): ValidaRawMove => ({ id: "1", data_movimentacao: "2026-11-10 08:00:10", operacao: "2", epi: "LUVA", quantidade: "2.000", motivo: "DISTRIBUIÇÃO", centrodecusto: "INDUSTRIA", departamento: null, usuario: null, nro_documento: null, observacao: null, ...o });
-const clients = [{ id: "i", name: "INDUSTRIA", prefix: "1001" }, { id: "m", name: "MARS MM", prefix: "2004" }, { id: "g", name: "MARS GUA", prefix: "2026" }, { id: "s", name: "SUZANO", prefix: "2030" }, { id: "o", name: "MOINHO", prefix: "2069" }, { id: "p", name: "PATIO", prefix: null }];
+const clients = [{ id: "i", name: "INDUSTRIA", prefix: "1001" }, { id: "m", name: "MARS MM", prefix: "2004" }, { id: "g", name: "MARS GUA", prefix: "2026" }, { id: "s", name: "SUZANO", prefix: "2030" }, { id: "o", name: "MOINHO", prefix: "2069" }, { id: "t", name: "TRÊS CORAÇÕES", prefix: "2117" }, { id: "p", name: "PATIO", prefix: null }];
 const run = (moves: ValidaRawMove[], deliveries: ValidaDelivery[] = [], person: string | null = "s") => {
   const r = epiCostLines({ moves, deliveries, clients, codeByName: new Map([["LUVA", "EP00001"], ["CHAVE", "FM00015"], ["BOTA", "EP00002"]]), price: (c) => c === "EP00001" ? 10 : null, ccs: [{ code: "2004236", name: "PARADA 26-27" }], personClient: () => person });
   return { ...r, sum: Object.fromEntries(r.lines.map((l) => [`${l.ym}|${l.cc}`, l.amount])) };
@@ -32,12 +32,12 @@ describe("custo de EPI pela movimentação", () => {
     expect(none.semObra).toEqual(["FULANO"]);
     expect(run([mv({ motivo: "DETERMINAÇÃO PARA OBRA EM ESPECÍFICO", observacao: "moinhos" }), mv({ motivo: "DETERMINAÇÃO PARA OBRA EM ESPECÍFICO" })]).sum).toEqual({ "2026-11|EPI:2069999": 20, "2026-11|EPI:1001999": 20 });
   });
-  it("departamento usa o centro de custo dele; só código EP; sem preço vira aviso; antes de novembro fica fora", () => {
+  it("departamento usa o centro de custo dele; só código EP; sem preço vira aviso; antes de outubro fica fora", () => {
     const buy = { motivo: "COMPRA", operacao: "1", centrodecusto: "MARS" };
-    const r = run([mv({ ...buy, departamento: "PARADA 26-27" }), mv({ ...buy, epi: "CHAVE" }), mv({ ...buy, epi: "BOTA" }), mv({ ...buy, data_movimentacao: "2026-10-31 10:00:00" }), mv({ ...buy, centrodecusto: "GENERAL MILSS" })]);
-    expect(r.sum).toEqual({ "2026-11|EPI:2004236": 20 });
+    const r = run([mv({ ...buy, departamento: "PARADA 26-27" }), mv({ ...buy, epi: "CHAVE" }), mv({ ...buy, epi: "BOTA" }), mv({ ...buy, data_movimentacao: "2026-09-30 10:00:00" }), mv({ ...buy, centrodecusto: "CLIENTE NOVO" }), mv({ ...buy, centrodecusto: "GENERAL MILSS" })]);
+    expect(r.sum).toEqual({ "2026-11|EPI:2004236": 20, "2026-11|EPI:2117999": 20 });
     expect(r.semPreco).toEqual([{ ym: "2026-11", codigo: "EP00002", item: "BOTA", qtd: 2 }]);
-    expect(r.semCliente).toEqual(["GENERAL MILSS"]);
+    expect(r.semCliente).toEqual(["CLIENTE NOVO"]);
   });
   it("preço médio até o mês, ou o da primeira compra seguinte", () => {
     const p = epiPrices([{ ym: "2026-10", code: "A", qty: 3, amount: 30 }, { ym: "2026-11", code: "A", qty: 1, amount: 30 }, { ym: "2026-12", code: "B", qty: 2, amount: 8 }]);

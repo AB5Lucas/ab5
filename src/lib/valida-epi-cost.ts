@@ -1,5 +1,5 @@
 /**
- * Custo de EPI por obra pela movimentação do Valida (de nov/2026 em diante), no lugar do relatório de compras.
+ * Custo de EPI por obra pela movimentação do Valida (de out/2026 em diante), no lugar do relatório de compras.
  * - Estoque de obra (MARS, SUZANO, TRÊS CORAÇÕES…): custa o que CHEGA nele (transferência ou compra entregue lá); o que é
  *   transferido para fora volta como crédito. A entrega ao funcionário feita desse estoque não custa de novo.
  * - Estoque central (INDUSTRIA = CD, AB5): custa o que SAI, para o cliente em que a pessoa estava escalada no dia.
@@ -9,7 +9,7 @@
 import { clientFromCcName, type CcItem } from "./purchases";
 import { validaQty, type ValidaRawMove } from "./valida-epi";
 
-export const EPI_COST_FROM = "2026-11";
+export const EPI_COST_FROM = "2026-10";
 export const EPI_CC_PREFIX = "EPI:";
 export const EPI_BY_MOVEMENT_REASON = "EPI: custo pela movimentação do Valida";
 export const isEpiCode = (code: string) => /^EP\d/i.test(code.trim());
@@ -24,7 +24,8 @@ export type EpiCostResult = { lines: EpiCostLine[]; semPreco: { ym: string; codi
 
 const CENTRAL = new Set(["INDUSTRIA", "AB5"]);
 const HOME = "INDUSTRIA";
-const ALIAS: Record<string, string> = { MARS: "MARS MM" };
+// General Mills virou Três Corações (o Valida escreve "GENERAL MILSS").
+const ALIAS: Record<string, string> = { MARS: "MARS MM", "GENERAL MILSS": "TRÊS CORAÇÕES", "GENERAL MILLS": "TRÊS CORAÇÕES" };
 const clean = (v: unknown) => String(v ?? "").replace(/\s+/g, " ").trim();
 const up = (v: unknown) => clean(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
 const minute = (s: string) => s.slice(0, 16);
