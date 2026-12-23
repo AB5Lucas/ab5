@@ -2598,6 +2598,13 @@
       "when": 1798033483722,
       "tag": "0370_epi_custo_e_cadastro",
       "breakpoints": true
+    },
+    {
+      "idx": 371,
+      "version": "7",
+      "when": 1798034136317,
+      "tag": "0371_compras_emergencial",
+      "breakpoints": true
     }
   ]
 }

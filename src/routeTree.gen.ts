@@ -61,6 +61,7 @@ import { Route as AuthenticatedComprasIndexRouteImport } from './routes/_authent
 import { Route as AuthenticatedComprasAprovacaoRouteImport } from './routes/_authenticated/compras.aprovacao'
 import { Route as AuthenticatedComprasAprovacaoCompraRouteImport } from './routes/_authenticated/compras.aprovacao-compra'
 import { Route as AuthenticatedComprasCompradorRouteImport } from './routes/_authenticated/compras.comprador'
+import { Route as AuthenticatedComprasEmergencialRouteImport } from './routes/_authenticated/compras.emergencial'
 import { Route as AuthenticatedDemandasCertificadosRouteImport } from './routes/_authenticated/demandas.certificados'
 import { Route as AuthenticatedDemandasContratacoesRouteImport } from './routes/_authenticated/demandas.contratacoes'
 import { Route as AuthenticatedDocumentosIndexRouteImport } from './routes/_authenticated/documentos.index'
@@ -392,6 +393,12 @@ const AuthenticatedComprasCompradorRoute =
     path: '/compras/comprador',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedComprasEmergencialRoute =
+  AuthenticatedComprasEmergencialRouteImport.update({
+    id: '/compras/emergencial',
+    path: '/compras/emergencial',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedDemandasCertificadosRoute =
   AuthenticatedDemandasCertificadosRouteImport.update({
     id: '/demandas/certificados',
@@ -629,6 +636,7 @@ export interface FileRoutesByFullPath {
   '/compras/aprovacao': typeof AuthenticatedComprasAprovacaoRoute
   '/compras/aprovacao-compra': typeof AuthenticatedComprasAprovacaoCompraRoute
   '/compras/comprador': typeof AuthenticatedComprasCompradorRoute
+  '/compras/emergencial': typeof AuthenticatedComprasEmergencialRoute
   '/demandas/certificados': typeof AuthenticatedDemandasCertificadosRoute
   '/demandas/contratacoes': typeof AuthenticatedDemandasContratacoesRoute
   '/documentos/agendamentos': typeof AuthenticatedDocumentosAgendamentosRoute
@@ -714,6 +722,7 @@ export interface FileRoutesByTo {
   '/compras/aprovacao': typeof AuthenticatedComprasAprovacaoRoute
   '/compras/aprovacao-compra': typeof AuthenticatedComprasAprovacaoCompraRoute
   '/compras/comprador': typeof AuthenticatedComprasCompradorRoute
+  '/compras/emergencial': typeof AuthenticatedComprasEmergencialRoute
   '/demandas/certificados': typeof AuthenticatedDemandasCertificadosRoute
   '/demandas/contratacoes': typeof AuthenticatedDemandasContratacoesRoute
   '/documentos/agendamentos': typeof AuthenticatedDocumentosAgendamentosRoute
@@ -801,6 +810,7 @@ export interface FileRoutesById {
   '/_authenticated/compras/aprovacao': typeof AuthenticatedComprasAprovacaoRoute
   '/_authenticated/compras/aprovacao-compra': typeof AuthenticatedComprasAprovacaoCompraRoute
   '/_authenticated/compras/comprador': typeof AuthenticatedComprasCompradorRoute
+  '/_authenticated/compras/emergencial': typeof AuthenticatedComprasEmergencialRoute
   '/_authenticated/demandas/certificados': typeof AuthenticatedDemandasCertificadosRoute
   '/_authenticated/demandas/contratacoes': typeof AuthenticatedDemandasContratacoesRoute
   '/_authenticated/documentos/agendamentos': typeof AuthenticatedDocumentosAgendamentosRoute
@@ -888,6 +898,7 @@ export interface FileRouteTypes {
     | '/compras/aprovacao'
     | '/compras/aprovacao-compra'
     | '/compras/comprador'
+    | '/compras/emergencial'
     | '/demandas/certificados'
     | '/demandas/contratacoes'
     | '/documentos/agendamentos'
@@ -973,6 +984,7 @@ export interface FileRouteTypes {
     | '/compras/aprovacao'
     | '/compras/aprovacao-compra'
     | '/compras/comprador'
+    | '/compras/emergencial'
     | '/demandas/certificados'
     | '/demandas/contratacoes'
     | '/documentos/agendamentos'
@@ -1059,6 +1071,7 @@ export interface FileRouteTypes {
     | '/_authenticated/compras/aprovacao'
     | '/_authenticated/compras/aprovacao-compra'
     | '/_authenticated/compras/comprador'
+    | '/_authenticated/compras/emergencial'
     | '/_authenticated/demandas/certificados'
     | '/_authenticated/demandas/contratacoes'
     | '/_authenticated/documentos/agendamentos'
@@ -1475,6 +1488,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedComprasCompradorRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/compras/emergencial': {
+      id: '/_authenticated/compras/emergencial'
+      path: '/compras/emergencial'
+      fullPath: '/compras/emergencial'
+      preLoaderRoute: typeof AuthenticatedComprasEmergencialRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/demandas/certificados': {
       id: '/_authenticated/demandas/certificados'
       path: '/demandas/certificados'
@@ -1745,6 +1765,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedComprasAprovacaoRoute: typeof AuthenticatedComprasAprovacaoRoute
   AuthenticatedComprasAprovacaoCompraRoute: typeof AuthenticatedComprasAprovacaoCompraRoute
   AuthenticatedComprasCompradorRoute: typeof AuthenticatedComprasCompradorRoute
+  AuthenticatedComprasEmergencialRoute: typeof AuthenticatedComprasEmergencialRoute
   AuthenticatedDemandasCertificadosRoute: typeof AuthenticatedDemandasCertificadosRoute
   AuthenticatedDemandasContratacoesRoute: typeof AuthenticatedDemandasContratacoesRoute
   AuthenticatedDocumentosAgendamentosRoute: typeof AuthenticatedDocumentosAgendamentosRoute
@@ -1835,6 +1856,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedComprasAprovacaoCompraRoute:
     AuthenticatedComprasAprovacaoCompraRoute,
   AuthenticatedComprasCompradorRoute: AuthenticatedComprasCompradorRoute,
+  AuthenticatedComprasEmergencialRoute: AuthenticatedComprasEmergencialRoute,
   AuthenticatedDemandasCertificadosRoute:
     AuthenticatedDemandasCertificadosRoute,
   AuthenticatedDemandasContratacoesRoute:

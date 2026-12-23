@@ -44,6 +44,7 @@ import {
   PackageCheck,
   Stamp,
   BadgeCheck,
+  Siren,
 } from "lucide-react";
 
 /** url = chave de acesso (Acessos); to = para onde o menu leva, quando diferente (ex.: Clientes abre em /clientes). */
@@ -127,6 +128,7 @@ const RAW_GROUPS: MenuGroup[] = [
     overview: "/compras",
     items: [
       { title: "Solicitações", url: "/compras/solicitacoes", icon: FilePlus },
+      { title: "Emergencial", url: "/compras/emergencial", icon: Siren },
       { title: "Validação", url: "/compras/aprovacao", icon: BadgeCheck },
       { title: "Comprador", url: "/compras/comprador", icon: PackageCheck },
       { title: "Aprovador", url: "/compras/aprovacao-compra", icon: Stamp },
