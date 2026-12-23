@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CountUp } from "@/components/count-up";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +19,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { FLOW, PRIORITY, flowPendingFor, flowStep, notReturned, romNumber, shortage } from "@/lib/andaimes";
 
 export const Route = createFileRoute("/_authenticated/andaimes/solicitacoes")({
+  // ?open=<id>: link dos avisos abre a solicitação direto.
+  validateSearch: (s: Record<string, unknown>): { open?: string } => (typeof s["open"] === "string" && s["open"] ? { open: s["open"] } : {}),
   head: () => ({
     meta: [
       { title: "Solicitações de Andaimes | AB5 Hub" },
@@ -83,6 +85,8 @@ function Page() {
   const [fStage, setFStage] = useState(ALL);
   const [form, setForm] = useState<any>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const search = Route.useSearch();
+  useEffect(() => { if (search.open) setOpen(search.open); }, [search.open]);
   const list = useQuery({
     queryKey: ["andam-req"],
     queryFn: async () => (await supabase.from("andam_requests").select("*, clients(name), works(name)").order("number", { ascending: false })).data ?? [],

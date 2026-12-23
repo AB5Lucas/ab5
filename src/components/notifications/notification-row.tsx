@@ -3,7 +3,7 @@ import { AlertTriangle, Bell, Check, Clock, ShoppingCart, Undo2 } from "lucide-r
 import { formatBrasilia } from "@/lib/notifications";
 import type { AppNotification } from "@/hooks/use-notifications";
 
-const MODULE_LABEL: Record<string, string> = { compras: "Compras", sistema: "Sistema", rdo: "RDO", almoxarifado: "Almoxarifado" };
+const MODULE_LABEL: Record<string, string> = { compras: "Compras", sistema: "Sistema", rdo: "RDO", almoxarifado: "Almoxarifado", andaimes: "Andaimes", contratacoes: "Contratações", financeiro: "Financeiro" };
 
 function iconFor(n: AppNotification) {
   if (n.kind === "sc_prazo_atrasado") return { Icon: AlertTriangle, cls: "bg-destructive/15 text-destructive" };

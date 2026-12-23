@@ -1,5 +1,5 @@
 import { markHiringSeen } from "@/hooks/use-nav-badges";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -26,6 +26,8 @@ import { todayISO } from "@/lib/scheduling";
 import { CandidateBank, SuggestedCandidates } from "@/components/contratacoes/candidate-bank";
 
 export const Route = createFileRoute("/_authenticated/demandas/contratacoes")({
+  // ?n=<número>: link do aviso ao RH abre a solicitação direto.
+  validateSearch: (s: Record<string, unknown>): { n?: number } => (Number(s["n"]) > 0 ? { n: Number(s["n"]) } : {}),
   head: () => ({
     meta: [
       { title: "Contratações | AB5 Hub" },
@@ -137,6 +139,12 @@ function Requests({ isRh }: { isRh: boolean }) {
   const cName = (id: string) => base.clients.find((c) => c.id === id)?.name ?? "—";
   const wName = (id: string) => base.works.find((w) => w.id === id)?.name ?? "—";
   const all = reqs.data ?? [];
+  const search = Route.useSearch();
+  useEffect(() => {
+    if (!search.n || !reqs.data) return;
+    const r = reqs.data.find((x) => x.number === search.n);
+    if (r) { setOpen(r); markHiringSeen(user?.id, r.id); }
+  }, [search.n, reqs.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const uniq = (xs: (string | null)[]) => [...new Set(xs.filter(Boolean) as string[])].sort();
 
   const rows = useMemo(() => {
