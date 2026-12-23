@@ -145,6 +145,10 @@ export function useObraExpenses(workIds: string[], from?: string, to?: string) {
   });
 }
 
+/** Categorias na barra das despesas (as maiores) e os cinzas das que não são mão de obra nem materiais. */
+const MAX_CATS = 5;
+const GRAYS = ["bg-foreground/55", "bg-foreground/35", "bg-foreground/20", "bg-foreground/10"];
+
 /** Despesas lançadas: total, soma por categoria e a lista dos lançamentos (mais recentes primeiro). */
 export function ExpensesBody({ entries, loading, catLabel, workName }: {
   entries?: Entry[] | undefined; loading?: boolean; catLabel: (c: string) => string; workName?: ((id: string | null) => string | undefined) | undefined;
@@ -154,7 +158,11 @@ export function ExpensesBody({ entries, loading, catLabel, workName }: {
   const total = list.reduce((a, e) => a + Number(e.amount || 0), 0);
   const cats = [...list.reduce((m, e) => m.set(e.category, (m.get(e.category) ?? 0) + Number(e.amount || 0)), new Map<string, number>())]
     .sort((a, b) => b[1] - a[1]);
-  const tones = ["bg-foreground", "bg-foreground/65", "bg-foreground/40", "bg-foreground/20"];
+  // Cor pela categoria, não pela posição: mão de obra em preto, materiais em vermelho e o restante em tons de cinza
+  // (do mais escuro para o mais claro, na ordem do valor).
+  const shown = cats.slice(0, MAX_CATS);
+  let gray = 0;
+  const tone = new Map(shown.map(([c]) => [c, c === "mao_obra" ? "bg-foreground" : c === "materiais" ? "bg-destructive" : GRAYS[Math.min(gray++, GRAYS.length - 1)]!]));
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex items-end justify-between gap-2">
@@ -166,12 +174,12 @@ export function ExpensesBody({ entries, loading, catLabel, workName }: {
       {total > 0 && (
         <>
           <div className="mt-2 flex h-2 gap-px overflow-hidden rounded-full bg-muted">
-            {cats.slice(0, 4).map(([c, v], i) => <div key={c} className={cn("ov-widen h-full", tones[i])} style={{ width: `${(v / total) * 100}%`, animationDelay: `${i * 90}ms` }} title={`${catLabel(c)}: ${brl(v)}`} />)}
+            {shown.map(([c, v], i) => <div key={c} className={cn("ov-widen h-full", tone.get(c))} style={{ width: `${(v / total) * 100}%`, animationDelay: `${i * 90}ms` }} title={`${catLabel(c)}: ${brl(v)}`} />)}
           </div>
           <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10.5px]">
-            {cats.slice(0, 4).map(([c, v], i) => (
+            {shown.map(([c, v]) => (
               <div key={c} className="flex min-w-0 items-center justify-between gap-1.5">
-                <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground"><span className={cn("h-2 w-2 shrink-0 rounded-full", tones[i])} /><span className="truncate">{catLabel(c)}</span></span>
+                <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground"><span className={cn("h-2 w-2 shrink-0 rounded-full", tone.get(c))} /><span className="truncate">{catLabel(c)}</span></span>
                 <span className="shrink-0 tabular-nums">{brlK(v)}</span>
               </div>
             ))}
@@ -198,13 +206,20 @@ type LaborRow = { id: string; name: string; hours: number; cost: number; days: n
 const num1 = (v: number) => v.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
 
 /** Custo de MO por colaborador: total e a lista (maior custo primeiro) com horas, valor médio da hora e custo; os dias vão embaixo do nome. */
-export function LaborBody({ rows, total, loading, onRate }: {
+export function LaborBody({ rows, total, loading, onRate, extra = 0 }: {
   rows: LaborRow[]; total: number; loading?: boolean;
+  /** Horas extras do período. As normais são o resto das horas da lista, para a barra fechar com o total mostrado. */
+  extra?: number;
   /** Ação do valor da hora (abre o que entra nele), quando a pessoa tem folha no período. */
   onRate?: ((l: LaborRow) => (() => void) | undefined) | undefined;
 }) {
   const grow = useGrow(rows.length);
   const hours = rows.reduce((a, l) => a + l.hours, 0);
+  const extraH = Math.min(hours, Math.max(0, extra));
+  const split = [
+    { label: "Horas normais", v: hours - extraH, tone: "bg-foreground" },
+    { label: "Horas extras", v: extraH, tone: "bg-destructive" },
+  ];
   const cols = "grid grid-cols-[minmax(0,1fr)_2.5rem_3rem_3.25rem] items-center gap-x-1.5";
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -220,6 +235,22 @@ export function LaborBody({ rows, total, loading, onRate }: {
           </div>
         )}
       </div>
+      {/* Horas normais (preto) × extras (vermelho): mesma barra e legenda das Despesas lançadas. */}
+      {!loading && hours > 0 && (
+        <>
+          <div className="mt-2 flex h-2 gap-px overflow-hidden rounded-full bg-muted">
+            {split.filter((p) => p.v > 0).map((p, i) => <div key={p.label} className={cn("ov-widen h-full", p.tone)} style={{ width: `${(p.v / hours) * 100}%`, animationDelay: `${i * 90}ms` }} title={`${p.label}: ${num1(p.v)} h`} />)}
+          </div>
+          <div className="mt-1.5 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10.5px]">
+            {split.map((p) => (
+              <div key={p.label} className="flex min-w-0 items-center justify-between gap-1.5">
+                <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground"><span className={cn("h-2 w-2 shrink-0 rounded-full", p.tone)} /><span className="truncate">{p.label}</span></span>
+                <span className="shrink-0 tabular-nums">{num1(p.v)} h · {Math.round((p.v / hours) * 100)}%</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       {/* Cabeçalho dentro da rolagem (fixo no topo): fica alinhado com as linhas mesmo com a barra de rolagem. */}
       <div className="mt-2 min-h-0 flex-1 overflow-auto border-t">
         {loading ? <div className="space-y-1.5 pt-2">{Array.from({ length: 8 }, (_, i) => <span key={i} className="block h-6 animate-pulse rounded bg-muted" />)}</div>

@@ -31,8 +31,9 @@ import { Trash2, Plus, Pencil, Check, X, CalendarDays, Download, Repeat2, Histor
 import { Gauge, HoverBars, MarginGauge, MarginMonths, MiniBars, RankBars, StackBar } from "@/components/overview/charts";
 import { DayMoneyTiles } from "@/components/overview/remuneracao-charts";
 import { FitScreen } from "@/components/overview/fit-screen";
-import { CashFlowBody, HoursBody, ResultBody, StatusBody } from "@/components/overview/finance-top-cards";
+import { CashFlowBody, ResultBody, StatusBody } from "@/components/overview/finance-top-cards";
 import { ExpensesBody, LaborBody, OrdersBody, useObraExpenses, useObraRdos } from "@/components/resultado/obra-cards";
+import { TeamCalendarBody } from "@/components/resultado/team-calendar";
 import { MonthWheel } from "@/components/month-wheel";
 import { Pie3D } from "@/components/overview/pie-3d";
 import { MARGIN_GOAL } from "@/lib/director-overview";
@@ -986,25 +987,6 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     return { rev, cost, tax, margin, pct: rev > 0 ? marginPercent(margin, rev) : null, mo, transport, materials: Math.max(0, cost - mo - transport),
       monthsN: ms.length, monthsBelow: ms.filter((m) => (m.pct ?? 0) < MARGIN_GOAL).length };
   })();
-  // Horas extras: os 3 meses (ou semanas, num mês só) com mais hora extra.
-  const heTop = (() => {
-    const ents = [...hourDays.entries()];
-    const byMonth = new Set(ents.map(([d]) => d.slice(0, 7))).size > 1;
-    const g = new Map<string, { name: string; n: number; e: number }>();
-    for (const [d, h] of ents) {
-      let k: string, name: string;
-      if (byMonth) { k = d.slice(0, 7); name = monthLabel(k); }
-      else {
-        const t = Date.parse(`${d}T12:00:00Z`);
-        k = new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
-        name = `Semana ${fmtDate(k).slice(0, 5)}`;
-      }
-      const x = g.get(k) ?? { name, n: 0, e: 0 };
-      x.n += h.normal; x.e += h.he60 + h.he100;
-      g.set(k, x);
-    }
-    return { rows: [...g.values()].filter((x) => x.e > 0).sort((a, b) => b.e - a.e).slice(0, 6), label: byMonth ? "Meses com mais hora extra" : "Semanas com mais hora extra" };
-  })();
   // Roda de meses: escolhe o período (meses inteiros do ano do centro).
   const p2 = (m: number) => String(m).padStart(2, "0");
   const wheelMonths = Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => {
@@ -1239,9 +1221,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           </ResCard>
 
           {/* Custo de MO por colaborador (comprido na vertical) → detalhe da mão de obra */}
-          <ResCard title="Custo de MO por colaborador" hint={`Horas, valor médio da hora e custo de cada pessoa no período, do maior custo para o menor.${aggMode ? "" : " Clique no quadro para o detalhe com dias e apoio rateado."}`}
+          <ResCard title="Custo de MO por colaborador" hint={`Horas, valor médio da hora e custo de cada pessoa no período, do maior custo para o menor. A barra mostra as horas normais (preto) e as extras (vermelho): normais vão até a jornada do dia (9 h de segunda a quinta, 8 h na sexta); extras são o que passa disso e todo sábado, domingo e feriado.${aggMode ? "" : " Clique no quadro para o detalhe com dias e apoio rateado."}`}
             onClick={aggMode ? undefined : () => setDetail("mo")} className={cn("lg:row-span-2", tall)} bodyClassName="flex min-h-0 flex-col">
-            <LaborBody rows={vCalc?.laborRows ?? []} total={vCalc?.tot.labor ?? 0} loading={loading}
+            <LaborBody rows={vCalc?.laborRows ?? []} total={vCalc?.tot.labor ?? 0} loading={loading} extra={hoursSum.e60 + hoursSum.e100}
               onRate={canHour ? (l) => { const yms = (l.cycles ?? []).filter((c) => c >= PAYROLL_FROM); return yms.length ? () => setHour({ id: l.id, name: l.name, yms }) : undefined; } : undefined} />
           </ResCard>
 
@@ -1251,9 +1233,12 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             <ExpensesBody entries={expQ.data} loading={expQ.isLoading} catLabel={catLabel} workName={obraIds.length > 1 ? (id) => workNames.get(id ?? "") : undefined} />
           </ResCard>
 
-          {/* Horas normais × extras (embaixo dos Custos orçados × realizado, ao lado dos RDOs) */}
-          <ResCard title="Horas normais × extras" hint="Horas de MO lançadas (RDO; escalado sem RDO = 8 h). Normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado. Clique para ver por pessoa." onClick={aggMode ? undefined : () => setDetail("mo")} className={tall} bodyClassName="flex min-h-0 flex-col">
-            {loading ? <Skel className="h-24 w-full" /> : <HoursBody fill n={hoursSum.n} e={hoursSum.e60 + hoursSum.e100} top={heTop.rows} topLabel={heTop.label} />}
+          {/* Equipe por dia em calendário (embaixo dos Custos orçados × realizado, ao lado dos RDOs). As horas normais ×
+              extras do período ficam na barra do Custo de MO por colaborador. */}
+          <ResCard title="Equipe por dia" hint={`Quantas pessoas trabalharam no serviço em cada dia do período (RDO; escalado sem RDO conta 8 h). Quanto mais escuro o dia, mais gente. A barra vermelha mostra a parte das horas do dia que foi extra (o que passa da jornada do dia e todo sábado, domingo e feriado). Passe o mouse num dia para ver os números.${aggMode ? "" : " Clique para ver por pessoa."}`}
+            onClick={aggMode ? undefined : () => setDetail("mo")} className={tall} bodyClassName="flex min-h-0 flex-col">
+            {loading ? <Skel className="h-24 w-full" /> : <TeamCalendarBody days={hourDays} from={spanFrom} to={spanTo}
+              emptyNote={(vCalc?.laborRows?.length ?? 0) > 0 ? "A mão de obra do quadro ao lado vem de rateio (apoio ou integração), sem dia de escala aqui." : undefined} />}
           </ResCard>
 
           {/* RDOs em pizza: finalizados, rascunho e dias com equipe sem RDO → Relatório Diário */}
