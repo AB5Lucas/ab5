@@ -31,6 +31,8 @@ export const DEFAULT_EXCLUSION_RULES: ExclusionRule[] = [
   { match_type: "prefix", value: "VC", reason: "Incluso no km rodado", active: true },
   ...["SP00064", "SP00010", "RH00062"].map((value): ExclusionRule => ({ match_type: "code", value, reason: "Incluso no km rodado", active: true })),
   { match_type: "code", value: "RH00043", reason: "Incluso no VT", active: true },
+  // A fatura da farmácia é descontada dos funcionários na folha (rubrica 238) e o salário bruto já é o custo.
+  { match_type: "code", value: "RH00035", reason: "Descontado dos funcionários na folha", active: true },
   // Tributo já está na alíquota do Financeiro (FIN_TAX); mesma regra do histórico (0307).
   ...["SA00036", "SA00028"].map((value): ExclusionRule => ({ match_type: "code", value, reason: "Compensação de imposto: já está na alíquota de impostos", active: true })),
 ];

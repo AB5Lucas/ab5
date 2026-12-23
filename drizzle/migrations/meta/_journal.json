@@ -2633,6 +2633,13 @@
       "when": 1798035239315,
       "tag": "0375_emergencial_varias_notas",
       "breakpoints": true
+    },
+    {
+      "idx": 376,
+      "version": "7",
+      "when": 1798035503027,
+      "tag": "0376_farmacia_coca_amcor",
+      "breakpoints": true
     }
   ]
 }
