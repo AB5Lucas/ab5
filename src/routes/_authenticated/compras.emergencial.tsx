@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { todayISO } from "@/components/compras/sc-shared";
 import { EmergencialForm, NF_ACCEPT, nfProblem, uploadNf } from "@/components/compras/emergencial-form";
+import { EmergencialAutorizacao, useMyAuthorizations } from "@/components/compras/emergencial-autorizacao";
 import { EmergencialRelatorios } from "@/components/compras/emergencial-relatorios";
 import { MonthNav, NfLinks, monthName } from "@/components/compras/emergencial-shared";
 import { brDate, brl } from "@/lib/purchase-requests";
@@ -29,16 +30,22 @@ function Page() {
     queryKey: ["emergency-can-report", user?.id], enabled: !!user?.id, staleTime: 10 * 60_000,
     queryFn: async () => (await supabase.rpc("emergency_can_report" as never)).data as unknown === true,
   });
-  const [tab, setTab] = useState(() => (typeof location !== "undefined" && location.hash === "#relatorios" ? "relatorios" : "minhas"));
-  const changeTab = (v: string) => { setTab(v); try { history.replaceState(history.state, "", `${location.pathname}${location.search}${v === "relatorios" ? "#relatorios" : ""}`); } catch { /* ignora */ } };
+  // Autorização aparece para quem já foi citado em alguma compra.
+  const mine = useMyAuthorizations(user?.id);
+  const auths = mine.data ?? [];
+  const waiting = auths.filter((r) => !r.ack_at).length;
+  const [chosen, setTab] = useState(() => { const h = typeof location !== "undefined" ? location.hash.slice(1) : ""; return h === "relatorios" || h === "autorizacao" ? h : "minhas"; });
+  const tab = (chosen === "relatorios" && !report.data) || (chosen === "autorizacao" && !auths.length) ? "minhas" : chosen;
+  const changeTab = (v: string) => { setTab(v); try { history.replaceState(history.state, "", `${location.pathname}${location.search}${v === "minhas" ? "" : `#${v}`}`); } catch { /* ignora */ } };
   return (
     <div className="space-y-4">
-      <PageHeader title="Emergencial" description="Registro das compras emergenciais de baixo valor, no lugar do formulário do Microsoft Forms. Cada pessoa vê só as próprias compras; a área de Compras e a Diretoria acompanham todas." />
-      {!user ? null : report.data ? (
+      <PageHeader title="Emergencial" description="Registro das compras emergenciais de baixo valor, no lugar do formulário do Microsoft Forms. Cada pessoa vê só as próprias compras e as que autorizou; a área de Compras e a Diretoria acompanham todas." />
+      {!user ? null : report.data || auths.length ? (
         <Tabs pageTabs value={tab} onValueChange={changeTab}>
-          <TabsList><TabsTrigger value="minhas">Minhas compras</TabsTrigger><TabsTrigger value="relatorios">Relatórios</TabsTrigger></TabsList>
+          <TabsList><TabsTrigger value="minhas">Minhas compras</TabsTrigger>{auths.length > 0 && <TabsTrigger value="autorizacao">Autorização{waiting ? ` (${waiting})` : ""}</TabsTrigger>}{report.data && <TabsTrigger value="relatorios">Relatórios</TabsTrigger>}</TabsList>
           <TabsContent value="minhas" className="mt-4"><Mine uid={user.id} /></TabsContent>
-          <TabsContent value="relatorios" className="mt-4"><EmergencialRelatorios today={todayISO()} /></TabsContent>
+          {auths.length > 0 && <TabsContent value="autorizacao" className="mt-4"><EmergencialAutorizacao rows={auths} /></TabsContent>}
+          {report.data && <TabsContent value="relatorios" className="mt-4"><EmergencialRelatorios today={todayISO()} /></TabsContent>}
         </Tabs>
       ) : <Mine uid={user.id} />}
     </div>

@@ -30,6 +30,7 @@ function useBadgeData() {
     scBuyer: canAccess("/compras/comprador"),
     faApproval: canAccess("/compras/aprovacao-compra"),
     users: canAccess("/admin/usuarios"),
+    emergency: canAccess("/compras/emergencial"),
   };
   return useQuery({
     queryKey: ["menu-badges", can],
@@ -50,7 +51,7 @@ function useBadgeData() {
       // (menu_badge_counts, com a RLS do usuário); antes o navegador baixava as tabelas inteiras.
       // SCs aguardando a minha validação (gestor ou substituto; a RLS só devolve as que posso ver).
       const uid = (await supabase.auth.getSession()).data.session?.user.id ?? "";
-      const [counts, fleetParts, scPend, scOpenRows, pendingUsers, released] = await Promise.all([
+      const [counts, fleetParts, scPend, scOpenRows, pendingUsers, released, emergencyAck] = await Promise.all([
         can.docs || can.purchases || can.orders || can.billing
           ? supabase.rpc("menu_badge_counts" as never, { p_today: today, p_docs: can.docs, p_purchases: can.purchases, p_orders: can.orders, p_billing: can.billing } as never)
             .then((r: { data: unknown; error: unknown }) => (r.error ? empty : (r.data as Counts) ?? empty), () => empty)
@@ -65,6 +66,8 @@ function useBadgeData() {
         when(can.users, async () => (await supabase.from("users_profiles").select("id").eq("pending", true)).data ?? []),
         // Novos Clientes: como a Conferência, pela próxima conferência (hoje = laranja, vencida = vermelho).
         when(can.docs, async () => (await supabase.from("client_onboardings").select("next_check_date").eq("status", "pendente").lte("next_check_date", today)).data ?? []),
+        // Emergencial: compras que citam a pessoa como quem autorizou, sem a ciência dela.
+        when(can.emergency && !!uid, async () => ((await supabase.from("emergency_purchases" as never).select("id").eq("authorized_user_id", uid).is("ack_at", null)).data as { id: string }[] | null) ?? []),
       ]);
       // Saldo do posto: faturas em aberto + abastecimentos ainda não faturados (mesma conta da aba Abastecimento).
       const fp = fleetParts[0] as { open: number; unbilled: number } | undefined;
@@ -108,7 +111,7 @@ function useBadgeData() {
         return { count: ids.length, ack, urgent };
       })() : null;
       const onboarding = { expired: released.filter((r: any) => r.next_check_date < today).length, expiring: released.filter((r: any) => r.next_check_date === today).length };
-      return { faApproval, onboarding, pendingUsers: pendingUsers.length, scApproval, scOpen, scBuy, scBuyer: can.scBuyer, fleetSaldo, conference, byKind, expired, expiring, purchases, orders, billing: billingInd + billingSrv, billingInd, billingSrv };
+      return { faApproval, emergencyAck: emergencyAck.length, onboarding, pendingUsers: pendingUsers.length, scApproval, scOpen, scBuy, scBuyer: can.scBuyer, fleetSaldo, conference, byKind, expired, expiring, purchases, orders, billing: billingInd + billingSrv, billingInd, billingSrv };
     },
   });
 }
@@ -185,6 +188,7 @@ export function useMenuBadges() {
       detail: [d.faApproval.count ? `${d.faApproval.count} SC(s) para aprovar${d.faApproval.urgent ? ` · ${d.faApproval.urgent} com prazo em até 2 dias` : ""}` : "",
         d.faApproval.ack ? `${d.faApproval.ack} aprovada(s) aguardando sua ciência` : ""].filter(Boolean).join(" · "),
     };
+    if (d.emergencyAck) out["/compras/emergencial"] = { count: d.emergencyAck, tone: "orange", detail: `${d.emergencyAck} compra(s) emergencial(is) aguardando sua ciência` };
     if (d.pendingUsers) out["/admin/usuarios"] = { count: d.pendingUsers, tone: "red", detail: `${d.pendingUsers} usuário(s) novo(s) aguardando liberação de acesso` };
     if (d.scOpen?.count) out["/compras/solicitacoes"] = {
       count: d.scOpen.count, tone: d.scOpen.late ? "red" : "orange",

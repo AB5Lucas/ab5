@@ -2661,6 +2661,13 @@
       "when": 1798036317890,
       "tag": "0379_emergencial_correcoes_forms",
       "breakpoints": true
+    },
+    {
+      "idx": 380,
+      "version": "7",
+      "when": 1798037147373,
+      "tag": "0380_emergencial_ciencia",
+      "breakpoints": true
     }
   ]
 }

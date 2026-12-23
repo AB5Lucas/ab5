@@ -2,6 +2,7 @@
 export const EMERGENCY_LIMIT = 300;
 export const OTHER = "Outra";
 
+/** Nome novo aqui precisa entrar também em emergency_authorizer_id no banco (mig 0380), senão a pessoa não recebe a compra para dar ciência. */
 export const AUTHORIZERS = [
   "CAROLINA RONDINI PEREIRA", "FÁBIO TEIXEIRA", "FELIPE HIDEKI OKI", "JÉSSICA LETICIA GELAIN", "MARCELO BARRELLA MARTIN", "MARCELO HENRIQUE NERY DE CARVALHO",
   "RICARDO CENEDESI", "SUZIELMO DE SOUZA SANTOS", "THIAGO BRUNO QUARESMA", "VITÓRIA DE MELO BRASILINO", "VIVIANE ABEJON MARTIN",
@@ -22,7 +23,7 @@ export type EmergencyPurchase = {
   id: string; user_id: string | null; person_name: string | null; forms_id: number | null; authorized_by: string; authorized_how: string; category: string; destination: string; department: string | null; execution: string | null;
   client_id: string | null; work_id: string | null; cc_code: string | null;
   purchase_date: string; supplier: string; reason: string; amount: number; payment: string; refund: boolean; nf_path: string | null; nf_paths: string[]; nf_missing_reason: string | null;
-  counts: boolean; counts_by: string | null; counts_at: string | null; po_number: string | null; po_by: string | null; po_at: string | null; po_file_path: string | null; created_at: string;
+  counts: boolean; counts_by: string | null; counts_at: string | null; po_number: string | null; po_by: string | null; po_at: string | null; po_file_path: string | null; authorized_user_id: string | null; ack_at: string | null; created_at: string;
 };
 
 /** Arquivos da nota fiscal (nf_path sozinho só em registro feito por tela antiga). */

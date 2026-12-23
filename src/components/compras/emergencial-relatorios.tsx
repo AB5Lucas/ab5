@@ -20,6 +20,9 @@ const PENDING = "Pendente";
 /** Histórico importado do Forms: a nota ficou na pasta do Forms, não no HUB. */
 const SENT_BY_FORMS = "Enviada pelo Forms";
 
+/** Ciência de quem autorizou (aba Autorização). */
+const ackLabel = (r: EmergencyPurchase) => (r.ack_at ? "Ciente" : r.authorized_user_id ? "Aguardando" : "Sem usuário");
+
 const STATE: Record<LimitState, { label: string; bar: string; text: string; Icon: typeof CircleCheck }> = {
   over: { label: "Ultrapassou", bar: "bg-destructive", text: "text-destructive", Icon: CircleAlert },
   reached: { label: "Atingiu", bar: "bg-destructive/60", text: "text-destructive", Icon: CircleDot },
@@ -121,6 +124,7 @@ export function EmergencialRelatorios({ today }: { today: string }) {
       { key: "category", label: "Categoria", values: (r) => [r.category] },
       { key: "destination", label: "Destino", values: (r) => [[r.destination, r.department].filter(Boolean).join(" · ")] },
       { key: "auth", label: "Autorização", values: (r) => [r.authorized_by] },
+      { key: "ack", label: "Ciência", values: (r) => [ackLabel(r)], sort: (r) => r.ack_at },
       { key: "payment", label: "Pagamento", values: (r) => [r.payment] },
       { key: "nf", label: "Nota fiscal", values: (r) => [nfFiles(r).length ? "Com nota" : r.nf_missing_reason === SENT_BY_FORMS ? SENT_BY_FORMS : "Sem nota"] },
     ];
@@ -141,7 +145,7 @@ export function EmergencialRelatorios({ today }: { today: string }) {
               {cols.map((c) => <FilterHead key={c.key} column={c} rows={rowsForColumn(rows, cols, filters, c.key)} filters={filters} setFilters={setFilters} sort={sort} setSort={setSort} />)}{review.data && <TableHead />}
             </TableRow></TableHeader>
             <TableBody>
-              {shown.length === 0 && <TableRow><TableCell colSpan={13} className="py-6 text-center text-muted-foreground">{rows.length ? "Nenhuma compra com esse filtro." : "Nenhuma compra emergencial neste mês."}</TableCell></TableRow>}
+              {shown.length === 0 && <TableRow><TableCell colSpan={14} className="py-6 text-center text-muted-foreground">{rows.length ? "Nenhuma compra com esse filtro." : "Nenhuma compra emergencial neste mês."}</TableCell></TableRow>}
               {shown.map((r) => (
                 <TableRow key={r.id} className={r.counts ? "" : "text-muted-foreground"}>
                   <TableCell>
@@ -161,6 +165,7 @@ export function EmergencialRelatorios({ today }: { today: string }) {
                   <TableCell className="min-w-40 text-xs">{r.category}</TableCell>
                   <TableCell className="min-w-32 text-xs">{[r.destination, r.department].filter(Boolean).join(" · ")}{r.cc_code && <span className="block font-mono text-xs text-muted-foreground">CC {r.cc_code}</span>}</TableCell>
                   <TableCell className="min-w-40 text-xs">{r.authorized_by} ({r.authorized_how})</TableCell>
+                  <TableCell className="whitespace-nowrap text-xs">{ackLabel(r)}{r.ack_at && ` em ${new Date(r.ack_at).toLocaleDateString("pt-BR")}`}</TableCell>
                   <TableCell className="min-w-28 text-xs">{r.payment}</TableCell>
                   <TableCell className="text-xs">{nfFiles(r).length ? <NfLinks paths={nfFiles(r)} /> : <span>{r.nf_missing_reason === SENT_BY_FORMS ? SENT_BY_FORMS : `Falta: ${r.nf_missing_reason}`}</span>}</TableCell>
                   {review.data && <TableCell><Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Excluir compra" title="Excluir compra" disabled={remove.isPending}
