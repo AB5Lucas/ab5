@@ -2626,6 +2626,13 @@
       "when": 1798035132108,
       "tag": "0374_compensacao_imposto_fora_do_custo",
       "breakpoints": true
+    },
+    {
+      "idx": 375,
+      "version": "7",
+      "when": 1798035239315,
+      "tag": "0375_emergencial_varias_notas",
+      "breakpoints": true
     }
   ]
 }
