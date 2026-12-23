@@ -2640,6 +2640,20 @@
       "when": 1798035503027,
       "tag": "0376_farmacia_coca_amcor",
       "breakpoints": true
+    },
+    {
+      "idx": 377,
+      "version": "7",
+      "when": 1798035680503,
+      "tag": "0377_emergencial_pedido_compras",
+      "breakpoints": true
+    },
+    {
+      "idx": 378,
+      "version": "7",
+      "when": 1798035680504,
+      "tag": "0378_emergencial_historico_forms",
+      "breakpoints": true
     }
   ]
 }

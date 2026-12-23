@@ -128,10 +128,10 @@ const RAW_GROUPS: MenuGroup[] = [
     overview: "/compras",
     items: [
       { title: "Solicitações", url: "/compras/solicitacoes", icon: FilePlus },
-      { title: "Emergencial", url: "/compras/emergencial", icon: Siren },
       { title: "Validação", url: "/compras/aprovacao", icon: BadgeCheck },
       { title: "Comprador", url: "/compras/comprador", icon: PackageCheck },
       { title: "Aprovador", url: "/compras/aprovacao-compra", icon: Stamp },
+      { title: "Emergencial", url: "/compras/emergencial", icon: Siren },
       { title: "Relatório", url: "/obras/compras", icon: ChartPie },
     ],
   },

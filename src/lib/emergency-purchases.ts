@@ -19,10 +19,10 @@ export const EMERGENCY_CATEGORIES: { v: string; hint?: string }[] = [
 export const PAYMENTS = ["CARTÃO DE CRÉDITO", "DINHEIRO", "BOLETO/PIX"];
 
 export type EmergencyPurchase = {
-  id: string; user_id: string; authorized_by: string; authorized_how: string; category: string; destination: string; department: string | null; execution: string | null;
+  id: string; user_id: string | null; person_name: string | null; forms_id: number | null; authorized_by: string; authorized_how: string; category: string; destination: string; department: string | null; execution: string | null;
   client_id: string | null; work_id: string | null; cc_code: string | null;
   purchase_date: string; supplier: string; reason: string; amount: number; payment: string; refund: boolean; nf_path: string | null; nf_paths: string[]; nf_missing_reason: string | null;
-  counts: boolean; counts_by: string | null; counts_at: string | null; created_at: string;
+  counts: boolean; counts_by: string | null; counts_at: string | null; po_number: string | null; po_by: string | null; po_at: string | null; po_file_path: string | null; created_at: string;
 };
 
 /** Arquivos da nota fiscal (nf_path sozinho só em registro feito por tela antiga). */
@@ -44,11 +44,14 @@ export function stateOf(spent: number): LimitState {
   return c > lim ? "over" : c === lim ? "reached" : c >= lim * 0.8 ? "near" : "ok";
 }
 
+/** Usuário do HUB; no histórico do Forms, o nome de quem não tem usuário. */
+export const personKey = (r: Pick<EmergencyPurchase, "user_id" | "person_name">) => r.user_id ?? r.person_name ?? "";
+
 /** Uma linha por pessoa no mês, de quem mais gastou para quem menos gastou. */
 export function byPerson(rows: EmergencyPurchase[]) {
   const map = new Map<string, EmergencyPurchase[]>();
-  for (const r of rows) map.set(r.user_id, [...(map.get(r.user_id) ?? []), r]);
-  return [...map].map(([user_id, list]) => ({ user_id, n: list.length, total: sum(list), ...limitStatus(list) })).sort((a, b) => b.spent - a.spent || b.total - a.total);
+  for (const r of rows) map.set(personKey(r), [...(map.get(personKey(r)) ?? []), r]);
+  return [...map].map(([key, list]) => ({ key, n: list.length, total: sum(list), ...limitStatus(list) })).sort((a, b) => b.spent - a.spent || b.total - a.total);
 }
 
 export function totalBy(rows: EmergencyPurchase[], key: (r: EmergencyPurchase) => string) {

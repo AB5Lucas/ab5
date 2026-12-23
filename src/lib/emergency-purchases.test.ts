@@ -10,6 +10,7 @@ describe("limite das compras emergenciais", () => {
     expect(limitStatus([p("a", 250), p("a", 80.5)])).toMatchObject({ spent: 330.5, left: 0, over: 30.5, state: "over" });
   });
   it("classifica", () => expect([stateOf(239.99), stateOf(240), stateOf(300), stateOf(300.01)]).toEqual(["ok", "near", "reached", "over"]));
-  it("agrupa por pessoa", () => expect(byPerson([p("a", 10), p("b", 20), p("a", 15, false)]).map((x) => [x.user_id, x.spent, x.total])).toEqual([["b", 20, 20], ["a", 10, 25]]));
+  it("agrupa por pessoa", () => expect(byPerson([p("a", 10), p("b", 20), p("a", 15, false)]).map((x) => [x.key, x.spent, x.total])).toEqual([["b", 20, 20], ["a", 10, 25]]));
+  it("sem usuário no HUB, agrupa pelo nome", () => expect(byPerson([{ ...p("", 10), user_id: null, person_name: "Abraão" }, { ...p("", 5), user_id: null, person_name: "Abraão" }]).map((x) => [x.key, x.spent])).toEqual([["Abraão", 15]]));
   it("vira o ano", () => expect([shiftMonth("2027-01", -1), shiftMonth("2026-12", 1)]).toEqual(["2026-12", "2027-01"]));
 });
