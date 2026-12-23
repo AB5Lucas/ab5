@@ -2,7 +2,7 @@
 export const EMERGENCY_LIMIT = 300;
 export const OTHER = "Outra";
 
-/** Nome novo aqui precisa entrar também em emergency_authorizer_id no banco (mig 0380), senão a pessoa não recebe a compra para dar ciência. */
+/** Nome novo aqui precisa entrar também em emergency_authorizer_id e emergency_my_tabs no banco (migs 0380 e 0381), senão a pessoa não recebe a compra para dar ciência. */
 export const AUTHORIZERS = [
   "CAROLINA RONDINI PEREIRA", "FÁBIO TEIXEIRA", "FELIPE HIDEKI OKI", "JÉSSICA LETICIA GELAIN", "MARCELO BARRELLA MARTIN", "MARCELO HENRIQUE NERY DE CARVALHO",
   "RICARDO CENEDESI", "SUZIELMO DE SOUZA SANTOS", "THIAGO BRUNO QUARESMA", "VITÓRIA DE MELO BRASILINO", "VIVIANE ABEJON MARTIN",

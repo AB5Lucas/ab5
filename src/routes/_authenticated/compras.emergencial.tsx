@@ -26,28 +26,34 @@ export const Route = createFileRoute("/_authenticated/compras/emergencial")({
 /** Compras › Emergencial (mig 0371): cada um vê as suas e o limite do mês; compradores têm também Relatórios. */
 function Page() {
   const { user } = useCurrentUser();
-  const report = useQuery({
-    queryKey: ["emergency-can-report", user?.id], enabled: !!user?.id, staleTime: 10 * 60_000,
-    queryFn: async () => (await supabase.rpc("emergency_can_report" as never)).data as unknown === true,
+  // Abas de cada pessoa (mig 0381): Fábio e Barrella só autorizam; quem autoriza vê sempre Autorização; compradores veem Relatórios.
+  const access = useQuery({
+    queryKey: ["emergency-my-tabs", user?.id], enabled: !!user?.id, staleTime: 10 * 60_000,
+    queryFn: async () => { const { data, error } = await supabase.rpc("emergency_my_tabs" as never); if (error) throw error; return data as unknown as { mine: boolean; auth: boolean; report: boolean }; },
   });
-  // Autorização aparece para quem já foi citado em alguma compra.
-  const mine = useMyAuthorizations(user?.id);
-  const auths = mine.data ?? [];
-  const waiting = auths.filter((r) => !r.ack_at).length;
-  const [chosen, setTab] = useState(() => { const h = typeof location !== "undefined" ? location.hash.slice(1) : ""; return h === "relatorios" || h === "autorizacao" ? h : "minhas"; });
-  const tab = (chosen === "relatorios" && !report.data) || (chosen === "autorizacao" && !auths.length) ? "minhas" : chosen;
+  const auths = useMyAuthorizations(access.data?.auth ? user?.id : undefined);
+  const waiting = (auths.data ?? []).filter((r) => !r.ack_at).length;
+  const [chosen, setTab] = useState(() => (typeof location !== "undefined" && location.hash.slice(1)) || "minhas");
   const changeTab = (v: string) => { setTab(v); try { history.replaceState(history.state, "", `${location.pathname}${location.search}${v === "minhas" ? "" : `#${v}`}`); } catch { /* ignora */ } };
+  const tabs = !user || !access.data ? [] : [
+    ...(access.data.mine ? [{ v: "minhas", label: "Minhas compras", body: <Mine uid={user.id} /> }] : []),
+    ...(access.data.auth ? [{
+      v: "autorizacao", label: `Autorização${waiting ? ` (${waiting})` : ""}`,
+      body: auths.data ? <EmergencialAutorizacao rows={auths.data} /> : <p className="text-sm text-muted-foreground">{auths.error ? `Não foi possível carregar: ${(auths.error as Error).message}` : "Carregando..."}</p>,
+    }] : []),
+    ...(access.data.report ? [{ v: "relatorios", label: "Relatórios", body: <EmergencialRelatorios today={todayISO()} /> }] : []),
+  ];
   return (
     <div className="space-y-4">
       <PageHeader title="Emergencial" description="Registro das compras emergenciais de baixo valor, no lugar do formulário do Microsoft Forms. Cada pessoa vê só as próprias compras e as que autorizou; a área de Compras e a Diretoria acompanham todas." />
-      {!user ? null : report.data || auths.length ? (
-        <Tabs pageTabs value={tab} onValueChange={changeTab}>
-          <TabsList><TabsTrigger value="minhas">Minhas compras</TabsTrigger>{auths.length > 0 && <TabsTrigger value="autorizacao">Autorização{waiting ? ` (${waiting})` : ""}</TabsTrigger>}{report.data && <TabsTrigger value="relatorios">Relatórios</TabsTrigger>}</TabsList>
-          <TabsContent value="minhas" className="mt-4"><Mine uid={user.id} /></TabsContent>
-          {auths.length > 0 && <TabsContent value="autorizacao" className="mt-4"><EmergencialAutorizacao rows={auths} /></TabsContent>}
-          {report.data && <TabsContent value="relatorios" className="mt-4"><EmergencialRelatorios today={todayISO()} /></TabsContent>}
-        </Tabs>
-      ) : <Mine uid={user.id} />}
+      {access.error ? <p className="text-sm text-destructive">Não foi possível carregar: {(access.error as Error).message}</p>
+        : !access.data ? <p className="text-sm text-muted-foreground">Carregando...</p>
+        : tabs.length === 1 ? tabs[0]!.body : tabs.length > 1 && (
+          <Tabs pageTabs value={tabs.some((t) => t.v === chosen) ? chosen : tabs[0]!.v} onValueChange={changeTab}>
+            <TabsList>{tabs.map((t) => <TabsTrigger key={t.v} value={t.v}>{t.label}</TabsTrigger>)}</TabsList>
+            {tabs.map((t) => <TabsContent key={t.v} value={t.v} className="mt-4">{t.body}</TabsContent>)}
+          </Tabs>
+        )}
     </div>
   );
 }
