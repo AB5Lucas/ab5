@@ -87,8 +87,10 @@ let ready = false;
 export async function ensureHubTemplates(): Promise<TemplateStatus | null> {
   if (ready || whatsappProvider() !== "meta") return null;
   const t = await hubTemplates();
-  ready = Object.values(t).every((x) => x.status !== "ERRO");
-  return t;
+  // Enquanto algum não foi aprovado, a situação sai na resposta do job (net._http_response), para acompanhar.
+  const own = Object.fromEntries(Object.entries(t).filter(([k]) => k.startsWith("ab5_r")));
+  ready = Object.values(own).every((x) => x.status === "APPROVED");
+  return own;
 }
 
 /** Envio que espera a aprovação do modelo na Meta: volta para a fila sem gastar tentativa. */

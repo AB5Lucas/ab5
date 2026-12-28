@@ -15,8 +15,8 @@ export async function runNotificationJob(origin: string) {
   const deliveries = await processDeliveries(origin);
   const digests = await processDigests();
   // Modelos de Relatório de Obra e de cobrança de RDO na Meta: cadastra logo, para a análise não esperar o primeiro envio.
-  await import("./whatsapp-pdf.server").then((m) => m.ensureHubTemplates()).then((t) => { if (t) console.log("modelos do relatório", JSON.stringify(t)); }).catch((e) => console.error("modelos do relatório", e));
-  return { deadlines: deadlines.data ?? 0, deliveries, digests };
+  const templates = await import("./whatsapp-pdf.server").then((m) => m.ensureHubTemplates()).catch((e: Error) => ({ erro: e.message.slice(0, 300) }));
+  return { deadlines: deadlines.data ?? 0, deliveries, digests, ...(templates ? { templates } : {}) };
 }
 
 export async function processDeliveries(origin: string, limit = 200) {
