@@ -29,10 +29,11 @@ export function templateBody(kind: ReportKind, mode: Mode): string {
 export const reportParams = (m: ReportMessage, url?: string) => [metaText(m.name, 60), metaText(m.client, 120), metaText(m.what, 200), ...(url ? [url] : [])];
 
 export type RdoKind = "rdo_pendente" | "rdo_atrasado";
-export const rdoTemplateName = (kind: RdoKind) => `ab5_${kind}`;
+// Mudou o texto depois de enviado à Meta? Troque a versão: modelo já cadastrado não é alterado.
+export const rdoTemplateName = (kind: RdoKind) => `ab5_${kind}_v2`;
 export const rdoTemplateBody = (kind: RdoKind) => kind === "rdo_pendente"
-  ? "Bom dia {{1}}!\n\nO RDO da {{2}} está pendente nos seguintes serviços com equipe escalada: {{3}}.\n\nPreencha no AB5 Hub, no menu RDO."
-  : "Bom dia {{1}}!\n\nO RDO da {{2}} está atrasado nos seguintes serviços: {{3}}.\n\nAcompanhe no AB5 Hub, no menu RDO.";
+  ? "Bom dia {{1}}!\n\nO RDO da {{2}} está pendente nos seguintes serviços com equipe escalada: {{3}}.\n\nPreencha no AB5 Hub, no menu Relatório Diário."
+  : "Bom dia {{1}}!\n\nO RDO da {{2}} está atrasado nos seguintes serviços: {{3}}.\n\nAcompanhe no AB5 Hub, no menu Relatório Diário.";
 /** Cliente do título ("RDO pendente: X") e serviços do corpo (uma linha cada, depois da linha de abertura); a Meta não aceita quebra de linha em variável. */
 export function rdoParams(name: string, title: string, body: string): string[] {
   const lines = body.split("\n").map((l) => l.trim()).filter(Boolean);

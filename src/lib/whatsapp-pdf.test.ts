@@ -9,7 +9,7 @@ describe("mensagem do Relatório de Obra", () => {
   });
   it("cobrança de RDO lista os serviços do cliente", () => {
     const p = rdoParams("Isac", "RDO pendente: YARA", "Serviços com equipe escalada e sem RDO:\nEstufa (23/12)\nPorta (22/12, 23/12)");
-    expect(fill(rdoTemplateBody("rdo_pendente"), p)).toBe("Bom dia Isac!\n\nO RDO da YARA está pendente nos seguintes serviços com equipe escalada: Estufa (23/12); Porta (22/12, 23/12).\n\nPreencha no AB5 Hub, no menu RDO.");
+    expect(fill(rdoTemplateBody("rdo_pendente"), p)).toBe("Bom dia Isac!\n\nO RDO da YARA está pendente nos seguintes serviços com equipe escalada: Estufa (23/12); Porta (22/12, 23/12).\n\nPreencha no AB5 Hub, no menu Relatório Diário.");
   });
   it("cada modelo tem tantas variáveis quanto valores enviados", () => {
     for (const kind of ["semanal", "entrega"] as const) for (const mode of ["pdf", "link"] as const)
