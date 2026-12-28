@@ -339,13 +339,19 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
   const cashShift = cashShiftOf(w, full.rows, (ym) => sel.has(ym));
   if (!billed && !compBilled && !mo && !transport && !materials && !hasOrder && !cashShift) return null;
   const progress = progressUntil(w, full, lastYm);
-  let upto = c.upto.get(lastYm);
-  if (upto === undefined) {
-    upto = buildBase(w, raw, "", lastYm, { isAll: false, workIds: [w.id], holidays, allWorks, accumulated: true }) ?? full;
-    c.upto.set(lastYm, upto);
+  // Margem acumulada: todo o histórico até o último mês. Serviço mensal (28/12): só a do período escolhido, pelo realizado.
+  let total: FinanceLine["total"];
+  if (w.monthly_enabled) {
+    const own = realized * (1 - FIN_TAX) - mo - transport - materials;
+    total = { margin: own, pct: marginPercent(own, realized) };
+  } else {
+    let upto = c.upto.get(lastYm);
+    if (upto === undefined) {
+      upto = buildBase(w, raw, "", lastYm, { isAll: false, workIds: [w.id], holidays, allWorks, accumulated: true }) ?? full;
+      c.upto.set(lastYm, upto);
+    }
+    total = totalMargin(w, upto);
   }
-  // Margem total usa todo o histórico até o último mês; margem do período permanece inalterada.
-  const total = totalMargin(w, upto);
   return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, compBilled), total, full, raw, hours, realized, compBilled, cashShift, moClt, moPerson };
 }
 

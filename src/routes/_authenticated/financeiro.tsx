@@ -122,7 +122,7 @@ function Overview() {
     queryFn: () => loadFinanceRaws(batches, qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: financeUntil(year) }),
   });
   // Último cálculo guardado por pessoa e seleção de meses (finance_dash_cache): abre na hora e refaz por trás.
-  const cacheKey = `v8:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte; v6 (28/12): ajuste do fluxo de caixa; v7: horas padrão sem RDO
+  const cacheKey = `v9:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte; v6 (28/12): ajuste do fluxo de caixa; v7: horas padrão sem RDO
   // Conta feita em pedaços (sem travar a tela); mantém o resultado anterior enquanto refaz.
   // O último cálculo desta seleção fica na memória (cache do React Query, some ao sair do sistema) com as entradas que o
   // geraram: voltar à tela mostra o resultado completo na hora e, se nada mudou, nem refaz a conta.
@@ -280,7 +280,7 @@ function Overview() {
                       <th className="px-3 text-right font-medium">Margem</th>
                       <th className="px-3 text-center font-medium">Margem %</th>
                       <th className="px-3 text-left font-medium">Andamento</th>
-                      <th className="px-3 text-right font-medium" title="Margem desde o início do serviço até o último mês escolhido">Margem acum.</th>
+                      <th className="px-3 text-right font-medium" title="Margem desde o início do serviço até o último mês escolhido. Serviço mensal: só a do período escolhido (receita realizada, com ou sem nota)">Margem acum.</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -320,7 +320,7 @@ function Overview() {
                               <td className={cn("px-3 text-right tabular-nums", l.margin < 0 && "text-destructive")}>{brl(l.margin)}</td>
                               <td className="px-3 text-center"><Chip pct={l.monthPct} margin={l.margin} /></td>
                               <td className="px-3"><div className="flex items-center gap-2"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full bg-foreground/70" style={{ width: `${Math.min(100, Math.max(0, l.progress))}%` }} /></div><span className="w-11 text-right text-[13px] tabular-nums text-muted-foreground">{Math.round(l.progress)}%</span></div></td>
-                              <td className="px-3 text-right tabular-nums" title={`Margem acumulada: ${brl(l.total.margin)}`}><MarginPercent value={l.total.pct} margin={l.total.margin} /></td>
+                              <td className="px-3 text-right tabular-nums" title={`${l.work.monthly_enabled ? "Mensal, margem do período" : "Margem acumulada"}: ${brl(l.total.margin)}`}><MarginPercent value={l.total.pct} margin={l.total.margin} /></td>
                             </tr>
                           ))}
                         </Fragment>
