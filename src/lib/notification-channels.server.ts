@@ -13,7 +13,7 @@
 import { normalizeWhatsApp } from "./notifications";
 import type { VapidKeys } from "./web-push.server";
 
-export type SendResult = { status: "sent" | "failed" | "skipped_no_config" | "skipped_no_target"; error?: string };
+export type SendResult = { status: "sent" | "waiting" | "failed" | "skipped_no_config" | "skipped_no_target"; error?: string };
 
 const env = (k: string) => (process.env[k] ?? "").trim() || null;
 
@@ -24,7 +24,7 @@ export function vapidKeys(): VapidKeys | null {
 }
 
 /** A Meta não aceita quebra de linha, tabulação nem 4+ espaços seguidos em variável de modelo, nem variável vazia. */
-const metaText = (t: string, max = 1000) => (t.replace(/\s*\n+\s*/g, " | ").replace(/[\t ]{2,}/g, " ").trim() || "—").slice(0, max);
+export const metaText = (t: string, max = 1000) => (t.replace(/\s*\n+\s*/g, " | ").replace(/[\t ]{2,}/g, " ").trim() || "—").slice(0, max);
 function metaParams(text: string, params?: [string, string]): string[] {
   if ((env("WHATSAPP_TEMPLATE_PARAMS") ?? "1") === "2") {
     const [a, b] = params ?? ["", text];
@@ -109,11 +109,9 @@ ${url ? `<p><a href="${esc(url)}" style="background:#111;color:#fff;padding:8px 
  * params: campos do modelo da Meta quando WHATSAPP_TEMPLATE_PARAMS = "2" — {{1}} = nº da SC, {{2}} = o que aconteceu
  * (02/12: modelo só com a variável a Meta classifica como Marketing; com o nº da SC no texto fica Utilidade).
  */
-export async function sendWhatsApp(phone: string | null, text: string, params?: [string, string], kind?: string, pdf?: { url: string; name: string } | null): Promise<SendResult> {
+export async function sendWhatsApp(phone: string | null, text: string, params?: [string, string], kind?: string): Promise<SendResult> {
   // Modelo próprio do RDO (2 variáveis: {{1}} título, {{2}} lista); sem WHATSAPP_TEMPLATE_RDO usa o modelo geral.
-  // Relatório de obra: WHATSAPP_TEMPLATE_PDF (cabeçalho Documento + as mesmas 2 variáveis) manda o PDF anexado; sem ele vai o link.
-  const pdfTemplate = kind === "relatorio_obra" && pdf ? env("WHATSAPP_TEMPLATE_PDF") : null;
-  const rdoTemplate = pdfTemplate ?? (/^(rdo_|relatorio_obra)/.test(kind ?? "") ? env("WHATSAPP_TEMPLATE_RDO") : null);
+  const rdoTemplate = /^rdo_/.test(kind ?? "") ? env("WHATSAPP_TEMPLATE_RDO") : null;
   // Meta é o provedor oficial desde 03/12: se alguma chave dela existe mas falta outra, avisa qual (não cai na Z-API desligada).
   const metaKeys = ["WHATSAPP_CLOUD_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_TEMPLATE"];
   const metaMissing = metaKeys.filter((k) => !env(k));
@@ -149,7 +147,7 @@ export async function sendWhatsApp(phone: string | null, text: string, params?: 
           template: {
             name: rdoTemplate ?? env("WHATSAPP_TEMPLATE"), language: { code: env("WHATSAPP_TEMPLATE_LANG") ?? "pt_BR" },
             // A Meta não aceita quebra de linha em variável de modelo.
-            components: [...(pdfTemplate && pdf ? [{ type: "header", parameters: [{ type: "document", document: { link: pdf.url, filename: pdf.name } }] }] : []), { type: "body", parameters: (rdoTemplate && params ? [metaText(params[0], 120), metaText(params[1])] : metaParams(text, params)).map((t) => ({ type: "text", text: t })) }],
+            components: [{ type: "body", parameters: (rdoTemplate && params ? [metaText(params[0], 120), metaText(params[1])] : metaParams(text, params)).map((t) => ({ type: "text", text: t })) }],
           },
         }),
       });

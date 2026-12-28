@@ -123,13 +123,13 @@ export async function processWorkReports(origin: string) {
   return row ? { id: row.id, status: await processOne(row, origin) } : { status: "vazio" };
 }
 
-/** Link do PDF para o WhatsApp (7 dias), a partir do link do aviso (?relatorio=<id>). */
-export async function workReportLink(link: string | null): Promise<{ url: string; name: string } | null> {
+/** PDF guardado para anexar no WhatsApp, a partir do link do aviso (?relatorio=<id>). */
+export async function workReportFile(link: string | null): Promise<{ bytes: Blob; name: string } | null> {
   const id = /[?&]relatorio=([0-9a-f-]{36})/i.exec(link ?? "")?.[1];
   if (!id) return null;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await (supabaseAdmin as any).from("work_reports").select("file_path, file_name").eq("id", id).maybeSingle();
   if (!data?.file_path) return null;
-  const signed = await supabaseAdmin.storage.from("work-reports").createSignedUrl(data.file_path, 7 * 24 * 3600, { download: data.file_name ?? true });
-  return signed.data ? { url: signed.data.signedUrl, name: data.file_name ?? "relatorio.pdf" } : null;
+  const file = await supabaseAdmin.storage.from("work-reports").download(data.file_path);
+  return file.data ? { bytes: file.data, name: data.file_name ?? "relatorio.pdf" } : null;
 }

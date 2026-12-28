@@ -27,14 +27,14 @@ export async function processDeliveries(origin: string, limit = 200) {
     ? ((await supabaseAdmin.from("push_subscriptions").select("id, user_id, endpoint, p256dh, auth").in("user_id", pushUsers)).data ?? [])
     : [];
   const counts: Record<string, number> = {};
+  // Uma consulta por rodada: os envios são paralelos e o modelo não pode ser cadastrado duas vezes.
+  let pdfTemplate: Promise<{ status: string; reason?: string }> | undefined;
   const one = async (r: (typeof list)[number]): Promise<SendResult> => {
     const url = r.link ? new URL(r.link, origin).toString() : null;
     if (r.channel === "email") return sendEmail(r.email, r, url);
     if (r.channel === "whatsapp" && r.kind === "relatorio_obra") {
-      const { workReportLink } = await import("./work-report.server");
-      const pdf = await workReportLink(r.link);
-      const body = [r.body, pdf && !process.env["WHATSAPP_TEMPLATE_PDF"] && `PDF (link vale 7 dias): ${pdf.url}`].filter(Boolean).join("\n");
-      return sendWhatsApp(r.phone, notificationText({ ...r, body }, url), [r.title, body], r.kind, pdf);
+      const [{ workReportFile }, { pdfTemplateStatus, sendReportPdf }] = await Promise.all([import("./work-report.server"), import("./whatsapp-pdf.server")]);
+      return sendReportPdf(r.phone, r.title, r.body ?? "", await workReportFile(r.link), () => (pdfTemplate ??= pdfTemplateStatus()));
     }
     if (r.channel === "whatsapp") return sendWhatsApp(r.phone, notificationText(r, url), [r.ref ?? "", [r.title, r.body].filter(Boolean).join(" – ")], r.kind);
     if (!keys) return { status: "skipped_no_config", error: "VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY não configuradas" };
@@ -56,16 +56,17 @@ export async function processDeliveries(origin: string, limit = 200) {
   for (let i = 0; i < list.length; i += 10) {
     await Promise.all(list.slice(i, i + 10).map(async (r) => {
       const out = await one(r).catch((e): SendResult => ({ status: "failed", error: (e as Error).message }));
-      const retry = out.status === "failed" && r.attempts < MAX_ATTEMPTS;
+      const waiting = out.status === "waiting", retry = waiting || (out.status === "failed" && r.attempts < MAX_ATTEMPTS);
       const now = new Date();
       await supabaseAdmin.from("notification_deliveries").update({
         status: retry ? "pending" : out.status,
+        ...(waiting ? { attempts: 0 } : {}),
         error: out.error ?? null,
         sent_at: out.status === "sent" ? now.toISOString() : null,
-        locked_until: retry ? new Date(now.getTime() + r.attempts * 10 * 60_000).toISOString() : null,
+        locked_until: retry ? new Date(now.getTime() + (waiting ? 5 : r.attempts * 10) * 60_000).toISOString() : null,
         updated_at: now.toISOString(),
       }).eq("id", r.id);
-      const key = retry ? "retry" : out.status;
+      const key = waiting ? "waiting" : retry ? "retry" : out.status;
       counts[key] = (counts[key] ?? 0) + 1;
     }));
   }
