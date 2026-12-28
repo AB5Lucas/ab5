@@ -3,6 +3,7 @@
  * (push/e-mail/WhatsApp) e resumo diário pelo WhatsApp. Idempotente: pode rodar a cada 10–15 min.
  */
 import { buildDigest, notificationText, todayBrasilia, type DigestRow } from "./notifications";
+import type { TemplateStatus } from "./whatsapp-pdf.server";
 import { sendEmail, sendWhatsApp, vapidKeys, type SendResult } from "./notification-channels.server";
 
 const MAX_ATTEMPTS = 3;
@@ -13,6 +14,8 @@ export async function runNotificationJob(origin: string) {
   if (deadlines.error) console.error("purchase_notify_deadlines", deadlines.error);
   const deliveries = await processDeliveries(origin);
   const digests = await processDigests();
+  // Modelos de Relatório de Obra e de cobrança de RDO na Meta: cadastra logo, para a análise não esperar o primeiro envio.
+  await import("./whatsapp-pdf.server").then((m) => m.ensureHubTemplates()).then((t) => { if (t) console.log("modelos do relatório", JSON.stringify(t)); }).catch((e) => console.error("modelos do relatório", e));
   return { deadlines: deadlines.data ?? 0, deliveries, digests };
 }
 
@@ -28,15 +31,26 @@ export async function processDeliveries(origin: string, limit = 200) {
     : [];
   const counts: Record<string, number> = {};
   // Uma consulta por rodada: os envios são paralelos e o modelo não pode ser cadastrado duas vezes.
-  let pdfTemplate: Promise<{ status: string; reason?: string }> | undefined;
+  let templates: Promise<TemplateStatus> | undefined;
+  const firstName = async (id: string) => {
+    const { data } = await supabaseAdmin.from("users_profiles").select("full_name").eq("id", id).maybeSingle();
+    return (data?.full_name ?? "").trim().split(/\s+/)[0] || "equipe";
+  };
   const one = async (r: (typeof list)[number]): Promise<SendResult> => {
     const url = r.link ? new URL(r.link, origin).toString() : null;
     if (r.channel === "email") return sendEmail(r.email, r, url);
     if (r.channel === "whatsapp" && r.kind === "relatorio_obra") {
-      const [{ workReportFile }, { pdfTemplateStatus, sendReportPdf }] = await Promise.all([import("./work-report.server"), import("./whatsapp-pdf.server")]);
-      return sendReportPdf(r.phone, r.title, r.body ?? "", await workReportFile(r.link), () => (pdfTemplate ??= pdfTemplateStatus()));
+      const [{ workReportFile }, { hubTemplates, sendReportPdf }] = await Promise.all([import("./work-report.server"), import("./whatsapp-pdf.server")]);
+      const [report, name] = await Promise.all([workReportFile(r.link), firstName(r.user_id)]);
+      if (!report) return { status: "failed", error: "PDF do relatório não encontrado" };
+      return sendReportPdf(r.phone, r.title, r.body ?? "", { ...report.about, name }, report, () => (templates ??= hubTemplates()));
     }
-    if (r.channel === "whatsapp") return sendWhatsApp(r.phone, notificationText(r, url), [r.ref ?? "", [r.title, r.body].filter(Boolean).join(" – ")], r.kind);
+    if (r.channel === "whatsapp") {
+      const general = () => sendWhatsApp(r.phone, notificationText(r, url), [r.ref ?? "", [r.title, r.body].filter(Boolean).join(" – ")], r.kind);
+      if (r.kind !== "rdo_pendente" && r.kind !== "rdo_atrasado") return general();
+      const { hubTemplates, sendRdoNotice } = await import("./whatsapp-pdf.server");
+      return sendRdoNotice(r.phone, r.kind, await firstName(r.user_id), r.title, r.body ?? "", () => (templates ??= hubTemplates()), general);
+    }
     if (!keys) return { status: "skipped_no_config", error: "VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY não configuradas" };
     const mine = subs.filter((s) => s.user_id === r.user_id);
     if (!mine.length) return { status: "skipped_no_target", error: "Nenhum navegador/celular inscrito" };

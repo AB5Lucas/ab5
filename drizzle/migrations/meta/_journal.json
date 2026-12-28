@@ -2752,6 +2752,13 @@
       "when": 1798464476895,
       "tag": "0392_rdo_aviso_por_cliente",
       "breakpoints": true
+    },
+    {
+      "idx": 393,
+      "version": "7",
+      "when": 1798465272329,
+      "tag": "0393_texto_relatorio_obra",
+      "breakpoints": true
     }
   ]
 }

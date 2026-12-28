@@ -124,13 +124,15 @@ export async function processWorkReports(origin: string) {
 }
 
 /** PDF guardado para o WhatsApp (arquivo e link de 7 dias), a partir do link do aviso (?relatorio=<id>). */
-export async function workReportFile(link: string | null): Promise<{ bytes: Blob; name: string; url: string } | null> {
+export async function workReportFile(link: string | null): Promise<{ bytes: Blob; name: string; url: string; about: { kind: "semanal" | "entrega"; client: string; what: string } } | null> {
   const id = /[?&]relatorio=([0-9a-f-]{36})/i.exec(link ?? "")?.[1];
   if (!id) return null;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-  const { data } = await (supabaseAdmin as any).from("work_reports").select("file_path, file_name").eq("id", id).maybeSingle();
+  const { data } = await (supabaseAdmin as any).from("work_reports").select("file_path, file_name, kind, period_from, period_to, clients(name), works(name)").eq("id", id).maybeSingle();
   if (!data?.file_path) return null;
   const name = data.file_name ?? "relatorio.pdf", bucket = supabaseAdmin.storage.from("work-reports");
   const [file, signed] = await Promise.all([bucket.download(data.file_path), bucket.createSignedUrl(data.file_path, 7 * 24 * 3600, { download: name })]);
-  return file.data && signed.data ? { bytes: file.data, name, url: signed.data.signedUrl } : null;
+  const day = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}`;
+  const about = { kind: data.kind, client: data.clients?.name ?? "obra", what: data.kind === "semanal" ? `${day(data.period_from)} a ${day(data.period_to)}` : data.works?.name ?? "concluído" };
+  return file.data && signed.data ? { bytes: file.data, name, url: signed.data.signedUrl, about } : null;
 }
