@@ -209,7 +209,7 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   const itemRows: Record<string, unknown>[] = [];
   const upsertItem = async (row: Record<string, unknown>) => { itemRows.push(row); };
   const newWorks: Record<string, unknown>[] = [];
-  // Encarregado pela coluna RESPONSÁVEL das ordens.
+  // Responsável pelo RDO (supervisor_id) pela coluna RESPONSÁVEL das ordens.
   const { data: peopleRows, error: ppe } = await supabaseAdmin.from("collaborators").select("id, full_name").eq("status", "active");
   if (ppe) throw dbError("colaboradores", ppe);
   const people = (peopleRows ?? []) as { id: string; full_name: string }[];
@@ -575,7 +575,7 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
     if (error) notes.push(`Sufixo ${cc_suffix} não gravado: ${error.message}`);
   }));
   if (suffixFor.size) notes.push(`Sufixo preenchido em ${suffixFor.size} serviço(s)`);
-  // Encarregado: serviço ainda sem encarregado recebe o RESPONSÁVEL da planilha; nunca troca o que já está no Hub.
+  // Responsável pelo RDO: serviço ainda sem responsável recebe o RESPONSÁVEL da planilha; nunca troca o que já está no Hub.
   const foremanFor = new Map<string, string>();
   for (const r of parsed) {
     if (!r.responsible || r.contract || r.cancelled || mismatchKeys.has(r.key) || (!r.contractItem && isScaffoldRow(r))) continue;
@@ -589,12 +589,12 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   }
   await Promise.all([...foremanFor].map(async ([id, supervisor_id]) => {
     const { error } = await supabaseAdmin.from("works").update({ supervisor_id }).eq("id", id).is("supervisor_id", null);
-    if (error) notes.push(`Encarregado não gravado: ${error.message}`);
+    if (error) notes.push(`Responsável pelo RDO não gravado: ${error.message}`);
   }));
-  if (foremanFor.size) notes.push(`Encarregado preenchido em ${foremanFor.size} serviço(s)`);
+  if (foremanFor.size) notes.push(`Responsável pelo RDO preenchido em ${foremanFor.size} serviço(s)`);
   if (unknownPeople.size) notes.push(`Responsável da planilha não encontrado no Hub: ${[...unknownPeople].join(", ")}`);
   const noForeman = newWorks.filter((w) => !w["supervisor_id"]).map((w) => String(w["name"]).slice(0, 50));
-  if (noForeman.length) notes.push(`Serviço novo sem encarregado (preencha RESPONSÁVEL na planilha ou no Hub): ${noForeman.join("; ")}`);
+  if (noForeman.length) notes.push(`Serviço novo sem responsável pelo RDO (preencha RESPONSÁVEL na planilha ou no Hub): ${noForeman.join("; ")}`);
   if (itemRows.length) {
     const { error } = await supabaseAdmin.from("mars_sync_items").upsert([...new Map(itemRows.map((x) => [String(x["key"]), x])).values()] as never, { onConflict: "key" });
     if (error) throw dbError("controle da leitura (gravar)", error);

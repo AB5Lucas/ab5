@@ -75,7 +75,7 @@ export const WORK_STATUS_LABEL: Record<WorkStatus, string> = {
 const schema = z.object({
   name: z.string().trim().min(3, "Informe o nome do serviço").max(150),
   client_id: z.string().min(1, "Selecione o cliente"),
-  supervisor_id: z.string().refine((v) => v !== NONE, "Selecione o encarregado"),
+  supervisor_id: z.string().refine((v) => v !== NONE, "Selecione o responsável pelo RDO"),
   manager_id: z.string().refine((v) => v !== NONE, "Selecione o gestor"),
 });
 
@@ -484,7 +484,7 @@ function WorksPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Encarregado *</Label>
+              <Label>Responsável pelo RDO *</Label>
               <Select value={form.supervisor_id === NONE ? "" : form.supervisor_id} onValueChange={(v) => set("supervisor_id", v)}>
                 <SelectTrigger>
                   <SelectValue placeholder="Selecione" />
@@ -497,7 +497,7 @@ function WorksPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <p className="text-xs text-muted-foreground">Recebe o aviso quando faltar o RDO.</p>
+              <p className="text-xs text-muted-foreground">É quem recebe o aviso no dia seguinte se o RDO não for feito.</p>
             </div>
             <div className="space-y-1">
               <Label>Gestor *</Label>

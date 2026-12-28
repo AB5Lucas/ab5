@@ -354,7 +354,7 @@ function ServicesPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  // Novo serviço: encarregado e gestor obrigatórios (o gestor já vem do cadastro do cliente).
+  // Novo serviço: responsável pelo RDO e gestor obrigatórios (o gestor já vem do cadastro do cliente).
   const newPeople = useQuery({
     queryKey: ["collaborators-min", "active"],
     enabled: newOpen,
@@ -855,7 +855,7 @@ function ServicesPage() {
               <Label>Nome do serviço</Label>
               <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Ex.: Pintura" autoFocus />
             </div>
-            {([["Encarregado *", newForeman, setNewForeman], ["Gestor *", managerId, setNewManager]] as const).map(([label, value, onChange]) => (
+            {([["Responsável pelo RDO *", newForeman, setNewForeman], ["Gestor *", managerId, setNewManager]] as const).map(([label, value, onChange]) => (
               <div key={label}>
                 <Label>{label}</Label>
                 <Select value={value} onValueChange={onChange}>
