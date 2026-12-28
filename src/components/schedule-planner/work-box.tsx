@@ -1,5 +1,5 @@
-import { memo, type MutableRefObject } from "react";
-import { AlertTriangle, ArrowDown, Ban, Copy, GripVertical, MapPin, Moon, Users, X } from "lucide-react";
+import { memo, useState, type MutableRefObject } from "react";
+import { AlertTriangle, ArrowDown, Ban, ChevronRight, Copy, GripVertical, MapPin, Moon, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
@@ -32,6 +32,7 @@ export const WorkBox = memo(function WorkBox({
   apiRef: MutableRefObject<PlannerApi>;
 }) {
   const api = apiRef.current;
+  const [demOpen, setDemOpen] = useState<Record<string, boolean>>({});
   const w = g.rep;
   const ids = new Set(g.works.map((x) => x.id));
   return (
@@ -195,24 +196,32 @@ export const WorkBox = memo(function WorkBox({
           const missing = sum.reduce((a, r) => a + r.missing, 0);
           const hasNight = sum.some((r) => r.night > 0);
           return (
-            <div key={`dem-${x.id}`} className="mt-1 rounded border border-border bg-muted/40 px-1.5 py-1 text-[10px]">
-              <p className="flex items-center justify-between gap-1 font-medium text-foreground">
-                <span className="truncate">Demanda prevista{g.works.length > 1 ? ` · ${x.name}` : ""}</span>
-                <span className={cn("shrink-0 tabular-nums", missing > 0 ? "text-destructive" : "text-success")}>
-                  {missing > 0 ? `faltam ${missing} de ${total}` : `${total} completo`}
+            <div key={`dem-${x.id}`} className="mt-0.5 text-[10px]">
+              <button
+                type="button"
+                onClick={(e) => { e.stopPropagation(); setDemOpen((o) => ({ ...o, [x.id]: !o[x.id] })); }}
+                title={demOpen[x.id] ? "Recolher a demanda prevista" : "Ver a demanda prevista por função"}
+                className="flex w-full items-center gap-1 text-left text-muted-foreground hover:text-foreground"
+              >
+                <ChevronRight className={cn("h-2.5 w-2.5 shrink-0 transition-transform", demOpen[x.id] && "rotate-90")} />
+                <span className="truncate">Demanda{g.works.length > 1 ? ` · ${x.name}` : ""}</span>
+                <span className={cn("ml-auto shrink-0 tabular-nums", missing > 0 ? "text-destructive" : "text-success")}>
+                  {total - missing}/{total}
                 </span>
-              </p>
-              <ul className="mt-0.5 space-y-px">
-                {sum.map((r) => (
-                  <li key={r.role} className="flex items-center justify-between gap-1 tabular-nums">
-                    <span className="text-muted-foreground">
-                      {r.role}
-                      {hasNight && <span className="ml-1 text-[9px]">(dia {r.day} · noite {r.night})</span>}
-                    </span>
-                    <span className={r.missing > 0 ? "text-destructive" : "text-foreground"}>{r.allocated}/{r.total}</span>
-                  </li>
-                ))}
-              </ul>
+              </button>
+              {demOpen[x.id] && (
+                <ul className="mt-0.5 space-y-px pl-3.5">
+                  {sum.map((r) => (
+                    <li key={r.role} className="flex items-center justify-between gap-1 tabular-nums">
+                      <span className="text-muted-foreground">
+                        {r.role}
+                        {hasNight && <span className="ml-1 text-[9px]">(dia {r.day} · noite {r.night})</span>}
+                      </span>
+                      <span className={r.missing > 0 ? "text-destructive" : "text-foreground"}>{r.allocated}/{r.total}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           );
         })}
