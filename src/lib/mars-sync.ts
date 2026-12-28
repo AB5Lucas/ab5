@@ -139,6 +139,9 @@ export function parseMarsSheet(rows: unknown[][]): MarsRow[] {
   return out;
 }
 
+/** Calderaria da MARS: serviço no nome do Carlos Alberto ("Kaká") ou do Silvio tem o RDO feito pelo Gleydson (pedido do usuário, 28/12). */
+export const rdoPersonName = (text: string) => /\b(KAKA|SILVIO|CARLOS ALBERTO)\b/.test(norm(text)) ? "Gleydson Roberto" : text;
+
 /**
  * Colaborador do nome curto da planilha ("Jacó Abrantes", "Neilson", "Kaká/Silvio"): 1º nome igual e todas as palavras no
  * nome completo. Nome repetido: vale quem tem acesso ao cliente (preferred). Sem um único resultado, não chuta.

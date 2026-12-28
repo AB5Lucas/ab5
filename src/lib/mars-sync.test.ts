@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   attachOrder, carryContract, contractMonthLines, contractSheetOrder, contractWorkIds, findBoilerWork, findScaffoldWork, isBoilerRow, isScaffoldRow,
-  marsFile, marsSheetName, matchContractItems, matchPerson, matchWork, parseMarsSheet, planContractMonth, rowsToSync, type MarsWork,
+  marsFile, marsSheetName, matchContractItems, matchPerson, rdoPersonName, matchWork, parseMarsSheet, planContractMonth, rowsToSync, type MarsWork,
 } from "./mars-sync";
 
 const sheet: unknown[][] = [
@@ -42,6 +42,7 @@ describe("planilha da MARS", () => {
     expect(matchPerson("Genivaldo", people)).toBeNull();
     expect(matchPerson("Genivaldo", people, new Set(["g2"]))).toBe("g2");
     expect(matchPerson("Kaká/Silvio", people)).toBeNull();
+    expect(["Kaká/Silvio", "Carlos Alberto", "Neilson"].map(rdoPersonName)).toEqual(["Gleydson Roberto", "Gleydson Roberto", "Neilson"]);
   });
   it("ordens + faturamento que não está nas ordens; sem repetir o orçamento", () => {
     const rows = parseMarsSheet(sheet);

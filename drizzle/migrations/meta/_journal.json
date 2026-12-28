@@ -2710,6 +2710,13 @@
       "when": 1798460564865,
       "tag": "0386_servico_encarregado_gestor",
       "breakpoints": true
+    },
+    {
+      "idx": 387,
+      "version": "7",
+      "when": 1798461012691,
+      "tag": "0387_encarregados_respostas",
+      "breakpoints": true
     }
   ]
 }

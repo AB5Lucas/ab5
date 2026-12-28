@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
 import {
   MARS_CLIENT, MARS_CONTRACT_ORDER, attachOrder, blankNumber, carryContract, contractMonthLines, contractSheetOrder, contractWorkIds,
-  findBoilerWork, findScaffoldWork, isContractPlaceholder, isQuote, isScaffoldRow, marsFile, marsSheetName, matchContractItems, matchPerson, matchWork,
+  findBoilerWork, findScaffoldWork, isContractPlaceholder, isQuote, isScaffoldRow, marsFile, marsSheetName, matchContractItems, matchPerson, rdoPersonName, matchWork,
   norm, orderOf, parseMarsSheet, planContractMonth, prevMonth, rowsToSync, sameName, type ContractItem, type MarsOrder, type MarsRow, type MarsWork,
   isSaldoLine, sameDescription, descDiff,
 } from "./mars-sync";
@@ -220,7 +220,7 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   const unknownPeople = new Set<string>();
   const personOf = (name: string) => {
     if (!name) return null;
-    const id = matchPerson(name, people, withAccess);
+    const id = matchPerson(rdoPersonName(name), people, withAccess);
     if (!id) unknownPeople.add(name);
     return id;
   };
