@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { addDays, checkIntegration, formatBR } from "@/lib/scheduling";
 import { LODGING_LABEL, LODGING_TAG } from "@/lib/lodging";
+import { summarizeStaffing } from "@/lib/staffing-demand";
 import type { PlannerApi, PlannerGroup, PlannerRow } from "@/components/schedule-planner/planner-api";
 
 /**
@@ -183,6 +184,38 @@ export const WorkBox = memo(function WorkBox({
             {api.demands!.get(w.client_id ?? "")!.map((t) => <p key={t} className="text-foreground">{t}</p>)}
           </div>
         )}
+        {g.works.map((x) => {
+          const dem = api.staffing?.get(x.id);
+          if (!dem?.length) return null;
+          const names = workRows
+            .filter((r) => r.work_id === x.id)
+            .map((r) => api.positionById.get(r.position_id ?? api.personById.get(r.collaborator_id)?.position_id ?? "") ?? null);
+          const sum = summarizeStaffing(dem, names);
+          const total = sum.reduce((a, r) => a + r.total, 0);
+          const missing = sum.reduce((a, r) => a + r.missing, 0);
+          const hasNight = sum.some((r) => r.night > 0);
+          return (
+            <div key={`dem-${x.id}`} className="mt-1 rounded border border-border bg-muted/40 px-1.5 py-1 text-[10px]">
+              <p className="flex items-center justify-between gap-1 font-medium text-foreground">
+                <span className="truncate">Demanda prevista{g.works.length > 1 ? ` · ${x.name}` : ""}</span>
+                <span className={cn("shrink-0 tabular-nums", missing > 0 ? "text-destructive" : "text-success")}>
+                  {missing > 0 ? `faltam ${missing} de ${total}` : `${total} completo`}
+                </span>
+              </p>
+              <ul className="mt-0.5 space-y-px">
+                {sum.map((r) => (
+                  <li key={r.role} className="flex items-center justify-between gap-1 tabular-nums">
+                    <span className="text-muted-foreground">
+                      {r.role}
+                      {hasNight && <span className="ml-1 text-[9px]">(dia {r.day} · noite {r.night})</span>}
+                    </span>
+                    <span className={r.missing > 0 ? "text-destructive" : "text-foreground"}>{r.allocated}/{r.total}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })}
         {isHover && blockedTarget && (
           <p className="mt-0.5 flex items-center gap-1 text-[10px] text-destructive">
             <Ban className="h-2.5 w-2.5" /> Não é possível soltar aqui

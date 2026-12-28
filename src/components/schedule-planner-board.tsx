@@ -1,4 +1,5 @@
 import { ScheduleExportButton } from "@/components/schedule-export-dialog";
+import type { StaffingDemand } from "@/lib/staffing-demand";
 import { ScheduleAlertsButton } from "@/components/schedule-alerts-button";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -247,6 +248,19 @@ export function SchedulePlannerBoard({
     },
   });
 
+  /** Demanda de pessoas por serviço no dia (work_staffing_demands): quantidade por turno e função, por work_id. */
+  const staffing = useQuery({
+    queryKey: ["work-staffing-demands", date],
+    queryFn: async () => {
+      const { data } = await (supabase as any).from("work_staffing_demands")
+        .select("work_id, shift, role, role_order, position_pattern, quantity")
+        .eq("demand_date", date);
+      const m = new Map<string, StaffingDemand[]>();
+      for (const d of (data ?? []) as StaffingDemand[]) m.set(d.work_id, [...(m.get(d.work_id) ?? []), d]);
+      return m;
+    },
+  });
+
   const pendingOcc = useQuery({
     queryKey: ["rdo-pending", date],
     queryFn: async () => {
@@ -466,8 +480,13 @@ export function SchedulePlannerBoard({
     manual.forEach((visible, cid) => visible && out.add(cid));
     // Cliente com equipe pedida para o dia aparece (para o aviso ser visto), salvo se escondido à mão.
     demands.data?.forEach((_, cid) => manual.get(cid) !== false && out.add(cid));
+    // Serviço com demanda de pessoas no dia também aparece, salvo se escondido à mão.
+    staffing.data?.forEach((_, wid) => {
+      const cid = clientOfWork.get(wid);
+      if (cid && manual.get(cid) !== false) out.add(cid);
+    });
     return out;
-  }, [visibility.data, works, rows, demands.data]);
+  }, [visibility.data, works, rows, demands.data, staffing.data]);
 
   /** Quadros exibidos no dia: só os serviços de clientes exibidos. */
   const shownWorks = works.filter((w) => !w.client_id || visibleClients.has(w.client_id));
@@ -873,14 +892,14 @@ export function SchedulePlannerBoard({
   /** Muda quando algum dado desenhado nos quadros muda: os quadros memorizados redesenham só nessa hora. */
   const dataVersion = [
     date, editable, canClassify, roleQuery, allocations.dataUpdatedAt, statusEntries.dataUpdatedAt, ctx.dataUpdatedAt, pendingOcc.dataUpdatedAt,
-    nightToday.dataUpdatedAt, nightCarry.dataUpdatedAt, demands.dataUpdatedAt, rdoOrigin.dataUpdatedAt, appointments.dataUpdatedAt, workVt.dataUpdatedAt,
+    nightToday.dataUpdatedAt, nightCarry.dataUpdatedAt, demands.dataUpdatedAt, staffing.dataUpdatedAt, rdoOrigin.dataUpdatedAt, appointments.dataUpdatedAt, workVt.dataUpdatedAt,
     benefits.workTravel.dataUpdatedAt, benefits.travelRules.dataUpdatedAt, benefits.lodgingStays.dataUpdatedAt, benefits.boxVt.dataUpdatedAt,
     boxTitles.dataUpdatedAt, clearRows.isPending, benefits.toggleBoxTravel.isPending,
   ].join("|");
   const apiRef = useRef<PlannerApi>(null as unknown as PlannerApi);
   apiRef.current = {
     date, rows, allocById, occByKey, ctx: c, pendingOcc: pendingOcc.data ?? [], nightToday: nightToday.data instanceof Set ? (nightToday.data as Set<string>) : new Set<string>(),
-    nightCarry: nightCarry.data, demands: demands.data, rdoOrigin: rdoOrigin.data, personById, positionById, allocByCollaborator, canClassify,
+    nightCarry: nightCarry.data, demands: demands.data, staffing: staffing.data, rdoOrigin: rdoOrigin.data, personById, positionById, allocByCollaborator, canClassify,
     setSelectedWork, setHoverWork, setHoverBox, setDragging, setEditingBox, setOpenEntry, setOccOpen, setClearBox,
     readPayload, startDrag, dropOnGroup, drop, dropBox, removeRow, clearRows, askRemoveEntry, copyWorks, copyPeopleCpf, buildBoxMessage,
     noticeTitle, noticeClass, lodgingOf, workPaysVt, workPaysTravel, allocVtOn, defaultAllocTravel, travelInfo,

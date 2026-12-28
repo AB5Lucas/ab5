@@ -2,6 +2,7 @@ import type { Dispatch, ReactNode, SetStateAction } from "react";
 import type { Tables } from "@/integrations/supabase/types";
 import type { PendingOccurrence } from "@/lib/rdo";
 import type { Lodging } from "@/lib/lodging";
+import type { StaffingDemand } from "@/lib/staffing-demand";
 import type { Collaborator, ScheduleContext } from "@/lib/scheduling";
 import type { DragPayload } from "@/components/schedule-planner/boxes";
 
@@ -27,6 +28,8 @@ export type PlannerApi = {
   nightCarry: Map<string, string[]> | undefined;
   /** Equipe pedida pelo cliente para o dia (client_team_demands), por client_id. */
   demands: Map<string, string[]> | undefined;
+  /** Demanda de pessoas do dia (work_staffing_demands), por work_id. */
+  staffing: Map<string, StaffingDemand[]> | undefined;
   rdoOrigin: Map<string, string[]> | undefined;
   personById: Map<string, Collaborator>;
   positionById: Map<string, string>;
