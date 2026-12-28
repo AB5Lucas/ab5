@@ -16,6 +16,7 @@ import { driverBonusDays, freightShares, type BonusDay, type BonusFreight } from
 import { holidaysForClient, type ClientHoliday } from "@/lib/holidays";
 import { effectiveCity, lodgingBlocksBenefits, lodgingBlocksVtAlways, lodgingIndex, type LodgingStay } from "@/lib/lodging";
 import { fetchAll } from "./fetch-all";
+import { SIDE_WORK_ID } from "./purchase-policy";
 
 /** Motor de cálculo de Resultados — usado pela página Resultados e pelo Financeiro (mesma lógica). */
 export const TAX_RATE = 0.185; // 18,5%, o mesmo do Financeiro (FIN_TAX), a pedido em 17/12 (antes 18,67%)
@@ -133,6 +134,40 @@ export async function loadApptDays(): Promise<string[]> {
 }
 function apptDaysOf(rows: any[]): string[] {
   return rows.filter((r) => r.collaborator_id && r.scheduled_date && r.status !== "cancelado").map((r) => `${r.collaborator_id}|${String(r.scheduled_date).slice(0, 10)}`);
+}
+
+/** Dia de ASO ou treinamento cobrado no serviço fixo do ADM (SIDE_WORK_ID). */
+export type TrainingDay = { id: string; date: string };
+/**
+ * Dias (até hoje) em que a pessoa estava escalada para ASO ou treinamento, desde APPT_DAYS_FROM (antes, o dia ainda conta
+ * no serviço da escala). Fora: cancelado, antes da admissão (exame admissional), dia com presença em RDO (a MO já está no
+ * serviço) e dia de integração (custo do cliente).
+ */
+export function trainingDaysOf(appts: any[], rdoPresent: ReadonlySet<string>, today: string): TrainingDay[] {
+  const key = (r: any) => `${r.collaborator_id}|${String(r.scheduled_date).slice(0, 10)}`;
+  const live = appts.filter((r) => r.collaborator_id && r.scheduled_date && r.status !== "cancelado");
+  const integ = new Set(live.filter((r) => r.type === "integracao").map(key));
+  const out = new Map<string, TrainingDay>();
+  for (const r of live) {
+    const k = key(r), date = k.slice(-10);
+    if ((r.type !== "aso" && r.type !== "treinamento") || date < APPT_DAYS_FROM || date > today || integ.has(k) || rdoPresent.has(k)) continue;
+    if (r.collaborators?.hire_date && String(r.collaborators.hire_date).slice(0, 10) > date) continue;
+    out.set(k, { id: r.collaborator_id, date });
+  }
+  return [...out.values()].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
+}
+/** Só lê quando o serviço fixo do ADM está no cálculo; nos demais, nada. */
+export async function loadTrainingDays(workIds: readonly string[]): Promise<TrainingDay[]> {
+  if (!workIds.includes(SIDE_WORK_ID)) return [];
+  const today = SP_DAY.format(new Date());
+  const appts = await fetchAll<any>((a, b) => supabase.from("appointments").select("type, collaborator_id, scheduled_date, status, collaborators(hire_date)")
+    .in("type", ["aso", "treinamento", "integracao"]).gte("scheduled_date", APPT_DAYS_FROM).lte("scheduled_date", today).order("id").range(a, b));
+  const ids = [...new Set(appts.map((r) => r.collaborator_id).filter(Boolean))] as string[];
+  const parts: string[][] = [];
+  for (let i = 0; i < ids.length; i += 150) parts.push(ids.slice(i, i + 150));
+  const rdo = (await Promise.all(parts.map((part) => fetchAll<any>((a, b) => supabase.from("rdo_workforce").select("collaborator_id, report_date")
+    .eq("present", true).in("collaborator_id", part).gte("report_date", APPT_DAYS_FROM).lte("report_date", today).order("id").range(a, b))))).flat();
+  return trainingDaysOf(appts, new Set(rdo.map((r) => `${r.collaborator_id}|${String(r.report_date).slice(0, 10)}`)), today);
 }
 
 const PEOPLE_COLS = `id, salary, ${RATE_HISTORY_EMBED}, ${PAYROLL_HOURLY_EMBED}, full_name, contract_type, no_overtime_premium, city, vt_enabled, vt_always_full, travel_bonus_enabled, positions(name)`;
@@ -332,7 +367,7 @@ export async function loadWorkData(work: any, workIds: string[], canWrite: boole
         workVt, workTravelRows, noVtRows, leaves, vtRules, dbRules, tbRules, cityDist, daysOff, vacations,
         vs, driverVs, passengers, industryIds, rdoAfter,
         sibAllocs, sibRdo, integAppts, integBoxes, clientRdos, supportRows, otherRdo, integChoices,
-        clientHolidays, lodgingStays, sibIds, apptDays, mirrorDays,
+        clientHolidays, lodgingStays, sibIds, apptDays, mirrorDays, trainingDays,
       ] = await Promise.all([
         allocsP, rdoWfP, progressP, entriesP, peopleP, siblingsP, clientP,
         workVtP, workTravelRowsP, noVtRowsP, leavesP, vtRulesP, dbRulesP, tbRulesP, cityDistP, daysOffP, vacationsP,
@@ -341,12 +376,14 @@ export async function loadWorkData(work: any, workIds: string[], canWrite: boole
         clientHolidaysP, lodgingStaysP, sibIdsP,
         sharedP ? sharedP.then((s: any) => s.apptDays ?? loadApptDays()) : loadApptDays(),
         sharedP ? sharedP.then((s: any) => s.mirrorDays ?? loadMirrorDays()) : loadMirrorDays(),
+        loadTrainingDays(workIds),
       ]);
       const supportResult = supportRows as { data: { collaborator_id: string }[] | null; error?: unknown };
       if (supportResult.error) throw supportResult.error;
       return {
         apptDays,
         mirrorDays,
+        trainingDays,
         clientHolidays,
         clientRdos, otherClientRdos: ((own) => otherRdo.filter((r: any) => !own.has(r.work_id)))(new Set<string>([...workIds, ...sibIds])), supportIds: (supportResult.data ?? []).map((r) => r.collaborator_id),
         allocs,
@@ -917,6 +954,15 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       if (supportIds.has(a.collaborator_id) && !supportWeightsFor(weights, date)?.size && idSet.has(a.work_id)) supportNoActivity.push({ id: a.collaborator_id, date, workId: a.work_id });
       const hours = hoursA(a, date);
       if (hours > 0) charge(a.collaborator_id, date, hours, laborFrac(a, date));
+    }
+    // Serviço fixo do ADM: dia de ASO ou treinamento de cada pessoa, pela jornada normal (9 h de segunda a quinta, 8 h na
+    // sexta e no fim de semana) ou pelas horas do espelho, quando já importado. Ausência cadastrada não conta.
+    if (idSet.has(SIDE_WORK_ID)) for (const t of (raw.trainingDays ?? NONE) as TrainingDay[]) {
+      const key = `${t.id}|${t.date}`;
+      if (!okW(SIDE_WORK_ID, t.date) || seen.has(key) || absent(t.id, t.date)) continue;
+      seen.add(key);
+      const dow = new Date(`${t.date}T12:00:00Z`).getUTCDay();
+      charge(t.id, t.date, mirrorH.get(key) ?? (dow === 0 || dow === 6 ? DEFAULT_HOURS : standardHours(t.date)), 1);
     }
     // Pessoa presente no RDO sem escalação em nenhum serviço do cliente: não gera MO em serviço algum
     const toll = d.client?.has_toll ? Number(d.client.toll_amount ?? 0) : 0;

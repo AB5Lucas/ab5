@@ -1238,7 +1238,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           <TeamCard hint={`Quantas pessoas trabalharam no serviço em cada dia do período (RDO; escalado sem RDO conta 8 h). Quanto mais escuro o dia, mais gente. A barra vermelha mostra a parte das horas do dia que foi extra (o que passa da jornada do dia e todo sábado, domingo e feriado). Passe o mouse num dia para ver os números. Com mais de um mês no período, as setas ao lado do título passam pelos meses.${aggMode ? "" : " Clique para ver por pessoa."}`}
             onClick={aggMode ? undefined : () => setDetail("mo")} className={tall} loading={loading}
             days={hourDays} from={spanFrom} to={spanTo} resetKey={obraIds.join(",")}
-            emptyNote={(vCalc?.laborRows?.length ?? 0) > 0 ? "A mão de obra do quadro ao lado vem de rateio (apoio ou integração), sem dia de escala aqui." : undefined} />
+            emptyNote={(vCalc?.laborRows?.length ?? 0) > 0 ? "A mão de obra do quadro ao lado vem de rateio (apoio ou integração) ou de dias de ASO e treinamento, sem dia de escala aqui." : undefined} />
 
           {/* RDOs em pizza: finalizados, rascunho e dias com equipe sem RDO → Relatório Diário */}
           <ResCard title="RDOs preenchidos" hint="RDOs do período: finalizados, em rascunho e dias com equipe escalada sem nenhum RDO (até hoje). Clique numa fatia para ver a lista; a seta abre o Relatório Diário."
@@ -1297,7 +1297,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
                     {calc.laborRows.map((l) => (
                       <TableRow key={l.id}>
                         <TableCell>{l.name}</TableCell>
-                        <TableCell className="text-right">{l.days}</TableCell>
+                        <TableCell className="text-right">{l.days.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</TableCell>
                         <TableCell className="text-right">{l.hours.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</TableCell>
                         <TableCell className="text-right">
                           {canHour && l.cycles.some((c: string) => c >= PAYROLL_FROM) ? <button type="button" className="underline decoration-dotted underline-offset-2" title="Custo médio por hora no período. Clique para ver o que entra no valor da hora." onClick={() => setHour({ id: l.id, name: l.name, yms: l.cycles.filter((c: string) => c >= PAYROLL_FROM) })}>{brl(l.hours > 0 ? l.cost / l.hours : l.rate)}</button> : brl(l.rate)}

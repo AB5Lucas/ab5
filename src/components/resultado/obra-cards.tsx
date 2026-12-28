@@ -266,7 +266,7 @@ export function LaborBody({ rows, total, loading, onRate, extra = 0 }: {
                 <div key={l.id} className={cn(cols, "ov-fade border-b border-border/50 py-1.5 text-[11px] tabular-nums last:border-0")} style={{ animationDelay: `${Math.min(i, 15) * 30}ms` }}>
                   <div className="min-w-0">
                     <p className="truncate font-medium" title={l.name}>{l.name}</p>
-                    <p className="text-[10px] text-muted-foreground">{l.days} dia{l.days === 1 ? "" : "s"}</p>
+                    <p className="text-[10px] text-muted-foreground">{num1(l.days)} dia{l.days <= 1 ? "" : "s"}</p>
                   </div>
                   <span className="text-right">{num1(l.hours)}</span>
                   {open ? <button type="button" className="text-right underline decoration-dotted underline-offset-2" title="Custo médio por hora no período. Clique para ver o que entra no valor da hora." onClick={(e) => { e.stopPropagation(); open(); }}>{rateText}</button>

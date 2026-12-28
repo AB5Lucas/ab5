@@ -1038,7 +1038,7 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
                     {calc.laborRows.map((l) => (
                       <TableRow key={l.id}>
                         <TableCell>{l.name}</TableCell>
-                        <TableCell className="text-right">{l.days}</TableCell>
+                        <TableCell className="text-right">{l.days.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}</TableCell>
                         <TableCell className="text-right">{l.hours.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}</TableCell>
                         <TableCell className="text-right">{brl(l.rate)}</TableCell>
                         <TableCell className="text-right">{brl(l.cost)}</TableCell>

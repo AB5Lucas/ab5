@@ -4,7 +4,7 @@ import { bulkRpc } from "@/lib/bulk-rpc";
 import { withIntegrationTravel } from "@/lib/integration-travel";
 import { activeFinancialEntries } from "./billing-sync";
 import { marginPercent } from "./result-labor";
-import { buildBase, fetchAll, hhRdoAfter, isSuzanoName, progressUntil, sliceResultRaw, totalMargin, vsClientIds, vsDriverIds, vsOfDrivers, vsTouchesClient, VS_COLS, type loadResultShared } from "./results-engine";
+import { loadTrainingDays, buildBase, fetchAll, hhRdoAfter, isSuzanoName, progressUntil, sliceResultRaw, totalMargin, vsClientIds, vsDriverIds, vsOfDrivers, vsTouchesClient, VS_COLS, type loadResultShared } from "./results-engine";
 import type { PayrollTotals } from "@/lib/payroll-extrato";
 import { SIDE_WORK_ID } from "@/lib/purchase-policy";
 
@@ -177,6 +177,8 @@ export async function loadFinanceRaws(batches: FinanceBatch[], sharedIn: Shared 
   const allIds = [...new Set(batches.flatMap((b) => b.ids))];
   const clientIds = [...new Set(batches.map((b) => b.work.client_id).filter(Boolean))] as string[];
   const generatedP = Promise.resolve(supabase.rpc("generate_recurring_entries", { _work_ids: allIds }));
+  const trainingP = loadTrainingDays(allIds);
+  trainingP.catch(() => undefined); // o erro aparece no await abaixo
   const rows = (await financeRowsBulk(generatedP, allIds, clientIds, until)) ?? (await financeRowsByTable(generatedP, batches, allIds, clientIds, until));
   const { siblingRows, clientRows, clientHolRows, allocs, rdoWf, progress, entries, vs, workVt, workTravel, integAppts, integBoxes, rdos, support, integChoices, rdoAfter, driverVsAll, passengersAll } = rows;
   const clientHolBy = groupBy(clientHolRows, (r) => r.client_id);
@@ -203,7 +205,7 @@ export async function loadFinanceRaws(batches: FinanceBatch[], sharedIn: Shared 
   const supportBy = groupBy(support, (r) => r.client_id);
   const choiceBy = groupBy(integChoices, (r) => (r as any).client_id);
 
-  const shared = await sharedP;
+  const [shared, trainingDays] = await Promise.all([sharedP, trainingP]);
   for (const batch of batches) {
     const w = batch.work, workIds = batch.ids;
     const siblings = w.client_id ? (siblingsByClient.get(w.client_id) ?? []) : [];
@@ -236,6 +238,7 @@ export async function loadFinanceRaws(batches: FinanceBatch[], sharedIn: Shared 
       ),
       people: shared.people,
       mirrorDays: (shared as any).mirrorDays ?? [],
+      trainingDays: workIds.includes(SIDE_WORK_ID) ? trainingDays : [],
       monthlyIds: siblings.filter((x: any) => x.monthly_enabled).map((x: any) => x.id as string),
       nightIds: siblings.filter((x: any) => x.night_shift).map((x: any) => x.id as string),
       siblingCount: Math.max(1, siblings.length || 1),
@@ -382,7 +385,8 @@ function histPairs(rows: FinanceBackfillRow[] | undefined, sel: Set<string>): [a
  * - afastamentos e atestados pagos pela empresa (extrato da folha);
  * - horas pagas sem serviço = custo das horas da folha do mês − MO de CLT lançada nos serviços no mês do calendário, para o
  *   total do mês fechar com a folha (a conferência por pessoa no Comparativo usa o ciclo 26–25, que a folha paga);
- * - treinamentos, ASOs e segurança do trabalho, das compras (serviço fixo SIDE_WORK_ID, migração 0364).
+ * - treinamentos, ASOs e segurança do trabalho (serviço fixo SIDE_WORK_ID, migração 0364): compras e a MO dos dias de ASO
+ *   e treinamento (loadTrainingDays), que por isso sai de "Horas pagas sem serviço".
  */
 export type PayrollMonthRow = { ym: string; calc: string; file_name: string | null; file_modified: string | null; imported_at: string; totals: Partial<PayrollTotals>; checks: { proventos?: number; parsed?: number } | null };
 export const PAYROLL_GROUP = "payroll";
