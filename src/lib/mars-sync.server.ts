@@ -3,7 +3,7 @@ import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
 import {
   MARS_CLIENT, MARS_CONTRACT_ORDER, attachOrder, blankNumber, carryContract, contractMonthLines, contractSheetOrder, contractWorkIds,
-  findBoilerWork, findScaffoldWork, isContractPlaceholder, isQuote, isScaffoldRow, marsFile, marsSheetName, matchContractItems, matchWork,
+  findBoilerWork, findScaffoldWork, isContractPlaceholder, isQuote, isScaffoldRow, marsFile, marsSheetName, matchContractItems, matchPerson, matchWork,
   norm, orderOf, parseMarsSheet, planContractMonth, prevMonth, rowsToSync, sameName, type ContractItem, type MarsOrder, type MarsRow, type MarsWork,
   isSaldoLine, sameDescription, descDiff,
 } from "./mars-sync";
@@ -155,9 +155,9 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   const { data: client, error: ce } = await supabaseAdmin.from("clients").select("id").eq("name", MARS_CLIENT).maybeSingle();
   if (ce) throw dbError("clientes", ce);
   if (!client) throw new Error(`Cliente ${MARS_CLIENT} não encontrado`);
-  const { data: worksData, error: we } = await supabaseAdmin.from("works").select("id, name, quote_number, orders, active, order_number, order_value, cc_suffix").eq("client_id", client.id);
+  const { data: worksData, error: we } = await supabaseAdmin.from("works").select("id, name, quote_number, orders, active, order_number, order_value, cc_suffix, supervisor_id").eq("client_id", client.id);
   if (we) throw dbError("serviços da MARS", we);
-  const works = (worksData ?? []) as (MarsWork & { order_number: string | null; order_value: number | null; cc_suffix?: string | null })[];
+  const works = (worksData ?? []) as (MarsWork & { order_number: string | null; order_value: number | null; cc_suffix?: string | null; supervisor_id?: string | null })[];
   // Linhas "3C…" são da leitura da Três Corações (lib/tc-sync.server.ts), que usa a mesma tabela de controle.
   const { data: mapped, error: me } = await supabaseAdmin.from("mars_sync_items").select("*").not("key", "like", "3C%");
   if (me) throw dbError("controle da leitura", me);
@@ -209,6 +209,21 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
   const itemRows: Record<string, unknown>[] = [];
   const upsertItem = async (row: Record<string, unknown>) => { itemRows.push(row); };
   const newWorks: Record<string, unknown>[] = [];
+  // Encarregado pela coluna RESPONSÁVEL das ordens.
+  const { data: peopleRows, error: ppe } = await supabaseAdmin.from("collaborators").select("id, full_name").eq("status", "active");
+  if (ppe) throw dbError("colaboradores", ppe);
+  const people = (peopleRows ?? []) as { id: string; full_name: string }[];
+  const { data: links } = await supabaseAdmin.from("foreman_works").select("user_id, works!inner(client_id)").eq("works.client_id", client.id);
+  const linkIds = [...new Set((links ?? []).map((l) => l.user_id))];
+  const { data: users } = linkIds.length ? await supabaseAdmin.from("users_profiles").select("full_name").eq("active", true).in("id", linkIds) : { data: [] };
+  const withAccess = new Set((users ?? []).map((u) => matchPerson(u.full_name ?? "", people)).filter((x): x is string => !!x));
+  const unknownPeople = new Set<string>();
+  const personOf = (name: string) => {
+    if (!name) return null;
+    const id = matchPerson(name, people, withAccess);
+    if (!id) unknownPeople.add(name);
+    return id;
+  };
   const base = (r: MarsRow) => ({
     ref_month: ym, source: r.table, quote: r.quote || null, order_number: r.order, description: r.description, value: r.value,
     requester: r.requester || null, category: r.category || null, sheet_status: r.status || null, notes: r.notes || null,
@@ -314,7 +329,7 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
     newWorks.push({
       id, client_id: client.id, name: r.description.slice(0, 200), quote_number: r.quote || null, order_number: r.order, order_value: r.value,
       orders, budget_items: EMPTY_BUDGET, status: "active", active: true, monthly_enabled: false, cc_suffix: r.suffix || null,
-      supervisor_id: null,
+      supervisor_id: personOf(r.responsible), // gestor: o do cliente (gatilho works_default_manager)
       notes: [`MARS: ${r.requester}`, r.category].filter(Boolean).join(" · ") || null,
     });
     // Entra na lista para casar repetições na mesma leitura (mesmo pedido em outro orçamento continua sendo serviço próprio).
@@ -560,6 +575,26 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
     if (error) notes.push(`Sufixo ${cc_suffix} não gravado: ${error.message}`);
   }));
   if (suffixFor.size) notes.push(`Sufixo preenchido em ${suffixFor.size} serviço(s)`);
+  // Encarregado: serviço ainda sem encarregado recebe o RESPONSÁVEL da planilha; nunca troca o que já está no Hub.
+  const foremanFor = new Map<string, string>();
+  for (const r of parsed) {
+    if (!r.responsible || r.contract || r.cancelled || mismatchKeys.has(r.key) || (!r.contractItem && isScaffoldRow(r))) continue;
+    const k = sameName(r.description);
+    const wid = r.contractItem ? known.get(k) ?? works.find((x) => contractIds.has(x.id) && sameName(x.name) === k)?.id
+      : itemWork.get(r.key) ?? byKey.get(r.key)?.work_id ?? matchWork(r, works, contractIds)?.id;
+    const w = wid ? works.find((x) => x.id === wid) : undefined;
+    if (!w || w.supervisor_id || foremanFor.has(w.id) || newWorks.some((n) => n["id"] === w.id)) continue;
+    const person = personOf(r.responsible);
+    if (person) foremanFor.set(w.id, person);
+  }
+  await Promise.all([...foremanFor].map(async ([id, supervisor_id]) => {
+    const { error } = await supabaseAdmin.from("works").update({ supervisor_id }).eq("id", id).is("supervisor_id", null);
+    if (error) notes.push(`Encarregado não gravado: ${error.message}`);
+  }));
+  if (foremanFor.size) notes.push(`Encarregado preenchido em ${foremanFor.size} serviço(s)`);
+  if (unknownPeople.size) notes.push(`Responsável da planilha não encontrado no Hub: ${[...unknownPeople].join(", ")}`);
+  const noForeman = newWorks.filter((w) => !w["supervisor_id"]).map((w) => String(w["name"]).slice(0, 50));
+  if (noForeman.length) notes.push(`Serviço novo sem encarregado (preencha RESPONSÁVEL na planilha ou no Hub): ${noForeman.join("; ")}`);
   if (itemRows.length) {
     const { error } = await supabaseAdmin.from("mars_sync_items").upsert([...new Map(itemRows.map((x) => [String(x["key"]), x])).values()] as never, { onConflict: "key" });
     if (error) throw dbError("controle da leitura (gravar)", error);

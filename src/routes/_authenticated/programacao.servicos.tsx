@@ -83,6 +83,8 @@ function ServicesPage() {
   const [hover, setHover] = useState<string | null>(null);
   const [newOpen, setNewOpen] = useState(false);
   const [newName, setNewName] = useState("");
+  const [newForeman, setNewForeman] = useState("");
+  const [newManager, setNewManager] = useState<string | null>(null); // null = o gestor do cliente
   const [search, setSearch] = useState("");
   const [roleSearch, setRoleSearch] = useState("");
   const [effOpen, setEffOpen] = useState(false);
@@ -352,15 +354,33 @@ function ServicesPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
+  // Novo serviço: encarregado e gestor obrigatórios (o gestor já vem do cadastro do cliente).
+  const newPeople = useQuery({
+    queryKey: ["collaborators-min", "active"],
+    enabled: newOpen,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("collaborators").select("id, full_name").eq("status", "active").order("full_name");
+      if (error) throw error;
+      return data;
+    },
+  });
+  const clientManager = useQuery({
+    queryKey: ["client-manager", clientId],
+    enabled: newOpen && !!clientId,
+    queryFn: async () => (await supabase.from("clients").select("manager_id").eq("id", clientId).maybeSingle()).data?.manager_id ?? null,
+  });
+  const managerId = newManager ?? clientManager.data ?? "";
   const create = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase.rpc("create_client_service", { _client_id: clientId, _name: newName });
+      const { error } = await supabase.rpc("create_client_service", { _client_id: clientId, _name: newName, _supervisor_id: newForeman, _manager_id: managerId });
       if (error) throw error;
     },
     onSuccess: () => {
       toast.success("Serviço criado");
       setNewOpen(false);
       setNewName("");
+      setNewForeman("");
+      setNewManager(null);
       invalidate();
       qc.invalidateQueries({ queryKey: ["schedule-ctx"] });
     },
@@ -835,10 +855,19 @@ function ServicesPage() {
               <Label>Nome do serviço</Label>
               <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Ex.: Pintura" autoFocus />
             </div>
+            {([["Encarregado *", newForeman, setNewForeman], ["Gestor *", managerId, setNewManager]] as const).map(([label, value, onChange]) => (
+              <div key={label}>
+                <Label>{label}</Label>
+                <Select value={value} onValueChange={onChange}>
+                  <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
+                  <SelectContent>{(newPeople.data ?? []).map((p) => <SelectItem key={p.id} value={p.id}>{p.full_name}</SelectItem>)}</SelectContent>
+                </Select>
+              </div>
+            ))}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setNewOpen(false)}>Cancelar</Button>
-            <Button disabled={!newName.trim() || create.isPending} onClick={() => create.mutate()}>Criar</Button>
+            <Button disabled={!newName.trim() || !newForeman || !managerId || create.isPending} onClick={() => create.mutate()}>Criar</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

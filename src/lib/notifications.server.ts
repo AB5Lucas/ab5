@@ -30,7 +30,7 @@ export async function processDeliveries(origin: string, limit = 200) {
   const one = async (r: (typeof list)[number]): Promise<SendResult> => {
     const url = r.link ? new URL(r.link, origin).toString() : null;
     if (r.channel === "email") return sendEmail(r.email, r, url);
-    if (r.channel === "whatsapp") return sendWhatsApp(r.phone, notificationText(r, url), [r.ref ?? "", [r.title, r.body].filter(Boolean).join(" – ")]);
+    if (r.channel === "whatsapp") return sendWhatsApp(r.phone, notificationText(r, url), [r.ref ?? "", [r.title, r.body].filter(Boolean).join(" – ")], r.kind);
     if (!keys) return { status: "skipped_no_config", error: "VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY não configuradas" };
     const mine = subs.filter((s) => s.user_id === r.user_id);
     if (!mine.length) return { status: "skipped_no_target", error: "Nenhum navegador/celular inscrito" };

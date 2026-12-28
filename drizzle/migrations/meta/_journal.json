@@ -2703,6 +2703,13 @@
       "when": 1798459384322,
       "tag": "0385_demanda_pessoas_parada_suzano",
       "breakpoints": true
+    },
+    {
+      "idx": 386,
+      "version": "7",
+      "when": 1798460564865,
+      "tag": "0386_servico_encarregado_gestor",
+      "breakpoints": true
     }
   ]
 }

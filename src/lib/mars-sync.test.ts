@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   attachOrder, carryContract, contractMonthLines, contractSheetOrder, contractWorkIds, findBoilerWork, findScaffoldWork, isBoilerRow, isScaffoldRow,
-  marsFile, marsSheetName, matchContractItems, matchWork, parseMarsSheet, planContractMonth, rowsToSync, type MarsWork,
+  marsFile, marsSheetName, matchContractItems, matchPerson, matchWork, parseMarsSheet, planContractMonth, rowsToSync, type MarsWork,
 } from "./mars-sync";
 
 const sheet: unknown[][] = [
@@ -34,6 +34,14 @@ describe("planilha da MARS", () => {
     expect(rows.filter((r) => r.contract).map((r) => r.table)).toEqual(["faturamento", "ordens"]);
     expect(rows.find((r) => r.quote === "26/506")?.cancelled).toBe(true);
     expect(rows.find((r) => r.quote === "26/580")?.order).toBeNull();
+  });
+  it("lê o RESPONSÁVEL e acha o colaborador sem chutar", () => {
+    expect(parseMarsSheet(sheet).find((r) => r.table === "ordens" && r.quote === "26/540")?.responsible).toBe("Jacó");
+    const people = [{ id: "j", full_name: "Jaco de Souza Abrantes" }, { id: "g1", full_name: "Genivaldo Nicácio da Silva" }, { id: "g2", full_name: "Genivaldo Ribeiro Costa" }];
+    expect(matchPerson("Jacó Abrantes", people)).toBe("j");
+    expect(matchPerson("Genivaldo", people)).toBeNull();
+    expect(matchPerson("Genivaldo", people, new Set(["g2"]))).toBe("g2");
+    expect(matchPerson("Kaká/Silvio", people)).toBeNull();
   });
   it("ordens + faturamento que não está nas ordens; sem repetir o orçamento", () => {
     const rows = parseMarsSheet(sheet);

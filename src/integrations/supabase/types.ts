@@ -12441,6 +12441,7 @@ export type Database = {
           start_date: string | null
           state: string | null
           status: Database["public"]["Enums"]["work_status"]
+          manager_id: string | null
           supervisor_id: string | null
           updated_at: string
           zip_code: string | null
@@ -12487,6 +12488,7 @@ export type Database = {
           start_date?: string | null
           state?: string | null
           status?: Database["public"]["Enums"]["work_status"]
+          manager_id?: string | null
           supervisor_id?: string | null
           updated_at?: string
           zip_code?: string | null
@@ -12532,6 +12534,7 @@ export type Database = {
           start_date?: string | null
           state?: string | null
           status?: Database["public"]["Enums"]["work_status"]
+          manager_id?: string | null
           supervisor_id?: string | null
           updated_at?: string
           zip_code?: string | null
@@ -12851,7 +12854,7 @@ export type Database = {
         Returns: number
       }
       create_client_service: {
-        Args: { _client_id: string; _name: string }
+        Args: { _client_id: string; _name: string; _supervisor_id?: string; _manager_id?: string }
         Returns: string
       }
       day_off_remove_day: {

@@ -209,7 +209,7 @@ describe("tabela nova entra sozinha e a lista do \"Adicional de\" é por cliente
   });
   it("lista de cada conta = serviços do cliente na aba do mês (sem acento/caixa), fora as próprias linhas do saldo", () => {
     const row = (quote: string, requester: string, description: string, x: Partial<MarsRow> = {}): MarsRow => ({
-      table: "ordens", key: quote + description, quote, order: null, requester, category: "", description, value: 1, status: "", notes: "", cancelled: false, contract: false, contractItem: false, suffix: "", ...x,
+      table: "ordens", key: quote + description, quote, order: null, requester, category: "", description, value: 1, status: "", notes: "", cancelled: false, contract: false, contractItem: false, responsible: "", suffix: "", ...x,
     });
     const lists = saldoLists([
       row("Medição", "Beatriz Franco", "CONTRATO SANITATION - DEZEMBRO (Medição Completa)", { contract: true }),

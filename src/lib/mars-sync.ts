@@ -28,6 +28,8 @@ export type MarsRow = {
   contract: boolean;
   /** Item do contrato lançado separado: linha "Medição" logo abaixo da linha CONTRATO SANITATION. */
   contractItem: boolean;
+  /** Encarregado: coluna RESPONSÁVEL (ou ENCARREGADO) das ordens; vazio = não informado. */
+  responsible: string;
   /** Sufixo do CC do serviço (coluna C da planilha); vazio = sem sufixo informado. */
   suffix: string;
 };
@@ -97,7 +99,7 @@ export function parseMarsSheet(rows: unknown[][]): MarsRow[] {
           quote: at((c) => c.includes("ORC")), order: at((c) => c.includes("PEDIDO")), requester: at((c) => c === "CLIENTE"),
           category: at((c) => c === "CATEGORIA"), description: at((c) => c.startsWith("DESCRI")), value: at((c) => c === "VALOR"),
           status: at((c) => c === "STATUS"), notes: at((c) => c.startsWith("OBSERVA")),
-          suffix: suffixCol(cells),
+          suffix: suffixCol(cells), responsible: at((c) => /^(RESPONSAVEL|ENCARREGADO)/.test(c)),
         };
       }
       continue;
@@ -126,6 +128,7 @@ export function parseMarsSheet(rows: unknown[][]): MarsRow[] {
     } else head = null;
     const r = {
       table, quote, order, description, value, status, notes, suffix, contract, contractItem,
+      responsible: String(get("responsible") ?? "").trim(),
       requester: String(get("requester") ?? "").trim(), category: String(get("category") ?? "").trim(),
       cancelled: /CANCELAD/.test(norm(`${status} ${notes}`)),
     };
@@ -134,6 +137,21 @@ export function parseMarsSheet(rows: unknown[][]): MarsRow[] {
     out.push(row);
   }
   return out;
+}
+
+/**
+ * Colaborador do nome curto da planilha ("Jacó Abrantes", "Neilson", "Kaká/Silvio"): 1º nome igual e todas as palavras no
+ * nome completo. Nome repetido: vale quem tem acesso ao cliente (preferred). Sem um único resultado, não chuta.
+ */
+export function matchPerson(text: string, people: { id: string; full_name: string }[], preferred: ReadonlySet<string> = new Set()): string | null {
+  for (const part of text.split(/[/,;]| E /i)) {
+    const w = norm(part).split(" ").filter(Boolean);
+    if (!w.length) continue;
+    const hit = people.filter((p) => { const n = norm(p.full_name).split(" "); return n[0] === w[0] && w.every((x) => n.includes(x)); });
+    const pick = hit.length > 1 ? hit.filter((p) => preferred.has(p.id)) : hit;
+    if (pick.length === 1) return pick[0]!.id;
+  }
+  return null;
 }
 
 /** ref "saldo:<Nº Orç.>" = linha de abatimento de saldo (lib/mars-saldo.ts): não é a linha do contrato do mês. */

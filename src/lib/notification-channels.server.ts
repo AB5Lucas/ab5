@@ -109,7 +109,9 @@ ${url ? `<p><a href="${esc(url)}" style="background:#111;color:#fff;padding:8px 
  * params: campos do modelo da Meta quando WHATSAPP_TEMPLATE_PARAMS = "2" — {{1}} = nº da SC, {{2}} = o que aconteceu
  * (02/12: modelo só com a variável a Meta classifica como Marketing; com o nº da SC no texto fica Utilidade).
  */
-export async function sendWhatsApp(phone: string | null, text: string, params?: [string, string]): Promise<SendResult> {
+export async function sendWhatsApp(phone: string | null, text: string, params?: [string, string], kind?: string): Promise<SendResult> {
+  // Modelo próprio do RDO (2 variáveis: {{1}} título, {{2}} lista); sem WHATSAPP_TEMPLATE_RDO usa o modelo geral.
+  const rdoTemplate = kind === "rdo_pendente" ? env("WHATSAPP_TEMPLATE_RDO") : null;
   // Meta é o provedor oficial desde 03/12: se alguma chave dela existe mas falta outra, avisa qual (não cai na Z-API desligada).
   const metaKeys = ["WHATSAPP_CLOUD_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_TEMPLATE"];
   const metaMissing = metaKeys.filter((k) => !env(k));
@@ -143,9 +145,9 @@ export async function sendWhatsApp(phone: string | null, text: string, params?: 
         body: JSON.stringify({
           messaging_product: "whatsapp", to, type: "template",
           template: {
-            name: env("WHATSAPP_TEMPLATE"), language: { code: env("WHATSAPP_TEMPLATE_LANG") ?? "pt_BR" },
+            name: rdoTemplate ?? env("WHATSAPP_TEMPLATE"), language: { code: env("WHATSAPP_TEMPLATE_LANG") ?? "pt_BR" },
             // A Meta não aceita quebra de linha em variável de modelo.
-            components: [{ type: "body", parameters: metaParams(text, params).map((t) => ({ type: "text", text: t })) }],
+            components: [{ type: "body", parameters: (rdoTemplate && params ? [metaText(params[0], 120), metaText(params[1])] : metaParams(text, params)).map((t) => ({ type: "text", text: t })) }],
           },
         }),
       });

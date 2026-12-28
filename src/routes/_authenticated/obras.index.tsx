@@ -75,6 +75,8 @@ export const WORK_STATUS_LABEL: Record<WorkStatus, string> = {
 const schema = z.object({
   name: z.string().trim().min(3, "Informe o nome do serviço").max(150),
   client_id: z.string().min(1, "Selecione o cliente"),
+  supervisor_id: z.string().refine((v) => v !== NONE, "Selecione o encarregado"),
+  manager_id: z.string().refine((v) => v !== NONE, "Selecione o gestor"),
 });
 
 type FormState = {
@@ -85,6 +87,7 @@ type FormState = {
   exit_time_weekend: string;
   status: WorkStatusValue;
   supervisor_id: string;
+  manager_id: string;
   active: boolean;
   night_shift: boolean;
   notes: string;
@@ -99,6 +102,7 @@ const emptyForm: FormState = {
   exit_time_weekend: DEFAULT_EXIT_WEEKEND,
   status: "active",
   supervisor_id: NONE,
+  manager_id: NONE,
   active: true,
   night_shift: false,
   notes: "",
@@ -114,6 +118,7 @@ function toForm(w: Work): FormState {
     exit_time_weekend: w.exit_time_weekend ? String(w.exit_time_weekend).slice(0, 5) : DEFAULT_EXIT_WEEKEND,
     status: w.status,
     supervisor_id: w.supervisor_id ?? NONE,
+    manager_id: w.manager_id ?? NONE,
     active: w.active,
     night_shift: !!w.night_shift,
     notes: w.notes ?? "",
@@ -231,6 +236,7 @@ function WorksPage() {
         exit_time_weekend: form.exit_time_weekend || DEFAULT_EXIT_WEEKEND,
         status: form.status,
         supervisor_id: ref(form.supervisor_id),
+        manager_id: ref(form.manager_id),
         active: form.active,
         notes: nn(form.notes),
         cc_suffix: nn(form.cc_suffix),
@@ -383,7 +389,7 @@ function WorksPage() {
                     {`${String(w.entry_time ?? DEFAULT_ENTRY).slice(0, 5)} - ${String(w.exit_time_weekend ?? DEFAULT_EXIT_WEEKEND).slice(0, 5)}`}
                   </TableCell>
                   <TableCell className="hidden xl:table-cell">
-                    {c?.manager_id ? (nameById.get(c.manager_id) ?? "—") : "—"}
+                    {nameById.get(w.manager_id ?? c?.manager_id ?? "") ?? "—"}
                   </TableCell>
                   <TableCell>
                     <Badge variant={statusVariant(w.status)}>{WORK_STATUS_LABEL[w.status]}</Badge>
@@ -418,7 +424,7 @@ function WorksPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1 sm:col-span-2">
               <Label>Cliente *</Label>
-              <Select value={form.client_id} onValueChange={(v) => set("client_id", v)}>
+              <Select value={form.client_id} onValueChange={(v) => setForm((f) => ({ ...f, client_id: v, manager_id: clientById.get(v)?.manager_id ?? NONE }))}>
                 <SelectTrigger>
                   <SelectValue placeholder="Selecione o cliente" />
                 </SelectTrigger>
@@ -478,13 +484,12 @@ function WorksPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Encarregado</Label>
-              <Select value={form.supervisor_id} onValueChange={(v) => set("supervisor_id", v)}>
+              <Label>Encarregado *</Label>
+              <Select value={form.supervisor_id === NONE ? "" : form.supervisor_id} onValueChange={(v) => set("supervisor_id", v)}>
                 <SelectTrigger>
                   <SelectValue placeholder="Selecione" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE}>Nenhum</SelectItem>
                   {(people.data ?? []).map((p) => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.full_name}
@@ -492,6 +497,23 @@ function WorksPage() {
                   ))}
                 </SelectContent>
               </Select>
+              <p className="text-xs text-muted-foreground">Recebe o aviso quando faltar o RDO.</p>
+            </div>
+            <div className="space-y-1">
+              <Label>Gestor *</Label>
+              <Select value={form.manager_id === NONE ? "" : form.manager_id} onValueChange={(v) => set("manager_id", v)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione" />
+                </SelectTrigger>
+                <SelectContent>
+                  {(people.data ?? []).map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.full_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">Vem do cadastro do cliente; troque se for outro.</p>
             </div>
             <div className="flex items-center gap-2 sm:col-span-2">
               <Switch checked={form.active} onCheckedChange={(v) => set("active", v)} id="work-active" />
