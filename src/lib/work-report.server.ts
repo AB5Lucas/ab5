@@ -123,13 +123,14 @@ export async function processWorkReports(origin: string) {
   return row ? { id: row.id, status: await processOne(row, origin) } : { status: "vazio" };
 }
 
-/** PDF guardado para anexar no WhatsApp, a partir do link do aviso (?relatorio=<id>). */
-export async function workReportFile(link: string | null): Promise<{ bytes: Blob; name: string } | null> {
+/** PDF guardado para o WhatsApp (arquivo e link de 7 dias), a partir do link do aviso (?relatorio=<id>). */
+export async function workReportFile(link: string | null): Promise<{ bytes: Blob; name: string; url: string } | null> {
   const id = /[?&]relatorio=([0-9a-f-]{36})/i.exec(link ?? "")?.[1];
   if (!id) return null;
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   const { data } = await (supabaseAdmin as any).from("work_reports").select("file_path, file_name").eq("id", id).maybeSingle();
   if (!data?.file_path) return null;
-  const file = await supabaseAdmin.storage.from("work-reports").download(data.file_path);
-  return file.data ? { bytes: file.data, name: data.file_name ?? "relatorio.pdf" } : null;
+  const name = data.file_name ?? "relatorio.pdf", bucket = supabaseAdmin.storage.from("work-reports");
+  const [file, signed] = await Promise.all([bucket.download(data.file_path), bucket.createSignedUrl(data.file_path, 7 * 24 * 3600, { download: name })]);
+  return file.data && signed.data ? { bytes: file.data, name, url: signed.data.signedUrl } : null;
 }

@@ -56,17 +56,16 @@ export async function processDeliveries(origin: string, limit = 200) {
   for (let i = 0; i < list.length; i += 10) {
     await Promise.all(list.slice(i, i + 10).map(async (r) => {
       const out = await one(r).catch((e): SendResult => ({ status: "failed", error: (e as Error).message }));
-      const waiting = out.status === "waiting", retry = waiting || (out.status === "failed" && r.attempts < MAX_ATTEMPTS);
+      const retry = out.status === "failed" && r.attempts < MAX_ATTEMPTS;
       const now = new Date();
       await supabaseAdmin.from("notification_deliveries").update({
         status: retry ? "pending" : out.status,
-        ...(waiting ? { attempts: 0 } : {}),
         error: out.error ?? null,
         sent_at: out.status === "sent" ? now.toISOString() : null,
-        locked_until: retry ? new Date(now.getTime() + (waiting ? 5 : r.attempts * 10) * 60_000).toISOString() : null,
+        locked_until: retry ? new Date(now.getTime() + r.attempts * 10 * 60_000).toISOString() : null,
         updated_at: now.toISOString(),
       }).eq("id", r.id);
-      const key = waiting ? "waiting" : retry ? "retry" : out.status;
+      const key = retry ? "retry" : out.status;
       counts[key] = (counts[key] ?? 0) + 1;
     }));
   }

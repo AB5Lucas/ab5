@@ -13,7 +13,7 @@
 import { normalizeWhatsApp } from "./notifications";
 import type { VapidKeys } from "./web-push.server";
 
-export type SendResult = { status: "sent" | "waiting" | "failed" | "skipped_no_config" | "skipped_no_target"; error?: string };
+export type SendResult = { status: "sent" | "failed" | "skipped_no_config" | "skipped_no_target"; error?: string };
 
 const env = (k: string) => (process.env[k] ?? "").trim() || null;
 
@@ -111,7 +111,7 @@ ${url ? `<p><a href="${esc(url)}" style="background:#111;color:#fff;padding:8px 
  */
 export async function sendWhatsApp(phone: string | null, text: string, params?: [string, string], kind?: string): Promise<SendResult> {
   // Modelo próprio do RDO (2 variáveis: {{1}} título, {{2}} lista); sem WHATSAPP_TEMPLATE_RDO usa o modelo geral.
-  const rdoTemplate = /^rdo_/.test(kind ?? "") ? env("WHATSAPP_TEMPLATE_RDO") : null;
+  const rdoTemplate = /^(rdo_|relatorio_obra)/.test(kind ?? "") ? env("WHATSAPP_TEMPLATE_RDO") : null;
   // Meta é o provedor oficial desde 03/12: se alguma chave dela existe mas falta outra, avisa qual (não cai na Z-API desligada).
   const metaKeys = ["WHATSAPP_CLOUD_TOKEN", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_TEMPLATE"];
   const metaMissing = metaKeys.filter((k) => !env(k));

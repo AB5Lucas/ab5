@@ -1,10 +1,10 @@
 /**
  * Relatório de obra pelo WhatsApp com o PDF anexado (28/12). Mensagem iniciada pela empresa só sai por modelo aprovado pela Meta,
  * e só um modelo com cabeçalho Documento leva arquivo: o servidor cadastra o modelo uma vez e espera a aprovação.
- * Nunca manda link no lugar do PDF (pedido do usuário).
+ * Enquanto o modelo não está aprovado vai o link do PDF pelo modelo geral; aprovado, passa sozinho para o anexo (pedido do usuário).
  */
 import { normalizeWhatsApp } from "./notifications";
-import { metaText, whatsappProvider, type SendResult } from "./notification-channels.server";
+import { metaText, sendWhatsApp, whatsappProvider, type SendResult } from "./notification-channels.server";
 
 // Não são segredos (AGENTS.md, WhatsApp Meta, IDs).
 const WABA = "1796883928273632", APP = "1145625925022658", TEMPLATE = "ab5_relatorio_obra_pdf";
@@ -43,15 +43,18 @@ export async function pdfTemplateStatus(): Promise<{ status: string; reason?: st
   return { status: String(made["status"] ?? "PENDING") };
 }
 
-export async function sendReportPdf(phone: string | null, title: string, body: string, file: { bytes: Blob; name: string } | null, template: () => Promise<{ status: string; reason?: string }>): Promise<SendResult> {
-  if (whatsappProvider() !== "meta") return { status: "skipped_no_config", error: "PDF anexado só sai pela Meta Cloud API" };
+export async function sendReportPdf(phone: string | null, title: string, body: string, file: { bytes: Blob; name: string; url: string } | null, template: () => Promise<{ status: string; reason?: string }>): Promise<SendResult> {
   const to = normalizeWhatsApp(phone);
   if (!to) return { status: "skipped_no_target", error: "Usuário sem WhatsApp válido" };
   if (!file) return { status: "failed", error: "PDF do relatório não encontrado" };
+  const t = whatsappProvider() === "meta" ? await template().catch((e: Error) => ({ status: "ERRO", reason: e.message })) : { status: "SEM_META" };
+  if (t.status !== "APPROVED") {
+    const text = `${body}\nPDF (link vale 7 dias): ${file.url}`;
+    const sent = await sendWhatsApp(phone, `*AB5 Hub* · ${title}\n${text}`, [title, text], "relatorio_obra");
+    // Fica no registro por que foi com link (em análise, recusado e o motivo).
+    return sent.status === "sent" ? { status: "sent", error: `Enviado com link; modelo com PDF na Meta: ${t.status} ${t.reason ?? ""}`.trim().slice(0, 400) } : sent;
+  }
   try {
-    const t = await template();
-    if (t.status === "PENDING" || t.status === "IN_APPEAL") return { status: "waiting", error: "Esperando a Meta aprovar o modelo com PDF" };
-    if (t.status !== "APPROVED") return { status: "failed", error: `Modelo ${TEMPLATE} na Meta: ${t.status} ${t.reason ?? ""}`.trim() };
     const form = new FormData();
     form.set("messaging_product", "whatsapp"); form.set("type", "application/pdf");
     form.set("file", new Blob([file.bytes], { type: "application/pdf" }), file.name);
