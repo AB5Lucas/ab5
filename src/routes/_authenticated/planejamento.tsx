@@ -319,7 +319,10 @@ function ClientTile({ c, single, onOpen, index = 0 }: { c: ClientRow; single: bo
         <span className="font-display text-3xl font-semibold leading-none tabular-nums"><CountUp value={c.people} /></span>
         <span className="text-[11px] text-muted-foreground">pessoas{!single && ` · ${c.personDays} diárias`}</span>
       </span>
-      <span className="flex h-3.5 flex-wrap gap-[3px] overflow-hidden" aria-hidden="true">
+      {/* Até 30 quadradinhos, em no máximo duas linhas: 6 + 3 + 6 = 15 px. A faixa tem 16 px (1 px de folga para o
+          arredondamento quando o painel é reduzido) e não encolhe; com 14 px a linha de baixo saía cortada. Uma terceira
+          linha (quadro muito estreito) começa em 18 px e fica escondida inteira, nunca pela metade. */}
+      <span className="flex h-4 shrink-0 flex-wrap content-start gap-[3px] overflow-hidden" aria-hidden="true">
         {Array.from({ length: Math.min(c.people, 30) }, (_, i) => <span key={i} className={cn("h-1.5 w-1.5 rounded-[2px]", i < c.people - c.pend ? "bg-foreground" : "bg-destructive")} />)}
       </span>
       <span className="flex justify-between gap-1 text-[11px] text-muted-foreground">
