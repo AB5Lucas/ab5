@@ -2759,6 +2759,13 @@
       "when": 1798465272329,
       "tag": "0393_texto_relatorio_obra",
       "breakpoints": true
+    },
+    {
+      "idx": 394,
+      "version": "7",
+      "when": 1798467979666,
+      "tag": "0394_feriados_2027_folga_municipal",
+      "breakpoints": true
     }
   ]
 }

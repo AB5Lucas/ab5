@@ -1,4 +1,5 @@
 import { ScheduleExportButton } from "@/components/schedule-export-dialog";
+import { MunicipalHolidayBanner } from "@/components/schedule-planner/municipal-holiday-banner";
 import type { StaffingDemand } from "@/lib/staffing-demand";
 import { ScheduleAlertsButton } from "@/components/schedule-alerts-button";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1020,6 +1021,8 @@ export function SchedulePlannerBoard({
           )}
           {c?.holiday && <Badge variant="secondary">Feriado: {c.holiday}</Badge>}
         </div>
+
+        <MunicipalHolidayBanner date={date} version={`${allocations.dataUpdatedAt}|${statusEntries.dataUpdatedAt}`} />
 
         <div className="order-2 flex flex-wrap gap-2">
           <DropdownMenu>
