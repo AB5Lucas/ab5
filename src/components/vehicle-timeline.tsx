@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ChevronLeft, ChevronRight, Copy, GripVertical, RefreshCw, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Copy, GripVertical, Search } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { industryKmOneWay, industryToll, useIndustryCustomers } from "@/components/industry-customer-select";
 import { useCurrentUser } from "@/hooks/use-auth";
@@ -18,7 +18,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { VehicleCellEditor, useExistingDays, type EditorCtx } from "@/components/vehicle-timeline-editor";
 import { VehicleTimelineCell } from "@/components/vehicle-timeline-cell";
 import {
-  EMPTY_FORM, EXTERNAL_KEY, KM_EXTERNAL, KM_SUZANO_LOCAL, KM_WORK, LOGISTICS_START, MAINTENANCE_KEY, NONE, REVISION_KEY, SUZANO_LOCAL_KEY, WORK_PREFIX,
+  EMPTY_FORM, EXTERNAL_KEY, KM_EXTERNAL, KM_SUZANO_LOCAL, KM_WORK, MAINTENANCE_KEY, NONE, REVISION_KEY, SUZANO_LOCAL_KEY, WORK_PREFIX,
   dateRange, driversByDay, fmtDay, isWeekend, rowDrivers, shortName, type CellForm, type VehicleScheduleRow,
 } from "@/components/vehicle-timeline-shared";
 
@@ -100,8 +100,6 @@ export function VehicleTimeline() {
   const [copyStart, setCopyStart] = useState("");
   const [copyEnd, setCopyEnd] = useState("");
   const [copySkipWeekend, setCopySkipWeekend] = useState(false);
-  const [recalcOpen, setRecalcOpen] = useState(false);
-  const [recalcAll, setRecalcAll] = useState(false);
   const [rowDragId, setRowDragId] = useState<string | null>(null);
   const [rowDragOver, setRowDragOver] = useState<string | null>(null);
   const [needsDate, setNeedsDate] = useState(() => {
@@ -613,52 +611,6 @@ export function VehicleTimeline() {
     setCopyOpen(false);
   }
 
-  // ---- Recalcular km Indústria (antes rodava sozinho ao abrir a página e mexia em meses fechados) ----
-  const currentPeriodStart = monthDays(monthKeyNow())[0]!;
-  const recalcFrom = recalcAll || currentPeriodStart < LOGISTICS_START ? LOGISTICS_START : currentPeriodStart;
-  const placesSig = (industryCustomers.data ?? []).map((c) => `${c.name}|${c.km_one_way}|${c.has_toll}|${c.toll_amount}`).join(";");
-  const recalcPreview = useQuery({
-    queryKey: ["industry-km-recalc", recalcFrom, placesSig],
-    enabled: recalcOpen && !!industryCustomers.data && !!clients.data && !!worksQ.data,
-    queryFn: async () => {
-      const { data, error } = await supabase.from("vehicle_schedules").select(SCHEDULE_COLS)
-        .gte("schedule_date", recalcFrom).or("external_place.not.is.null,extra_places.neq.{}").order("schedule_date");
-      if (error) throw error;
-      const out: { row: VehicleScheduleRow; km: number; extra_km: number; place_toll: number | null }[] = [];
-      const same = (x: number | null | undefined, y: number | null | undefined) => (x == null && y == null) || Number(x) === Number(y);
-      for (const s of (data ?? []) as VehicleScheduleRow[]) {
-        if (s.is_external) continue;
-        // Só os dias com algum local cadastrado; o resto fica como foi lançado.
-        if (![s.external_place, ...(s.extra_places ?? [])].some((p) => p && (industryKmOneWay(industryCustomers.data, p) != null || industryToll(industryCustomers.data, p) != null))) continue;
-        const b = buildRow(s.vehicle_id, s.schedule_date, { ...rowInput(s), trips: s.trips ?? 1 });
-        if (same(b.km, s.km) && same(b.extra_km, s.extra_km) && same(b.place_toll, s.place_toll)) continue;
-        out.push({ row: s, km: b.km, extra_km: b.extra_km, place_toll: b.place_toll });
-      }
-      return out;
-    },
-  });
-  const applyRecalc = useMutation({
-    mutationFn: async () => {
-      const list = recalcPreview.data ?? [];
-      // Gravação em lote: só km, km extra e pedágio do local (as demais colunas não mudam).
-      for (let i = 0; i < list.length; i += 200) {
-        const { error } = await supabase.from("vehicle_schedules").upsert(
-          list.slice(i, i + 200).map((c) => ({ schedule_date: c.row.schedule_date, vehicle_id: c.row.vehicle_id, km: c.km, extra_km: c.extra_km, place_toll: c.place_toll })),
-          { onConflict: "schedule_date,vehicle_id" },
-        );
-        if (error) throw error;
-      }
-      return list.length;
-    },
-    onSuccess: (n) => {
-      invalidateSchedules();
-      queryClient.invalidateQueries({ queryKey: ["industry-km-recalc"] });
-      toast.success(`Km/pedágio de ${n} dia(s) atualizados pelo cadastro de clientes Indústria`);
-      setRecalcOpen(false);
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
   // ---- Necessidades de transporte ----
   const needs = useQuery({
     queryKey: ["transport-needs", needsDate],
@@ -874,9 +826,6 @@ export function VehicleTimeline() {
         <Button variant="outline" onClick={() => setCopyOpen(true)} disabled={!canWrite}>
           <Copy className="h-4 w-4" /> Copiar dia
         </Button>
-        <Button variant="outline" onClick={() => setRecalcOpen(true)} disabled={!canWrite} title="Recalcula km, km extra e pedágio dos dias com local Indústria cadastrado, com prévia antes de gravar.">
-          <RefreshCw className="h-4 w-4" /> Recalcular km Indústria
-        </Button>
       </div>
 
       <div className="panel overflow-auto" ref={scrollRef} onScroll={onTableScroll}>
@@ -1052,53 +1001,6 @@ export function VehicleTimeline() {
         </DialogContent>
       </Dialog>
 
-      {/* Recalcular km Indústria */}
-      <Dialog open={recalcOpen} onOpenChange={setRecalcOpen}>
-        <DialogContent className="flex max-h-[85vh] max-w-2xl flex-col">
-          <DialogHeader>
-            <DialogTitle>Recalcular km Indústria</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Dias com local do cadastro de clientes Indústria: km de ida, km extra e pedágio do local voltam a ser os do cadastro.
-            Por padrão só a partir de {fmtDay(recalcFrom)}/{recalcFrom.slice(0, 4)} (período atual), para não mexer em meses fechados.
-          </p>
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox checked={recalcAll} onCheckedChange={(v) => setRecalcAll(!!v)} />
-            Incluir meses anteriores (desde {LOGISTICS_START.split("-").reverse().join("/")})
-          </label>
-          <div className="min-h-0 flex-1 overflow-y-auto rounded-md border border-border">
-            {recalcPreview.isFetching ? (
-              <p className="p-3 text-sm text-muted-foreground">Calculando…</p>
-            ) : (recalcPreview.data ?? []).length === 0 ? (
-              <p className="p-3 text-sm text-muted-foreground">Nada a mudar: os dias já estão com o km e o pedágio do cadastro.</p>
-            ) : (
-              <table className="w-full text-xs">
-                <thead className="bg-muted/50 text-left">
-                  <tr><th className="px-2 py-1">Dia</th><th className="px-2 py-1">Veículo</th><th className="px-2 py-1">Local</th><th className="px-2 py-1 text-right">Km ida</th><th className="px-2 py-1 text-right">Km extra</th><th className="px-2 py-1 text-right">Pedágio</th></tr>
-                </thead>
-                <tbody>
-                  {(recalcPreview.data ?? []).map((c) => (
-                    <tr key={c.row.id} className="border-t border-border">
-                      <td className="px-2 py-1">{fmtDay(c.row.schedule_date)}</td>
-                      <td className="px-2 py-1 font-mono">{plateOf(c.row.vehicle_id)}</td>
-                      <td className="px-2 py-1">{[c.row.external_place, ...(c.row.extra_places ?? [])].filter(Boolean).join(", ")}</td>
-                      <td className="px-2 py-1 text-right">{Number(c.row.km)} → {c.km}</td>
-                      <td className="px-2 py-1 text-right">{Number(c.row.extra_km ?? 0)} → {c.extra_km}</td>
-                      <td className="px-2 py-1 text-right">{c.row.place_toll ?? "—"} → {c.place_toll ?? "—"}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRecalcOpen(false)}>Cancelar</Button>
-            <Button onClick={() => applyRecalc.mutate()} disabled={applyRecalc.isPending || recalcPreview.isFetching || !(recalcPreview.data ?? []).length}>
-              {applyRecalc.isPending ? "Gravando…" : `Gravar ${(recalcPreview.data ?? []).length} dia(s)`}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
