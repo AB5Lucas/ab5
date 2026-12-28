@@ -6,6 +6,7 @@ import { FileDown, Loader2, Pencil, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/page-header";
 import { RdoEditor, workLabel } from "@/components/rdo-editor";
+import { WorkReportTab } from "@/components/work-report-tab";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -111,10 +112,12 @@ function RdoPage() {
     <div className="mx-auto max-w-4xl space-y-4">
       <PageHeader title="Relatório Diário de Obras — RDO" />
       <Tabs pageTabs value={tab} onValueChange={setTab}>
-        <TabsList className="grid w-full grid-cols-2">
+        <TabsList className={`grid w-full ${role === "cliente" ? "grid-cols-2" : "grid-cols-3"}`}>
           <TabsTrigger value="fill">Preencher</TabsTrigger>
           <TabsTrigger value="history">Histórico</TabsTrigger>
+          {role !== "cliente" && <TabsTrigger value="report">Relatórios</TabsTrigger>}
         </TabsList>
+        {role !== "cliente" && <TabsContent value="report"><WorkReportTab clients={clientOptions} /></TabsContent>}
         <TabsContent value="fill" className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-[1fr_170px_180px]">
             <div>
