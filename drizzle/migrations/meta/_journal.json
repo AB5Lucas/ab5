@@ -2745,6 +2745,13 @@
       "when": 1798463314973,
       "tag": "0391_resumo_semanal_copia",
       "breakpoints": true
+    },
+    {
+      "idx": 392,
+      "version": "7",
+      "when": 1798464476895,
+      "tag": "0392_rdo_aviso_por_cliente",
+      "breakpoints": true
     }
   ]
 }
