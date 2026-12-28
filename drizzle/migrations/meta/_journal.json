@@ -2780,6 +2780,13 @@
       "when": 1798470466332,
       "tag": "0396_ciclone_secador_l2_100",
       "breakpoints": true
+    },
+    {
+      "idx": 397,
+      "version": "7",
+      "when": 1798476777239,
+      "tag": "0397_fecha_rdos_klaus_pg_adicionais",
+      "breakpoints": true
     }
   ]
 }
