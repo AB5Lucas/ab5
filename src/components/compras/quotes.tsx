@@ -424,7 +424,7 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
           </div>
         )}
         {/* Larguras fixas e a descrição com o que sobra: cabe sem rolagem lateral a partir de 1280 px. A altura vai até o fim da tela. */}
-        <div className="min-h-32 overflow-auto rounded-md border border-border [&>div]:overflow-visible">
+        <div className="min-h-20 overflow-auto rounded-md border border-border [&>div]:overflow-visible">
           <Table className="min-w-[1120px] table-fixed text-xs [&_td]:px-1.5 [&_td]:py-1 [&_th]:px-1.5">
             <TableHeader className="sticky top-0 z-10 bg-background">
               <TableRow>
@@ -432,11 +432,11 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
                 <TableHead>Descrição na cotação</TableHead>
                 <TableHead className="w-16 text-right">Qtd</TableHead>
                 <TableHead className="w-[5.5rem] text-right">Vlr. unit.</TableHead>
-                <TableHead className={cur ? "w-32" : "w-56"} title="Prazo de pagamento (dias)">Pagto.</TableHead>
+                <TableHead className={cur ? "w-32 min-[1440px]:w-56" : "w-56"} title="Prazo de pagamento (dias)">Pagto.</TableHead>
                 <TableHead className="w-14" title="Prazo de entrega (dias)">Entrega</TableHead>
                 <TableHead className="w-[5.5rem]" title="Faturamento mínimo do fornecedor (R$; 0 = sem mínimo)">Fat. mínimo</TableHead>
                 <TableHead className="w-[11.25rem]" title="Fator e tipo de conversão entre a unidade da cotação e a da SC">Fator e tipo de conv.</TableHead>
-                {cur && <TableHead className="w-[5.5rem] text-right">Preço na un. da SC</TableHead>}
+                {cur && <TableHead className="w-[5.5rem] text-right" title="Preço na unidade da SC">Preço un. SC</TableHead>}
                 {cur && <TableHead className="w-[5.5rem] text-right">Total da SC</TableHead>}
                 <TableHead className={cur ? "w-44" : "w-60"}>Vincular a</TableHead>
               </TableRow>
@@ -468,12 +468,13 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
                     <TableCell>{(() => {
                       // Sempre editável: "3x" (30/60/90) ou os dias de cada parcela ("30, 45, 60, 75"); 0 = à vista.
                       const q = qById.get(l.quote_id)!; const v = qEdits[q.id]!.payment; const p = parseInstallments(v);
+                      const sum = !p ? "" : p.length > 1 ? `${p.length}x · ${installmentsAvg(p)} d` : p[0] === 0 ? "à vista" : `${p[0]} d`;
                       const bad = (qMiss(q).payment || v.trim()) && !p;
                       return (
-                        <div className={`flex whitespace-nowrap ${cur ? "flex-col gap-0.5" : "items-center gap-1.5"}`}>
+                        <div className="flex items-center gap-1.5 whitespace-nowrap">
                           <Input className={`h-7 w-full px-2 text-xs md:text-xs ${bad ? "border-destructive" : ""}`} placeholder="3x ou 30, 60, 90" value={v} onChange={(ev) => setQ(q.id, { payment: ev.target.value })}
-                            aria-label="Parcelas do pagamento" title={`Parcelas: "3x" (30/60/90) ou os dias de cada parcela ("30, 45, 60, 75"); 0 = à vista${q.payment_terms ? `. Na cotação: ${q.payment_terms}` : ""}`} />
-                          {p && <span className="text-[11px] text-muted-foreground">{p.length > 1 ? `${p.length}x · ${installmentsAvg(p)} d` : p[0] === 0 ? "à vista" : `${p[0]} d`}</span>}
+                            aria-label="Parcelas do pagamento" title={`${sum ? `${sum}. ` : ""}Parcelas: "3x" (30/60/90) ou os dias de cada parcela ("30, 45, 60, 75"); 0 = à vista${q.payment_terms ? `. Na cotação: ${q.payment_terms}` : ""}`} />
+                          {sum && <span className={`text-[11px] text-muted-foreground ${cur ? "hidden min-[1440px]:inline" : ""}`}>{sum}</span>}
                         </div>
                       );
                     })()}</TableCell>

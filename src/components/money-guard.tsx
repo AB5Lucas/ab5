@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { useCurrentUser } from "@/hooks/use-auth";
 
 /**
@@ -11,6 +11,8 @@ const MONEY = /R\$\s*-?\s*\d|\d\s?(mil|mi)\b/;
 const NUM_IN_MONEY = /(R\$\s*-?\s*)([\d.,]+)|([\d.,]+)(\s?(?:mil|mi)\b)/g;
 const zeros = (s: string) => s.replace(/\d/g, "0");
 const maskText = (s: string) => s.replace(NUM_IN_MONEY, (_m, pre, n, n2, suf) => (pre !== undefined ? pre + zeros(n) : zeros(n2) + suf));
+/** Textos trocados e o original de cada um, para devolver ao sair do dashboard (cabeçalho e menu continuam na tela). */
+const masked = new Map<Text, { from: string; to: string }>();
 const ATTRS = ["title", "aria-label"] as const;
 
 function maskTextNode(t: Text) {
@@ -21,7 +23,7 @@ function maskTextNode(t: Text) {
   const ctx = (p.textContent ?? "").length <= 160 ? p.textContent ?? "" : v;
   if (!MONEY.test(v) && !(MONEY.test(ctx) && /\d/.test(v))) return;
   const next = MONEY.test(v) ? maskText(v) : zeros(v);
-  if (next !== v) t.nodeValue = next;
+  if (next !== v) { masked.set(t, { from: v, to: next }); t.nodeValue = next; }
   if (!p.hasAttribute("data-money")) p.setAttribute("data-money", "");
 }
 
@@ -42,13 +44,20 @@ function scan(root: Node) {
   for (let n = w.nextNode(); n; n = w.nextNode()) maskTextNode(n as Text);
 }
 
+function unmask() {
+  for (const [t, { from, to }] of masked) if (t.isConnected && t.nodeValue === to) t.nodeValue = from;
+  masked.clear();
+}
+
 let mounted = 0;
 
 /** Coloque uma vez no dashboard. Não faz nada para quem pode ver os valores (`allow` = exceção daquela página). */
 export function MoneyGuard({ allow = false }: { allow?: boolean }) {
   const { canSeeValues, loading } = useCurrentUser();
   const hide = !loading && !canSeeValues && !allow;
-  useEffect(() => {
+  // Layout effect, não effect: ao trocar de página o observador precisa parar no mesmo passo em que a página nova entra na tela.
+  // Com useEffect ele parava depois, zerava os R$ da página nova (ex.: SC aberta a partir de um dashboard) e nada os trazia de volta.
+  useLayoutEffect(() => {
     if (!hide) return;
     mounted++;
     const html = document.documentElement;
@@ -64,7 +73,7 @@ export function MoneyGuard({ allow = false }: { allow?: boolean }) {
     obs.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: [...ATTRS] });
     return () => {
       obs.disconnect();
-      if (--mounted === 0) html.removeAttribute("data-hide-money");
+      if (--mounted === 0) { html.removeAttribute("data-hide-money"); unmask(); }
     };
   }, [hide]);
   return null;
