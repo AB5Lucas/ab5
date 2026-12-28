@@ -122,7 +122,7 @@ function Overview() {
     queryFn: () => loadFinanceRaws(batches, qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: financeUntil(year) }),
   });
   // Último cálculo guardado por pessoa e seleção de meses (finance_dash_cache): abre na hora e refaz por trás.
-  const cacheKey = `v7:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte; v6 (28/12): ajuste do fluxo de caixa; v7: horas padrão sem RDO
+  const cacheKey = `v8:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte; v6 (28/12): ajuste do fluxo de caixa; v7: horas padrão sem RDO
   // Conta feita em pedaços (sem travar a tela); mantém o resultado anterior enquanto refaz.
   // O último cálculo desta seleção fica na memória (cache do React Query, some ao sair do sistema) com as entradas que o
   // geraram: voltar à tela mostra o resultado completo na hora e, se nada mudou, nem refaz a conta.
@@ -244,7 +244,7 @@ function Overview() {
               <ResultBody billed={d.billed} spent={d.spent} margin={d.margin} tax={d.tax} mo={d.mo} transport={d.transport} materials={d.materials} />
             </OverviewCard>
 
-            <OverviewCard key={`cash|${shownKey}`} quiet dark title="Fluxo de caixa" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`Gasto de serviço que já estava em 100% e não teve receita no mês volta para o último mês com receita (linha Ajuste). Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − 18,5%) − despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
+            <OverviewCard key={`cash|${shownKey}`} quiet dark title="Fluxo de caixa" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`HH: dia escalado sem RDO conta as horas padrão, provisório até o RDO entrar. Gasto de serviço que já estava em 100% e não teve receita no mês volta para o último mês com receita (linha Ajuste). Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − 18,5%) − despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
               <CashFlowBody pct={d.cashPct} cash={d.cash} realized={d.realized} billed={d.compBilled} shift={d.cashShift} note={`${d.cashBelow} de ${d.cashN} abaixo da meta`} />
             </OverviewCard>
 

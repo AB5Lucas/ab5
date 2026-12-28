@@ -194,10 +194,14 @@ describe("escala sem RDO custa as horas padrão, em qualquer serviço (28/12)", 
   it("9 h de segunda a quinta e 8 h na sexta e no fim de semana", () => {
     expect(["2026-10-26", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"].map(plannedHours)).toEqual([9, 9, 8, 8, 8]);
   });
-  it("HH: conta o dia depois do último RDO, sem criar receita nem contar dia futuro", () => {
+  it("HH: conta o dia sem RDO no custo e na receita (função do último RDO), sem contar dia futuro", () => {
     const b = run({ id: "a", hh_enabled: true, hh_rates: { f: 50 }, order_value: 10000, orders: [] }, base);
     expect(b?.laborRows[0]?.hours).toBe(18);
-    expect(b?.last?.revenue).toBeCloseTo(450, 6);
+    expect(b?.last?.revenue).toBeCloseTo(18 * 50, 6);
+    // RDO do dia existe e a pessoa não está nele: nem custo nem receita.
+    const out = run({ id: "a", hh_enabled: true, hh_rates: { f: 50 }, order_value: 10000, orders: [] }, { ...base, clientRdos: [{ work_id: "a", report_date: "2026-10-27" }] });
+    expect(out?.laborRows[0]?.hours).toBe(9);
+    expect(out?.last?.revenue).toBeCloseTo(450, 6);
   });
   it("comum: conta o dia depois do último andamento", () => {
     expect(run({ id: "a", order_value: 10000, orders: [{ value: 10000 }] }, { ...base, progress: [{ work_id: "a", month: "2026-10-26", percent: 50 }] })?.laborRows[0]?.hours).toBe(18);
@@ -210,10 +214,10 @@ describe("escala sem RDO custa as horas padrão, em qualquer serviço (28/12)", 
     const prev = { ...first, report_date: "2026-09-10", worked_hours: 8 };
     const raw = { ...base, rdoWf: [prev, first] };
     const b = run(w, raw);
-    expect(b?.last?.revenue).toBeCloseTo(450, 6);
-    expect(b?.order).toBeCloseTo(450, 6);
-    expect(b?.budget).toBeCloseTo(450 * 0.5885, 1);
-    expect(run({ ...w, monthly_enabled: false }, raw)?.last?.revenue).toBeCloseTo(450, 6);
+    expect(b?.last?.revenue).toBeCloseTo(900, 6);
+    expect(b?.order).toBeCloseTo(900, 6);
+    expect(b?.budget).toBeCloseTo(900 * 0.5885, 1);
+    expect(run({ ...w, monthly_enabled: false }, raw)?.last?.revenue).toBeCloseTo(900, 6);
     expect(run({ ...w, monthly_enabled: false }, raw)?.order).toBe(10000);
   });
 });

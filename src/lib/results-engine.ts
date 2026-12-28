@@ -170,7 +170,7 @@ export async function loadTrainingDays(workIds: readonly string[]): Promise<Trai
   return trainingDaysOf(appts, new Set(rdo.map((r) => `${r.collaborator_id}|${String(r.report_date).slice(0, 10)}`)), today);
 }
 
-const PEOPLE_COLS = `id, salary, ${RATE_HISTORY_EMBED}, ${PAYROLL_HOURLY_EMBED}, full_name, contract_type, no_overtime_premium, city, vt_enabled, vt_always_full, travel_bonus_enabled, positions(name)`;
+const PEOPLE_COLS = `id, position_id, salary, ${RATE_HISTORY_EMBED}, ${PAYROLL_HOURLY_EMBED}, full_name, contract_type, no_overtime_premium, city, vt_enabled, vt_always_full, travel_bonus_enabled, positions(name)`;
 
 /** Clientes Indústria (frete extra com local digitado = viagem fora, sem prêmio motorista). */
 export async function loadIndustryIds(): Promise<string[]> {
@@ -1277,6 +1277,25 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         progMap.set(ym, contractValueFraction(b.amount, Number(work.order_value ?? 0), b.months, Number((work as any).contract_months ?? 12)) * 100);
       }
     }
+    // HH, dia escalado sem RDO (28/12): a receita usa as mesmas horas padrão do custo (provisório até o RDO entrar), com a
+    // função do último RDO da pessoa no serviço ou, sem nenhum, a do cadastro. Quem ficou fora de um RDO existente = 0.
+    const addPlannedHH = (wid: string, rates: Record<string, number>, byYm: Map<string, number>) => {
+      const lastFn = new Map<string, { date: string; pid: string }>();
+      for (const r of raw.rdoWf as any[]) {
+        const pid = r.position_id ?? r.collaborators?.position_id;
+        if (r.work_id === wid && r.present && pid && r.report_date >= (lastFn.get(r.collaborator_id)?.date ?? "")) lastFn.set(r.collaborator_id, { date: r.report_date, pid });
+      }
+      const done = new Set<string>();
+      for (const a of raw.allocs as any[]) {
+        const date = a.daily_schedules?.schedule_date as string | undefined;
+        if (a.work_id !== wid || !date || date > cut || date > todayCut) continue;
+        const key = `${a.collaborator_id}|${date}`;
+        if (done.has(key) || rdoKey.has(key) || absentA(a, date) || hoursA(a, date) <= 0) continue;
+        done.add(key);
+        const v = plannedHours(date) * Number(rates[lastFn.get(a.collaborator_id)?.pid ?? person.get(a.collaborator_id)?.position_id ?? "none"] ?? 0);
+        if (v) byYm.set(date.slice(0, 7), (byYm.get(date.slice(0, 7)) ?? 0) + v);
+      }
+    };
     if (!isAll && (work as any).hh_enabled) {
       // HH: andamento automático = valor HH acumulado dos RDOs (horas × valor hora cobrado) ÷ valor total do pedido
       const rates = ((work as any).hh_rates ?? {}) as Record<string, number>;
@@ -1288,6 +1307,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         const ym = r.report_date.slice(0, 7);
         byYm.set(ym, (byYm.get(ym) ?? 0) + Number(r.worked_hours ?? 0) * Number(rates[pid] ?? 0));
       }
+      addPlannedHH(work.id, rates, byYm);
       progMap = new Map();
       let acc = 0;
       for (const ym of [...byYm.keys()].sort()) {
@@ -1325,6 +1345,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
           const pid = r.position_id ?? r.collaborators?.position_id ?? "none";
           byYm.set(r.report_date.slice(0, 7), (byYm.get(r.report_date.slice(0, 7)) ?? 0) + Number(r.worked_hours ?? 0) * Number(rates[pid] ?? 0));
         }
+        addPlannedHH(id, rates, byYm);
         let acc = 0;
         for (const ym of [...byYm.keys()].sort()) { acc += byYm.get(ym)!; progEv.push({ ym, id, pc: ord ? Math.min(100, (acc / ord) * 100) : 0 }); }
       }
