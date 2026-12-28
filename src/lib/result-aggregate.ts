@@ -6,7 +6,7 @@
  * motor, mesmo período): totais = soma dos serviços; percentuais = sobre as somas.
  */
 import { yieldToMain } from "./yield";
-import { hadProgress } from "@/lib/cash-flow";
+import { alwaysInCash, hadProgress } from "@/lib/cash-flow";
 import { billedUntil, contractValueFraction } from "@/lib/contract";
 import { isResultMonth } from "@/lib/result-period";
 import { marginPercent } from "@/lib/result-labor";
@@ -129,7 +129,7 @@ export function aggregateViews(entries: { w: any; view: ServiceView }[], people:
     out.revenue += rev;
     out.billedRevenue += Number(c.last?.billedRevenue ?? 0);
     out.cost += cost;
-    if (!hadProgress(rev)) out.idleCost += cost;
+    if (!hadProgress(rev) && !alwaysInCash(w)) out.idleCost += cost;
     out.budgetMargin += order * (Number(c.budgetMarginPct ?? 0) / 100);
     const prog = view.monthlyInfo || w.monthly_enabled ? 100 : Number(c.last?.progress ?? 0);
     out.progW += order * prog;

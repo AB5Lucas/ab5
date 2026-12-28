@@ -74,7 +74,7 @@ export function CashFlowBody({ pct, cash, realized, billed, idleCost = 0, note, 
           <p className="flex justify-between"><span>Realizado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(realized)}</span></p>
           <p className="flex justify-between"><span>Faturado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(billed)}</span></p>
           <p className="flex justify-between" title="Realizado − faturado: o que já foi feito e ainda não virou nota (negativo = faturado antes de realizar)"><span className="whitespace-nowrap">A faturar</span><span className={cn("whitespace-nowrap font-medium tabular-nums", toBill < 0 ? "text-muted-foreground" : "text-foreground")}>{brlK(toBill)}</span></p>
-          {idleCost > 0.5 && <p className="flex justify-between" title="Custo de serviços e linhas sem andamento no período (inclui ADM, pátio, afastamentos e treinamentos): não entra no fluxo de caixa"><span className="whitespace-nowrap">Fora</span><span className="whitespace-nowrap font-medium tabular-nums">{brlK(idleCost)}</span></p>}
+          {idleCost > 0.5 && <p className="flex justify-between" title="Custo de serviços de clientes sem pedido ou sem andamento no período: não entra no fluxo de caixa até o andamento ser lançado"><span className="whitespace-nowrap">Fora</span><span className="whitespace-nowrap font-medium tabular-nums">{brlK(idleCost)}</span></p>}
         </div>
       </div>
     </div>

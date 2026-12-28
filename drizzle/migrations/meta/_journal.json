@@ -2766,6 +2766,13 @@
       "when": 1798467979666,
       "tag": "0394_feriados_2027_folga_municipal",
       "breakpoints": true
+    },
+    {
+      "idx": 395,
+      "version": "7",
+      "when": 1798469886253,
+      "tag": "0395_patio_mensal",
+      "breakpoints": true
     }
   ]
 }
