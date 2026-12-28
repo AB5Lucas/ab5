@@ -1,7 +1,8 @@
-import { memo, useState, type MutableRefObject } from "react";
-import { AlertTriangle, ArrowDown, Ban, ChevronRight, Copy, GripVertical, MapPin, Moon, Users, X } from "lucide-react";
+import { memo, type MutableRefObject } from "react";
+import { AlertTriangle, ArrowDown, Ban, Copy, GripVertical, MapPin, Moon, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { addDays, checkIntegration, formatBR } from "@/lib/scheduling";
 import { LODGING_LABEL, LODGING_TAG } from "@/lib/lodging";
@@ -32,7 +33,6 @@ export const WorkBox = memo(function WorkBox({
   apiRef: MutableRefObject<PlannerApi>;
 }) {
   const api = apiRef.current;
-  const [demOpen, setDemOpen] = useState<Record<string, boolean>>({});
   const w = g.rep;
   const ids = new Set(g.works.map((x) => x.id));
   return (
@@ -64,6 +64,54 @@ export const WorkBox = memo(function WorkBox({
           <h2 className="font-display flex-1 text-[11px] font-semibold uppercase leading-tight tracking-wide">
             {g.label}
           </h2>
+          {(() => {
+            const items = g.works.flatMap((x) => {
+              const dem = api.staffing?.get(x.id);
+              if (!dem?.length) return [];
+              const names = workRows
+                .filter((r) => r.work_id === x.id)
+                .map((r) => api.positionById.get(r.position_id ?? api.personById.get(r.collaborator_id)?.position_id ?? "") ?? null);
+              return [{ work: x, sum: summarizeStaffing(dem, names) }];
+            });
+            if (!items.length) return null;
+            const total = items.reduce((a, i) => a + i.sum.reduce((b, r) => b + r.total, 0), 0);
+            const missing = items.reduce((a, i) => a + i.sum.reduce((b, r) => b + r.missing, 0), 0);
+            return (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    onClick={(e) => e.stopPropagation()}
+                    title="Demanda prevista: escalados / pedidos (clique para ver por função)"
+                    className={cn("shrink-0 rounded border border-border px-1 text-[10px] leading-4 tabular-nums hover:bg-accent", missing > 0 ? "text-destructive" : "text-success")}
+                  >
+                    Demanda {total - missing}/{total}
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-64 p-2 text-[11px]" onClick={(e) => e.stopPropagation()}>
+                  {items.map(({ work, sum }) => {
+                    const hasNight = sum.some((r) => r.night > 0);
+                    return (
+                      <div key={work.id} className="mb-1.5 last:mb-0">
+                        <p className="mb-0.5 font-medium">Demanda prevista · {work.name}</p>
+                        <ul className="space-y-px">
+                          {sum.map((r) => (
+                            <li key={r.role} className="flex items-center justify-between gap-2 tabular-nums">
+                              <span className="text-muted-foreground">
+                                {r.role}
+                                {hasNight && <span className="ml-1 text-[10px]">(dia {r.day} · noite {r.night})</span>}
+                              </span>
+                              <span className={r.missing > 0 ? "text-destructive" : "text-foreground"}>{r.allocated}/{r.total}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    );
+                  })}
+                </PopoverContent>
+              </Popover>
+            );
+          })()}
           {(() => {
             // Só conta quem ainda está no quadro: tirou a pessoa do cliente, o "!" sai.
             const occ = (api.pendingOcc ?? []).filter((o) => ids.has(o.work_id) && api.rows.some((r) => r.collaborator_id === o.collaborator_id && ids.has(r.work_id)));
@@ -185,46 +233,6 @@ export const WorkBox = memo(function WorkBox({
             {api.demands!.get(w.client_id ?? "")!.map((t) => <p key={t} className="text-foreground">{t}</p>)}
           </div>
         )}
-        {g.works.map((x) => {
-          const dem = api.staffing?.get(x.id);
-          if (!dem?.length) return null;
-          const names = workRows
-            .filter((r) => r.work_id === x.id)
-            .map((r) => api.positionById.get(r.position_id ?? api.personById.get(r.collaborator_id)?.position_id ?? "") ?? null);
-          const sum = summarizeStaffing(dem, names);
-          const total = sum.reduce((a, r) => a + r.total, 0);
-          const missing = sum.reduce((a, r) => a + r.missing, 0);
-          const hasNight = sum.some((r) => r.night > 0);
-          return (
-            <div key={`dem-${x.id}`} className="mt-0.5 text-[10px]">
-              <button
-                type="button"
-                onClick={(e) => { e.stopPropagation(); setDemOpen((o) => ({ ...o, [x.id]: !o[x.id] })); }}
-                title={demOpen[x.id] ? "Recolher a demanda prevista" : "Ver a demanda prevista por função"}
-                className="flex w-full items-center gap-1 text-left text-muted-foreground hover:text-foreground"
-              >
-                <ChevronRight className={cn("h-2.5 w-2.5 shrink-0 transition-transform", demOpen[x.id] && "rotate-90")} />
-                <span className="truncate">Demanda{g.works.length > 1 ? ` · ${x.name}` : ""}</span>
-                <span className={cn("ml-auto shrink-0 tabular-nums", missing > 0 ? "text-destructive" : "text-success")}>
-                  {total - missing}/{total}
-                </span>
-              </button>
-              {demOpen[x.id] && (
-                <ul className="mt-0.5 space-y-px pl-3.5">
-                  {sum.map((r) => (
-                    <li key={r.role} className="flex items-center justify-between gap-1 tabular-nums">
-                      <span className="text-muted-foreground">
-                        {r.role}
-                        {hasNight && <span className="ml-1 text-[9px]">(dia {r.day} · noite {r.night})</span>}
-                      </span>
-                      <span className={r.missing > 0 ? "text-destructive" : "text-foreground"}>{r.allocated}/{r.total}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          );
-        })}
         {isHover && blockedTarget && (
           <p className="mt-0.5 flex items-center gap-1 text-[10px] text-destructive">
             <Ban className="h-2.5 w-2.5" /> Não é possível soltar aqui
