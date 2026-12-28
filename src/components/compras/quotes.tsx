@@ -393,7 +393,7 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
   const target = (l: QuoteItemLite) => (ed(l.id).discarded ? DISCARD : ed(l.id).request_item_id ?? NONE);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-6xl">
+      <DialogContent className="flex max-h-[96dvh] w-[98vw] max-w-[1500px] flex-col gap-3">
         <DialogHeader>
           <DialogTitle>Seleção de itens das cotações · {data.req.number}</DialogTitle>
           <DialogDescription>
@@ -423,27 +423,26 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
             {repeating && <Loader2 className="mb-2 h-4 w-4 animate-spin text-muted-foreground" />}
           </div>
         )}
-        <div className="max-h-[50vh] overflow-auto rounded-md border border-border">
-          <Table className="text-xs">
-            <TableHeader>
+        {/* Larguras fixas e a descrição com o que sobra: cabe sem rolagem lateral a partir de 1280 px. A altura vai até o fim da tela. */}
+        <div className="min-h-32 overflow-auto rounded-md border border-border [&>div]:overflow-visible">
+          <Table className="min-w-[1120px] table-fixed text-xs [&_td]:px-1.5 [&_td]:py-1 [&_th]:px-1.5">
+            <TableHeader className="sticky top-0 z-10 bg-background">
               <TableRow>
-                <TableHead>Fornecedor</TableHead>
-                <TableHead className="min-w-56">Descrição na cotação</TableHead>
-                <TableHead className="text-right">Qtd</TableHead>
-                <TableHead>Un.</TableHead>
-                <TableHead className="text-right">Vlr. unit.</TableHead>
-                <TableHead title="Prazo de pagamento (dias)">Pagto.</TableHead>
-                <TableHead title="Prazo de entrega (dias)">Entrega</TableHead>
-                <TableHead title="Faturamento mínimo do fornecedor (R$; 0 = sem mínimo)">Fat. mínimo</TableHead>
-                <TableHead className="w-24">Fator Conv.</TableHead>
-                <TableHead className="w-36">Tipo de Conv</TableHead>
-                {cur && <TableHead className="text-right">Preço na un. da SC</TableHead>}
-                {cur && <TableHead className="text-right">Total da SC</TableHead>}
-                <TableHead className="min-w-52">Vincular a</TableHead>
+                <TableHead className="w-32">Fornecedor</TableHead>
+                <TableHead>Descrição na cotação</TableHead>
+                <TableHead className="w-16 text-right">Qtd</TableHead>
+                <TableHead className="w-[5.5rem] text-right">Vlr. unit.</TableHead>
+                <TableHead className={cur ? "w-32" : "w-56"} title="Prazo de pagamento (dias)">Pagto.</TableHead>
+                <TableHead className="w-14" title="Prazo de entrega (dias)">Entrega</TableHead>
+                <TableHead className="w-[5.5rem]" title="Faturamento mínimo do fornecedor (R$; 0 = sem mínimo)">Fat. mínimo</TableHead>
+                <TableHead className="w-[11.25rem]" title="Fator e tipo de conversão entre a unidade da cotação e a da SC">Fator e tipo de conv.</TableHead>
+                {cur && <TableHead className="w-[5.5rem] text-right">Preço na un. da SC</TableHead>}
+                {cur && <TableHead className="w-[5.5rem] text-right">Total da SC</TableHead>}
+                <TableHead className={cur ? "w-44" : "w-60"}>Vincular a</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {!shown.length && <TableRow><TableCell colSpan={13} className="text-center text-muted-foreground">{cur ? "Nenhum item das cotações ligado a este item." : "Todos os itens das cotações estão vinculados ou descartados."}</TableCell></TableRow>}
+              {!shown.length && <TableRow><TableCell colSpan={11} className="text-center text-muted-foreground">{cur ? "Nenhum item das cotações ligado a este item." : "Todos os itens das cotações estão vinculados ou descartados."}</TableCell></TableRow>}
               {shown.map((l) => {
                 const e = ed(l.id);
                 const typed = numIn(e.price);
@@ -452,18 +451,17 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
                 const scPrice = up != null ? priceInScUnit(up, f > 0 ? f : 1, e.conv_type) : null;
                 return (
                   <TableRow key={l.id}>
-                    <TableCell className="whitespace-nowrap">
+                    <TableCell>
                       {qMiss(qById.get(l.quote_id)!).supplier ? (
-                        <Input className={`h-7 w-40 text-xs ${qEdits[l.quote_id]!.supplier.trim() ? "" : "border-destructive"}`} placeholder="Digite o fornecedor" value={qEdits[l.quote_id]!.supplier}
+                        <Input className={`h-7 w-full px-2 text-xs md:text-xs ${qEdits[l.quote_id]!.supplier.trim() ? "" : "border-destructive"}`} placeholder="Fornecedor" value={qEdits[l.quote_id]!.supplier}
                           onChange={(ev) => setQ(l.quote_id, { supplier: ev.target.value })} aria-label="Fornecedor" />
                       ) : qById.get(l.quote_id)?.supplier}
                     </TableCell>
                     <TableCell>{l.description}</TableCell>
-                    <TableCell className="text-right tabular-nums">{l.quantity ?? "—"}</TableCell>
-                    <TableCell>{l.unit ?? "—"}</TableCell>
+                    <TableCell className="text-right tabular-nums">{l.quantity ?? "—"}{l.unit ? ` ${l.unit}` : ""}</TableCell>
                     <TableCell className="text-right tabular-nums">
                       {noPrice(l) ? (
-                        <Input className={`ml-auto h-7 w-24 text-right text-xs ${okNum(e.price, 0) && numIn(e.price)! > 0 ? "" : "border-destructive"}`} inputMode="decimal" placeholder="R$ unit." value={e.price}
+                        <Input className={`h-7 w-full px-2 text-right text-xs md:text-xs ${okNum(e.price, 0) && numIn(e.price)! > 0 ? "" : "border-destructive"}`} inputMode="decimal" placeholder="R$ unit." value={e.price}
                           onChange={(ev) => set(l.id, { price: ev.target.value })} aria-label="Valor unitário" title="A leitura não achou o valor: digite o valor unitário" />
                       ) : brl(up)}
                     </TableCell>
@@ -472,31 +470,33 @@ export function QuoteMatchingDialog({ data, onClose, onFinish }: { data: RecData
                       const q = qById.get(l.quote_id)!; const v = qEdits[q.id]!.payment; const p = parseInstallments(v);
                       const bad = (qMiss(q).payment || v.trim()) && !p;
                       return (
-                        <div className="flex items-center gap-1 whitespace-nowrap">
-                          <Input className={`h-7 w-28 text-xs ${bad ? "border-destructive" : ""}`} placeholder="3x ou 30, 60, 90" value={v} onChange={(ev) => setQ(q.id, { payment: ev.target.value })}
+                        <div className={`flex whitespace-nowrap ${cur ? "flex-col gap-0.5" : "items-center gap-1.5"}`}>
+                          <Input className={`h-7 w-full px-2 text-xs md:text-xs ${bad ? "border-destructive" : ""}`} placeholder="3x ou 30, 60, 90" value={v} onChange={(ev) => setQ(q.id, { payment: ev.target.value })}
                             aria-label="Parcelas do pagamento" title={`Parcelas: "3x" (30/60/90) ou os dias de cada parcela ("30, 45, 60, 75"); 0 = à vista${q.payment_terms ? `. Na cotação: ${q.payment_terms}` : ""}`} />
                           {p && <span className="text-[11px] text-muted-foreground">{p.length > 1 ? `${p.length}x · ${installmentsAvg(p)} d` : p[0] === 0 ? "à vista" : `${p[0]} d`}</span>}
                         </div>
                       );
                     })()}</TableCell>
                     <TableCell>{(() => { const q = qById.get(l.quote_id)!; return qMiss(q).delivery ? (
-                      <Input className={`h-7 w-16 text-xs ${okNum(qEdits[q.id]!.delivery, 0) ? "" : "border-destructive"}`} inputMode="numeric" placeholder="dias" value={qEdits[q.id]!.delivery} onChange={(ev) => setQ(q.id, { delivery: ev.target.value })} aria-label="Prazo de entrega (dias)" title="Prazo de entrega em dias" />
+                      <Input className={`h-7 w-full px-2 text-xs md:text-xs ${okNum(qEdits[q.id]!.delivery, 0) ? "" : "border-destructive"}`} inputMode="numeric" placeholder="dias" value={qEdits[q.id]!.delivery} onChange={(ev) => setQ(q.id, { delivery: ev.target.value })} aria-label="Prazo de entrega (dias)" title="Prazo de entrega em dias" />
                     ) : `${q.delivery_days} d`; })()}</TableCell>
                     <TableCell>{(() => { const q = qById.get(l.quote_id)!; return qMiss(q).minOrder ? (
-                      <Input className={`h-7 w-24 text-xs ${okNum(qEdits[q.id]!.minOrder, 0) ? "" : "border-destructive"}`} inputMode="decimal" placeholder="R$ (0 = sem)" value={qEdits[q.id]!.minOrder} onChange={(ev) => setQ(q.id, { minOrder: ev.target.value })} aria-label="Faturamento mínimo (R$)" title="A leitura não achou o faturamento mínimo: digite o valor (0 = sem mínimo)" />
+                      <Input className={`h-7 w-full px-2 text-xs md:text-xs ${okNum(qEdits[q.id]!.minOrder, 0) ? "" : "border-destructive"}`} inputMode="decimal" placeholder="R$ mín." value={qEdits[q.id]!.minOrder} onChange={(ev) => setQ(q.id, { minOrder: ev.target.value })} aria-label="Faturamento mínimo (R$)" title="A leitura não achou o faturamento mínimo: digite o valor (0 = sem mínimo)" />
                     ) : Number(q.min_order) > 0 ? brl(q.min_order) : "sem mínimo"; })()}</TableCell>
-                    <TableCell><Input className="h-7 w-20 text-xs" inputMode="decimal" value={e.conv_factor} onChange={(ev) => set(l.id, { conv_factor: ev.target.value })} aria-label="Fator de conversão" /></TableCell>
                     <TableCell>
+                      <div className="flex items-center gap-1">
+                      <Input className="h-7 w-12 shrink-0 px-2 text-xs md:text-xs" inputMode="decimal" value={e.conv_factor} onChange={(ev) => set(l.id, { conv_factor: ev.target.value })} aria-label="Fator de conversão" />
                       <Select value={e.conv_type} onValueChange={(v) => set(l.id, { conv_type: v })}>
-                        <SelectTrigger className="h-7 text-xs"><SelectValue /></SelectTrigger>
+                        <SelectTrigger className="h-7 min-w-0 px-2 text-xs" aria-label="Tipo de conversão"><SelectValue /></SelectTrigger>
                         <SelectContent><SelectItem value="M">Multiplicador</SelectItem><SelectItem value="D">Divisor</SelectItem></SelectContent>
                       </Select>
+                      </div>
                     </TableCell>
                     {cur && <TableCell className="text-right tabular-nums">{brl(scPrice)}</TableCell>}
                     {cur && <TableCell className="text-right tabular-nums font-medium">{brl(scPrice != null ? scPrice * Number(cur.quantity) : null)}</TableCell>}
                     <TableCell>
                       <div className="flex items-center gap-1">
-                        <SearchSelect words value={target(l)} onChange={(v) => set(l.id, { discarded: false, request_item_id: v === NONE ? null : v })} className="h-7 min-w-40 text-xs" contentClassName="w-[28rem] max-w-[90vw]"
+                        <SearchSelect words value={target(l)} onChange={(v) => set(l.id, { discarded: false, request_item_id: v === NONE ? null : v })} className="h-7 min-w-0 flex-1 px-2 text-xs" contentClassName="w-[28rem] max-w-[90vw]"
                           searchPlaceholder="Digite o produto ou nº do item"
                           options={[...items.map((i) => ({ value: i.id, label: `${i.item_no}. ${i.description}` })), ...(!cur ? [{ value: NONE, label: "Sem vínculo" }] : [])]} />
                         <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0" title="Descartar este item da cotação" aria-label="Descartar"
