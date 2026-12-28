@@ -3,6 +3,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { bulkRpc } from "@/lib/bulk-rpc";
 import { withIntegrationTravel } from "@/lib/integration-travel";
 import { activeFinancialEntries } from "./billing-sync";
+import { cashShiftOf } from "./cash-shift";
 import { marginPercent } from "./result-labor";
 import { loadTrainingDays, buildBase, fetchAll, hhRdoAfter, isSuzanoName, progressUntil, sliceResultRaw, totalMargin, vsClientIds, vsDriverIds, vsOfDrivers, vsTouchesClient, VS_COLS, type loadResultShared } from "./results-engine";
 import type { PayrollTotals } from "@/lib/payroll-extrato";
@@ -161,6 +162,10 @@ async function financeRowsByTable(generatedP: Generated, batches: FinanceBatch[]
   };
 }
 
+/** Leitura do ano nas telas do financeiro: vai até 31/03 do ano seguinte, para o ajuste do fluxo de caixa (lib/cash-shift.ts)
+ * trazer para dezembro o gasto de janeiro a março de serviço já concluído. Mesma data em todas as telas = mesmo cache. */
+export const financeUntil = (year: string | number) => `${Number(year) + 1}-03-31`;
+
 /**
  * Equivalente em lote de loadWorkData(batch.work, batch.ids, false, shared, opts) para todos os lotes.
  * opts.until = último dia do último mês pedido: escala, RDO, Transporte e custos lidos só até ele (faturamento e
@@ -274,6 +279,8 @@ export type FinanceLine = {
   /** Fluxo de caixa (09/12): receita realizada nos meses (pedido × avanço do andamento, a mesma receita do Resultados)
    *  e o faturado por competência, para o "realizado a faturar". */
   realized: number; compBilled: number;
+  /** Ajuste do fluxo de caixa: custo que entra (+) ou sai (−) do período (lib/cash-shift.ts). */
+  cashShift?: number;
   /** Horas de MO nos meses escolhidos (normais = até 8 h em dia útil; extras = acima disso, sábado, domingo e feriado). */
   hours: { normal: number; extra: number };
   /** MO de CLT por mês escolhido (sem PJ e sem lançamentos), para a linha e a conferência da folha real. */
@@ -329,7 +336,8 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
   const tax = billed * FIN_TAX;
   const margin = compBilled * (1 - FIN_TAX) - mo - transport - materials;
   const hasOrder = (Array.isArray(w.orders) ? w.orders : []).some((o: any) => o?.date && sel.has(String(o.date).slice(0, 7)));
-  if (!billed && !compBilled && !mo && !transport && !materials && !hasOrder) return null;
+  const cashShift = cashShiftOf(w, full.rows, (ym) => sel.has(ym));
+  if (!billed && !compBilled && !mo && !transport && !materials && !hasOrder && !cashShift) return null;
   const progress = progressUntil(w, full, lastYm);
   let upto = c.upto.get(lastYm);
   if (upto === undefined) {
@@ -338,7 +346,7 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
   }
   // Margem total usa todo o histórico até o último mês; margem do período permanece inalterada.
   const total = totalMargin(w, upto);
-  return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, compBilled), total, full, raw, hours, realized, compBilled, moClt, moPerson };
+  return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, compBilled), total, full, raw, hours, realized, compBilled, cashShift, moClt, moPerson };
 }
 
 /**
@@ -375,7 +383,7 @@ function histPairs(rows: FinanceBackfillRow[] | undefined, sel: Set<string>): [a
     const margin = fat * (1 - FIN_TAX) - mo - transport - materials;
     const pct = marginPercent(margin, fat);
     // Sem andamento: o realizado é o próprio faturado (fluxo de caixa = margem).
-    return [w, { work: w, billed: fat, tax: fat * FIN_TAX, mo, transport, materials, margin, progress: 0, monthPct: pct, total: { margin, pct }, full: null, raw: { entries: [] }, realized: fat, compBilled: fat, hours: { normal: 0, extra: 0 } }];
+    return [w, { work: w, billed: fat, tax: fat * FIN_TAX, mo, transport, materials, margin, progress: 100, monthPct: pct, total: { margin, pct }, full: null, raw: { entries: [] }, realized: fat, compBilled: fat, hours: { normal: 0, extra: 0 } }];
   });
 }
 
@@ -411,7 +419,7 @@ function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, Financ
   const line = (id: string, name: string, value: (m: PayrollMonthRow) => number): [any, FinanceLine] => {
     const mo = ms.reduce((a, m) => a + value(m), 0);
     const w = { id, payroll: true, name, client_id: null, client: PAYROLL_GROUP_NAME, clients: { name: PAYROLL_GROUP_NAME }, orders: [], order_value: 0, months: ms.map((m) => m.ym) };
-    return [w, { work: w, billed: 0, tax: 0, mo, transport: 0, materials: 0, margin: -mo, progress: 0, monthPct: null, total: { margin: -mo, pct: null }, full: null, raw: { entries: [] }, realized: 0, compBilled: 0, hours: { normal: 0, extra: 0 }, moClt: {} }];
+    return [w, { work: w, billed: 0, tax: 0, mo, transport: 0, materials: 0, margin: -mo, progress: 100, monthPct: null, total: { margin: -mo, pct: null }, full: null, raw: { entries: [] }, realized: 0, compBilled: 0, hours: { normal: 0, extra: 0 }, moClt: {} }];
   };
   const sys = moCltByMonth(pairs.map(([, l]) => l));
   // Mês lido na conta antiga (totals.v < 2), só até ser relido no Comparativo: usa o total, para nada sumir das telas.

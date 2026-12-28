@@ -2773,6 +2773,13 @@
       "when": 1798469886253,
       "tag": "0395_patio_mensal",
       "breakpoints": true
+    },
+    {
+      "idx": 396,
+      "version": "7",
+      "when": 1798470466332,
+      "tag": "0396_ciclone_secador_l2_100",
+      "breakpoints": true
     }
   ]
 }

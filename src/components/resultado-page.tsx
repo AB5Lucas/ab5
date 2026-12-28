@@ -16,10 +16,11 @@ import { isResultMonth } from "@/lib/result-period";
 import { DateRangePicker, type DayRange } from "@/components/date-range-picker";
 import { displayedBudgetItems } from "@/lib/result-budget";
 import { serviceView, buildAggregateAsync, aggFromJSON, aggToJSON, type AggResult } from "@/lib/result-aggregate";
-import { loadFinanceActive, financeList, financeBatches, loadFinanceRaws } from "@/lib/finance-data";
+import { loadFinanceActive, financeList, financeUntil, financeBatches, loadFinanceRaws } from "@/lib/finance-data";
 import { useWorkScope } from "@/hooks/use-work-scope";
 import { filterPurchaseEntries } from "@/lib/purchase-policy";
-import { loadWorkData, loadResultShared, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, DEFAULT_HOURS, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
+import { sumCashShift } from "@/lib/cash-shift";
+import { loadWorkData, loadResultShared, sliceResultRaw, noOrder, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, DEFAULT_HOURS, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
 import { resplitClient, splitDesc } from "@/lib/resplit";
 import { Switch } from "@/components/ui/switch";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -455,15 +456,15 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const aggBatches = useMemo(() => financeBatches(aggYearList), [aggYearList]);
   const aggBatchKey = useMemo(() => aggBatches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [aggBatches]);
   const aggRaws = useQuery({
-    queryKey: ["fin-client-raw", aggBatchKey, aggYEnd],
+    queryKey: ["fin-client-raw", aggBatchKey, financeUntil(aggTo.slice(0, 4))],
     // Não espera fin-shared: o lote começa já e só a montagem final aguarda (mesma consulta, deduplicada).
     enabled: aggMode && aggYearList.length > 0,
     staleTime: 10 * 60_000,
     meta: { background: true },
-    queryFn: () => loadFinanceRaws(aggBatches, aggShared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: aggYEnd }),
+    queryFn: () => loadFinanceRaws(aggBatches, aggShared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: financeUntil(aggTo.slice(0, 4)) }),
   });
   // Último resultado guardado no navegador (por pessoa, perfil e período): aparece na hora e é atualizado por trás.
-  const aggStoreKey = `resultados-todos:v2:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`; // v2 (17/12): imposto 18,5%
+  const aggStoreKey = `resultados-todos:v3:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`; // v2 (17/12): imposto 18,5%; v3 (28/12): ajuste do fluxo de caixa
   // Lido já no primeiro desenho (antes entrava um quadro depois, com o esqueleto na frente).
   const [agg, setAgg] = useState<{ key: string; data: AggResult; fresh: boolean } | null>(() => {
     if (!aggMode || !user?.id) return null;
@@ -497,7 +498,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     if (memo && memo.deps.every((d, i) => d === memoDeps[i])) { setAgg((cur) => (cur?.data === memo.data && cur.fresh ? cur : { key: aggStoreKey, data: memo.data, fresh: true })); return; }
     let cancelled = false;
     const opts = { hasPeriod: true, fromMonth: aggFrom.slice(0, 7), untilMonth: aggTo.slice(0, 7), selectedMonths: [] as string[], fromDate: aggFrom, toDate: aggTo };
-    void buildAggregateAsync(aggList, aggRaws.data ?? new Map(), opts, holidaysQ.data as string[], works.data, aggShared.data?.people ?? [], () => cancelled).then((r) => {
+    void buildAggregateAsync(aggList, aggRaws.data ?? new Map(), opts, holidaysQ.data as string[], works.data, aggShared.data?.people ?? [], () => cancelled, aggYearList).then((r) => {
       if (cancelled || !r) return;
       if (aggRaws.data) { const m = AGG_MEMO.get(aggRaws.data) ?? new Map(); m.set(aggStoreKey, { deps: memoDeps, data: r }); AGG_MEMO.set(aggRaws.data, m); }
       setAgg({ key: aggStoreKey, data: r, fresh: true });
@@ -509,6 +510,18 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   }, [aggMode, aggList, aggRaws.data, aggActive.data, scope.ready, holidaysQ.data, works.data, aggShared.data, aggFrom, aggTo, aggStoreKey]);
   const aggData = aggMode && agg?.key === aggStoreKey ? agg.data : null;
   const aggUpdating = aggMode && !(agg?.key === aggStoreKey && agg.fresh);
+  // Ajuste do fluxo de caixa no serviço e no geral do cliente (gasto depois dos 100%; lib/cash-shift.ts).
+  const [ownShift, setOwnShift] = useState(0);
+  useEffect(() => {
+    setOwnShift(0);
+    const raw = data.data;
+    if (aggMode || !work || !hasPeriod || !raw || !holidaysQ.data || !works.data) return;
+    let cancelled = false;
+    const list = (works.data as any[]).filter((x) => workIds.includes(x.id));
+    void sumCashShift(list, new Map(list.map((x) => [x.id as string, sliceResultRaw(raw, x.id)])), { hasPeriod, fromMonth, untilMonth, selectedMonths, fromDate, toDate }, holidaysQ.data as string[], works.data, () => cancelled)
+      .then((v) => { if (!cancelled && v != null) setOwnShift(v); });
+    return () => { cancelled = true; };
+  }, [aggMode, work, data.data, holidaysQ.data, works.data, hasPeriod, fromMonth, untilMonth, selectedMonths, fromDate, toDate]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ctOn, setCtOn] = useState(false);
   const [moOn, setMoOn] = useState(false);
   const [hhFrom, setHhFrom] = useState("");
@@ -900,7 +913,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     return qs.length > 1 ? { text: `${qs.length} orçamentos`, tip: qs.join(", ") } : { text: qs[0] ?? "—" };
   })();
   const allMonthlyGroup = isAll && (() => { const g = (works.data ?? []).filter((x: any) => workIds.includes(x.id)); return g.length > 0 && g.every((x: any) => x.monthly_enabled); })();
-  const progressPct = vMonthlyInfo || (!aggMode && allMonthlyGroup) ? 100 : vLast?.progress ?? 0;
+  const progressPct = vMonthlyInfo || (!aggMode && (allMonthlyGroup || (!isAll && !!work && noOrder(work)))) ? 100 : vLast?.progress ?? 0;
   const pedido = loading ? (aggMode ? 0 : Number(w?.order_value ?? 0)) : vShownOrder;
   const periodLabel = range ? `${fmtDate(aggFrom)} a ${fmtDate(aggTo)}` : `mês atual (${monthLabel(nowYm)})`;
   const goal = Math.max(0, Math.min(50, Math.round(vFixedBudget.pct)));
@@ -987,6 +1000,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     return { rev, cost, tax, margin, pct: rev > 0 ? marginPercent(margin, rev) : null, mo, transport, materials: Math.max(0, cost - mo - transport),
       monthsN: ms.length, monthsBelow: ms.filter((m) => (m.pct ?? 0) < MARGIN_GOAL).length };
   })();
+  const cashShift = A ? A.cashShift ?? 0 : ownShift;
+  const cashValue = top.margin - cashShift;
   // Roda de meses: escolhe o período (meses inteiros do ano do centro).
   const p2 = (m: number) => String(m).padStart(2, "0");
   const wheelMonths = Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => {
@@ -1159,8 +1174,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             {loading ? <Skel dark className="h-24 w-full" /> : <ResultBody billed={vBilled} spent={top.tax + top.cost} margin={top.margin} tax={top.tax} mo={top.mo} transport={top.transport} materials={top.materials} />}
           </ResCard>
 
-          <ResCard title="Fluxo de caixa" hint={`Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − imposto) − despesas; % sobre o realizado; margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
-            {loading ? <Skel className="h-28 w-full" /> : <CashFlowBody dark={false} pct={top.pct} cash={top.margin} realized={top.rev} billed={vBilled} note={`${top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`}${vBilledRevenue > 0.5 ? ` · ${brlK(vBilledRevenue)} da receita pelo faturado (sem andamento lançado)` : ""}`} />}
+          <ResCard title="Fluxo de caixa" hint={`Gasto de serviço que já estava em 100% e não teve receita no mês volta para o último mês com receita (linha Ajuste). Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − imposto) − despesas; % sobre o realizado; margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
+            {loading ? <Skel className="h-28 w-full" /> : <CashFlowBody dark={false} pct={top.rev > 0 ? marginPercent(cashValue, top.rev) : null} cash={cashValue} realized={top.rev} billed={vBilled} shift={cashShift} note={`${top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`}${vBilledRevenue > 0.5 ? ` · ${brlK(vBilledRevenue)} da receita pelo faturado (sem andamento lançado)` : ""}`} />}
           </ResCard>
 
           <ResCard title="Status gerais" hint={`Pedidos × o que já foi faturado e o andamento do serviço${editProgress ? " (clique no quadro para alterar o andamento)" : ""}. A roda escolhe os meses do período (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro.`} onClick={editProgress ?? goOrders ?? goBilling} className={fitCls} bodyClassName="flex min-h-0 items-center">

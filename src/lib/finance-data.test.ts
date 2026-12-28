@@ -164,7 +164,9 @@ describe("Resultados, todos os clientes: leitura do ano inteiro", () => {
     const run = async (raws: Map<string, any>) => aggToJSON((await buildAggregateAsync(list, raws, opts, holidays, works, shared.people ?? [], () => false))!);
     const cut = await run(await loadFinanceRaws(financeBatches(list), shared, { until: to }));
     const year = await run(await loadFinanceRaws(financeBatches(yearList), shared, { until: yEnd }));
-    expect(JSON.parse(year)).toEqual(JSON.parse(cut));
+    // O ajuste do fluxo de caixa olha os meses seguintes ao período, então só existe na leitura do ano (testes em cash-shift).
+    const plain = (s: string) => ({ ...JSON.parse(s), cashShift: undefined });
+    expect(plain(year)).toEqual(plain(cut));
   });
 });
 

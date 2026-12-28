@@ -54,8 +54,10 @@ export function MarginBody({ pct, margin, note, dark = true }: { pct: number | n
  * período; mensal, contrato e serviço sem andamento = o faturado) × (1 − imposto) − despesas. Mesmo medidor da meta;
  * embaixo, realizado × faturado e o realizado a faturar.
  */
-export function CashFlowBody({ pct, cash, realized, billed, note, dark = true }: {
+export function CashFlowBody({ pct, cash, realized, billed, shift = 0, note, dark = true }: {
   pct: number | null; cash: number; realized: number; billed: number; note: string; dark?: boolean;
+  /** Custo trazido (+) ou levado (−) pelo ajuste de serviços já em 100% (lib/cash-shift.ts). */
+  shift?: number;
 }) {
   const toBill = realized - billed;
   return (
@@ -68,10 +70,11 @@ export function CashFlowBody({ pct, cash, realized, billed, note, dark = true }:
           <p className="text-[11px] text-muted-foreground">{note}</p>
         </div>
         {/* Uma linha por valor (rótulo à esquerda, valor à direita): cabe sem quebrar com a Barlow normal. */}
-        <div className="max-w-56 space-y-0.5 text-[11px] leading-4 text-muted-foreground">
-          <p className="flex justify-between gap-3"><span>Realizado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(realized)}</span></p>
-          <p className="flex justify-between gap-3"><span>Faturado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(billed)}</span></p>
-          <p className="flex justify-between gap-3" title="Realizado − faturado: o que já foi feito e ainda não virou nota (negativo = faturado antes de realizar)"><span>A faturar</span><span className={cn("whitespace-nowrap font-medium tabular-nums", toBill < 0 ? "text-muted-foreground" : "text-foreground")}>{brlK(toBill)}</span></p>
+        <div className="max-w-56 space-y-0.5 text-[11px] leading-4 text-muted-foreground [&>p]:gap-2">
+          <p className="flex justify-between"><span>Realizado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(realized)}</span></p>
+          <p className="flex justify-between"><span>Faturado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(billed)}</span></p>
+          <p className="flex justify-between" title="Realizado − faturado: o que já foi feito e ainda não virou nota (negativo = faturado antes de realizar)"><span className="whitespace-nowrap">A faturar</span><span className={cn("whitespace-nowrap font-medium tabular-nums", toBill < 0 ? "text-muted-foreground" : "text-foreground")}>{brlK(toBill)}</span></p>
+          {Math.abs(shift) > 0.5 && <p className="flex justify-between" title={shift < 0 ? "Gasto deste período com serviços que já estavam em 100%: foi levado para o último mês em que eles tiveram receita" : "Gasto de meses seguintes com serviços que terminaram neste período: baixa o fluxo de caixa daqui"}><span>Ajuste</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{shift < 0 ? "+" : "−"}{brlK(Math.abs(shift))}</span></p>}
         </div>
       </div>
     </div>

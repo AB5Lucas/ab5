@@ -1518,8 +1518,10 @@ export function totalMargin(work: any, full: NonNullable<ReturnType<typeof build
 }
 
 /** Andamento (%) até o mês informado, como em Resultados. */
+/** Sem pedido (nem valor): não há andamento a medir, então aparece em 100% (28/12). Só na tela; a receita não muda. */
+export const noOrder = (work: any) => !Number(work?.order_value ?? 0) && !((Array.isArray(work?.orders) ? work.orders : []) as any[]).some((o) => Number(o?.value));
 export function progressUntil(work: any, full: NonNullable<ReturnType<typeof buildBase>>, untilYm: string) {
-  if (work.monthly_enabled) return 100;
+  if (work.monthly_enabled || noOrder(work)) return 100;
   if (work.contract_enabled) {
     const b = billedUntil(full.entries, untilYm);
     return contractValueFraction(b.amount, Number(work.order_value ?? 0), b.months, Number(work.contract_months ?? 12)) * 100;

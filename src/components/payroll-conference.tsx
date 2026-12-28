@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { findPayrollExtrato, downloadPayrollExtrato, downloadDecimoExtrato, applyPayrollCafe } from "@/lib/payroll.functions";
 import { PAYROLL_FROM, PAYROLL_VERSION, parseExtrato, payrollSummary, readExtratoPdf, decimoMonthly } from "@/lib/payroll-extrato";
-import { buildFinanceGroupsAsync, financeBatches, financeList, loadFinanceActive, loadFinanceRaws, loadPayrollMonths, type FinanceLine, type PayrollMonthRow } from "@/lib/finance-data";
+import { buildFinanceGroupsAsync, financeBatches, financeList, financeUntil, loadFinanceActive, loadFinanceRaws, loadPayrollMonths, type FinanceLine, type PayrollMonthRow } from "@/lib/finance-data";
 import { loadResultShared } from "@/lib/results-engine";
 import { cn } from "@/lib/utils";
 import { HourCostDialog } from "@/components/hour-cost-detail";
@@ -76,8 +76,8 @@ function useMonthLines(ym: string, payroll: PayrollMonthRow[] | undefined) {
   const batches = useMemo(() => financeBatches(list), [list]);
   const batchKey = useMemo(() => batches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [batches]);
   const raws = useQuery({
-    queryKey: ["fin-client-raw", batchKey, yEnd], staleTime: 10 * 60_000, enabled: !!active.data && !!works.data,
-    queryFn: () => loadFinanceRaws(batches, qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: yEnd }),
+    queryKey: ["fin-client-raw", batchKey, financeUntil(year)], staleTime: 10 * 60_000, enabled: !!active.data && !!works.data,
+    queryFn: () => loadFinanceRaws(batches, qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: financeUntil(year) }),
   });
   const [out, setOut] = useState<{ key: string; lines: FinanceLine[] } | null>(null);
   useEffect(() => {

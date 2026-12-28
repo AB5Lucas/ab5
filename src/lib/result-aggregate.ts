@@ -6,6 +6,7 @@
  * motor, mesmo período): totais = soma dos serviços; percentuais = sobre as somas.
  */
 import { yieldToMain } from "./yield";
+import { sumCashShift } from "@/lib/cash-shift";
 import { billedUntil, contractValueFraction } from "@/lib/contract";
 import { isResultMonth } from "@/lib/result-period";
 import { marginPercent } from "@/lib/result-labor";
@@ -75,6 +76,8 @@ export type AggResult = {
   /** Parte da receita vinda do faturado (serviços não mensais sem andamento lançado). */
   billedRevenue: number;
   cost: number;
+  /** Ajuste do fluxo de caixa (lib/cash-shift.ts); ausente nos retratos antigos. */
+  cashShift?: number;
   margin: number;
   marginPct: number | null;
   budgetMargin: number;
@@ -223,8 +226,9 @@ export function aggFromJSON(s: string): AggResult | null {
   } catch { return null; }
 }
 
-/** Calcula cada serviço (buildBase do período + serviceView) em pedaços de ~12 ms e soma. null se cancelado. */
-export async function buildAggregateAsync(list: any[], rawByWork: Map<string, any>, o: ViewOpts, holidays: string[], allWorks: any[], people: any[], isCancelled: () => boolean) {
+/** shiftList: serviços do ano, para o ajuste pegar também quem só teve gasto depois do período.
+ * Calcula cada serviço (buildBase do período + serviceView) em pedaços de ~12 ms e soma. null se cancelado. */
+export async function buildAggregateAsync(list: any[], rawByWork: Map<string, any>, o: ViewOpts, holidays: string[], allWorks: any[], people: any[], isCancelled: () => boolean, shiftList: any[] = list) {
   const views: { w: any; view: ServiceView }[] = [];
   let t0 = performance.now();
   for (const w of list) {
@@ -238,5 +242,6 @@ export async function buildAggregateAsync(list: any[], rawByWork: Map<string, an
     const base = buildBase(w, raw, o.fromMonth, o.untilMonth, { isAll: false, workIds: [w.id], holidays, allWorks, selectedMonths: o.selectedMonths, fromDate: o.fromDate, toDate: o.toDate });
     views.push({ w, view: serviceView(w, base, false, o) });
   }
-  return aggregateViews(views, people);
+  const cashShift = await sumCashShift(shiftList, rawByWork, o, holidays, allWorks, isCancelled);
+  return cashShift == null ? null : { ...aggregateViews(views, people), cashShift };
 }

@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { loadResultShared } from "@/lib/results-engine";
-import { FIN_TAX, buildFinanceGroupsAsync, financeBatches, financeList, isHistLine, loadFinanceActive, loadFinanceBackfill, loadFinanceRaws, loadPayrollMonths, PAYROLL_GROUP, type FinanceLine } from "@/lib/finance-data";
+import { FIN_TAX, buildFinanceGroupsAsync, financeBatches, financeList, financeUntil, isHistLine, loadFinanceActive, loadFinanceBackfill, loadFinanceRaws, loadPayrollMonths, PAYROLL_GROUP, type FinanceLine } from "@/lib/finance-data";
 
 export const Route = createFileRoute("/_authenticated/fechamentos/financeiro")({
   head: () => ({
@@ -82,11 +82,11 @@ function FinanceiroPage() {
   // Um carregamento em lote para todos os clientes do período (antes: ~17 consultas por cliente)
   const batchKey = useMemo(() => clientBatches.map((b) => `${b.key}:${b.ids.join(",")}`).sort().join("|"), [clientBatches]);
   const raws = useQuery({
-    queryKey: ["fin-client-raw", batchKey, yEnd],
+    queryKey: ["fin-client-raw", batchKey, financeUntil(year)],
     staleTime: 60_000,
     // Não espera fin-shared: o lote começa já e só a montagem final aguarda (mesma consulta, deduplicada).
     enabled: !!active.data,
-    queryFn: () => loadFinanceRaws(clientBatches, shared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 60_000, queryFn: loadResultShared }), { until: yEnd }),
+    queryFn: () => loadFinanceRaws(clientBatches, shared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 60_000, queryFn: loadResultShared }), { until: financeUntil(year) }),
   });
   const rawByWork = raws.data ?? EMPTY_RAWS;
   const loading = !scope.ready || works.isLoading || active.isLoading || shared.isLoading || (list.length > 0 && raws.isPending);
