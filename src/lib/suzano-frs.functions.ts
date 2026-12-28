@@ -20,19 +20,6 @@ export const syncSuzanoFrsNow = createServerFn({ method: "POST" }).middleware([r
   return res.details ?? null;
 });
 
-/** Endereço temporário (2 min) do PDF da FR guardado no bucket. */
-export const suzanoFrsPdfUrl = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
-  .inputValidator((d: { id: string }) => ({ id: ID(d?.id) }))
-  .handler(async ({ context, data }) => {
-    await assertOrders(context as unknown as Ctx);
-    const db = await admin();
-    const row = await db.from("suzano_frs").select("pdf_path").eq("confirmation_id", data.id).maybeSingle();
-    if (!row.data?.pdf_path) throw new Error("Esta FR ainda não tem PDF");
-    const url = await db.storage.from("suzano-frs").createSignedUrl(row.data.pdf_path, 120);
-    if (url.error) throw new Error(url.error.message);
-    return url.data.signedUrl as string;
-  });
-
 /** "Liberar agora" (antes do dia 1, por decisão de quem opera), "Já enviei" (marca como enviado) ou "Refazer" (lê a FR de novo). */
 export const setSuzanoFrsEmail = createServerFn({ method: "POST" }).middleware([requireSupabaseAuth])
   .inputValidator((d: { id: string; action: "enviar" | "enviado" | "refazer" }) => ({ id: ID(d?.id), action: (["enviar", "enviado", "refazer"] as const).find((a) => a === d?.action) ?? "enviado" }))

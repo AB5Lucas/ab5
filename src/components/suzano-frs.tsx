@@ -12,7 +12,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { EMAIL_STATUS } from "@/lib/suzano-frs";
-import { saveSuzanoFrsConfig, setSuzanoFrsEmail, suzanoFrsEmailFile, suzanoFrsPdfUrl, syncSuzanoFrsNow } from "@/lib/suzano-frs.functions";
+import { showFileInApp } from "@/lib/file-viewer";
+import { saveSuzanoFrsConfig, setSuzanoFrsEmail, suzanoFrsEmailFile, syncSuzanoFrsNow } from "@/lib/suzano-frs.functions";
 
 type Row = { confirmation_id: string; po_number: string; title: string; portal_status: string; portal_updated_at: string | null; frs_number: string | null; po_item: string | null; description: string | null;
   amount: number | null; payment_term: string | null; pdf_path: string | null; email_status: string; send_on: string | null; queued_at: string | null; sent_at: string | null; error: string | null };
@@ -31,7 +32,7 @@ export function SuzanoFrs() {
   const rows = useQuery({ queryKey: ["suzano-frs"], queryFn: async () => ((await supabase.from("suzano_frs" as never).select("*").order("confirmation_id", { ascending: false })).data ?? []) as unknown as Row[] });
   const cfg = useQuery({ queryKey: ["suzano-frs-config"], queryFn: async () => (await supabase.from("suzano_frs_config" as never).select("*").eq("id", 1).maybeSingle()).data as unknown as Config | null });
   const runs = useQuery({ queryKey: ["suzano-frs-runs"], queryFn: async () => ((await supabase.from("suzano_frs_runs" as never).select("at, kind, ok, message").order("at", { ascending: false }).limit(5)).data ?? []) as unknown as Run[] });
-  const syncFn = useServerFn(syncSuzanoFrsNow); const pdfFn = useServerFn(suzanoFrsPdfUrl); const setFn = useServerFn(setSuzanoFrsEmail); const emlFn = useServerFn(suzanoFrsEmailFile);
+  const syncFn = useServerFn(syncSuzanoFrsNow); const setFn = useServerFn(setSuzanoFrsEmail); const emlFn = useServerFn(suzanoFrsEmailFile);
   const refresh = () => { for (const k of ["suzano-frs", "suzano-frs-config", "suzano-frs-runs"]) qc.invalidateQueries({ queryKey: [k] }); };
   const sync = useMutation({ mutationFn: () => syncFn(), onSuccess: (d: any) => toast.success(`Suzano: ${d?.frs_novas ?? 0} FR(s) nova(s), ${d?.enfileirados ?? 0} e-mail(s) pronto(s), ${d?.aguardando ?? 0} aguardando o dia 1`),
     onError: (e: Error) => toast.error(e.message, { duration: 12000 }), onSettled: refresh });
@@ -47,7 +48,14 @@ export function SuzanoFrs() {
       refresh();
     } catch (e) { toast.error((e as Error).message, { duration: 10000 }); }
   };
-  const openPdf = async (id: string) => { try { window.open(await pdfFn({ data: { id } }), "_blank", "noopener"); } catch (e) { toast.error((e as Error).message); } };
+  // Mostra na própria tela: o Edge bloqueia *.lovable.cloud em nova aba (ERR_BLOCKED_BY_CLIENT).
+  const openPdf = async (r: Row) => {
+    try {
+      const { data, error } = await supabase.storage.from("suzano-frs").download(r.pdf_path!);
+      if (error) throw error;
+      await showFileInApp(data, `${r.frs_number}.pdf`);
+    } catch (e) { toast.error(`Não abriu o PDF: ${(e as Error).message}`); }
+  };
   const [cfgOpen, setCfgOpen] = useState(false);
   const list = rows.data ?? [];
   const last = runs.data?.[0]; const good = runs.data?.find((r) => r.ok);
@@ -82,7 +90,7 @@ export function SuzanoFrs() {
             <div className="text-xs text-muted-foreground">{r.email_status === "aguardando_data" ? `libera em ${br(r.send_on)}` : r.email_status === "enviado" ? when(r.sent_at) : r.email_status === "erro" ? r.error : ""}</div>
           </TableCell>
           <TableCell className="whitespace-nowrap text-right">
-            {r.pdf_path && <Button size="sm" variant="ghost" title="Abrir PDF da FR" onClick={() => openPdf(r.confirmation_id)}><FileText className="h-4 w-4" /></Button>}
+            {r.pdf_path && <Button size="sm" variant="ghost" title="Abrir PDF da FR" onClick={() => openPdf(r)}><FileText className="h-4 w-4" /></Button>}
             {r.email_status === "enviar" && r.pdf_path && <Button size="sm" variant="outline" className="h-7" onClick={() => openEml(r.confirmation_id)}><Mail className="h-4 w-4" />Abrir e-mail</Button>}
             {["aguardando_data", "erro"].includes(r.email_status) && r.pdf_path && <Button size="sm" variant="link" className="h-auto p-0" disabled={act.isPending} onClick={() => act.mutate({ id: r.confirmation_id, action: "enviar" })}>Liberar agora</Button>}
             {["aguardando_data", "enviar", "erro"].includes(r.email_status) && <Button size="sm" variant="link" className="ml-2 h-auto p-0 text-muted-foreground" disabled={act.isPending} onClick={() => act.mutate({ id: r.confirmation_id, action: "enviado" })}>Já enviei</Button>}
