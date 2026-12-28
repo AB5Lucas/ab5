@@ -624,6 +624,10 @@ function TeamStep({ rdoId, night, dayHours, work, date, rows, editable }: { rdoI
         </p>
       </div>
       {editable && <AddWorker rdoId={rdoId} night={!!night} dayHours={dayHours} work={work} date={date} existing={rows.map((r) => r.collaborator_id)} />}
+      {editable && !splits.isLoading && !splits.isError && (() => {
+        const whole = rows.filter((r) => !r.split_from_id && !splits.data?.has(r.id));
+        return whole.length > 1 && <BulkTimes rdoId={rdoId} rows={whole} skipped={rows.length - whole.length} />;
+      })()}
       {rows.length === 0 && (
         <p className="py-6 text-center text-sm text-muted-foreground">Ninguém escalado nesta obra na Programação deste dia.</p>
       )}
@@ -693,6 +697,7 @@ function TeamStep({ rdoId, night, dayHours, work, date, rows, editable }: { rdoI
                 <div className="min-w-0">
                   <Label className="text-[11px]">Entrada</Label>
                   <Input
+                    key={r.entry_time ?? ""}
                     type="time"
                     className="h-11 w-full min-w-0 max-w-full appearance-none px-2 text-base [&::-webkit-date-and-time-value]:text-left"
                     disabled={!editable}
@@ -703,6 +708,7 @@ function TeamStep({ rdoId, night, dayHours, work, date, rows, editable }: { rdoI
                 <div className="min-w-0">
                   <Label className="text-[11px]">Saída</Label>
                   <Input
+                    key={r.exit_time ?? ""}
                     type="time"
                     className="h-11 w-full min-w-0 max-w-full appearance-none px-2 text-base [&::-webkit-date-and-time-value]:text-left"
                     disabled={!editable}
@@ -788,6 +794,51 @@ function TeamStep({ rdoId, night, dayHours, work, date, rows, editable }: { rdoI
         }}
       />
     </div>
+  );
+}
+
+/** Entrada e/ou saída de todos de uma vez; quem tem o dia dividido com outro serviço mantém os horários dele. */
+function BulkTimes({ rdoId, rows, skipped }: { rdoId: string; rows: TeamRow[]; skipped: number }) {
+  const qc = useQueryClient();
+  const [entry, setEntry] = useState("");
+  const [exit, setExit] = useState("");
+  const apply = useMutation({
+    mutationFn: async () => {
+      const data = { ...(entry ? { entry_time: entry } : {}), ...(exit ? { exit_time: exit } : {}) };
+      const { data: done, error } = await supabase.from("rdo_workforce").update(data).in("id", rows.map((r) => r.id)).select("id");
+      if (error) throw error;
+      if (!done?.length) throw new Error("Nenhum horário foi alterado: sem permissão para editar este RDO");
+      return done.length;
+    },
+    onSuccess: (n) => {
+      toast.success(`Horário ajustado para ${n} colaborador${n === 1 ? "" : "es"}`);
+      setEntry(""); setExit("");
+    },
+    onError: (e: Error) => toast.error(e.message),
+    onSettled: () => { qc.invalidateQueries({ queryKey: ["rdo-team", rdoId] }); qc.invalidateQueries({ queryKey: ["rdo-splits", rdoId] }); },
+  });
+  const field = "h-11 w-full min-w-0 max-w-full appearance-none px-2 text-base [&::-webkit-date-and-time-value]:text-left";
+  return (
+    <form className="space-y-2 rounded-md border border-border bg-muted/40 p-3" onSubmit={(e) => { e.preventDefault(); if (entry || exit) apply.mutate(); }}>
+      <p className="text-sm font-medium">Horário de todos</p>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+        <div className="min-w-0">
+          <Label htmlFor="bulk-entry" className="text-[11px]">Entrada</Label>
+          <Input id="bulk-entry" type="time" className={field} value={entry} onChange={(e) => setEntry(e.target.value)} />
+        </div>
+        <div className="min-w-0">
+          <Label htmlFor="bulk-exit" className="text-[11px]">Saída</Label>
+          <Input id="bulk-exit" type="time" className={field} value={exit} onChange={(e) => setExit(e.target.value)} />
+        </div>
+        <Button type="submit" className="col-span-2 h-11 sm:col-span-1" disabled={(!entry && !exit) || apply.isPending}>
+          {apply.isPending ? "Aplicando..." : "Aplicar a todos"}
+        </Button>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        O campo em branco não muda. Depois dá para ajustar uma pessoa separada na lista.
+        {skipped > 0 && ` ${skipped} com o dia dividido entre serviços não muda${skipped === 1 ? "" : "m"}.`}
+      </p>
+    </form>
   );
 }
 
