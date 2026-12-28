@@ -19,7 +19,8 @@ import { serviceView, buildAggregateAsync, aggFromJSON, aggToJSON, type AggResul
 import { loadFinanceActive, financeList, financeBatches, loadFinanceRaws } from "@/lib/finance-data";
 import { useWorkScope } from "@/hooks/use-work-scope";
 import { filterPurchaseEntries } from "@/lib/purchase-policy";
-import { loadWorkData, loadResultShared, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, DEFAULT_HOURS, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
+import { cashFlow, hadProgress } from "@/lib/cash-flow";
+import { loadWorkData, loadResultShared, sliceResultRaw, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, DEFAULT_HOURS, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
 import { resplitClient, splitDesc } from "@/lib/resplit";
 import { Switch } from "@/components/ui/switch";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -509,6 +510,19 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   }, [aggMode, aggList, aggRaws.data, aggActive.data, scope.ready, holidaysQ.data, works.data, aggShared.data, aggFrom, aggTo, aggStoreKey]);
   const aggData = aggMode && agg?.key === aggStoreKey ? agg.data : null;
   const aggUpdating = aggMode && !(agg?.key === aggStoreKey && agg.fresh);
+  // Geral do cliente: custo dos serviços sem andamento no período, serviço a serviço (mesma regra do Financeiro).
+  const [clientIdle, setClientIdle] = useState<number | null>(null);
+  useEffect(() => {
+    setClientIdle(null);
+    const raw = data.data;
+    if (!isAll || !raw || !holidaysQ.data || !works.data) return;
+    let cancelled = false;
+    const list = (works.data as any[]).filter((x) => workIds.includes(x.id));
+    const raws = new Map(list.map((x) => [x.id as string, sliceResultRaw(raw, x.id)]));
+    void buildAggregateAsync(list, raws, { hasPeriod, fromMonth, untilMonth, selectedMonths, fromDate, toDate }, holidaysQ.data as string[], works.data, [], () => cancelled)
+      .then((r) => { if (!cancelled && r) setClientIdle(r.idleCost ?? 0); });
+    return () => { cancelled = true; };
+  }, [isAll, work, data.data, holidaysQ.data, works.data, hasPeriod, fromMonth, untilMonth, selectedMonths, fromDate, toDate]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ctOn, setCtOn] = useState(false);
   const [moOn, setMoOn] = useState(false);
   const [hhFrom, setHhFrom] = useState("");
@@ -987,6 +1001,11 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     return { rev, cost, tax, margin, pct: rev > 0 ? marginPercent(margin, rev) : null, mo, transport, materials: Math.max(0, cost - mo - transport),
       monthsN: ms.length, monthsBelow: ms.filter((m) => (m.pct ?? 0) < MARGIN_GOAL).length };
   })();
+  // Fluxo de caixa: só o que teve andamento no período (28/12); o Resultado do período segue com todos os custos.
+  const cash = (() => {
+    const idle = Math.min(top.cost, A ? A.idleCost ?? 0 : isAll ? clientIdle ?? 0 : hadProgress(top.rev) ? 0 : top.cost);
+    return { ...cashFlow([{ revenue: top.rev, cost: hadProgress(top.rev) ? top.cost - idle : top.cost }], TAX_RATE), idleCost: hadProgress(top.rev) ? idle : top.cost };
+  })();
   // Roda de meses: escolhe o período (meses inteiros do ano do centro).
   const p2 = (m: number) => String(m).padStart(2, "0");
   const wheelMonths = Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => {
@@ -1159,8 +1178,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             {loading ? <Skel dark className="h-24 w-full" /> : <ResultBody billed={vBilled} spent={top.tax + top.cost} margin={top.margin} tax={top.tax} mo={top.mo} transport={top.transport} materials={top.materials} />}
           </ResCard>
 
-          <ResCard title="Fluxo de caixa" hint={`Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − imposto) − despesas; % sobre o realizado; margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
-            {loading ? <Skel className="h-28 w-full" /> : <CashFlowBody dark={false} pct={top.pct} cash={top.margin} realized={top.rev} billed={vBilled} note={`${top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`}${vBilledRevenue > 0.5 ? ` · ${brlK(vBilledRevenue)} da receita pelo faturado (sem andamento lançado)` : ""}`} />}
+          <ResCard title="Fluxo de caixa" hint={`Só entra o que teve andamento no período: o custo de serviço sem andamento fica fora da conta. Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − imposto) − despesas; % sobre o realizado; margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
+            {loading || (isAll && !aggMode && clientIdle == null) ? <Skel className="h-28 w-full" /> : <CashFlowBody dark={false} pct={cash.pct} cash={cash.cash} realized={top.rev} billed={vBilled} idleCost={cash.idleCost} note={`${top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`}${vBilledRevenue > 0.5 ? ` · ${brlK(vBilledRevenue)} da receita pelo faturado (sem andamento lançado)` : ""}`} />}
           </ResCard>
 
           <ResCard title="Status gerais" hint={`Pedidos × o que já foi faturado e o andamento do serviço${editProgress ? " (clique no quadro para alterar o andamento)" : ""}. A roda escolhe os meses do período (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro.`} onClick={editProgress ?? goOrders ?? goBilling} className={fitCls} bodyClassName="flex min-h-0 items-center">

@@ -18,6 +18,7 @@ import { MarginPercent } from "@/components/margin-percent";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { loadResultShared, monthEnd } from "@/lib/results-engine";
+import { cashFlow } from "@/lib/cash-flow";
 import { buildFinanceGroupsAsync, FIN_TAX, financeBatches, financeList, isHistLine, loadFinanceActive, loadFinanceBackfill, loadFinanceRaws, loadPayrollMonths, PAYROLL_GROUP, type FinanceLine } from "@/lib/finance-data";
 import { MARGIN_GOAL } from "@/lib/director-overview";
 import { marginPercent } from "@/lib/result-labor";
@@ -184,14 +185,14 @@ function Overview() {
     const pct = marginPercent(margin, comp);
     const below = lines.filter((l) => l.monthPct != null && l.monthPct < MARGIN_GOAL).length;
     // Fluxo de caixa: receita realizada (avanço) × (1 − imposto) − as mesmas despesas da margem.
-    const realized = s((l) => l.realized ?? 0), compBilled = s((l) => l.compBilled ?? 0);
+    // Só entra o que teve andamento no período (28/12); o custo do resto aparece à parte no quadro.
+    const compBilled = s((l) => l.compBilled ?? 0);
     const cashOf = (l: FinanceLine) => (l.realized ?? 0) * (1 - FIN_TAX) - l.mo - l.transport - l.materials;
-    const cash = s(cashOf);
-    const cashPct = realized > 0 ? marginPercent(cash, realized) : null;
+    const { realized, cash, pct: cashPct, idleCost } = cashFlow(lines.map((l) => ({ revenue: l.realized ?? 0, cost: l.mo + l.transport + l.materials })), FIN_TAX);
     const cashLines = lines.filter((l) => (l.realized ?? 0) > 0.5);
     const cashBelow = cashLines.filter((l) => (marginPercent(cashOf(l), l.realized) ?? 0) < MARGIN_GOAL).length;
     return { lines, billed, tax, mo, transport, materials, margin, spent: tax + mo + transport + materials, ordered, billedToDate, open: ordered - billedToDate, hN, hE, heByClient, pct, below,
-      realized, compBilled, cash, cashPct, cashBelow, cashN: cashLines.length };
+      realized, compBilled, cash, cashPct, idleCost, cashBelow, cashN: cashLines.length };
   }, [shown, end]);
 
   const years = Array.from({ length: 5 }, (_, i) => String(now.getFullYear() - 3 + i));
@@ -244,8 +245,8 @@ function Overview() {
               <ResultBody billed={d.billed} spent={d.spent} margin={d.margin} tax={d.tax} mo={d.mo} transport={d.transport} materials={d.materials} />
             </OverviewCard>
 
-            <OverviewCard key={`cash|${shownKey}`} quiet dark title="Fluxo de caixa" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − 18,5%) − despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
-              <CashFlowBody pct={d.cashPct} cash={d.cash} realized={d.realized} billed={d.compBilled} note={`${d.cashBelow} de ${d.cashN} abaixo da meta`} />
+            <OverviewCard key={`cash|${shownKey}`} quiet dark title="Fluxo de caixa" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`Só entra o que teve andamento no período: o custo de serviço sem andamento fica fora da conta. Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − 18,5%) − despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
+              <CashFlowBody pct={d.cashPct} cash={d.cash} realized={d.realized} billed={d.compBilled} idleCost={d.idleCost} note={`${d.cashBelow} de ${d.cashN} abaixo da meta`} />
             </OverviewCard>
 
             <OverviewCard key="status" quiet arrowOnly title="Status gerais" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">
