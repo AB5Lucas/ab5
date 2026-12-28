@@ -1,4 +1,4 @@
-import { isResultMonth } from "./result-period";
+import { monthlyByOrders, isResultMonth } from "./result-period";
 import { buildBase } from "./results-engine";
 import { yieldToMain } from "./yield";
 
@@ -18,7 +18,7 @@ function mayShift(w: any, progress: { percent?: number | string }[] | null) {
   if (!w || w.hist || w.payroll || w.contract_enabled) return false;
   const client = String(w.clients?.name ?? w.client ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toUpperCase();
   if (COMPANY_CLIENTS.has(client)) return false;
-  return !!w.monthly_enabled || !!w.hh_enabled || !progress || progress.some((p) => Number(p.percent) >= 100);
+  return monthlyByOrders(w) || !!w.hh_enabled || !progress || progress.some((p) => Number(p.percent) >= 100);
 }
 
 /** Entre anos, só de janeiro a março: é até onde as telas leem o ano seguinte (financeUntil). Depois disso o gasto fica no mês dele. */
@@ -32,7 +32,7 @@ export function cashShiftOf(w: any, rows: Row[], inPeriod: (ym: string) => boole
   let shift = 0, target = "", prevRevenue = 0, prevProgress = 0;
   for (const r of rows) {
     const revenue = Number(r.revenue ?? 0) - prevRevenue;
-    const done = w.monthly_enabled ? !orderMonths.has(r.ym) : prevProgress >= 100;
+    const done = monthlyByOrders(w) ? !orderMonths.has(r.ym) : prevProgress >= 100;
     if (Math.abs(revenue) > HAS) target = r.ym;
     else if (target && done && r.monthCost && sameYear(target, r.ym)) shift += (inPeriod(target) ? r.monthCost : 0) - (inPeriod(r.ym) ? r.monthCost : 0);
     prevRevenue = Number(r.revenue ?? 0);

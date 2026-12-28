@@ -1,3 +1,5 @@
+import { plannedHours } from "./labor-cost";
+
 export type ResultAbsences = {
   daysOff?: { collaborator_id: string; date: string; end_date: string | null }[];
   vacations?: { collaborator_id: string; start_date: string; end_date: string | null }[];
@@ -22,11 +24,12 @@ export function resultAbsenceCheck(raw: ResultAbsences) {
   return (id: string, date: string) => (ranges.get(id) ?? []).some((r) => r.start <= date && date <= r.end);
 }
 
-/** Absences never create worked days; otherwise preserve the four RDO precedence cases. */
-export function resultHours(row: any, hasWorkRdo: boolean, hasOtherClientRdo = false, absent = false): number {
+/** Escalado sem RDO nenhum no dia = horas padrão da data (plannedHours).
+ * Absences never create worked days; otherwise preserve the four RDO precedence cases. */
+export function resultHours(row: any, hasWorkRdo: boolean, hasOtherClientRdo = false, absent = false, date?: string): number {
   if (absent) return 0;
   if (row) return row.present ? Math.max(0, Number(row.worked_hours ?? 8)) : 0;
-  return hasOtherClientRdo || hasWorkRdo ? 0 : 8;
+  return hasOtherClientRdo || hasWorkRdo ? 0 : date ? plannedHours(date) : 8;
 }
 
 export function marginPercent(margin: number, revenue: number): number | null {
@@ -61,7 +64,7 @@ export function supportDailyWeights(allocs: any[], rdos: any[], headers: any[], 
     if (supportIds.has(a.collaborator_id) || seen.has(key)) continue;
     seen.add(key);
     const rdo = byPerson.get(key);
-    add(rdo?.work_id ?? a.work_id, dt, resultHours(rdo, days.has(`${a.work_id}|${dt}`), elsewhere.has(key), absent(a.collaborator_id, dt)));
+    add(rdo?.work_id ?? a.work_id, dt, resultHours(rdo, days.has(`${a.work_id}|${dt}`), elsewhere.has(key), absent(a.collaborator_id, dt), dt));
   }
   // Unscheduled people explicitly present in an RDO are valid activity weights, not extra costs.
   for (const r of rdos) {

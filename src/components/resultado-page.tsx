@@ -12,7 +12,7 @@ import { ResultSupport } from "@/components/result-support";
 import { ResultRecurrences } from "@/components/result-recurrences";
 import { billedUntil, contractValueFraction } from "@/lib/contract";
 import { resultWorksForRole } from "@/lib/result-work-access";
-import { isResultMonth } from "@/lib/result-period";
+import { monthlyByOrders, monthlyByHH, isResultMonth } from "@/lib/result-period";
 import { DateRangePicker, type DayRange } from "@/components/date-range-picker";
 import { displayedBudgetItems } from "@/lib/result-budget";
 import { serviceView, buildAggregateAsync, aggFromJSON, aggToJSON, type AggResult } from "@/lib/result-aggregate";
@@ -20,7 +20,7 @@ import { loadFinanceActive, financeList, financeUntil, financeBatches, loadFinan
 import { useWorkScope } from "@/hooks/use-work-scope";
 import { filterPurchaseEntries } from "@/lib/purchase-policy";
 import { sumCashShift } from "@/lib/cash-shift";
-import { loadWorkData, loadResultShared, sliceResultRaw, noOrder, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, DEFAULT_HOURS, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
+import { loadWorkData, loadResultShared, sliceResultRaw, noOrder, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
 import { resplitClient, splitDesc } from "@/lib/resplit";
 import { Switch } from "@/components/ui/switch";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -55,7 +55,7 @@ import { buildDistanceLookup } from "@/lib/city-distance";
 
 
 /** Multiplicador de encargos sobre o valor hora do colaborador. */
-import { laborCost, ENCARGOS } from "@/lib/labor-cost";
+import { laborCost, plannedHours, ENCARGOS } from "@/lib/labor-cost";
 
 const CATEGORIES = [
   { key: "mao_obra", label: "Mão de obra" },
@@ -252,7 +252,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     // Geral do cliente com serviços mensais: média simples da margem total dos serviços mensais que têm pedido
     if (isAll && data.data) {
       const svcs = (works.data ?? []).filter((x: any) => workIds.includes(x.id));
-      const mensais = svcs.filter((x: any) => x.monthly_enabled);
+      const mensais = svcs.filter((x: any) => monthlyByOrders(x));
       if (mensais.length) {
         const raw: any = data.data;
         const res = mensais.map((s: any) => {
@@ -273,11 +273,11 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
         };
       }
     }
-    const mensal = !isAll && w?.monthly_enabled;
+    const mensal = !isAll && monthlyByOrders(w);
     if (!hasPeriod && !mensal) return null;
     const b = engineBuildBase(work, data.data, "", untilMonth, { isAll, workIds, holidays: (holidaysQ.data ?? []) as string[], allWorks: works.data ?? [], accumulated: true, toDate });
     if (!b?.last) return null;
-    if (!isAll && w?.monthly_enabled) {
+    if (!isAll && monthlyByOrders(w)) {
       return totalMargin(w, b);
     }
     const margin = b.last.revenue * (1 - TAX_RATE) - b.last.cost;
@@ -464,7 +464,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     queryFn: () => loadFinanceRaws(aggBatches, aggShared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: financeUntil(aggTo.slice(0, 4)) }),
   });
   // Último resultado guardado no navegador (por pessoa, perfil e período): aparece na hora e é atualizado por trás.
-  const aggStoreKey = `resultados-todos:v3:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`; // v2 (17/12): imposto 18,5%; v3 (28/12): ajuste do fluxo de caixa
+  const aggStoreKey = `resultados-todos:v4:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`; // v2 (17/12): imposto 18,5%; v3 (28/12): ajuste do fluxo de caixa; v4: horas padrão sem RDO
   // Lido já no primeiro desenho (antes entrava um quadro depois, com o esqueleto na frente).
   const [agg, setAgg] = useState<{ key: string; data: AggResult; fresh: boolean } | null>(() => {
     if (!aggMode || !user?.id) return null;
@@ -655,7 +655,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           const k = `${a.collaborator_id}|${dt}|${a.work_id}`;
           seen.add(k);
           const r = rdo.get(k);
-          const h = r ? (r.present ? Number(r.worked_hours ?? DEFAULT_HOURS) : 0) : DEFAULT_HOURS;
+          const h = r ? (r.present ? Number(r.worked_hours ?? plannedHours(dt)) : 0) : plannedHours(dt);
           if (hours.has(a.work_id)) hours.set(a.work_id, hours.get(a.work_id)! + h);
         }
         for (const r of raw.rdoWf) {
@@ -753,8 +753,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     if (!isAll) return null;
     const inP = (ym: string) => !hasPeriod || isResultMonth(ym, fromMonth, untilMonth, selectedMonths);
     const svcs = (works.data ?? []).filter((x: any) => workIds.includes(x.id));
-    if (!svcs.some((s: any) => s.monthly_enabled)) return null;
-    return svcs.reduce((a: number, s: any) => a + (s.monthly_enabled
+    if (!svcs.some((s: any) => monthlyByOrders(s))) return null;
+    return svcs.reduce((a: number, s: any) => a + (monthlyByOrders(s)
       ? ((Array.isArray(s.orders) ? s.orders : []) as any[]).filter((o) => o?.date && inP(String(o.date).slice(0, 7))).reduce((b, o) => b + Number(o.value ?? 0) * share(String(o.date).slice(0, 7)), 0)
       : Number(s.order_value ?? 0)), 0);
   })();
@@ -832,12 +832,12 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   // Margens fixas (independentes do filtro de período)
   const fullOrder = monthlyInfo
     ? ((Array.isArray((work as any)?.orders) ? (work as any).orders : []) as any[]).reduce((a, o) => a + Number(o.value ?? 0), 0)
-    : Number((work as any)?.order_value ?? 0) || order;
+    : monthlyByHH(work as any) && !isAll ? order : Number((work as any)?.order_value ?? 0) || order;
   // Geral do cliente com serviços mensais: orçado só dos serviços com pedido, com BDI (pedidos × (1 − imposto − BDI))
   const allMonthlyOrders = (() => {
     if (!isAll) return null;
     const inP = (ym: string) => isResultMonth(ym, fromMonth, untilMonth, selectedMonths);
-    const svcs = (works.data ?? []).filter((x: any) => workIds.includes(x.id) && x.monthly_enabled);
+    const svcs = (works.data ?? []).filter((x: any) => workIds.includes(x.id) && monthlyByOrders(x));
     const tot = svcs.reduce((a: number, s: any) => a + ((Array.isArray(s.orders) ? s.orders : []) as any[]).filter((o) => o?.date && inP(String(o.date).slice(0, 7))).reduce((b, o) => b + Number(o.value ?? 0) * share(String(o.date).slice(0, 7)), 0), 0);
     return tot > 0 ? tot : null;
   })();
@@ -913,7 +913,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     return qs.length > 1 ? { text: `${qs.length} orçamentos`, tip: qs.join(", ") } : { text: qs[0] ?? "—" };
   })();
   const allMonthlyGroup = isAll && (() => { const g = (works.data ?? []).filter((x: any) => workIds.includes(x.id)); return g.length > 0 && g.every((x: any) => x.monthly_enabled); })();
-  const progressPct = vMonthlyInfo || (!aggMode && (allMonthlyGroup || (!isAll && !!work && noOrder(work)))) ? 100 : vLast?.progress ?? 0;
+  const progressPct = vMonthlyInfo || (!aggMode && (allMonthlyGroup || (!isAll && !!work && (w?.monthly_enabled || noOrder(work))))) ? 100 : vLast?.progress ?? 0;
   const pedido = loading ? (aggMode ? 0 : Number(w?.order_value ?? 0)) : vShownOrder;
   const periodLabel = range ? `${fmtDate(aggFrom)} a ${fmtDate(aggTo)}` : `mês atual (${monthLabel(nowYm)})`;
   const goal = Math.max(0, Math.min(50, Math.round(vFixedBudget.pct)));
@@ -1543,12 +1543,12 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             </div>
             <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
             {orderList.map((o, i) => {
-              const inPer = !moOn || !hasPeriod || !o.date || isResultMonth(String(o.date).slice(0, 7), fromMonth, untilMonth, selectedMonths);
+              const inPer = !moOn || hhOn || !hasPeriod || !o.date || isResultMonth(String(o.date).slice(0, 7), fromMonth, untilMonth, selectedMonths);
               if (!inPer) return null;
               return (
               <div key={i} className="flex items-center gap-2">
                 <Input placeholder="Nº Pedido" value={o.number} onChange={(e) => setOrderList((l) => l.map((x, j) => (j === i ? { ...x, number: e.target.value } : x)))} />
-                {moOn && (
+                {moOn && !hhOn && (
                   <Input className="w-40" type="date" aria-label="Data do pedido" value={o.date ?? ""} onChange={(e) => setOrderList((l) => l.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)))} />
                 )}
                 <Input className="w-40" placeholder="Valor (R$)" value={o.value} onChange={(e) => setOrderList((l) => l.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
@@ -1560,9 +1560,9 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             })}
             </div>
             <p className="text-sm text-muted-foreground">
-              Valor do pedido (soma{moOn && hasPeriod ? " do período" : ""}):{" "}
+              Valor do pedido (soma{moOn && !hhOn && hasPeriod ? " do período" : ""}):{" "}
               <span className="font-semibold text-foreground">
-                {brl(moOn && hasPeriod
+                {brl(moOn && !hhOn && hasPeriod
                   ? orderList.filter((o) => !o.date || isResultMonth(String(o.date).slice(0, 7), fromMonth, untilMonth, selectedMonths)).reduce((a, o) => a + num(o.value), 0)
                   : ordersSum)}
               </span>

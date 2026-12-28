@@ -1,3 +1,4 @@
+import { monthlyByHH, monthlyByOrders } from "@/lib/result-period";
 import { bdiBudget, buildBase, monthlyOrderRevenue } from "./results-engine";
 import { billedUntil, contractValueFraction } from "./contract";
 import { yieldToMain } from "./yield";
@@ -74,7 +75,7 @@ function computeTransportBudget(work: any, raw: any, ym: string, opts: { holiday
   const vehicleReal = ((base.transportRows ?? []) as { date: string; share: number }[]).filter((t) => t.date.slice(0, 7) === ym).reduce((s, t) => s + Number(t.share ?? 0), 0);
   const row = base.rows.find((r) => r.ym === ym);
   const advance = row ? Math.max(0, row.advance) : 0;
-  const orders = work.monthly_enabled ? monthlyOrderRevenue(work, ym, ym) : 0;
+  const orders = monthlyByOrders(work) ? monthlyOrderRevenue(work, ym, ym) : 0;
   if (realTotal <= 0.004 && !orders && !advance) return null;
   const client = clientName(work);
   const part = (rule: string, baseText: string, value: number): BudgetPart => ({
@@ -82,12 +83,12 @@ function computeTransportBudget(work: any, raw: any, ym: string, opts: { holiday
   });
 
   if (isInternalClient(client)) return part("Cliente interno: custo real dos veículos", "km e pedágio dos veículos no mês", vehicleReal);
-  if (work.monthly_enabled && orders) {
+  if (orders) {
     return part("Orçado lançado (mensal)", `pedidos do mês ${brl(orders)}`, Number(bdiBudget(orders, realItems, { weights: work.budget_items?.weights })["transporte"] ?? 0));
   }
   const bi = (work.budget_items ?? {}) as Record<string, unknown>;
   const filled = Number(bi["bdi"] ?? 0) === 1 || Number(bi["transporte"] ?? 0) > 0;
-  if (!filled || work.monthly_enabled) return part("Sem orçado lançado: custo real dos veículos", "km e pedágio dos veículos no mês", vehicleReal);
+  if (!filled || monthlyByOrders(work)) return part("Sem orçado lançado: custo real dos veículos", "km e pedágio dos veículos no mês", vehicleReal);
   const item = Number(base.items.find((i) => i.key === "transporte")?.budget ?? 0);
   if (work.contract_enabled) {
     const months = Number(work.contract_months ?? 12);
@@ -97,6 +98,8 @@ function computeTransportBudget(work: any, raw: any, ym: string, opts: { holiday
     const frac = contractValueFraction(now.amount, ord, now.months, months) - contractValueFraction(before.amount, ord, before.months, months);
     return part("Orçado lançado (contrato)", `${brl(item)} × ${pct(frac * 100)}`, item * frac);
   }
+  // HH + Mensal: o orçado do motor já é o do HH do mês.
+  if (monthlyByHH(work)) return part("Orçado lançado (HH do mês)", `HH do mês ${brl(base.order)}`, item);
   return part(Number(bi["bdi"] ?? 0) === 1 ? "Orçado lançado (BDI) × andamento" : "Orçado lançado × andamento", `${brl(item)} × ${pct(advance)}`, (item * advance) / 100);
 }
 

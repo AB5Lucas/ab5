@@ -9,6 +9,11 @@ export const STANDARD_HOURS = 8;
 export function standardHours(date: string): number {
   return new Date(date + "T12:00:00").getDay() === 5 ? STANDARD_HOURS : 9;
 }
+/** Horas padrão de quem foi escalado e não tem RDO no dia (28/12): 9 h de segunda a quinta, 8 h na sexta e no fim de semana. */
+export function plannedHours(date: string): number {
+  const dow = new Date(date.slice(0, 10) + "T12:00:00").getDay();
+  return dow >= 1 && dow <= 4 ? 9 : STANDARD_HOURS;
+}
 /** A partir deste dia o sábado é pago a 100% (× 2), como o domingo; antes, 60% (× 1,6). */
 export const SATURDAY_100_FROM = "2026-12-16";
 /** Multiplicador das horas do sábado na data. */

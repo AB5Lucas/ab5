@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
+import { plannedHours } from "./labor-cost";
 
-const DEFAULT_HOURS = 8;
+
 
 const monthRange = (date: string) => {
   const [y, m] = date.slice(0, 7).split("-").map(Number);
@@ -8,7 +9,7 @@ const monthRange = (date: string) => {
   return [`${date.slice(0, 7)}-01`, `${date.slice(0, 7)}-${String(last).padStart(2, "0")}`] as const;
 };
 
-/** Horas trabalhadas por serviço no mês (RDO presente; escalado sem RDO = 8h). */
+/** Horas trabalhadas por serviço no mês (RDO presente; escalado sem RDO = horas padrão). */
 async function hoursByWork(workIds: string[], from: string, to: string) {
   const hours = new Map<string, number>(workIds.map((id) => [id, 0]));
   const [{ data: wf }, { data: scheds }] = await Promise.all([
@@ -29,7 +30,8 @@ async function hoursByWork(workIds: string[], from: string, to: string) {
       if (seen.has(k)) continue;
       seen.add(k);
       const r = rdo.get(k);
-      const h = r ? (r.present ? Number(r.worked_hours ?? DEFAULT_HOURS) : 0) : DEFAULT_HOURS;
+      const std = plannedHours(dateOf.get(a.schedule_id)!);
+      const h = r ? (r.present ? Number(r.worked_hours ?? std) : 0) : std;
       hours.set(a.work_id, (hours.get(a.work_id) ?? 0) + h);
     }
   }

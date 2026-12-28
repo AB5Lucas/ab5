@@ -4,12 +4,12 @@ import { withIntegrationTravel } from "@/lib/integration-travel";
 import { RATE_HISTORY_EMBED, rateOn } from "@/lib/rate-history";
 import { laborYm, PAYROLL_HOURLY_EMBED, payrollRates } from "@/lib/payroll-cost";
 import { integrationTravelOn } from "@/lib/schedule-box-benefits";
-import { isResultMonth } from "./result-period";
+import { isResultMonth, monthlyByHH, monthlyByOrders } from "./result-period";
 import { activeFinancialEntries } from "./billing-sync";
 import { supabase } from "@/integrations/supabase/client";
 import { billedUntil, contractValueFraction } from "@/lib/contract";
 import { resplitClient } from "@/lib/resplit";
-import { laborCost, nightHours, ENCARGOS, standardHours, SATURDAY_100_FROM } from "@/lib/labor-cost";
+import { laborCost, nightHours, plannedHours, ENCARGOS, standardHours, SATURDAY_100_FROM } from "@/lib/labor-cost";
 import { buildDistanceLookup } from "@/lib/city-distance";
 import { buildTransport, driverBonusFor, travelOnFor, vtForDay, type PassengerRow } from "@/lib/transport-rules";
 import { driverBonusDays, freightShares, type BonusDay, type BonusFreight } from "@/lib/driver-bonus";
@@ -681,9 +681,14 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     // Período por dias: custos só até o último dia escolhido
     if (opts.toDate && opts.toDate < cut) cut = opts.toDate;
     const share = (ym: string) => monthShare(ym, opts.fromDate, opts.toDate);
-    // HH: realizado só até o último RDO (andamento é automático pelos RDOs)
+    // Os cortes de custo abaixo (HH: último RDO; contrato: último faturamento; demais: último andamento) nunca param antes de
+    // hoje (28/12, pedido do usuário): dia que já passou custa, com RDO ou, sem RDO, pelas horas padrão da escala. Eles só
+    // seguram a escala futura.
+    const todayCut = opts.today ?? SP_DAY.format(new Date());
+    const untilToday = (dt: string) => (dt > todayCut ? dt : todayCut);
     if (!isAll && (work as any).hh_enabled) {
-      const lastRdo = raw.rdoWf.reduce((m: string, r: any) => (r.report_date > m ? r.report_date : m), "");
+      const rdoEnd = raw.rdoWf.reduce((m: string, r: any) => (r.report_date > m ? r.report_date : m), "");
+      const lastRdo = rdoEnd && untilToday(rdoEnd);
       // Leitura cortada no fim do período (loadWorkData until) com RDO depois dele: o último RDO real é posterior.
       if (lastRdo && lastRdo < cut && !(raw.rdoAfter ?? []).includes(work.id)) cut = lastRdo;
     }
@@ -699,9 +704,10 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     // Faturamento é por mês (competência cai no dia 01): entra o mês do período, proporcional aos dias escolhidos.
     const byDays = !!(opts.fromDate || opts.toDate);
     const okBillMonth = (dt?: string | null) => !byDays ? okDate(dt) : !dt || (isResultMonth(dt.slice(0, 7), fromMonth, untilMonth, opts.selectedMonths) && dt.slice(0, 7) <= cut.slice(0, 7) && share(dt.slice(0, 7)) > 0);
-    // Contrato: custos só até o fim do mês do último faturamento do serviço
+    // Contrato: fim do mês do último faturamento do serviço (ou hoje, o que for depois)
     const contractCut = contractCutoffs(work, raw.entries, isAll, opts.allWorks);
-    // Demais serviços: custos só até o dia do último andamento (% conclusão) apontado
+    for (const [k, dt] of contractCut) contractCut.set(k, untilToday(dt));
+    // Demais serviços: dia do último andamento (% conclusão) apontado (ou hoje, o que for depois)
     {
       const byId = new Map<string, any>((isAll ? opts.allWorks ?? [] : [work]).map((x: any) => [x.id, x]));
       const lastProg = new Map<string, string>();
@@ -712,7 +718,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         if (!w || w.contract_enabled || w.hh_enabled || w.monthly_enabled || contractCut.has(p.work_id)) continue;
         if (dt > (lastProg.get(p.work_id) ?? "")) lastProg.set(p.work_id, dt);
       }
-      for (const [k, dt] of lastProg) contractCut.set(k, dt);
+      for (const [k, dt] of lastProg) contractCut.set(k, untilToday(dt));
     }
     const okW = (wid: string | null | undefined, dt?: string | null) => {
       if (!okDate(dt)) return false;
@@ -770,7 +776,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const mirrorH = mirrorHoursMap(raw.mirrorDays);
     const hoursWith = (rdo: Map<string, any>, key: string, workId: string) => {
       const [id = "", date = ""] = key.split("|");
-      const h = resultHours(rdo.get(key), workRdoDays.has(`${workId}|${date}`) || apptDay.has(key), elsewhere.has(key), absent(id, date));
+      const h = resultHours(rdo.get(key), workRdoDays.has(`${workId}|${date}`) || apptDay.has(key), elsewhere.has(key), absent(id, date), date);
       return h > 0 && mirrorH.has(key) ? mirrorH.get(key)! : h;
     };
     const byAlloc = cacheOk ? (ctx.byAlloc ??= { appt: raw.apptDays, mirror: raw.mirrorDays, hours: new Map(), absent: new Map() }) : { hours: new Map<any, number>(), absent: new Map<any, boolean>() };
@@ -947,7 +953,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       const key = `${a.collaborator_id}|${date}`;
       if (!rdoKey.has(key) && !elsewhere.has(key) && !apptDay.has(key) && workRdoDays.has(`${a.work_id}|${date}`) && idSet.has(a.work_id) && !missingSeen.has(key)) {
         missingSeen.add(key);
-        missingRdo.push({ id: a.collaborator_id, workId: a.work_id, date, name: person.get(a.collaborator_id)?.full_name ?? "—", hours: 0, removedHours: DEFAULT_HOURS, removedCost: laborCost(DEFAULT_HOURS, rateAt(a.collaborator_id, date), pj.has(a.collaborator_id), date, hol, 0, noPrem.has(a.collaborator_id)) });
+        missingRdo.push({ id: a.collaborator_id, workId: a.work_id, date, name: person.get(a.collaborator_id)?.full_name ?? "—", hours: 0, removedHours: plannedHours(date), removedCost: laborCost(plannedHours(date), rateAt(a.collaborator_id, date), pj.has(a.collaborator_id), date, hol, 0, noPrem.has(a.collaborator_id)) });
       }
       if (seen.has(key)) continue;
       seen.add(key);
@@ -1335,7 +1341,8 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       }
     }
     const groupedWorks = isAll ? opts.allWorks.filter((w) => workIds.includes(w.id)) : [];
-    const monthlyWork = isAll ? groupedWorks.length > 0 && groupedWorks.every((w) => w.monthly_enabled) : !!work.monthly_enabled;
+    const monthlyWork = isAll ? groupedWorks.length > 0 && groupedWorks.every(monthlyByOrders) : monthlyByOrders(work);
+    const hhMonthly = !isAll && monthlyByHH(work);
     const orderMonths = monthlyWork ? ((Array.isArray(work.orders) ? work.orders : []) as any[]).filter((o) => o?.date && (!untilMonth || String(o.date).slice(0, 7) <= untilMonth)).map((o) => String(o.date).slice(0, 7)) : [];
     if (monthlyWork) for (const ym of [...monthly.keys(), ...orderMonths]) progMap.set(ym, 100);
     const months = [...new Set([...monthly.keys(), ...progMap.keys()])].filter((ym) => isResultMonth(ym, fromMonth, "", opts.selectedMonths)).sort();
@@ -1349,9 +1356,9 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
           .filter((o) => o?.date && (!upTo || String(o.date).slice(0, 10) <= upTo) && isResultMonth(String(o.date).slice(0, 7), fromMonth, until, opts.selectedMonths))
           .reduce((sum, o) => sum + Number(o.value ?? 0) * share(String(o.date).slice(0, 7)), 0)
       : monthlyOrderRevenue(work, fromMonth, until, opts.selectedMonths, upTo);
-    const order = monthlyWork ? ordersUntil(untilMonth) : Number(work.order_value ?? 0);
+    let order = monthlyWork ? ordersUntil(untilMonth) : Number(work.order_value ?? 0);
     const biRaw = ((work as any).budget_items ?? {}) as Record<string, number>;
-    const bdiOn = !isAll && Number(biRaw["bdi"] ?? 0) === 1;
+    const bdiOn = hhMonthly || (!isAll && Number(biRaw["bdi"] ?? 0) === 1);
     const budget = bdiOn ? order * BDI_RATE : Number(work.budget_cost ?? 0);
     const budgetMarginPct = order ? ((order - order * TAX_RATE - budget) / order) * 100 : 0;
     // Com mês inicial: receita só do avanço dentro do período (desconta o andamento anterior)
@@ -1401,6 +1408,8 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       };
     });
     const last = rows[rows.length - 1];
+    // HH + Mensal: o pedido do período é o HH realizado nele; o orçado (BDI) é calculado sobre esse valor.
+    if (hhMonthly) order = last?.revenue ?? 0;
     const tot = { labor: 0, transport: 0, others: 0 };
     rows.forEach((r) => {
       tot.labor += r.labor;
@@ -1494,7 +1503,7 @@ export function adjustedItems(work: any, base: NonNullable<ReturnType<typeof bui
     const f = contractValueFraction(b.amount, Number(work.order_value ?? 0), b.months, Number(work.contract_months ?? 12));
     items = items.map((i) => ({ ...i, budget: i.budget * f }));
   }
-  if (work.monthly_enabled) {
+  if (monthlyByOrders(work)) {
     const total = ((Array.isArray(work.orders) ? work.orders : []) as any[]).reduce((a, o) => a + Number(o.value ?? 0), 0);
     const bb = bdiBudget(total, Object.fromEntries(items.map((i) => [i.key, i.real])), { weights: work.budget_items?.weights });
     items = items.map((i) => ({ ...i, budget: bb[i.key] ?? 0 }));
@@ -1505,7 +1514,7 @@ export function adjustedItems(work: any, base: NonNullable<ReturnType<typeof bui
 /** Margem total (acumulada) como em Resultados. */
 export function totalMargin(work: any, full: NonNullable<ReturnType<typeof buildBase>>) {
   if (!full.last) return { margin: 0, pct: 0 };
-  if (work.monthly_enabled) {
+  if (monthlyByOrders(work)) {
     const lastMonth = full.last.ym;
     const list = ((Array.isArray(work.orders) ? work.orders : []) as any[]).filter((o) => o.date && String(o.date).slice(0, 7) <= lastMonth);
     const revenue = list.reduce((a, o) => a + Number(o.value ?? 0), 0);

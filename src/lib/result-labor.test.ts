@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { resultHours, resultAbsenceCheck, marginPercent, supportDailyWeights, supportShare, meanMarginPercent } from "./result-labor";
+import { plannedHours } from "./labor-cost";
 import { buildBase, sliceResultRaw } from "./results-engine";
 
 const empty = { allocs: [], sibAllocs: [], sibRdo: [], rdoWf: [], entries: [], progress: [], people: [], vs: [], client: {}, workVt: [], workTravelRows: [], noVtRows: [], leaves: [], vtRules: [], dbRules: [], tbRules: [], cityDist: [], integAppts: [], integBoxes: [], monthlyIds: [], nightIds: [], siblingCount: 2 };
@@ -7,20 +8,20 @@ const alloc = (id: string, work_id: string, date = "2026-10-27") => ({ collabora
 const works = [{ id: "a", monthly_enabled: true, orders: [{ date: "2026-10-01", value: 10000 }] }, { id: "b", monthly_enabled: true, orders: [{ date: "2026-10-01", value: 10000 }] }];
 const calc = (raw: any, id = "a") => buildBase(works.find((w) => w.id === id), sliceResultRaw(raw, id), "2026-10", "2026-10", { isAll: false, workIds: [id], holidays: [], allWorks: works });
 describe("escala sem linha no RDO existente", () => {
-  it("Marcelo em 27–30/10: remove 32h e respectivos custos/VT/prêmio", () => {
+  it("Marcelo em 27–30/10: remove 35h (9+9+9+8) e respectivos custos/VT/prêmio", () => {
     const allocs = [27, 28, 29, 30].map((d) => alloc("marcelo", "a", `2026-10-${d}`));
     const raw = { ...empty, allocs, sibAllocs: allocs, people: [{ id: "marcelo", full_name: "Marcelo", salary: 10 }], clientRdos: allocs.map((a) => ({ work_id: "a", report_date: a.daily_schedules.schedule_date })), vtRules: [{ amount: 5, applies_to_collaborators: true }], tbRules: [{ bonus_amount: 25, minimum_distance: 0, maximum_distance: null }] };
     const b = calc(raw);
     expect(b?.tot.labor).toBe(0);
     expect(b?.vtTotal).toBe(0);
     expect(b?.travelTotal).toBe(0);
-    expect(b?.missingRdo.reduce((s, r) => s + r.removedHours, 0)).toBe(32);
-    expect(b?.missingRdo.reduce((s, r) => s + r.removedCost, 0)).toBe(832);
+    expect(b?.missingRdo.reduce((s, r) => s + r.removedHours, 0)).toBe(35);
+    expect(b?.missingRdo.reduce((s, r) => s + r.removedCost, 0)).toBe(910);
   });
-  it("serviço sem RDO mantém 8h, MO, VT e prêmio mesmo com RDO de serviço irmão", () => {
+  it("serviço sem RDO mantém as horas padrão (9 h na terça), MO, VT e prêmio mesmo com RDO de serviço irmão", () => {
     const a = alloc("p", "a");
     const b = calc({ ...empty, allocs: [a], sibAllocs: [a], clientRdos: [{ work_id: "b", report_date: "2026-10-27" }], people: [{ id: "p", salary: 10 }], vtRules: [{ amount: 5, applies_to_collaborators: true }], tbRules: [{ bonus_amount: 25, minimum_distance: 0, maximum_distance: null }] });
-    expect(b?.laborRows[0]?.hours).toBe(8); expect(b?.tot.labor).toBe(176); expect(b?.vtTotal).toBe(5); expect(b?.travelTotal).toBe(25); expect(b?.missingRdo).toHaveLength(0);
+    expect(b?.laborRows[0]?.hours).toBe(9); expect(b?.tot.labor).toBe(198); expect(b?.vtTotal).toBe(5); expect(b?.travelTotal).toBe(25); expect(b?.missingRdo).toHaveLength(0);
   });
   it("RDO de outro cliente zera MO/VT/prêmio aqui sem alerta de ausência no próprio serviço", () => {
     const a = alloc("p", "a");
@@ -64,9 +65,9 @@ describe("ausências cadastradas não são trabalho nem pendência de RDO", () =
     expect(calc(raw)?.missingRdo).toHaveLength(0);
     expect(calc({ ...raw, rdoWf: [{ work_id: "a", collaborator_id: "cristiano", report_date: "2026-10-27", present: true, worked_hours: 8 }] })?.tot.labor).toBe(0);
   });
-  it("fora do intervalo mantém 8h e custo, sem vazar para outro colaborador", () => {
+  it("fora do intervalo mantém as horas padrão e custo, sem vazar para outro colaborador", () => {
     const absence = { daysOff: [{ collaborator_id: "cristiano", date: "2026-10-26", end_date: null }] };
-    expect(calc({ ...base(), ...absence })?.tot.labor).toBe(176);
+    expect(calc({ ...base(), ...absence })?.tot.labor).toBe(198);
     const absent = resultAbsenceCheck(absence);
     expect(absent("outro", "2026-10-26")).toBe(false);
   });
@@ -74,7 +75,7 @@ describe("ausências cadastradas não são trabalho nem pendência de RDO", () =
     const allocations = [alloc("support", "a"), alloc("cristiano", "a"), alloc("p2", "b")];
     const raw = { ...base(), allocs: allocations, sibAllocs: allocations, supportIds: ["support"], people: [{ id: "support", salary: 10 }, { id: "cristiano", salary: 10 }, { id: "p2", salary: 0 }], daysOff: [{ collaborator_id: "cristiano", date: "2026-10-27", end_date: null }] };
     expect(calc(raw, "a")?.tot.labor).toBe(0);
-    expect(calc(raw, "b")?.tot.labor).toBe(176);
+    expect(calc(raw, "b")?.tot.labor).toBe(198);
   });
   it("folga também bloqueia custos de integração agendada e prêmio motorista", () => {
     const raw = { ...base(), daysOff: [{ collaborator_id: "cristiano", date: "2026-10-27", end_date: null }], integAppts: [{ collaborator_id: "cristiano", scheduled_date: "2026-10-27" }], vs: [{ driver_id: "cristiano", driver_bonus: true, work_id: "a", schedule_date: "2026-10-27", km: 0 }], dbRules: [{ amount: 25, minimum_distance: 0, maximum_distance: null }] };
@@ -146,19 +147,19 @@ describe("folha real (custo real/h importado, 0357)", () => {
     const a = alloc("p", "a");
     const raw = { ...empty, allocs: [a], sibAllocs: [a], people: [{ id: "p", salary: 10, payroll_hourly: [{ ym: "2026-10", hourly_cost: 21.5 }] }] };
     const b = calc(raw);
-    expect(b?.tot.labor).toBeCloseTo(8 * 21.5, 6);
-    expect(b?.rows[0]?.laborClt).toBeCloseTo(8 * 21.5, 6);
-    expect(b?.laborCltPersonYm.get("p|2026-10")).toBeCloseTo(8 * 21.5, 6);
-    // mês sem extrato lido: provisório pelo custo real/h do último extrato da pessoa (valor hora igual) = 8 × 21,5
-    expect(calc({ ...raw, people: [{ id: "p", salary: 10, payroll_hourly: [{ ym: "2026-09", hourly_cost: 21.5 }] }] })?.tot.labor).toBeCloseTo(172, 6);
+    expect(b?.tot.labor).toBeCloseTo(9 * 21.5, 6);
+    expect(b?.rows[0]?.laborClt).toBeCloseTo(9 * 21.5, 6);
+    expect(b?.laborCltPersonYm.get("p|2026-10")).toBeCloseTo(9 * 21.5, 6);
+    // mês sem extrato lido: provisório pelo custo real/h do último extrato da pessoa (valor hora igual) = 9 × 21,5
+    expect(calc({ ...raw, people: [{ id: "p", salary: 10, payroll_hourly: [{ ym: "2026-09", hourly_cost: 21.5 }] }] })?.tot.labor).toBeCloseTo(193.5, 6);
     // sem nenhum extrato: só folha e encargos (2,20), sem o 2,6 (refeição, EPI, transporte já entram pelo valor exato)
-    expect(calc({ ...raw, people: [{ id: "p", salary: 10 }] })?.tot.labor).toBe(176);
+    expect(calc({ ...raw, people: [{ id: "p", salary: 10 }] })?.tot.labor).toBe(198);
     // PJ: sem encargos e fora da MO de CLT
     const pj = calc({ ...raw, people: [{ id: "p", salary: 10, contract_type: "pj", payroll_hourly: [{ ym: "2026-10", hourly_cost: 21.5 }] }] });
-    expect(pj?.tot.labor).toBe(80);
+    expect(pj?.tot.labor).toBe(90);
     // PJ com nota de serviço do mês nas compras (0361): a nota é a MO dele; a escala não cobra
     expect(calc({ ...raw, people: [{ id: "p", salary: 10, contract_type: "pj", pj_invoice_months: [{ ym: "2026-10" }] }] })?.tot.labor).toBe(0);
-    expect(calc({ ...raw, people: [{ id: "p", salary: 10, contract_type: "pj", pj_invoice_months: [{ ym: "2026-09" }] }] })?.tot.labor).toBe(80);
+    expect(calc({ ...raw, people: [{ id: "p", salary: 10, contract_type: "pj", pj_invoice_months: [{ ym: "2026-09" }] }] })?.tot.labor).toBe(90);
     expect(pj?.rows[0]?.laborClt).toBe(0);
   });
 });
@@ -182,5 +183,37 @@ describe("hora provisória", () => {
     expect(f("p", "2026-12-10", false)).toBe(20);
     expect(f("p", "2026-12-10", false, hol)).toBeCloseTo(20 * cycleHours("2026-11", hol) / cycleHours("2026-12", hol), 6);
     expect(f("p", "2026-11-10", false, hol)).toBe(20); // mês lido: valor exato
+  });
+});
+
+describe("escala sem RDO custa as horas padrão, em qualquer serviço (28/12)", () => {
+  const run = (w: any, raw: any, today = "2026-10-29") => buildBase(w, raw, "2026-10", "2026-10", { isAll: false, workIds: [w.id], holidays: [], allWorks: [w], today });
+  const days = ["2026-10-26", "2026-10-27", "2026-10-30"].map((d) => alloc("p", "a", d)); // seg, ter e sex (futura)
+  const first = { work_id: "a", collaborator_id: "p", report_date: "2026-10-26", present: true, worked_hours: 9, position_id: "f" };
+  const base = { ...empty, allocs: days, sibAllocs: days, rdoWf: [first], people: [{ id: "p", salary: 10 }] };
+  it("9 h de segunda a quinta e 8 h na sexta e no fim de semana", () => {
+    expect(["2026-10-26", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01"].map(plannedHours)).toEqual([9, 9, 8, 8, 8]);
+  });
+  it("HH: conta o dia depois do último RDO, sem criar receita nem contar dia futuro", () => {
+    const b = run({ id: "a", hh_enabled: true, hh_rates: { f: 50 }, order_value: 10000, orders: [] }, base);
+    expect(b?.laborRows[0]?.hours).toBe(18);
+    expect(b?.last?.revenue).toBeCloseTo(450, 6);
+  });
+  it("comum: conta o dia depois do último andamento", () => {
+    expect(run({ id: "a", order_value: 10000, orders: [{ value: 10000 }] }, { ...base, progress: [{ work_id: "a", month: "2026-10-26", percent: 50 }] })?.laborRows[0]?.hours).toBe(18);
+  });
+  it("contrato: conta o mês depois do último faturamento", () => {
+    expect(run({ id: "a", contract_enabled: true, contract_months: 12, order_value: 10000 }, { ...base, entries: [{ work_id: "a", category: "faturamento", amount: 100, entry_date: "2026-09-10" }] })?.laborRows[0]?.hours).toBe(18);
+  });
+  it("HH + Mensal: receita do HH em cada mês, pedido = HH do mês, sem depender de data no pedido", () => {
+    const w = { id: "a", hh_enabled: true, monthly_enabled: true, hh_rates: { f: 50 }, order_value: 10000, orders: [{ value: 10000 }], budget_items: { bdi: 1 } };
+    const prev = { ...first, report_date: "2026-09-10", worked_hours: 8 };
+    const raw = { ...base, rdoWf: [prev, first] };
+    const b = run(w, raw);
+    expect(b?.last?.revenue).toBeCloseTo(450, 6);
+    expect(b?.order).toBeCloseTo(450, 6);
+    expect(b?.budget).toBeCloseTo(450 * 0.5885, 1);
+    expect(run({ ...w, monthly_enabled: false }, raw)?.last?.revenue).toBeCloseTo(450, 6);
+    expect(run({ ...w, monthly_enabled: false }, raw)?.order).toBe(10000);
   });
 });

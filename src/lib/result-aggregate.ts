@@ -8,7 +8,7 @@
 import { yieldToMain } from "./yield";
 import { sumCashShift } from "@/lib/cash-shift";
 import { billedUntil, contractValueFraction } from "@/lib/contract";
-import { isResultMonth } from "@/lib/result-period";
+import { monthlyByOrders, isResultMonth } from "@/lib/result-period";
 import { marginPercent } from "@/lib/result-labor";
 import { bdiBudget, buildBase, monthShare, TAX_RATE } from "@/lib/results-engine";
 
@@ -37,7 +37,7 @@ export function serviceView(w: any, base: Base | null | undefined, isAll: boolea
   }
   // Mensal: pedido = soma dos pedidos com data no período (sem período = todos); orçado = % fixo do pedido.
   let monthlyInfo: ServiceView["monthlyInfo"] = null;
-  if (calcRt && !isAll && w?.monthly_enabled) {
+  if (calcRt && !isAll && monthlyByOrders(w)) {
     const list = (Array.isArray(w.orders) ? w.orders : []) as any[];
     const total = list.reduce((a, x) => a + Number(x.value ?? 0), 0);
     const order = o.hasPeriod

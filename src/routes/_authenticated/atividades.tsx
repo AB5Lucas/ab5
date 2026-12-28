@@ -1,3 +1,4 @@
+import { plannedHours } from "@/lib/labor-cost";
 import { FitScreen } from "@/components/overview/fit-screen";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -279,7 +280,7 @@ function HubOverview() {
       const w = workBy.get(a.work_id); if (!w || !a.collaborator_id) continue;
       const dt = String(a.daily_schedules?.schedule_date ?? "").slice(0, 10); if (!dt) continue;
       const p = person.get(a.collaborator_id); const rate = rateOn(p, dt); if (!rate) continue;
-      const h = wfH.get(`${a.collaborator_id}|${a.work_id}|${dt}`) ?? wfDay.get(`${a.collaborator_id}|${dt}`) ?? 8;
+      const h = wfH.get(`${a.collaborator_id}|${a.work_id}|${dt}`) ?? wfDay.get(`${a.collaborator_id}|${dt}`) ?? plannedHours(dt);
       const sp = laborSplit(h, rate, p?.contract_type === "pj", dt, hol);
       const k = keyOf(dt); if (costBy.has(k)) { costBy.set(k, costBy.get(k)! + sp.normal + sp.extra); laborBy.set(k, (laborBy.get(k) ?? 0) + sp.normal + sp.extra); }
       const cn = w.clients?.name ?? "—"; const m = moBy.get(cn) ?? { normal: 0, extra: 0 }; m.normal += sp.normal; m.extra += sp.extra; moBy.set(cn, m);

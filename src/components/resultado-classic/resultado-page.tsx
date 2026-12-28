@@ -6,11 +6,11 @@ import { ResultSupport } from "@/components/result-support";
 import { ResultRecurrences } from "@/components/result-recurrences";
 import { billedUntil, contractValueFraction } from "@/lib/contract";
 import { resultWorksForRole } from "@/lib/result-work-access";
-import { isResultMonth } from "@/lib/result-period";
+import { monthlyByOrders, isResultMonth } from "@/lib/result-period";
 import { DateRangePicker, type DayRange } from "@/components/date-range-picker";
 import { displayedBudgetItems } from "@/lib/result-budget";
 import { filterPurchaseEntries } from "@/lib/purchase-policy";
-import { loadWorkData, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, DEFAULT_HOURS, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
+import { loadWorkData, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
 import { resplitClient, splitDesc } from "@/lib/resplit";
 import { Switch } from "@/components/ui/switch";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
@@ -33,7 +33,7 @@ import { buildDistanceLookup } from "@/lib/city-distance";
 
 
 /** Multiplicador de encargos sobre o valor hora do colaborador. */
-import { laborCost, ENCARGOS } from "@/lib/labor-cost";
+import { laborCost, plannedHours, ENCARGOS } from "@/lib/labor-cost";
 
 const CATEGORIES = [
   { key: "mao_obra", label: "Mão de obra" },
@@ -184,7 +184,7 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
     // Geral do cliente com serviços mensais: média simples da margem total dos serviços mensais que têm pedido
     if (isAll && data.data) {
       const svcs = (works.data ?? []).filter((x: any) => workIds.includes(x.id));
-      const mensais = svcs.filter((x: any) => x.monthly_enabled);
+      const mensais = svcs.filter((x: any) => monthlyByOrders(x));
       if (mensais.length) {
         const raw: any = data.data;
         const res = mensais.map((s: any) => {
@@ -205,11 +205,11 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
         };
       }
     }
-    const mensal = !isAll && w?.monthly_enabled;
+    const mensal = !isAll && monthlyByOrders(w);
     if (!hasPeriod && !mensal) return null;
     const b = engineBuildBase(work, data.data, "", untilMonth, { isAll, workIds, holidays: (holidaysQ.data ?? []) as string[], allWorks: works.data ?? [], accumulated: true, toDate });
     if (!b?.last) return null;
-    if (!isAll && w?.monthly_enabled) {
+    if (!isAll && monthlyByOrders(w)) {
       return totalMargin(w, b);
     }
     const margin = b.last.revenue * (1 - TAX_RATE) - b.last.cost;
@@ -371,7 +371,7 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
   /** Mensal: pedido = soma dos pedidos com data no período (sem período = todos); orçado = % fixo do pedido. */
   const monthlyInfo = useMemo(() => {
     const w = hhSavedWork;
-    if (!calcRt || isAll || !w?.monthly_enabled) return null;
+    if (!calcRt || isAll || !monthlyByOrders(w)) return null;
     const list = (Array.isArray(w.orders) ? w.orders : []) as any[];
     const total = list.reduce((a, o) => a + Number(o.value ?? 0), 0);
     const order = hasPeriod
@@ -532,7 +532,7 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
           const k = `${a.collaborator_id}|${dt}|${a.work_id}`;
           seen.add(k);
           const r = rdo.get(k);
-          const h = r ? (r.present ? Number(r.worked_hours ?? DEFAULT_HOURS) : 0) : DEFAULT_HOURS;
+          const h = r ? (r.present ? Number(r.worked_hours ?? plannedHours(dt)) : 0) : plannedHours(dt);
           if (hours.has(a.work_id)) hours.set(a.work_id, hours.get(a.work_id)! + h);
         }
         for (const r of raw.rdoWf) {
@@ -630,8 +630,8 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
     if (!isAll) return null;
     const inP = (ym: string) => !hasPeriod || isResultMonth(ym, fromMonth, untilMonth, selectedMonths);
     const svcs = (works.data ?? []).filter((x: any) => workIds.includes(x.id));
-    if (!svcs.some((s: any) => s.monthly_enabled)) return null;
-    return svcs.reduce((a: number, s: any) => a + (s.monthly_enabled
+    if (!svcs.some((s: any) => monthlyByOrders(s))) return null;
+    return svcs.reduce((a: number, s: any) => a + (monthlyByOrders(s)
       ? ((Array.isArray(s.orders) ? s.orders : []) as any[]).filter((o) => o?.date && inP(String(o.date).slice(0, 7))).reduce((b, o) => b + Number(o.value ?? 0) * share(String(o.date).slice(0, 7)), 0)
       : Number(s.order_value ?? 0)), 0);
   })();
@@ -714,7 +714,7 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
   const allMonthlyOrders = (() => {
     if (!isAll) return null;
     const inP = (ym: string) => isResultMonth(ym, fromMonth, untilMonth, selectedMonths);
-    const svcs = (works.data ?? []).filter((x: any) => workIds.includes(x.id) && x.monthly_enabled);
+    const svcs = (works.data ?? []).filter((x: any) => workIds.includes(x.id) && monthlyByOrders(x));
     const tot = svcs.reduce((a: number, s: any) => a + ((Array.isArray(s.orders) ? s.orders : []) as any[]).filter((o) => o?.date && inP(String(o.date).slice(0, 7))).reduce((b, o) => b + Number(o.value ?? 0) * share(String(o.date).slice(0, 7)), 0), 0);
     return tot > 0 ? tot : null;
   })();
@@ -1252,12 +1252,12 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
             </div>
             <div className="max-h-64 space-y-2 overflow-y-auto pr-1">
             {orderList.map((o, i) => {
-              const inPer = !moOn || !hasPeriod || !o.date || isResultMonth(String(o.date).slice(0, 7), fromMonth, untilMonth, selectedMonths);
+              const inPer = !moOn || hhOn || !hasPeriod || !o.date || isResultMonth(String(o.date).slice(0, 7), fromMonth, untilMonth, selectedMonths);
               if (!inPer) return null;
               return (
               <div key={i} className="flex items-center gap-2">
                 <Input placeholder="Nº Pedido" value={o.number} onChange={(e) => setOrderList((l) => l.map((x, j) => (j === i ? { ...x, number: e.target.value } : x)))} />
-                {moOn && (
+                {moOn && !hhOn && (
                   <Input className="w-40" type="date" aria-label="Data do pedido" value={o.date ?? ""} onChange={(e) => setOrderList((l) => l.map((x, j) => (j === i ? { ...x, date: e.target.value } : x)))} />
                 )}
                 <Input className="w-40" placeholder="Valor (R$)" value={o.value} onChange={(e) => setOrderList((l) => l.map((x, j) => (j === i ? { ...x, value: e.target.value } : x)))} />
@@ -1269,9 +1269,9 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
             })}
             </div>
             <p className="text-sm text-muted-foreground">
-              Valor do pedido (soma{moOn && hasPeriod ? " do período" : ""}):{" "}
+              Valor do pedido (soma{moOn && !hhOn && hasPeriod ? " do período" : ""}):{" "}
               <span className="font-semibold text-foreground">
-                {brl(moOn && hasPeriod
+                {brl(moOn && !hhOn && hasPeriod
                   ? orderList.filter((o) => !o.date || isResultMonth(String(o.date).slice(0, 7), fromMonth, untilMonth, selectedMonths)).reduce((a, o) => a + num(o.value), 0)
                   : ordersSum)}
               </span>

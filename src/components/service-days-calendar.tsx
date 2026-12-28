@@ -1,4 +1,4 @@
-import { laborCost } from "@/lib/labor-cost";
+import { plannedHours, laborCost } from "@/lib/labor-cost";
 import { resultAbsenceCheck } from "@/lib/result-labor";
 import { loadResultShared } from "@/lib/results-engine";
 import { useMemo, useState } from "react";
@@ -97,7 +97,7 @@ export function ServiceDaysCalendar({ workIds, names, multi }: { workIds: string
       const hol = new Set<string>((hd ?? []).map((x) => x.date as string));
       let mo = 0;
       for (const a of mine) {
-        const h = hrs.get(`${a.work_id}|${a.collaborator_id}`) ?? 8;
+        const h = hrs.get(`${a.work_id}|${a.collaborator_id}`) ?? plannedHours(picked!);
         mo += laborCost(h, rateOn(a.collaborators, picked), a.collaborators?.contract_type === "pj", picked!, hol, 0, !!a.collaborators?.no_overtime_premium);
       }
       const toll = client.data?.has_toll ? Number(client.data.toll_amount ?? 0) : 0;

@@ -34,7 +34,7 @@ export function purchaseMonthHours(works: Work[], allocations: Allocation[], row
       const key = `${a.collaborator_id}|${date}`;
       if (seen.has(key)) continue;
       seen.add(key);
-      distribute(a.work_id, date, a.collaborator_id, resultHours(byPerson.get(key), days.has(`${a.work_id}|${date}`), elsewhere.has(key), absent(a.collaborator_id, date)));
+      distribute(a.work_id, date, a.collaborator_id, resultHours(byPerson.get(key), days.has(`${a.work_id}|${date}`), elsewhere.has(key), absent(a.collaborator_id, date), date));
     }
     for (const r of ownRows) {
       const key = `${r.collaborator_id}|${r.report_date}`;
