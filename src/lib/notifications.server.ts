@@ -3,7 +3,7 @@
  * (push/e-mail/WhatsApp) e resumo diário pelo WhatsApp. Idempotente: pode rodar a cada 10–15 min.
  */
 import { buildDigest, notificationText, todayBrasilia, type DigestRow } from "./notifications";
-import type { TemplateStatus } from "./whatsapp-pdf.server";
+import type { HeldResult, TemplateStatus } from "./whatsapp-pdf.server";
 import { sendEmail, sendWhatsApp, vapidKeys, type SendResult } from "./notification-channels.server";
 
 const MAX_ATTEMPTS = 3;
@@ -36,7 +36,7 @@ export async function processDeliveries(origin: string, limit = 200) {
     const { data } = await supabaseAdmin.from("users_profiles").select("full_name").eq("id", id).maybeSingle();
     return (data?.full_name ?? "").trim().split(/\s+/)[0] || "equipe";
   };
-  const one = async (r: (typeof list)[number]): Promise<SendResult> => {
+  const one = async (r: (typeof list)[number]): Promise<HeldResult> => {
     const url = r.link ? new URL(r.link, origin).toString() : null;
     if (r.channel === "email") return sendEmail(r.email, r, url);
     if (r.channel === "whatsapp" && r.kind === "relatorio_obra") {
@@ -69,7 +69,15 @@ export async function processDeliveries(origin: string, limit = 200) {
   };
   for (let i = 0; i < list.length; i += 10) {
     await Promise.all(list.slice(i, i + 10).map(async (r) => {
-      const out = await one(r).catch((e): SendResult => ({ status: "failed", error: (e as Error).message }));
+      const out = await one(r).catch((e): HeldResult => ({ status: "failed", error: (e as Error).message }));
+      if (out.status === "held") {
+        // Modelo ainda não aprovado: volta para a fila sem gastar tentativa (expira pelo prazo da notification_deliveries_claim).
+        await supabaseAdmin.from("notification_deliveries").update({
+          status: "pending", error: out.error, attempts: Math.max(0, r.attempts - 1), locked_until: new Date(Date.now() + 9 * 60_000).toISOString(), updated_at: new Date().toISOString(),
+        }).eq("id", r.id);
+        counts["held"] = (counts["held"] ?? 0) + 1;
+        return;
+      }
       const retry = out.status === "failed" && r.attempts < MAX_ATTEMPTS;
       const now = new Date();
       await supabaseAdmin.from("notification_deliveries").update({

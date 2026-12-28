@@ -2,7 +2,8 @@
  * Relatório de Obra pelo WhatsApp (28/12). Mensagem iniciada pela empresa só sai com texto de modelo aprovado pela Meta, então o
  * texto pedido pelo usuário vive em modelos próprios, cadastrados pelo servidor: com o PDF anexado (cabeçalho Documento) e com o link.
  * As cobranças de RDO (pendente e atrasado) seguem o mesmo estilo, com modelos próprios só de texto.
- * Ordem do envio do relatório: PDF anexado, se aprovado; senão o modelo com link, se aprovado; senão o modelo geral com o link.
+ * Ordem do envio do relatório: PDF anexado, se aprovado; senão o modelo com link, se aprovado; senão fica retido.
+ * Nada disso sai pelo modelo geral ("solicitação de compra"), a pedido do usuário: sem modelo aprovado, o envio espera na fila.
  */
 import { normalizeWhatsApp } from "./notifications";
 import { metaText, sendWhatsApp, whatsappProvider, type SendResult } from "./notification-channels.server";
@@ -90,15 +91,16 @@ export async function ensureHubTemplates(): Promise<TemplateStatus | null> {
   return t;
 }
 
-/** Cobrança de RDO com o texto próprio; sem o modelo aprovado, `fallback` manda pelo modelo geral. */
-export async function sendRdoNotice(phone: string | null, kind: RdoKind, name: string, title: string, body: string, templates: () => Promise<TemplateStatus>, fallback: () => Promise<SendResult>): Promise<SendResult> {
+/** Envio que espera a aprovação do modelo na Meta: volta para a fila sem gastar tentativa. */
+export type HeldResult = SendResult | { status: "held"; error: string };
+const held = (what: string, t?: { status: string; reason?: string }): HeldResult => ({ status: "held", error: `Aguardando a Meta aprovar o modelo ${what}: ${t?.status ?? "—"} ${t?.reason ?? ""}`.trim().slice(0, 400) });
+
+/** Cobrança de RDO com o texto próprio; sem o modelo aprovado, espera. `plain` = provedor que não usa modelo. */
+export async function sendRdoNotice(phone: string | null, kind: RdoKind, name: string, title: string, body: string, templates: () => Promise<TemplateStatus>, plain: () => Promise<SendResult>): Promise<HeldResult> {
   const to = normalizeWhatsApp(phone);
-  if (!to || whatsappProvider() !== "meta") return fallback();
+  if (!to || whatsappProvider() !== "meta") return plain();
   const t = await templates().then((all) => all[rdoTemplateName(kind)], (e: Error) => ({ status: "ERRO", reason: e.message }));
-  if (t?.status !== "APPROVED") {
-    const sent = await fallback();
-    return sent.status === "sent" ? { status: "sent", error: `Modelo geral; modelo do RDO na Meta: ${t?.status ?? "—"} ${t?.reason ?? ""}`.trim().slice(0, 400) } : sent;
-  }
+  if (t?.status !== "APPROVED") return held(rdoTemplateName(kind), t);
   try {
     await graph(`${encodeURIComponent(env("WHATSAPP_PHONE_NUMBER_ID"))}/messages`, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -112,20 +114,18 @@ export async function sendRdoNotice(phone: string | null, kind: RdoKind, name: s
 }
 
 type ReportFile = { bytes: Blob; name: string; url: string };
-export async function sendReportPdf(phone: string | null, title: string, body: string, msg: ReportMessage, file: ReportFile | null, templates: () => Promise<TemplateStatus>): Promise<SendResult> {
+export async function sendReportPdf(phone: string | null, title: string, body: string, msg: ReportMessage, file: ReportFile | null, templates: () => Promise<TemplateStatus>): Promise<HeldResult> {
   const to = normalizeWhatsApp(phone);
   if (!to) return { status: "skipped_no_target", error: "Usuário sem WhatsApp válido" };
   if (!file) return { status: "failed", error: "PDF do relatório não encontrado" };
-  const all: TemplateStatus = whatsappProvider() === "meta" ? await templates().catch((e: Error) => ({ [templateName(msg.kind, "pdf")]: { status: "ERRO", reason: e.message } })) : {};
+  // Provedor sem modelo: texto livre com o link.
+  if (whatsappProvider() !== "meta") return sendWhatsApp(phone, `*AB5 Hub* · ${title}\n${body}\nAbrir o PDF: ${file.url}`);
+  const all: TemplateStatus = await templates().catch((e: Error) => ({ [templateName(msg.kind, "pdf")]: { status: "ERRO", reason: e.message } }));
   const pdf = all[templateName(msg.kind, "pdf")], link = all[templateName(msg.kind, "link")];
   const mode: Mode | null = pdf?.status === "APPROVED" ? "pdf" : link?.status === "APPROVED" ? "link" : null;
   // Fica no registro por que não foi com o PDF anexado (em análise, recusado e o motivo).
   const note = `Enviado com link; modelo com PDF na Meta: ${pdf?.status ?? "—"} ${pdf?.reason ?? ""}`.trim();
-  if (!mode) {
-    const text = `${body}\nAbrir o PDF: ${file.url}`;
-    const sent = await sendWhatsApp(phone, `*AB5 Hub* · ${title}\n${text}`, [title, text], "relatorio_obra");
-    return sent.status === "sent" ? { status: "sent", error: `${note}; texto geral, modelo com link: ${link?.status ?? "—"} ${link?.reason ?? ""}`.trim().slice(0, 400) } : sent;
-  }
+  if (!mode) return held(templateName(msg.kind, "link"), link ?? pdf);
   try {
     const phoneId = encodeURIComponent(env("WHATSAPP_PHONE_NUMBER_ID"));
     const components: unknown[] = [{ type: "body", parameters: reportParams(msg, mode === "link" ? file.url : undefined).map((text) => ({ type: "text", text })) }];
