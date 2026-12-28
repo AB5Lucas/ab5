@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Tile } from "@/components/compras/tile";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft, CircleAlert, CircleCheck, CircleDot, ListChecks, Trash2, TriangleAlert } from "lucide-react";
@@ -29,16 +30,6 @@ const STATE: Record<LimitState, { label: string; bar: string; text: string; Icon
   near: { label: "Perto do limite", bar: "bg-warning", text: "text-foreground", Icon: TriangleAlert },
   ok: { label: "Dentro do limite", bar: "bg-success", text: "text-muted-foreground", Icon: CircleCheck },
 };
-
-function Tile({ label, value, sub, hot }: { label: string; value: string | number; sub: string; hot?: boolean }) {
-  return (
-    <div className="panel p-4">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className={`mt-1 text-3xl font-medium ${hot ? "text-destructive" : ""}`}>{value}</p>
-      <p className="mt-1 text-xs text-muted-foreground">{sub}</p>
-    </div>
-  );
-}
 
 /** Barras horizontais de uma cor só, com o valor escrito em cada linha. */
 function Bars({ rows }: { rows: { label: string; value: number; n: number }[] }) {

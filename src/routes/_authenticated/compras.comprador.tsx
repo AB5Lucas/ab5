@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Ban, Eye, Paperclip, Pencil, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -17,9 +17,11 @@ import { CronogramaPanel } from "@/components/compras/cronograma";
 import { ReturnScDialog } from "@/components/compras/return-dialog";
 import { ScReportButton } from "@/components/compras/sc-report-dialog";
 import { TotvsSyncBar } from "@/components/compras/totvs";
-import { Pill, ScTable, todayISO, StatusFilter, statusCounts, useClientsList, useScRequests, type ScRow } from "@/components/compras/sc-shared";
+import { Pill, ScTable, todayISO, StatusFilter, statusCounts, useClientsList, useScRequests, type ScExtraCol, type ScRow } from "@/components/compras/sc-shared";
 import { SC_DONE_STATUSES, SC_STATUSES, statusClass } from "@/lib/purchase-requests";
 import { QuotesAttachDialog } from "@/components/compras/quotes";
+import { Tile } from "@/components/compras/tile";
+import { cn } from "@/lib/utils";
 import { recCols, useRecTotals } from "@/components/compras/rec-list";
 
 export const Route = createFileRoute("/_authenticated/compras/comprador")({
@@ -37,7 +39,29 @@ function Page() {
   const clientName = useMemo(() => new Map((clients.data ?? []).map((c) => [c.id, c.name])), [clients.data]);
   const done = (r: ScRow) => SC_DONE_STATUSES.includes(r.status);
   const scoped = (list.data ?? []).filter((r) => scope === "todas" || (scope === "concluidas" ? done(r) : !done(r)));
-  const rows = scoped.filter((r) => status === "all" || r.status === status);
+  // Pedido de compras pendente: SC com COMPRA EFETIVADA e item COMPRADO sem o nº do pedido (lançado dentro da SC).
+  const noOrder = useQuery({
+    queryKey: ["sc-requests", "items-without-order"], refetchOnMount: "always",
+    queryFn: async () => {
+      const { data, error } = await supabase.from("purchase_request_items").select("request_id, purchase_requests!inner(status, stage)")
+        .eq("status", "COMPRADO").or("order_number.is.null,order_number.eq.").eq("purchase_requests.status", "COMPRA EFETIVADA").eq("purchase_requests.stage", "compras");
+      if (error) throw error;
+      const m = new Map<string, number>();
+      for (const i of data ?? []) m.set(i.request_id, (m.get(i.request_id) ?? 0) + 1);
+      return m;
+    },
+  });
+  const missing = (r: ScRow) => (r.status === "COMPRA EFETIVADA" ? noOrder.data?.get(r.id) ?? 0 : 0);
+  const pending = (list.data ?? []).filter((r) => missing(r) > 0);
+  const pendingItems = pending.reduce((n, r) => n + missing(r), 0);
+  const [onlyPending, setOnlyPending] = useState(false);
+  const showPending = onlyPending && pending.length > 0;
+  const itemsText = (n: number) => `${n} ${n === 1 ? "item" : "itens"}`;
+  const rows = showPending ? pending : scoped.filter((r) => status === "all" || r.status === status);
+  const orderCol: ScExtraCol = {
+    key: "order", label: "Pedido de compras AB5", values: (r) => [missing(r) ? "Pendente" : ""], sort: (r) => missing(r), className: "whitespace-nowrap",
+    cell: (r) => (missing(r) ? <Pill className="bg-amber-100 text-amber-950 dark:bg-amber-900/50 dark:text-amber-100" title="Item COMPRADO sem o pedido de compras. Abra a SC para lançar o número">Falta em {itemsText(missing(r))}</Pill> : <span className="text-muted-foreground">—</span>),
+  };
   const [edit, setEdit] = useState<ScRow | null>(null);
   const [form, setForm] = useState({ status: "", notes: "", date: "" });
   const [returning, setReturning] = useState<ScRow | null>(null);
@@ -80,10 +104,15 @@ function Page() {
           <TabsTrigger value="cronograma">Cronograma</TabsTrigger>
         </TabsList>
         <TabsContent value="solicitacoes" className="mt-4 space-y-4">
+          <button type="button" className={cn("block w-full rounded-lg text-left disabled:cursor-default sm:w-80", showPending && "ring-2 ring-primary")} aria-pressed={showPending} disabled={!pending.length}
+            title={showPending ? "Voltar à lista completa" : "Ver só as SCs com pedido de compras pendente"} onClick={() => setOnlyPending(!showPending)}>
+            <Tile label="Pedido de Compras pendente" value={noOrder.data && list.data ? pending.length : "—"} hot={pending.length > 0}
+              sub={noOrder.error ? "Não foi possível carregar" : !noOrder.data || !list.data ? "Carregando..." : pending.length ? `SC com compra efetivada; ${itemsText(pendingItems)} sem pedido` : "Nenhuma SC com compra efetivada sem pedido"} />
+          </button>
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1">
               <Label className="block text-xs">Mostrar</Label>
-              <Select value={scope} onValueChange={(v) => setScope(v as typeof scope)}>
+              <Select value={scope} onValueChange={(v) => { setOnlyPending(false); setScope(v as typeof scope); }}>
                 <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="abertas">Em aberto ({(list.data ?? []).filter((r) => !done(r)).length})</SelectItem>
@@ -92,12 +121,18 @@ function Page() {
                 </SelectContent>
               </Select>
             </div>
-            <StatusFilter value={status} onChange={setStatus} counts={statusCounts(scoped)} exclude={["EM PREPARAÇÃO"]} />
+            <StatusFilter value={status} onChange={(v) => { setOnlyPending(false); setStatus(v); }} counts={statusCounts(scoped)} exclude={["EM PREPARAÇÃO"]} />
             <div className="ml-auto"><ScReportButton /></div>
           </div>
           <TotvsSyncBar canSync />
+          {showPending && (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              Mostrando só as SCs com pedido de compras pendente. Clique no número da SC para lançar o pedido no item.
+              <Button size="sm" variant="outline" onClick={() => setOnlyPending(false)}>Ver todas</Button>
+            </p>
+          )}
           {list.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
-            <ScTable rows={rows} clientName={clientName} linkFrom="comprador" actions={(r) => (
+            <ScTable rows={rows} clientName={clientName} linkFrom="comprador" extraCols={[orderCol]} actions={(r) => (
               <div className="flex gap-1">
                 <Button size="sm" variant="outline" onClick={() => { setEdit(r); setForm({ status: r.status, notes: r.buyer_notes ?? "", date: r.status_at }); }}><Pencil className="h-3.5 w-3.5" /> Status</Button>
                 <Button size="sm" variant="ghost" title="Devolver ao validador ou ao solicitante" onClick={() => setReturning(r)}><Undo2 className="h-3.5 w-3.5" /> Devolver</Button>
