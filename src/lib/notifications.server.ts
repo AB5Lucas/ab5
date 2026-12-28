@@ -30,6 +30,12 @@ export async function processDeliveries(origin: string, limit = 200) {
   const one = async (r: (typeof list)[number]): Promise<SendResult> => {
     const url = r.link ? new URL(r.link, origin).toString() : null;
     if (r.channel === "email") return sendEmail(r.email, r, url);
+    if (r.channel === "whatsapp" && r.kind === "relatorio_obra") {
+      const { workReportLink } = await import("./work-report.server");
+      const pdf = await workReportLink(r.link);
+      const body = [r.body, pdf && !process.env["WHATSAPP_TEMPLATE_PDF"] && `PDF (link vale 7 dias): ${pdf.url}`].filter(Boolean).join("\n");
+      return sendWhatsApp(r.phone, notificationText({ ...r, body }, url), [r.title, body], r.kind, pdf);
+    }
     if (r.channel === "whatsapp") return sendWhatsApp(r.phone, notificationText(r, url), [r.ref ?? "", [r.title, r.body].filter(Boolean).join(" – ")], r.kind);
     if (!keys) return { status: "skipped_no_config", error: "VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY não configuradas" };
     const mine = subs.filter((s) => s.user_id === r.user_id);

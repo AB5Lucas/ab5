@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FileDown, Loader2 } from "lucide-react";
@@ -11,14 +11,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { todayISO } from "@/lib/scheduling";
 import { deliverRdoFile } from "@/lib/rdo-download";
-import { pickPhotos, previousWeek, type ReportData, type ReportKind, type ReportText } from "@/lib/work-report";
+import { maxPhotos, periodLabel, pickPhotos, previousWeek, type ReportData, type ReportKind, type ReportText } from "@/lib/work-report";
 import { generateWorkReport } from "@/lib/work-report.functions";
 import { loadPhotos, workReportFile, type LoadedPhoto } from "@/lib/work-report-client";
 
 type Result = { data: ReportData; text: ReportText; photos: LoadedPhoto[]; missing: number };
 
 /** RDO › Relatórios: resumo semanal (por cliente ou serviço) e entrega de obra, em PDF para o cliente, com as fotos dos RDOs. */
-export function WorkReportTab({ clients }: { clients: [string, string][] }) {
+export function WorkReportTab({ clients, reportId }: { clients: [string, string][]; reportId?: string | undefined }) {
   const week = previousWeek(todayISO());
   const [kind, setKind] = useState<ReportKind>("semanal");
   const [clientId, setClientId] = useState("");
@@ -43,13 +43,36 @@ export function WorkReportTab({ clients }: { clients: [string, string][] }) {
   const gen = useMutation({
     mutationFn: async (): Promise<Result> => {
       const r = await generateWorkReport({ data: { kind, clientId, workId: workId === "all" ? null : workId, from: kind === "semanal" ? from : null, to: kind === "semanal" ? to : null } });
-      const picks = pickPhotos(r.data.rdos, r.text, kind === "semanal" ? 8 : 12);
+      const picks = pickPhotos(r.data.rdos, r.text, maxPhotos(kind));
       const photos = await loadPhotos(picks);
       return { ...r, photos, missing: picks.length - photos.length };
     },
     onSuccess: (r) => { setOff(new Set()); setResult(r); },
     onError: (e: Error) => toast.error(e.message),
   });
+  // Gerados sozinhos: semanal na segunda e entrega quando a obra chega a 100% (work_reports, 0389).
+  const auto = useQuery({
+    queryKey: ["work-reports"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from("work_reports").select("id, kind, period_from, period_to, status, error, created_at, clients(name), works(name)")
+        .neq("status", "sem_rdo").order("created_at", { ascending: false }).limit(30);
+      if (error) throw error;
+      return data as { id: string; kind: ReportKind; period_from: string | null; period_to: string | null; status: string; error: string | null; clients: { name: string } | null; works: { name: string } | null }[];
+    },
+  });
+  const open = useMutation({
+    mutationFn: async (id: string): Promise<Result> => {
+      const { data: r, error } = await (supabase as any).from("work_reports").select("data, text").eq("id", id).maybeSingle();
+      if (error) throw error;
+      if (!r?.data || !r.text) throw new Error("Esse relatório ainda não está pronto");
+      const picks = pickPhotos(r.data.rdos, r.text, maxPhotos(r.data.kind)), photos = await loadPhotos(picks);
+      return { data: r.data, text: r.text, photos, missing: picks.length - photos.length };
+    },
+    onSuccess: (r) => { setOff(new Set()); setResult(r); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const openReport = open.mutate;
+  useEffect(() => { if (reportId) openReport(reportId); }, [reportId, openReport]);
   const chosen = useMemo(() => (result?.photos ?? []).filter((p) => !off.has(p.path)), [result, off]);
 
   async function download() {
@@ -103,8 +126,10 @@ export function WorkReportTab({ clients }: { clients: [string, string][] }) {
         {gen.isPending ? "Lendo os RDOs e as fotos..." : result ? "Gerar de novo" : "Gerar relatório"}
       </Button>
 
+      {open.isPending && <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Abrindo o relatório e as fotos...</p>}
       {result && (
         <div className="panel space-y-4 p-4">
+          <p className="font-medium">{result.data.kind === "semanal" ? "Resumo semanal" : "Entrega de obra"} · {result.data.client} · {periodLabel(result.data.from, result.data.to)}</p>
           {(result.text.conferir.length > 0 || result.missing > 0) && (
             <div className="space-y-1 border-l-2 border-amber-500 pl-3 text-sm">
               <p className="font-medium">Confira antes de enviar (não sai no PDF)</p>
@@ -143,6 +168,26 @@ export function WorkReportTab({ clients }: { clients: [string, string][] }) {
           <Button disabled={busy} onClick={() => void download()}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />} Baixar PDF
           </Button>
+        </div>
+      )}
+
+      {!!auto.data?.length && (
+        <div className="space-y-2">
+          <p className="text-sm font-medium">Gerados automaticamente</p>
+          <ul className="divide-y rounded border">
+            {auto.data.map((r) => (
+              <li key={r.id} className="flex items-center gap-3 p-3 text-sm">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{r.kind === "semanal" ? "Resumo semanal" : "Entrega de obra"} · {r.clients?.name ?? "—"}</p>
+                  <p className="text-xs text-muted-foreground">{r.kind === "semanal" && r.period_from && r.period_to ? periodLabel(r.period_from, r.period_to) : r.works?.name}</p>
+                  {r.status === "erro" && <p className="text-xs text-destructive">Não foi gerado: {r.error}</p>}
+                </div>
+                {r.status === "pronto"
+                  ? <Button size="sm" variant="outline" disabled={open.isPending} onClick={() => { reset(); openReport(r.id); }}>Abrir</Button>
+                  : r.status === "pendente" && <span className="text-xs text-muted-foreground">Na fila</span>}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>

@@ -23,6 +23,8 @@ const exportRdoPdf = (id: string) => import("@/lib/rdo-pdf").then((m) => m.expor
 const generateRdoPdfBlob = (id: string) => import("@/lib/rdo-pdf").then((m) => m.generateRdoPdfBlob(id));
 
 export const Route = createFileRoute("/_authenticated/externo/relatorio-diario")({
+  // Link do aviso de relatório pronto (?relatorio=<id>).
+  validateSearch: (s: Record<string, unknown>): { relatorio?: string } => (typeof s["relatorio"] === "string" ? { relatorio: s["relatorio"] } : {}),
   head: () => ({
     meta: [
       { title: "Relatório Diário de Obras — RDO | AB5 Hub" },
@@ -38,7 +40,9 @@ export const Route = createFileRoute("/_authenticated/externo/relatorio-diario")
 
 function RdoPage() {
   const { user, canWrite, role } = useCurrentUser();
-  const [tab, setTab] = useState("fill");
+  const { relatorio } = Route.useSearch();
+  const [tab, setTab] = useState(relatorio ? "report" : "fill");
+  useEffect(() => { if (relatorio) setTab("report"); }, [relatorio]);
   const [workId, setWorkId] = useState<string>("");
   const [date, setDate] = useState(todayISO());
   const [mode, setMode] = useState<"service" | "client">("service");
@@ -117,7 +121,7 @@ function RdoPage() {
           <TabsTrigger value="history">Histórico</TabsTrigger>
           {role !== "cliente" && <TabsTrigger value="report">Relatórios</TabsTrigger>}
         </TabsList>
-        {role !== "cliente" && <TabsContent value="report"><WorkReportTab clients={clientOptions} /></TabsContent>}
+        {role !== "cliente" && <TabsContent value="report"><WorkReportTab clients={clientOptions} reportId={relatorio} /></TabsContent>}
         <TabsContent value="fill" className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-[1fr_170px_180px]">
             <div>

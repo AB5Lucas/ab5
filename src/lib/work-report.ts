@@ -114,6 +114,25 @@ export function pickPhotos(rdos: ReportRdo[], text: Pick<ReportText, "legendas">
   });
 }
 
+export const maxPhotos = (kind: ReportKind) => (kind === "semanal" ? 8 : 12);
+
+export const reportFileName = (d: ReportData) =>
+  `${[d.kind === "semanal" ? "Relatorio_semanal" : "Relatorio_entrega", d.client, d.services.length === 1 ? d.services[0] : null, d.to]
+    .filter(Boolean).join("_").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "_")}.pdf`;
+
+/** Largura e altura do JPEG (marcador SOF); null se não for JPEG. O servidor não tem navegador para medir a foto. */
+export function jpegSize(b: Uint8Array): { w: number; h: number } | null {
+  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  for (let i = 2; i + 9 < b.length;) {
+    if (b[i] !== 0xff) { i++; continue; }
+    const m = b[i + 1]!;
+    if (m === 0xff) { i++; continue; }
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: (b[i + 5]! << 8) | b[i + 6]!, w: (b[i + 7]! << 8) | b[i + 8]! };
+    i += 2 + ((b[i + 2]! << 8) | b[i + 3]!);
+  }
+  return null;
+}
+
 export function buildReportDoc(d: ReportData, t: ReportText, photos: ReportPhoto[], logo: string | null): ReportDoc {
   const st = reportStats(d), week = d.kind === "semanal", one = d.services.length === 1;
   const service = one ? d.services[0]! : `${d.services.length} serviços`;

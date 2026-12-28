@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildReportDoc, parseReportText, periodLabel, pickPhotos, previousWeek, reportPrompt, reportStats, type ReportData, type ReportRdo } from "./work-report";
+import { buildReportDoc, jpegSize, reportFileName, parseReportText, periodLabel, pickPhotos, previousWeek, reportPrompt, reportStats, type ReportData, type ReportRdo } from "./work-report";
 import { buildReportPdf } from "./rdo-report-pdf";
 
 const rdo = (n: number, date: string, photos: number, x: Partial<ReportRdo> = {}): ReportRdo =>
@@ -30,6 +30,11 @@ describe("relatórios de obra", () => {
     expect(p).toHaveLength(6);
     expect([p[0]!.rdo, p[5]!.rdo]).toEqual(["r0", "r19"]);
     expect(pickPhotos(data.rdos, { legendas: {} }, 50)).toHaveLength(8);
+  });
+  it("mede o JPEG e monta o nome do arquivo sem acento", () => {
+    expect(jpegSize(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, 0xff, 0xc0, 0, 17, 8, 0x04, 0x1a, 0x05, 0x78, 3, 0, 0]))).toEqual({ w: 1400, h: 1050 });
+    expect(jpegSize(new Uint8Array([0x89, 0x50, 0x4e, 0x47]))).toBeNull();
+    expect(reportFileName({ ...data, services: ["Revitalização da calçada"] })).toBe("Relatorio_semanal_MAHLE_Revitalizacao_da_calcada_2026-12-13.pdf");
   });
   it("o aviso interno não entra no PDF e o prompt não leva nome de colaborador", () => {
     const t = parseReportText("```json\n" + json + "\n```");

@@ -1,7 +1,7 @@
 /** Parte do navegador dos relatórios de obra: baixa as fotos reais do RDO, reduz para caber no WhatsApp e monta o PDF. */
 import { supabase } from "@/integrations/supabase/client";
 import ab5Logo from "@/assets/ab5-logo.png.asset.json";
-import { buildReportDoc, type PhotoPick, type ReportData, type ReportText } from "./work-report";
+import { buildReportDoc, reportFileName, type PhotoPick, type ReportData, type ReportText } from "./work-report";
 import type { ReportPhoto } from "./rdo-report-pdf";
 import type { RdoPdfFile } from "./rdo-download";
 
@@ -39,7 +39,5 @@ async function logoData(): Promise<string | null> {
 export async function workReportFile(data: ReportData, text: ReportText, photos: ReportPhoto[]): Promise<RdoPdfFile> {
   const { buildReportPdf } = await import("./rdo-report-pdf");
   const doc = buildReportPdf(buildReportDoc(data, text, photos, await logoData()));
-  const name = [data.kind === "semanal" ? "Relatorio_semanal" : "Relatorio_entrega", data.client, data.services.length === 1 ? data.services[0] : null, data.to]
-    .filter(Boolean).join("_").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w-]+/g, "_");
-  return { blob: doc.output("blob"), filename: `${name}.pdf` };
+  return { blob: doc.output("blob"), filename: reportFileName(data) };
 }

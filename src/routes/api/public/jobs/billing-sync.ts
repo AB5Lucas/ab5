@@ -5,7 +5,13 @@ export const Route = createFileRoute("/api/public/jobs/billing-sync")({
     const failure = await authenticateCronRequest(request);
     if (failure) return failure;
     const body = await request.json().catch(() => null);
-    if (!body || !["daily", "industry", "mars", "tc", "candidates", "purchases", "valida", "valida-custo", "suzano-frs"].includes(body.kind)) return Response.json({ error: "Invalid request" }, { status: 400 });
+    if (!body || !["daily", "industry", "mars", "tc", "candidates", "purchases", "valida", "valida-custo", "suzano-frs", "work-reports"].includes(body.kind)) return Response.json({ error: "Invalid request" }, { status: 400 });
+    if (body.kind === "work-reports") {
+      // Relatórios de obra (0389): um por chamada, com a conexão aberta até terminar (IA + fotos passam dos ~30 s do segundo plano).
+      const { processWorkReports } = await import("@/lib/work-report.server");
+      try { return Response.json(await processWorkReports(new URL(request.url).origin)); }
+      catch (e) { console.error("Work reports failed", e); return Response.json({ error: "Work reports failed" }, { status: 503 }); }
+    }
     if (body.kind === "candidates") {
       // Banco de currículos: lotes seguidos 06:00–08:00 enquanto houver pendência (lease = nunca dois ao mesmo tempo).
       const lk = process.env["LOVABLE_API_KEY"]; const ek = process.env["MICROSOFT_EXCEL_API_KEY"];
