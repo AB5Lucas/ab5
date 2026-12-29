@@ -2864,6 +2864,13 @@
       "when": 1798569240022,
       "tag": "0408_industria_nota_que_saiu_da_planilha",
       "breakpoints": true
+    },
+    {
+      "idx": 409,
+      "version": "7",
+      "when": 1798569370739,
+      "tag": "0409_fleet_item_accounts_client",
+      "breakpoints": true
     }
   ]
 }

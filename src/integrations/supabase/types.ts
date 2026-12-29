@@ -7049,6 +7049,7 @@ export type Database = {
       fleet_item_accounts: {
         Row: {
           cc_code: string
+          client_id: string | null
           description: string | null
           id: string
           item_account: string
@@ -7057,6 +7058,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           cc_code: string
+          client_id?: string | null
           description?: string | null
           id?: string
           item_account: string
@@ -7064,12 +7066,21 @@ export type Database = {
         }
         Update: {
           cc_code?: string
+          client_id?: string | null
           description?: string | null
           id?: string
           item_account?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "fleet_item_accounts_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "clients"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       fleet_note_docs: {
         Row: {

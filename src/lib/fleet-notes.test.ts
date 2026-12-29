@@ -107,6 +107,18 @@ describe("rateio e centro de custo", () => {
     expect(clientCc({ id: "p", name: "PATIO", cc_prefix: null }, [], table)).toEqual({ cc: "1001999", rule: "CC da tabela Item Conta (cliente sem prefixo)" });
     expect(clientCc({ id: "c", name: "COCA", cc_prefix: "2025" }, [{ id: "w", client_id: "c", cc_suffix: null, active: true }]).cc).toBe("2025999");
   });
+  it("rateio com outro nome vale pelo cliente escolhido no sistema", () => {
+    const table = [
+      { cc_code: "1001999", item_account: "003", description: "Indústria geral", client_id: "ind" },
+      { cc_code: "1001999", item_account: "008", description: "PATIO" },
+      { cc_code: "2004999", item_account: "008", description: "MARS", client_id: "mars" },
+      { cc_code: "2004221", item_account: "018", description: "ADM MARS", client_id: "mars" },
+    ];
+    expect(itemAccountFor("1001999", table, "INDUSTRIA", "ind")).toBe("003");
+    expect(itemAccountFor("1001999", table, "PATIO", "pat")).toBe("008");
+    expect(itemAccountFor(null, table, "MARS", "mars")).toBe("008");
+    expect(clientCc({ id: "ind", name: "INDUSTRIA", cc_prefix: null }, [], table).cc).toBe("1001999");
+  });
   it("divide pelos dias desde o abastecimento anterior", () => {
     const schedules = [
       ...["2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-03"].map((d) => ({ vehicle_id: "v1", schedule_date: d, client_id: "c1" })),

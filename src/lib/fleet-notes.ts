@@ -271,7 +271,7 @@ export function matchDriverName(written: string | null | undefined, preferred: s
 // ---------- Rateio, centro de custo e item conta ----------
 export type RateioClient = { id: string; name: string; cc_prefix: string | null };
 export type RateioWork = { id: string; client_id: string | null; cc_suffix: string | null; active: boolean; name?: string | null };
-export type ItemAccount = { cc_code: string; item_account: string; description?: string | null };
+export type ItemAccount = { cc_code: string; item_account: string; description?: string | null; client_id?: string | null };
 export type RateioSchedule = { vehicle_id: string; schedule_date: string; client_id: string | null; extra_client_ids?: string[] | null; is_maintenance?: boolean | null; km?: number | null; trips?: number | null; extra_km?: number | null; work_id?: string | null; is_suzano_local?: boolean | null; extra_work_ids?: string[] | null };
 export type RateioPart = { client_id: string; client: string; days: number; km?: number | undefined; pct: number; value: number; cc: string | null; cc_rule: string; item_account: string | null };
 /** basis: "km" = pelo km rodado em cada cliente; "dias" = sem km lançado, pelos dias (rateios antigos não têm). */
@@ -295,7 +295,7 @@ export const isoDay = (ts: string | null) => {
 export function clientCc(client: RateioClient | undefined, works: RateioWork[], accounts: ItemAccount[] = []): { cc: string | null; rule: string } {
   const prefix = (client?.cc_prefix ?? "").trim();
   if (!prefix) {
-    const byName = accounts.filter((a) => sameName(a.description, client?.name));
+    const byName = accountsOf(accounts, client?.name, client?.id);
     return byName.length === 1 ? { cc: byName[0]!.cc_code.trim(), rule: "CC da tabela Item Conta (cliente sem prefixo)" } : { cc: null, rule: "cliente sem prefixo de CC" };
   }
   const own = works.filter((w) => w.client_id === client!.id && w.active);
@@ -307,22 +307,33 @@ export function clientCc(client: RateioClient | undefined, works: RateioWork[], 
 }
 const sameName = (a: string | null | undefined, b: string | null | undefined) =>
   !!a && !!b && plain(a).replace(/[^A-Z0-9]/g, "") === plain(b).replace(/[^A-Z0-9]/g, "");
+/**
+ * Linhas da tabela Item Conta de um cliente: primeiro as com o rateio igual ao nome dele; sem nenhuma, as ligadas a ele
+ * pelo "Cliente no sistema" (client_id). O nome vem antes para não juntar várias linhas do mesmo cliente (ex.: MARS e ADM MARS).
+ */
+function accountsOf(accounts: ItemAccount[], clientName?: string | null, clientId?: string | null): ItemAccount[] {
+  const byName = accounts.filter((a) => sameName(a.description, clientName));
+  return byName.length || !clientId ? byName : accounts.filter((a) => a.client_id === clientId);
+}
 
 /**
  * Item conta pela tabela Item Conta (rateio = nome do cliente, centro de custo, item conta):
  * CC exato; se o mesmo CC tiver mais de uma linha (ex.: 1001999 Indústria e Pátio), vale a do rateio com o
  * nome do cliente. Sem CC na tabela, tenta o prefixo do cliente (4 dígitos) e, por fim, só o nome do rateio.
  */
-export function itemAccountFor(cc: string | null, accounts: ItemAccount[], clientName?: string | null): string | null {
-  const pick = (list: ItemAccount[]) =>
-    list.length === 1 ? list[0]!.item_account : list.find((a) => sameName(a.description, clientName))?.item_account ?? null;
+export function itemAccountFor(cc: string | null, accounts: ItemAccount[], clientName?: string | null, clientId?: string | null): string | null {
+  const pick = (list: ItemAccount[]) => {
+    if (list.length === 1) return list[0]!.item_account;
+    const mine = accountsOf(list, clientName, clientId);
+    return mine.length ? mine[0]!.item_account : null;
+  };
   if (cc) {
     const exact = accounts.filter((a) => a.cc_code.trim() === cc);
     if (exact.length) return pick(exact);
     const prefix = accounts.filter((a) => a.cc_code.trim() === cc.slice(0, 4));
     if (prefix.length) return pick(prefix);
   }
-  const byName = accounts.filter((a) => sameName(a.description, clientName));
+  const byName = accountsOf(accounts, clientName, clientId);
   return byName.length === 1 ? byName[0]!.item_account : null;
 }
 
@@ -389,11 +400,11 @@ export function fuelRateio(opts: {
     let { cc, rule } = work && prefix && suffix
       ? { cc: `${prefix}${suffix}`, rule: "serviço escolhido na Transporte" }
       : clientCc(client, opts.works, opts.accounts);
-    let item = itemAccountFor(cc, opts.accounts, client?.name);
+    let item = itemAccountFor(cc, opts.accounts, client?.name, client?.id);
     // O CC calculado não está na tabela Item Conta para este cliente, mas o rateio tem uma linha com o nome dele
     // (ex.: ADM → linha "ADM" no CC 2000 da Diretoria): vale a linha da tabela.
     if (!item) {
-      const byName = opts.accounts.filter((a) => sameName(a.description, client?.name));
+      const byName = accountsOf(opts.accounts, client?.name, client?.id);
       if (byName.length === 1) { cc = byName[0]!.cc_code.trim(); item = byName[0]!.item_account; rule = "pelo nome do rateio na tabela Item Conta"; }
     }
     return {
@@ -581,7 +592,7 @@ export function maintenanceState(plan: MaintenancePlan | null, last: { km: numbe
  */
 export function fillItemAccounts(r: Rateio, accounts: ItemAccount[]): Rateio {
   if (!r.parts.some((p) => !p.item_account)) return r;
-  return { ...r, parts: r.parts.map((p) => (p.item_account ? p : { ...p, item_account: itemAccountFor(p.cc, accounts, p.client) })) };
+  return { ...r, parts: r.parts.map((p) => (p.item_account ? p : { ...p, item_account: itemAccountFor(p.cc, accounts, p.client, p.client_id) })) };
 }
 
 /** Rateio congelado na aprovação, ajustado ao valor atual da linha (ex.: nota de dois combustíveis dividida depois). Mantém os %; centavos na maior parte. */

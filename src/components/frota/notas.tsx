@@ -636,8 +636,9 @@ function FoldersDialog({ open, onClose, values }: { open: boolean; onClose: () =
   );
 }
 
-type ItemAccountForm = { id: string; cc: string; item: string; description: string };
-const EMPTY_ITEM_ACCOUNT: ItemAccountForm = { id: "", cc: "", item: "", description: "" };
+type ItemAccountForm = { id: string; description: string; clientId: string; cc: string; item: string };
+const EMPTY_ITEM_ACCOUNT: ItemAccountForm = { id: "", description: "", clientId: "", cc: "", item: "" };
+const NO_CLIENT = "__nenhum__";
 
 function ItemAccounts() {
   const qc = useQueryClient();
@@ -646,17 +647,20 @@ function ItemAccounts() {
   const [edit, setEdit] = useState<ItemAccountForm | null>(null);
   const list = useQuery({ queryKey: ["fleet-item-accounts"], queryFn: async () => ((await supabase.from("fleet_item_accounts").select("*").order("cc_code").order("description")).data ?? []) as Tables<"fleet_item_accounts">[] });
   const clients = useQuery({ queryKey: ["fleet-rateio-clients"], queryFn: async () => ((await supabase.from("clients").select("id, name, cc_prefix")).data ?? []) as RateioClient[] });
-  // NFD separa os acentos; o filtro tira acentos, espaços e pontuação.
+  const clientName = new Map((clients.data ?? []).map((c) => [c.id, c.name]));
+  // Linha antiga sem cliente escolhido: mostra o que o rateio usa hoje (nome igual ao rateio ou prefixo do CC), em cinza.
   const plainName = (s: string) => s.toUpperCase().normalize("NFD").replace(/[^A-Z0-9]/g, "");
-  const systemClient = (a: { cc_code: string; description: string | null }) =>
+  const guessClient = (a: { cc_code: string; description: string | null }) =>
     (clients.data ?? []).find((c) => a.description && plainName(c.name) === plainName(a.description))?.name
     ?? (clients.data ?? []).find((c) => c.cc_prefix && a.cc_code.startsWith(c.cc_prefix))?.name ?? null;
+  const clientOptions = [{ value: NO_CLIENT, label: "Nenhum" },
+    ...(clients.data ?? []).map((c) => ({ value: c.id, label: c.name })).sort((x, y) => x.label.localeCompare(y.label, "pt-BR"))];
   const refresh = () => qc.invalidateQueries({ queryKey: ["fleet-item-accounts"] });
   const save = useMutation({
     mutationFn: async (f: ItemAccountForm) => {
-      const row = { cc_code: f.cc.replace(/\s/g, ""), item_account: f.item.trim(), description: f.description.trim() || null, updated_at: new Date().toISOString() };
+      const row = { description: f.description.trim() || null, client_id: f.clientId || null, cc_code: f.cc.replace(/\s/g, ""), item_account: f.item.trim(), updated_at: new Date().toISOString() };
+      if (!row.description) throw new Error("Escreva o rateio.");
       if (!row.cc_code || !row.item_account) throw new Error("Preencha o centro de custo e o item conta.");
-      if (!row.description) throw new Error("Preencha o rateio (nome do cliente).");
       const { error } = f.id ? await supabase.from("fleet_item_accounts").update(row).eq("id", f.id) : await supabase.from("fleet_item_accounts").insert(row);
       if (error) throw error.code === "23505" ? new Error("Este rateio já está cadastrado com este centro de custo.") : error;
       return f.id;
@@ -669,41 +673,32 @@ function ItemAccounts() {
     onSuccess: () => { toast.success("Equivalência excluída."); refresh(); },
     onError: (e: Error) => toast.error(e.message),
   });
-  // Rateio = cliente cadastrado (lista); um valor antigo fora da lista (ex.: TICKET) continua aparecendo para editar.
-  const rateioSelect = (value: string, onChange: (v: string) => void, id: string, width: string) => (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger id={id} className={width}><SelectValue placeholder="Escolha o cliente" /></SelectTrigger>
-      <SelectContent className="max-h-80">
-        {[...new Set([...(clients.data ?? []).map((c) => c.name), ...(value ? [value] : [])])]
-          .sort((x, y) => x.localeCompare(y, "pt-BR"))
-          .map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
-      </SelectContent>
-    </Select>
+  const clientPicker = (value: string, onChange: (v: string) => void, id: string, width: string) => (
+    <SearchSelect id={id} className={width} value={value} onChange={(v) => onChange(v === NO_CLIENT ? "" : v)}
+      options={clientOptions} placeholder="Escolha o cliente" searchPlaceholder="Digite o nome do cliente" />
   );
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">O item conta de cada parte do rateio vem do centro de custo dela. Quando o mesmo centro de custo aparece em mais de uma linha (ex.: 1001999 Indústria e Pátio), vale a linha cujo rateio tem o nome do cliente. Um CC de 4 dígitos vale para todos os CC do cliente.</p>
+      <p className="text-sm text-muted-foreground">O item conta de cada parte do rateio vem do centro de custo dela. Quando o mesmo centro de custo aparece em mais de uma linha (ex.: 1001999 Indústria e Pátio), vale a linha cujo rateio tem o nome do cliente; se nenhuma tiver, a linha com esse cliente no sistema. Um CC de 4 dígitos vale para todos os CC do cliente.</p>
       <div className="flex flex-wrap items-end gap-3">
-        <div className="space-y-1">
-          <Label htmlFor="eq-desc">Rateio</Label>
-          {rateioSelect(draft.description, (v) => setDraft({ ...draft, description: v }), "eq-desc", "w-64")}
-        </div>
-        <div className="space-y-1"><Label htmlFor="eq-cc">Centro de custo</Label><Input id="eq-cc" className="w-40" value={draft.cc} onChange={(e) => setDraft({ ...draft, cc: e.target.value })} /></div>
-        <div className="space-y-1"><Label htmlFor="eq-item">Item conta</Label><Input id="eq-item" className="w-32" value={draft.item} onChange={(e) => setDraft({ ...draft, item: e.target.value })} /></div>
+        <div className="space-y-1"><Label htmlFor="eq-desc">Rateio</Label><Input id="eq-desc" className="w-56" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></div>
+        <div className="space-y-1"><Label htmlFor="eq-client">Cliente no sistema</Label>{clientPicker(draft.clientId, (v) => setDraft({ ...draft, clientId: v }), "eq-client", "w-60")}</div>
+        <div className="space-y-1"><Label htmlFor="eq-cc">Centro de custo</Label><Input id="eq-cc" className="w-36" value={draft.cc} onChange={(e) => setDraft({ ...draft, cc: e.target.value })} /></div>
+        <div className="space-y-1"><Label htmlFor="eq-item">Item conta</Label><Input id="eq-item" className="w-28" value={draft.item} onChange={(e) => setDraft({ ...draft, item: e.target.value })} /></div>
         <Button onClick={() => save.mutate(draft)} disabled={save.isPending}>Adicionar</Button>
       </div>
       <div className="panel overflow-x-auto">
         <Table>
-          <TableHeader><TableRow><TableHead>Rateio</TableHead><TableHead>Centro de custo</TableHead><TableHead>Item conta</TableHead><TableHead>Cliente no sistema</TableHead><TableHead className="text-right">Ações</TableHead></TableRow></TableHeader>
+          <TableHeader><TableRow><TableHead>Rateio</TableHead><TableHead>Cliente no sistema</TableHead><TableHead>Centro de custo</TableHead><TableHead>Item conta</TableHead><TableHead className="text-right">Ações</TableHead></TableRow></TableHeader>
           <TableBody>
             {!(list.data ?? []).length ? (
               <TableRow><TableCell colSpan={5} className="text-muted-foreground">{list.isLoading ? "Carregando..." : "Nenhuma equivalência cadastrada."}</TableCell></TableRow>
             ) : (list.data ?? []).map((a) => edit?.id === a.id ? (
               <TableRow key={a.id}>
-                <TableCell>{rateioSelect(edit.description, (v) => setEdit({ ...edit, description: v }), `eq-desc-${a.id}`, "w-56")}</TableCell>
+                <TableCell><Input aria-label="Rateio" className="w-56" value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} autoFocus /></TableCell>
+                <TableCell>{clientPicker(edit.clientId, (v) => setEdit({ ...edit, clientId: v }), `eq-client-${a.id}`, "w-60")}</TableCell>
                 <TableCell><Input aria-label="Centro de custo" className="w-32" value={edit.cc} onChange={(e) => setEdit({ ...edit, cc: e.target.value })} /></TableCell>
                 <TableCell><Input aria-label="Item conta" className="w-24" value={edit.item} onChange={(e) => setEdit({ ...edit, item: e.target.value })} /></TableCell>
-                <TableCell>{systemClient({ cc_code: edit.cc, description: edit.description }) ?? <span className="text-muted-foreground">—</span>}</TableCell>
                 <TableCell className="whitespace-nowrap text-right">
                   <Button size="sm" onClick={() => save.mutate(edit)} disabled={save.isPending}>Salvar</Button>
                   <Button variant="ghost" size="sm" onClick={() => setEdit(null)}>Cancelar</Button>
@@ -712,11 +707,11 @@ function ItemAccounts() {
             ) : (
               <TableRow key={a.id}>
                 <TableCell className="font-medium">{a.description ?? "—"}</TableCell>
+                <TableCell>{a.client_id ? clientName.get(a.client_id) ?? "—" : <span className="text-muted-foreground" title="Sem cliente escolhido: o rateio acha o cliente pelo nome ou pelo prefixo do CC">{guessClient(a) ?? "—"}</span>}</TableCell>
                 <TableCell>{a.cc_code}</TableCell>
                 <TableCell>{a.item_account}</TableCell>
-                <TableCell>{systemClient(a) ?? <span className="text-muted-foreground">—</span>}</TableCell>
                 <TableCell className="whitespace-nowrap text-right">
-                  <Button variant="ghost" size="sm" title="Editar" onClick={() => setEdit({ id: a.id, cc: a.cc_code, item: a.item_account, description: a.description ?? "" })}><Pencil className="h-4 w-4" /></Button>
+                  <Button variant="ghost" size="sm" title="Editar" onClick={() => setEdit({ id: a.id, description: a.description ?? "", clientId: a.client_id ?? "", cc: a.cc_code, item: a.item_account })}><Pencil className="h-4 w-4" /></Button>
                   <Button variant="ghost" size="sm" title="Excluir" onClick={() => remove.mutate(a.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                 </TableCell>
               </TableRow>
