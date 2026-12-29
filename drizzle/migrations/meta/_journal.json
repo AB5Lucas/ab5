@@ -2878,6 +2878,13 @@
       "when": 1798571621093,
       "tag": "0410_fleet_item_accounts_client_prefixo",
       "breakpoints": true
+    },
+    {
+      "idx": 411,
+      "version": "7",
+      "when": 1798574004431,
+      "tag": "0411_rikelme_ver_salario_29_12",
+      "breakpoints": true
     }
   ]
 }
