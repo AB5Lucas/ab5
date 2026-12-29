@@ -2843,6 +2843,13 @@
       "when": 1798567736112,
       "tag": "0405_mars_aguardando_execucao_zero",
       "breakpoints": true
+    },
+    {
+      "idx": 406,
+      "version": "7",
+      "when": 1798568013574,
+      "tag": "0406_mars_junta_servicos_parada",
+      "breakpoints": true
     }
   ]
 }
