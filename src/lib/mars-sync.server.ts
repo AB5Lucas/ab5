@@ -538,12 +538,43 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
     const live = new Set(itemRows.map((r) => String(r["key"])));
     for (const m of mapped ?? []) if (/^S[CD]:/.test(String(m.key)) && !live.has(String(m.key))) deleteKeys.push(String(m.key));
   }
+  const createdIds = new Set<string>(), waitingIds = new Set<string>();
+  for (const x of itemRows) {
+    if (x["action"] !== "created" || !x["work_id"]) continue;
+    createdIds.add(String(x["work_id"]));
+    if (isWaitingStatus(x["sheet_status"] as string | null)) waitingIds.add(String(x["work_id"]));
+  }
   if (newWorks.length) {
     const { error } = await supabaseAdmin.from("works").insert(newWorks as never);
     if (error) throw dbError("criar serviços", error);
     const { error: pe } = await supabaseAdmin.from("work_progress")
-      .upsert(newWorks.map((w) => ({ work_id: w["id"] as string, month: date, percent: 100 })), { onConflict: "work_id,month" });
+      .upsert(newWorks.map((w) => ({ work_id: w["id"] as string, month: date, percent: waitingIds.has(w["id"] as string) ? 0 : 100 })), { onConflict: "work_id,month" });
     if (pe) throw dbError("andamento dos serviços novos", pe);
+  }
+  // Serviço criado pela planilha e ainda "Aguardando execução" fica em 0% (29/12): não gera receita antes de começar.
+  // Quando o status muda, volta a 100% na data da leitura. Só mexe em serviço com um único andamento (o automático);
+  // quem já teve andamento lançado à mão fica como está.
+  const oldIds = [...createdIds].filter((id) => !newWorks.some((n) => n["id"] === id));
+  if (oldIds.length) {
+    const { data: prog } = await supabaseAdmin.from("work_progress").select("id, work_id, percent").in("work_id", oldIds);
+    // Com nota emitida ou RDO o serviço já andou, diga o que disser a planilha: não volta para 0%.
+    const waitOld = oldIds.filter((id) => waitingIds.has(id));
+    const [{ data: nfs }, { data: rd }] = waitOld.length ? await Promise.all([
+      supabaseAdmin.from("work_entries").select("work_id").eq("category", "faturamento").in("work_id", waitOld),
+      supabaseAdmin.from("rdos").select("work_id").in("work_id", waitOld),
+    ]) : [{ data: [] }, { data: [] }];
+    const started = new Set([...(nfs ?? []), ...(rd ?? [])].map((x) => x.work_id as string));
+    const byWork = new Map<string, { id: string; percent: number }[]>();
+    for (const r of prog ?? []) byWork.set(r.work_id, [...(byWork.get(r.work_id) ?? []), { id: r.id, percent: Number(r.percent) }]);
+    for (const [id, rows] of byWork) {
+      const cur = rows[0];
+      if (rows.length !== 1 || !cur) continue;
+      const wait = waitingIds.has(id);
+      const patch = wait && cur.percent === 100 && !started.has(id) ? { percent: 0 } : !wait && cur.percent === 0 ? { percent: 100, month: date } : null;
+      if (!patch) continue;
+      const { error } = await supabaseAdmin.from("work_progress").update(patch as never).eq("id", cur.id);
+      if (error) notes.push(`Andamento não ajustado pelo status da planilha: ${error.message}`);
+    }
   }
   await Promise.all([...changedOrders.values()].filter((w) => !newWorks.some((n) => n["id"] === w.id)).map(async (w) => {
     const orders = w.orders ?? [];
@@ -604,4 +635,9 @@ async function applyMars(parsed: MarsRow[], ym: string, overwriteSuffix = false,
     if (error) notes.push(`Controle antigo dos itens do contrato não apagado: ${error.message}`);
   }
   return { created, updated, ignored, firstRun, message: notes.join(" · ") };
+}
+
+/** Status da planilha da MARS que ainda não gera receita ("Aguardando execução"). */
+export function isWaitingStatus(status?: string | null): boolean {
+  return /aguardando\s+execu/i.test((status ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
 }
