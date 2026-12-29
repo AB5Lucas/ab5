@@ -4,6 +4,7 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAll } from "@/lib/fetch-all";
+import { useCurrentUser } from "@/hooks/use-auth";
 import { useAccess } from "@/hooks/use-access";
 import { MoneyGuard } from "@/components/money-guard";
 import { MENU_GROUPS } from "@/lib/menu";
@@ -52,14 +53,21 @@ function rangeOf(p: Period, today: string) {
 /** Visão geral do módulo Veículos (antiga Visão Geral de custos virou quadros daqui). */
 function FleetOverview() {
   const { canAccess, loading } = useAccess();
+  const { user, canSeeValues } = useCurrentUser();
+  // Exceção da Vitória Brasilino (29/12, como no dashboard de Compras): vê os R$ deste dashboard sem ser coordenadora.
+  // Espera a resposta antes de mostrar, porque o MoneyGuard troca os dígitos na tela; se a consulta falhar, segue borrado.
+  const vitoria = useQuery({
+    queryKey: ["purchase-fa-vitoria"], staleTime: Infinity, enabled: !loading && !canSeeValues,
+    queryFn: async () => { const { data, error } = await supabase.rpc("purchase_fa_vitoria" as never); if (error) throw error; return data as unknown as string | null; },
+  });
   const nav = useNavigate();
   const items = MENU_GROUPS.find((g) => g.overview === "/frota")?.items ?? [];
   const allowed = items.some((i) => canAccess(i.url));
   useEffect(() => { if (!loading && !allowed) nav({ to: "/dashboard", replace: true }); }, [loading, allowed]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (loading) return <DashboardSkeleton />;
+  if (loading || (!canSeeValues && vitoria.isPending)) return <DashboardSkeleton />;
   if (!allowed) return null;
-  // Custos aparecem para todos; valores só para coordenador (MoneyGuard).
-  return <><MoneyGuard /><Overview canCost /></>;
+  // Custos aparecem para todos; valores só para coordenador e para a Vitória (MoneyGuard).
+  return <><MoneyGuard allow={!!user && vitoria.data === user.id} /><Overview canCost /></>;
 }
 
 type Vehicle = { id: string; plate: string; model: string | null; status: string | null; ownership: string | null; monthly_rent: number | null };
