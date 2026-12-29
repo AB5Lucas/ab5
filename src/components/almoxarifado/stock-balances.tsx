@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { applyColumnFilters, FilterHead, rowsForColumn, type ColumnDef, type ColumnFilters, type ColumnSort } from "@/components/column-filter";
 import { MultiFilter } from "@/components/multi-filter";
 import { SearchSelect } from "@/components/search-select";
 import { useAlmItems } from "@/components/almoxarifado/use-catalog";
@@ -112,21 +113,37 @@ function ImportDialog({ onClose }: { onClose: () => void }) {
 export function BalancesTab() {
   const stock = useStock(); const items = useAlmItems(); const whs = useWarehouses(); const locs = useLocations(); const serve = useServeWarehouses();
   const [whF, setWhF] = useState<string[]>([]); const [kindF, setKindF] = useState<string[]>([]); const [text, setText] = useState(""); const [onlyLow, setOnlyLow] = useState(false);
+  const [filters, setFilters] = useState<ColumnFilters>({}); const [sort, setSort] = useState<ColumnSort>(null);
   const [move, setMove] = useState<{ mode: MoveMode; wh?: string; item?: string } | null>(null);
   const [cfg, setCfg] = useState<{ wh: string; item: string } | null>(null); const [imp, setImp] = useState(false);
   const itemMap = useMemo(() => new Map((items.data ?? []).map((i) => [i.id, i])), [items.data]);
   const whName = new Map((whs.data ?? []).map((w) => [w.id, w.name])); const locCode = new Map((locs.data ?? []).map((l) => [l.id, l.code]));
   const canMove = (serve.data?.size ?? 0) > 0;
-  const rows = (stock.data ?? []).filter((s) => {
+  const base = (stock.data ?? []).filter((s) => {
     const it = itemMap.get(s.item_id);
     return it && (Number(s.qty) > 0 || s.min_qty != null) && (!whF.length || whF.includes(s.warehouse_id)) && (!kindF.length || kindF.includes(it.kind))
       && (!onlyLow || isBelowMin(s, it)) && matches(`${it.code ?? ""} ${it.name} ${it.category ?? ""} ${locCode.get(s.location_id ?? "") ?? ""}`, text);
   }).sort((a, b) => (whName.get(a.warehouse_id) ?? "").localeCompare(whName.get(b.warehouse_id) ?? "") || (itemMap.get(a.item_id)?.name ?? "").localeCompare(itemMap.get(b.item_id)?.name ?? ""));
+  // Filtro nos títulos, como em Compras (components/column-filter.tsx): soma com os filtros de cima.
+  type Row = (typeof base)[number];
+  const item = (s: Row) => itemMap.get(s.item_id)!; const min = (s: Row) => effectiveMin(s, item(s)); const value = (s: Row) => Number(s.qty) * Number(item(s).avg_cost);
+  const cols: ColumnDef<Row>[] = [
+    { key: "wh", label: "Almoxarifado", values: (s) => [whName.get(s.warehouse_id) ?? ""] },
+    { key: "code", label: "Código", values: (s) => [item(s).code ?? ""] },
+    { key: "item", label: "Item", values: (s) => [item(s).name] },
+    { key: "kind", label: "Tipo", values: (s) => [KIND_LABEL[item(s).kind as ItemKind]] },
+    { key: "qty", label: "Saldo", values: (s) => [`${fmtQty(s.qty)} ${item(s).unit}`], sort: (s) => Number(s.qty) },
+    { key: "min", label: "Mínimo", values: (s) => [min(s) ? fmtQty(min(s)) : ""], sort: (s) => min(s) || null },
+    { key: "cost", label: "Custo médio", values: (s) => [brl(item(s).avg_cost)], sort: (s) => Number(item(s).avg_cost) },
+    { key: "value", label: "Valor", values: (s) => [brl(value(s))], sort: value },
+    { key: "loc", label: "Posição", values: (s) => [locCode.get(s.location_id ?? "") ?? ""] },
+  ];
+  const rows = applyColumnFilters(base, cols, filters, sort);
   const total = rows.reduce((s, r) => s + Number(r.qty) * Number(itemMap.get(r.item_id)?.avg_cost ?? 0), 0);
   // Só Código e Quantidade: é o que basta para dar entrada ou saída (o custo vem do cadastro do item). Cabeçalho sempre sai, mesmo sem saldo.
   function exportXlsx() {
-    // Sem saldo no filtro: sai o catálogo (itens ativos com código) com a quantidade em branco, para preencher.
-    const body = rows.length ? rows.map((s) => [itemMap.get(s.item_id)?.code ?? "", Number(s.qty)])
+    // Sem saldo nos filtros de cima: sai o catálogo (itens ativos com código) com a quantidade em branco, para preencher.
+    const body = base.length ? rows.map((s) => [itemMap.get(s.item_id)?.code ?? "", Number(s.qty)])
       : (items.data ?? []).filter((i) => i.active && i.code && (!kindF.length || kindF.includes(i.kind)) && matches(`${i.code} ${i.name} ${i.category ?? ""}`, text)).map((i) => [i.code!, ""]);
     const ws = XLSX.utils.aoa_to_sheet([["Código", "Quantidade"], ...body]);
     ws["!cols"] = [{ wch: 16 }, { wch: 12 }];
@@ -148,8 +165,11 @@ export function BalancesTab() {
       </div>
     </div>
     <ValidaStatus canSync={canMove} />
-    <p className="text-sm text-muted-foreground">{rows.length} saldo(s) · valor <b className="text-foreground">{brl(total)}</b> pelo custo médio</p>
-    <div className="panel overflow-x-auto"><Table className="text-xs"><TableHeader><TableRow>{["Almoxarifado", "Código", "Item", "Tipo", "Saldo", "Mínimo", "Custo médio", "Valor", "Posição", ""].map((c) => <TableHead key={c} className="whitespace-nowrap">{c}</TableHead>)}</TableRow></TableHeader>
+    <div className="flex min-h-8 flex-wrap items-center gap-2 text-sm text-muted-foreground">
+      <p>{rows.length}{rows.length !== base.length ? ` de ${base.length}` : ""} saldo(s) · valor <b className="text-foreground">{brl(total)}</b> pelo custo médio</p>
+      {(Object.values(filters).some(Boolean) || sort) && <Button variant="outline" size="sm" onClick={() => { setFilters({}); setSort(null); }}>Limpar filtros</Button>}
+    </div>
+    <div className="panel overflow-x-auto"><Table className="text-xs"><TableHeader><TableRow>{cols.map((c) => <FilterHead key={c.key} column={c} rows={rowsForColumn(base, cols, filters, c.key)} filters={filters} setFilters={setFilters} sort={sort} setSort={setSort} />)}<TableHead /></TableRow></TableHeader>
       <TableBody>{rows.length ? rows.map((s) => { const it = itemMap.get(s.item_id)!; const low = isBelowMin(s, it); const can = serve.data?.has(s.warehouse_id);
         return <TableRow key={s.warehouse_id + s.item_id}>
           <TableCell className="whitespace-nowrap">{whName.get(s.warehouse_id)}</TableCell><TableCell>{it.code ?? "—"}</TableCell><TableCell className="min-w-48 font-medium">{it.name}</TableCell>
@@ -160,7 +180,7 @@ export function BalancesTab() {
           <TableCell className="whitespace-nowrap">{can && <div className="flex gap-1">
             <Button size="sm" variant="ghost" onClick={() => setMove({ mode: "saida", wh: s.warehouse_id, item: s.item_id })}>Saída</Button>
             <Button size="icon" variant="ghost" aria-label={`Mínimo e posição de ${it.name}`} onClick={() => setCfg({ wh: s.warehouse_id, item: s.item_id })}><Settings2 className="h-4 w-4" /></Button></div>}</TableCell>
-        </TableRow>; }) : <TableRow><TableCell colSpan={10} className="h-24 text-center text-muted-foreground">{stock.isLoading ? "Carregando…" : "Nenhum saldo. Lance uma entrada ou importe o saldo inicial."}</TableCell></TableRow>}</TableBody></Table></div>
+        </TableRow>; }) : <TableRow><TableCell colSpan={10} className="h-24 text-center text-muted-foreground">{stock.isLoading ? "Carregando…" : base.length ? "Nenhum saldo com esses filtros." : "Nenhum saldo. Lance uma entrada ou importe o saldo inicial."}</TableCell></TableRow>}</TableBody></Table></div>
     {move && <MoveDialog mode={move.mode} init={move} onClose={() => setMove(null)} />}
     {cfg && <ConfigDialog wh={cfg.wh} item={cfg.item} onClose={() => setCfg(null)} />}
     {imp && <ImportDialog onClose={() => setImp(false)} />}
