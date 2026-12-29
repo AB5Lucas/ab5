@@ -2,11 +2,10 @@ import { memo, type MutableRefObject } from "react";
 import { AlertTriangle, ArrowDown, Ban, Copy, GripVertical, MapPin, Moon, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { addDays, checkIntegration, formatBR } from "@/lib/scheduling";
 import { LODGING_LABEL, LODGING_TAG } from "@/lib/lodging";
-import { summarizeStaffing } from "@/lib/staffing-demand";
+import { StaffingDemandChip } from "@/components/staffing-demand-chip";
 import type { PlannerApi, PlannerGroup, PlannerRow } from "@/components/schedule-planner/planner-api";
 
 /**
@@ -64,54 +63,16 @@ export const WorkBox = memo(function WorkBox({
           <h2 className="font-display flex-1 text-[11px] font-semibold uppercase leading-tight tracking-wide">
             {g.label}
           </h2>
-          {(() => {
-            const items = g.works.flatMap((x) => {
-              const dem = api.staffing?.get(x.id);
-              if (!dem?.length) return [];
-              const names = workRows
+          <StaffingDemandChip
+            items={g.works.map((x) => ({
+              workId: x.id,
+              workName: x.name,
+              demands: api.staffing?.get(x.id) ?? [],
+              positionNames: workRows
                 .filter((r) => r.work_id === x.id)
-                .map((r) => api.positionById.get(r.position_id ?? api.personById.get(r.collaborator_id)?.position_id ?? "") ?? null);
-              return [{ work: x, sum: summarizeStaffing(dem, names) }];
-            });
-            if (!items.length) return null;
-            const total = items.reduce((a, i) => a + i.sum.reduce((b, r) => b + r.total, 0), 0);
-            const missing = items.reduce((a, i) => a + i.sum.reduce((b, r) => b + r.missing, 0), 0);
-            return (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    onClick={(e) => e.stopPropagation()}
-                    title="Demanda prevista: escalados / pedidos (clique para ver por função)"
-                    className={cn("shrink-0 rounded border border-border px-1 text-[10px] leading-4 tabular-nums hover:bg-accent", missing > 0 ? "text-destructive" : "text-success")}
-                  >
-                    Demanda {total - missing}/{total}
-                  </button>
-                </PopoverTrigger>
-                <PopoverContent align="end" className="w-64 p-2 text-[11px]" onClick={(e) => e.stopPropagation()}>
-                  {items.map(({ work, sum }) => {
-                    const hasNight = sum.some((r) => r.night > 0);
-                    return (
-                      <div key={work.id} className="mb-1.5 last:mb-0">
-                        <p className="mb-0.5 font-medium">Demanda prevista · {work.name}</p>
-                        <ul className="space-y-px">
-                          {sum.map((r) => (
-                            <li key={r.role} className="flex items-center justify-between gap-2 tabular-nums">
-                              <span className="text-muted-foreground">
-                                {r.role}
-                                {hasNight && <span className="ml-1 text-[10px]">(dia {r.day} · noite {r.night})</span>}
-                              </span>
-                              <span className={r.missing > 0 ? "text-destructive" : "text-foreground"}>{r.allocated}/{r.total}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    );
-                  })}
-                </PopoverContent>
-              </Popover>
-            );
-          })()}
+                .map((r) => api.positionById.get(r.position_id ?? api.personById.get(r.collaborator_id)?.position_id ?? "") ?? null),
+            }))}
+          />
           {(() => {
             // Só conta quem ainda está no quadro: tirou a pessoa do cliente, o "!" sai.
             const occ = (api.pendingOcc ?? []).filter((o) => ids.has(o.work_id) && api.rows.some((r) => r.collaborator_id === o.collaborator_id && ids.has(r.work_id)));

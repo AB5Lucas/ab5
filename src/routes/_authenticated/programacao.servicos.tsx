@@ -18,6 +18,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useCurrentUser } from "@/hooks/use-auth";
 import { addDays, checkIntegration, checkRequirements, fetchScheduleContext, formatBR, todayISO } from "@/lib/scheduling";
 import { cn } from "@/lib/utils";
+import { StaffingDemandChip } from "@/components/staffing-demand-chip";
+import type { StaffingDemand } from "@/lib/staffing-demand";
 import { fetchAll } from "@/lib/fetch-all";
 import { SERVICE_BADGE_DATE, useServiceDistribution } from "@/hooks/use-service-distribution";
 
@@ -153,7 +155,7 @@ function ServicesPage() {
       const allocs = sched && ids.length
         ? (await supabase
             .from("daily_allocations")
-            .select("id, work_id, collaborator_id, position_id, service_assigned, collaborators(full_name, position_id, registration_number), positions(name)")
+            .select("id, work_id, collaborator_id, position_id, service_assigned, collaborators(full_name, position_id, registration_number, positions(name)), positions(name)")
             .eq("schedule_id", sched.id)
             .in("work_id", ids)).data ?? []
         : [];
@@ -291,6 +293,20 @@ function ServicesPage() {
   }, [works, allocs, order]);
   /** Serviços com MO escalada no dia. */
   const withMO = useMemo(() => new Set(allocs.filter((a) => a.service_assigned).map((a) => a.work_id as string)), [allocs]);
+  /** Demanda de pessoas planejada no dia (work_staffing_demands), por serviço do cliente: o quadro já aparece. */
+  const staffing = useQuery({
+    queryKey: ["work-staffing-demands", date, clientId],
+    enabled: !!clientId && works.length > 0,
+    queryFn: async () => {
+      const { data } = await (supabase as any).from("work_staffing_demands")
+        .select("work_id, shift, role, role_order, position_pattern, quantity")
+        .eq("demand_date", date).in("work_id", works.map((w) => w.id));
+      const m = new Map<string, StaffingDemand[]>();
+      for (const d of (data ?? []) as StaffingDemand[]) m.set(d.work_id, [...(m.get(d.work_id) ?? []), d]);
+      return m;
+    },
+  });
+  const withDemand = useMemo(() => new Set(staffing.data?.keys() ?? []), [staffing.data]);
   /** Quadros vazios exibidos à mão neste dia (guardado neste navegador, por cliente e dia). */
   const manualKey = `servicos-exibidos:${clientId}:${date}`;
   const [manualShown, setManualShown] = useState<Set<string>>(new Set());
@@ -301,14 +317,20 @@ function ServicesPage() {
     setManualShown(s);
     try { localStorage.setItem(manualKey, JSON.stringify([...s])); } catch { /* ignora */ }
   };
-  /** Serviço com efetivo alocado aparece sempre (não dá para esconder); os vazios só se exibidos à mão e não escondidos. */
-  const visible = useMemo(() => shown.filter((w) => withMO.has(w.id) || (!hidden.has(w.id) && manualShown.has(w.id))), [shown, hidden, withMO, manualShown]);
+  /**
+   * Serviço com efetivo alocado ou com demanda planejada no dia aparece sempre (não dá para esconder);
+   * os vazios só se exibidos à mão e não escondidos.
+   */
+  const visible = useMemo(
+    () => shown.filter((w) => withMO.has(w.id) || withDemand.has(w.id) || (!hidden.has(w.id) && manualShown.has(w.id))),
+    [shown, hidden, withMO, withDemand, manualShown],
+  );
   const selectVisible = (ids: string[]) => {
     const selected = new Set(ids);
     saveManual(new Set(ids.filter((id) => !withMO.has(id))));
     const nextHidden = new Set(hidden);
     for (const w of shown) {
-      if (selected.has(w.id) || withMO.has(w.id)) nextHidden.delete(w.id);
+      if (selected.has(w.id) || withMO.has(w.id) || withDemand.has(w.id)) nextHidden.delete(w.id);
       else nextHidden.add(w.id);
     }
     savePrefs({ hidden_work_ids: [...nextHidden] });
@@ -639,7 +661,7 @@ function ServicesPage() {
           className="w-full"
           contentClassName="w-[min(42rem,90vw)] max-h-[28rem]"
           wrapLabels
-          options={shown.map((w) => ({ value: w.id, label: `${w.name}${withMO.has(w.id) ? " (com efetivo)" : ""}`, disabled: withMO.has(w.id) }))}
+          options={shown.map((w) => ({ value: w.id, label: `${w.name}${withMO.has(w.id) ? " (com efetivo)" : withDemand.has(w.id) ? " (com demanda)" : ""}`, disabled: withMO.has(w.id) || withDemand.has(w.id) }))}
           values={visible.map((w) => w.id)}
           onChange={selectVisible}
         />
@@ -701,6 +723,14 @@ function ServicesPage() {
                     <h2 className="font-display min-w-0 flex-1 break-words text-[11px] font-semibold uppercase leading-tight tracking-wide">
                       {clientName} - {w.name}
                     </h2>
+                    <StaffingDemandChip
+                      items={[{
+                        workId: w.id,
+                        workName: w.name,
+                        demands: staffing.data?.get(w.id) ?? [],
+                        positionNames: list.map((a: any) => a.positions?.name ?? a.collaborators?.positions?.name ?? null),
+                      }]}
+                    />
                     <Button
                       type="button"
                       variant="ghost"
