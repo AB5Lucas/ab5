@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/components/compras/scroll-table";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { NOTIF_KEY } from "@/hooks/use-notifications";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
@@ -722,7 +723,7 @@ function Page() {
         <RecommendationView requestId={id} mode="comprador" embedded history={buyerHistory} />
       ) : (
       <>
-      <div className="panel overflow-x-auto">
+      <ScrollTable className="panel">
         <Table className="text-sm">
           <TableHeader>
             <TableRow>
@@ -883,7 +884,7 @@ function Page() {
             </TableRow>
           </TableFooter>
         </Table>
-      </div>
+      </ScrollTable>
 
       <div className="flex flex-wrap items-end gap-4">
         {editable && <Button variant="outline" size="sm" onClick={addRow}><Plus className="h-4 w-4" /> Adicionar item</Button>}

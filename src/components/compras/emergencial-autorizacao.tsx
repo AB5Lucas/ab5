@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/components/compras/scroll-table";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -61,7 +62,7 @@ export function EmergencialAutorizacao({ rows }: { rows: EmergencyPurchase[] }) 
         )}
       </div>
       <p className="text-sm text-muted-foreground">Compras em que você foi informado como quem autorizou. As dos outros não aparecem aqui.</p>
-      <div className="overflow-x-auto rounded-md border">
+      <ScrollTable className="rounded-md border [--head:var(--background)]">
         <Table>
           <TableHeader><TableRow>
             <TableHead>Data</TableHead><TableHead>Quem comprou</TableHead><TableHead className="text-right">Valor</TableHead><TableHead>Fornecedor e motivo</TableHead><TableHead>Categoria</TableHead>
@@ -87,7 +88,7 @@ export function EmergencialAutorizacao({ rows }: { rows: EmergencyPurchase[] }) 
             ))}
           </TableBody>
         </Table>
-      </div>
+      </ScrollTable>
     </div>
   );
 }

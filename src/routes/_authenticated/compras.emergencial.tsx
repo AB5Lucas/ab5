@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/components/compras/scroll-table";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -105,7 +106,7 @@ function Mine({ uid }: { uid: string }) {
         </div>
         <p className="mt-2 text-sm text-muted-foreground">O limite vale para {monthName(month)} e não acumula para o mês seguinte.{s.over ? " Você ainda pode registrar novas compras." : ""}</p>
       </section>
-      <div className="overflow-x-auto rounded-md border">
+      <ScrollTable className="rounded-md border [--head:var(--background)]">
         <Table>
           <TableHeader><TableRow><TableHead>Data</TableHead><TableHead>Fornecedor e motivo</TableHead><TableHead>Destino</TableHead><TableHead className="text-right">Valor</TableHead><TableHead>Nota fiscal</TableHead></TableRow></TableHeader>
           <TableBody>
@@ -128,7 +129,7 @@ function Mine({ uid }: { uid: string }) {
             ))}
           </TableBody>
         </Table>
-      </div>
+      </ScrollTable>
       {creating && <EmergencialForm uid={uid} spentIn={(m) => limitStatus(inMonth(m)).spent} onClose={() => setCreating(false)} />}
     </div>
   );

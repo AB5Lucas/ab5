@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/components/compras/scroll-table";
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -163,7 +164,7 @@ export function ScTable({ rows, clientName, actions, showRequester = true, extra
           <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setFilters({})}>Limpar filtros</Button>
         </div>
       )}
-      <div ref={box} className="panel overflow-x-auto">
+      <div ref={box}><ScrollTable className="panel">
         <Table className={cn("text-xs", pins > 0 && PIN_VARS)}>
           <TableHeader>
             <TableRow>
@@ -189,7 +190,7 @@ export function ScTable({ rows, clientName, actions, showRequester = true, extra
             })}
           </TableBody>
         </Table>
-      </div>
+      </ScrollTable></div>
     </div>
   );
 }

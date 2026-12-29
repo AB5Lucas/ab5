@@ -480,3 +480,11 @@ html[data-hide-money] [data-money] { filter: blur(5px); user-select: none; }
   --foreground: oklch(0.31 0 0); --background: oklch(0.96 0 0);
   --ink: oklch(0.31 0 0); --paper: oklch(0.96 0 0);
 }
+
+/* Tabelas de Compras (components/compras/scroll-table.tsx): barras sempre visíveis e títulos parados em cima. */
+.scroll-table, .dark .scroll-table { scrollbar-color: color-mix(in oklab, var(--foreground) 45%, transparent) color-mix(in oklab, var(--foreground) 8%, transparent); }
+.scroll-table > div { overflow: visible; }
+@media (min-width: 768px) {
+  .scroll-table thead th { position: sticky; top: 0; z-index: 15; background: linear-gradient(var(--border), var(--border)) bottom / 100% 1px no-repeat, var(--head, var(--color-card)); }
+}
+@media (min-width: 1024px) { .scroll-table thead th[data-pin] { z-index: 20; } }

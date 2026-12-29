@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/components/compras/scroll-table";
 import { useMemo, useState } from "react";
 import { Tile } from "@/components/compras/tile";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -130,7 +131,7 @@ export function EmergencialRelatorios({ today }: { today: string }) {
           </p>
           {(Object.values(filters).some(Boolean) || sort) && <Button variant="outline" size="sm" onClick={() => { setFilters({}); setSort(null); }}>Limpar filtros</Button>}
         </div>
-        <div className="overflow-x-auto rounded-md border">
+        <ScrollTable className="rounded-md border [--head:var(--background)]">
           <Table>
             <TableHeader><TableRow>
               {cols.map((c) => <FilterHead key={c.key} column={c} rows={rowsForColumn(rows, cols, filters, c.key)} filters={filters} setFilters={setFilters} sort={sort} setSort={setSort} />)}{review.data && <TableHead />}
@@ -165,7 +166,7 @@ export function EmergencialRelatorios({ today }: { today: string }) {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </ScrollTable>
       </div>
     );
   }

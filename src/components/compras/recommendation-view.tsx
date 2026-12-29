@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/components/compras/scroll-table";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -575,7 +576,7 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
         </Popover>
       </div>
 
-      <div className="panel overflow-x-auto">
+      <ScrollTable className="panel">
         <Table className="text-xs">
           <TableHeader>
             <TableRow>
@@ -602,7 +603,7 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
             </TableRow>
           </TableFooter>
         </Table>
-      </div>
+      </ScrollTable>
 
       {readQuotes.length > 0 && <QuotesTable data={d} purchase={purchaseTotalsByQuote(rec?.rows ?? [])} editable={editable} onChanged={() => void invalidate()} />}
 

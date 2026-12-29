@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/components/compras/scroll-table";
 import { EPI_CC_PREFIX } from "@/lib/valida-epi-cost";
 import { createFileRoute } from "@tanstack/react-router";
 import { useWorkScope } from "@/hooks/use-work-scope";
@@ -294,7 +295,7 @@ function ComprasPage() {
         ))}</div>
       </div>
       <p className="text-sm text-muted-foreground">{items.length} itens · {brl(itemsTotal)}</p>
-      <div className="rounded-lg border border-border">
+      <ScrollTable className="rounded-lg border border-border [--head:var(--background)]">
         <Table>
           <TableHeader><TableRow>
             <TableHead>Data</TableHead><TableHead>Centro de custo</TableHead><TableHead>Item</TableHead><TableHead>Categoria</TableHead>
@@ -325,7 +326,7 @@ function ComprasPage() {
             })}
           </TableBody>
         </Table>
-      </div>
+      </ScrollTable>
       {items.length > PAGE_SIZE && <div className="flex items-center justify-end gap-2 text-sm">
         <span className="text-muted-foreground">{curPage * PAGE_SIZE + 1}–{Math.min(items.length, (curPage + 1) * PAGE_SIZE)} de {items.length}</span>
         <Button size="sm" variant="outline" disabled={curPage === 0} onClick={() => setPage(curPage - 1)}>Anterior</Button>

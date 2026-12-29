@@ -1,3 +1,4 @@
+import { ScrollTable } from "@/components/compras/scroll-table";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -61,7 +62,7 @@ export function ApproversPanel() {
           <Input id="appr-q" className="pl-8" placeholder="Nome ou e-mail" value={q} onChange={(e) => setQ(e.target.value)} />
         </div>
       </div>
-      <div className="panel overflow-x-auto">
+      <ScrollTable className="panel">
         <Table className="text-sm">
           <TableHeader>
             <TableRow>
@@ -85,7 +86,7 @@ export function ApproversPanel() {
             })}
           </TableBody>
         </Table>
-      </div>
+      </ScrollTable>
     </div>
   );
 }
