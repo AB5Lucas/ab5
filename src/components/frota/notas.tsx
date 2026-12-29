@@ -648,11 +648,6 @@ function ItemAccounts() {
   const list = useQuery({ queryKey: ["fleet-item-accounts"], queryFn: async () => ((await supabase.from("fleet_item_accounts").select("*").order("cc_code").order("description")).data ?? []) as Tables<"fleet_item_accounts">[] });
   const clients = useQuery({ queryKey: ["fleet-rateio-clients"], queryFn: async () => ((await supabase.from("clients").select("id, name, cc_prefix")).data ?? []) as RateioClient[] });
   const clientName = new Map((clients.data ?? []).map((c) => [c.id, c.name]));
-  // Linha antiga sem cliente escolhido: mostra o que o rateio usa hoje (nome igual ao rateio ou prefixo do CC), em cinza.
-  const plainName = (s: string) => s.toUpperCase().normalize("NFD").replace(/[^A-Z0-9]/g, "");
-  const guessClient = (a: { cc_code: string; description: string | null }) =>
-    (clients.data ?? []).find((c) => a.description && plainName(c.name) === plainName(a.description))?.name
-    ?? (clients.data ?? []).find((c) => c.cc_prefix && a.cc_code.startsWith(c.cc_prefix))?.name ?? null;
   const clientOptions = [{ value: NO_CLIENT, label: "Nenhum" },
     ...(clients.data ?? []).map((c) => ({ value: c.id, label: c.name })).sort((x, y) => x.label.localeCompare(y.label, "pt-BR"))];
   const refresh = () => qc.invalidateQueries({ queryKey: ["fleet-item-accounts"] });
@@ -707,7 +702,7 @@ function ItemAccounts() {
             ) : (
               <TableRow key={a.id}>
                 <TableCell className="font-medium">{a.description ?? "—"}</TableCell>
-                <TableCell>{a.client_id ? clientName.get(a.client_id) ?? "—" : <span className="text-muted-foreground" title="Sem cliente escolhido: o rateio acha o cliente pelo nome ou pelo prefixo do CC">{guessClient(a) ?? "—"}</span>}</TableCell>
+                <TableCell>{(a.client_id && clientName.get(a.client_id)) ?? "—"}</TableCell>
                 <TableCell>{a.cc_code}</TableCell>
                 <TableCell>{a.item_account}</TableCell>
                 <TableCell className="whitespace-nowrap text-right">
