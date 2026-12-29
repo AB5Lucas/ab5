@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveColumn, sanitizeColumns } from "./sc-columns";
+import { moveColumn, SC_COLUMNS, sanitizeColumns } from "./sc-columns";
 import { dueBucket } from "./purchase-requests";
 
 describe("colunas da tabela do Comprador", () => {
@@ -9,6 +9,11 @@ describe("colunas da tabela do Comprador", () => {
     expect(p.order.slice(0, 3)).toEqual(["stage", "due", "deadline"]);
     expect(p.order).toHaveLength(11);
     expect(p.hidden).toEqual(["date"]);
+  });
+  it("as outras telas têm a mesma ordem, só com as próprias colunas", () => {
+    const buyer = SC_COLUMNS.comprador.map((c) => c.key);
+    for (const s of ["solicitacoes", "validacao"] as const) expect(SC_COLUMNS[s].map((c) => c.key)).toEqual(buyer.filter((k) => k !== "order"));
+    expect(sanitizeColumns({ order: ["order", "stage"] }, SC_COLUMNS.aprovador).order.slice(0, 4)).toEqual(["stage", "best", "fa", "deadline"]);
   });
   it("move sem passar das pontas", () => expect([moveColumn(["a", "b"], "b", -1), moveColumn(["a", "b"], "a", -1)]).toEqual([["b", "a"], ["a", "b"]]));
 });

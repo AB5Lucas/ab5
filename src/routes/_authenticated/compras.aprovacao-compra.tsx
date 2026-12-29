@@ -3,6 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
+import { ScColumnsButton, useScColumns } from "@/components/compras/sc-columns";
+import { ScFocusNote, ScIndicators, useScFocus } from "@/components/compras/sc-indicators";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useAccess } from "@/hooks/use-access";
 import { PageHeader } from "@/components/page-header";
@@ -57,7 +59,9 @@ function Page() {
     decididas: (r) => r.fa_state === "aprovada" || r.fa_state === "recusada",
     todas: () => true,
   };
-  const rows = mine.filter(by[view]);
+  const focus = useScFocus(mine.filter(by.pendentes), "em aprovação");
+  const columns = useScColumns("aprovador");
+  const rows = focus.focused ? focus.focused.rows : mine.filter(by[view]);
   const totals = useRecTotals(rows);
   const open = (id: string | undefined) => navigate({ search: { sc: id }, replace: !id });
 
@@ -72,10 +76,11 @@ function Page() {
           <TabsTrigger value="alcadas">Alçadas</TabsTrigger>
         </TabsList>
         <TabsContent value="aprovador" className="mt-4 space-y-4">
+      <ScIndicators focus={focus} ready={!!list.data} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label className="block text-xs">Mostrar</Label>
-          <Select value={view} onValueChange={(v) => setView(v as View)}>
+          <Select value={view} onValueChange={(v) => { focus.clear(); setView(v as View); }}>
             <SelectTrigger className="w-64"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="pendentes">Em aprovação ({count("pendentes")})</SelectItem>
@@ -88,10 +93,12 @@ function Page() {
         <p className="text-xs text-muted-foreground">
           Compras acima da verba com prazo em até 2 dias: aprovação dupla (Operacional + Gestor da obra; depois a ciência do Executivo)
         </p>
+        <div className="ml-auto"><ScColumnsButton {...columns} /></div>
       </div>
+      <ScFocusNote focus={focus} />
       {list.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
-        <ScTable rows={rows} clientName={clientName} linkFrom="aprovador" extraCols={recCols(totals, true)} actions={(r) => (
-          <Button size="sm" variant="outline" onClick={() => open(r.id)}><Eye className="h-3.5 w-3.5" /> Abrir</Button>
+        <ScTable rows={rows} clientName={clientName} linkFrom="aprovador" layout={columns.prefs} extraCols={recCols(totals, true)} actions={(r) => (
+          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => open(r.id)}><Eye className="h-3.5 w-3.5" /> Abrir</Button>
         )} />
       )}
         </TabsContent>

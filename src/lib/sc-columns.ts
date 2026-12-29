@@ -1,5 +1,6 @@
+type ScColumn = { key: string; label: string; always?: boolean };
 /** Colunas da tabela do Comprador na ordem pedida pela Vitória (29/12/2026). `always` = não dá para esconder. */
-export const SC_BUYER_COLUMNS: { key: string; label: string; always?: boolean }[] = [
+export const SC_BUYER_COLUMNS: ScColumn[] = [
   { key: "date", label: "Criada / Enviada" },
   { key: "number", label: "Nº da solicitação", always: true },
   { key: "status", label: "Status", always: true },
@@ -19,17 +20,27 @@ export const SC_BUYER_COLUMNS: { key: string; label: string; always?: boolean }[
 ];
 /** Ficam paradas à esquerda enquanto o resto rola. */
 export const SC_PINNED = ["date", "number", "status", "status_at", "actions"];
-const FREE = SC_BUYER_COLUMNS.map((c) => c.key).filter((k) => !SC_PINNED.includes(k));
+
+/** Mesma ordem nas outras telas, só com as colunas que cada uma tem (o Pedido de compras é só do Comprador). */
+const COMMON = SC_BUYER_COLUMNS.filter((c) => c.key !== "order");
+export type ScScreen = "comprador" | "solicitacoes" | "validacao" | "aprovador";
+export const SC_COLUMNS: Record<ScScreen, ScColumn[]> = {
+  comprador: SC_BUYER_COLUMNS,
+  solicitacoes: COMMON,
+  validacao: COMMON,
+  aprovador: [...COMMON.slice(0, SC_PINNED.length), { key: "best", label: "Melhor escolha" }, { key: "fa", label: "Aprovação" }, ...COMMON.slice(SC_PINNED.length)],
+};
 
 export type ScColumnPrefs = { order: string[]; hidden: string[] };
 
 /** Preferência lida do navegador: tira o que não existe mais e põe no fim as colunas criadas depois. */
-export function sanitizeColumns(raw: unknown): ScColumnPrefs {
+export function sanitizeColumns(raw: unknown, columns: ScColumn[] = SC_BUYER_COLUMNS): ScColumnPrefs {
+  const free = columns.map((c) => c.key).filter((k) => !SC_PINNED.includes(k));
   const r = (raw ?? {}) as { order?: unknown; hidden?: unknown };
   const list = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string"))] : []);
-  const order = list(r.order).filter((k) => FREE.includes(k));
-  const canHide = SC_BUYER_COLUMNS.filter((c) => !c.always).map((c) => c.key);
-  return { order: [...order, ...FREE.filter((k) => !order.includes(k))], hidden: list(r.hidden).filter((k) => canHide.includes(k)) };
+  const order = list(r.order).filter((k) => free.includes(k));
+  const canHide = columns.filter((c) => !c.always).map((c) => c.key);
+  return { order: [...order, ...free.filter((k) => !order.includes(k))], hidden: list(r.hidden).filter((k) => canHide.includes(k)) };
 }
 
 export function moveColumn(order: string[], key: string, by: -1 | 1) {

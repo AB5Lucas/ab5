@@ -5,6 +5,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Ban, Copy, History, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { ScColumnsButton, useScColumns } from "@/components/compras/sc-columns";
+import { ScFocusNote, ScIndicators, useScFocus } from "@/components/compras/sc-indicators";
+import { RowMenu } from "@/components/compras/row-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useAccess } from "@/hooks/use-access";
 import { PageHeader } from "@/components/page-header";
@@ -53,7 +57,11 @@ function Page() {
   const scoped = scope === "minhas" ? mine : scope === "copia" ? copied : shownAll;
   const clients = useClientsList();
   const clientName = useMemo(() => new Map((clients.data ?? []).map((c) => [c.id, c.name])), [clients.data]);
-  const rows = scoped.filter((r) => status === "all" || r.status === status);
+  // Indicadores: as SCs em aberto do que está escolhido em Acompanhar.
+  const inScope = (r: ScRow) => scope === "todas" || (scope === "minhas" ? r.requester_id === uid : r.requester_id !== uid && (r.observer_ids ?? []).includes(uid));
+  const focus = useScFocus(all.filter((r) => !done(r) && inScope(r)), "em aberto");
+  const columns = useScColumns("solicitacoes");
+  const rows = focus.focused ? focus.focused.rows : scoped.filter((r) => status === "all" || r.status === status);
   const send = useMutation({
     mutationFn: async (id: string) => { const { data, error } = await supabase.rpc("purchase_request_send", { _id: id }); if (error) throw error; return data; },
     onSuccess: (to) => { toast.success(to === "compras" ? "Enviada direto para o Comprador" : "Enviada para o validador"); qc.invalidateQueries({ queryKey: ["sc-requests"] }); },
@@ -107,12 +115,27 @@ function Page() {
     },
     onError: (e: Error) => toast.error(e.message),
   });
-  const copyBtn = (r: ScRow) => (
-    <Button size="icon" variant="ghost" className="h-8 w-8" title="Copiar para uma SC nova" aria-label="Copiar solicitação" disabled={copy.isPending} onClick={() => copy.mutate(r)}><Copy className="h-4 w-4" /></Button>
-  );
-  const editBtn = (r: ScRow) => (
-    <Button size="icon" variant="ghost" className="h-8 w-8" title={r.stage === "aprovacao" ? "Puxar de volta e editar (antes da validação)" : "Editar"} aria-label="Editar solicitação" disabled={edit.isPending} onClick={() => edit.mutate(r)}><Pencil className="h-4 w-4" /></Button>
-  );
+  // Ações: o passo principal (Enviar ou Editar) e o copiar na linha; o resto no menu ⋯.
+  const rowActions = (r: ScRow) => {
+    const own = r.requester_id === uid, draft = r.stage === "rascunho";
+    // Emergência: administrador (diretoria) envia e edita o rascunho de outro solicitante.
+    const canSend = draft && (own || admin);
+    const canCancel = own && (r.stage === "aprovacao" || r.stage === "compras") && !done(r);
+    return (
+      <div className="flex items-center gap-1">
+        {canSend && <Button size="sm" className="h-7 px-2 text-xs" disabled={send.isPending} title={own ? undefined : `Enviar pela pessoa (${r.requester_name ?? "solicitante"})`} onClick={() => send.mutate(r.id)}><Send className="h-3.5 w-3.5" /> Enviar</Button>}
+        {own && r.stage === "aprovacao" && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" title="Puxar de volta e editar (antes da validação)" disabled={edit.isPending} onClick={() => edit.mutate(r)}><Pencil className="h-3.5 w-3.5" /> Editar</Button>}
+        <Button size="icon" variant="ghost" className="h-7 w-7" title="Copiar para uma SC nova" aria-label="Copiar solicitação" disabled={copy.isPending} onClick={() => copy.mutate(r)}><Copy className="h-4 w-4" /></Button>
+        {(canSend || canCancel) && (
+          <RowMenu of={r.number}>
+            {canSend && <DropdownMenuItem disabled={edit.isPending} onSelect={() => edit.mutate(r)}><Pencil className="h-4 w-4" /> Editar</DropdownMenuItem>}
+            {own && draft && <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setRemoving(r)}><Trash2 className="h-4 w-4" /> Apagar</DropdownMenuItem>}
+            {canCancel && <DropdownMenuItem className="text-destructive focus:text-destructive" onSelect={() => setRemoving(r)}><Ban className="h-4 w-4" /> Cancelar</DropdownMenuItem>}
+          </RowMenu>
+        )}
+      </div>
+    );
+  };
   return (
     <div className="space-y-4">
       <PageHeader title="Solicitações" description="Suas solicitações e as que você acompanha em cópia. Enviar manda para o validador (gestor do cliente); depois de validada, vai para o Comprador. Antes da validação você pode puxar de volta pelo lápis (fica bloqueado enquanto o validador está com ela aberta); depois, só se o validador ou o Comprador devolver. O botão de copiar cria uma SC nova igual." />
@@ -124,10 +147,11 @@ function Page() {
         </TabsList>
         <TabsContent value="cronograma" className="mt-4"><CronogramaPanel readOnly /></TabsContent>
         <TabsContent value="lista" className="mt-4 space-y-4">
+      <ScIndicators focus={focus} ready={!!list.data} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label className="block text-xs">Mostrar</Label>
-          <Select value={show} onValueChange={(v) => setShow(v as typeof show)}>
+          <Select value={show} onValueChange={(v) => { focus.clear(); setShow(v as typeof show); }}>
             <SelectTrigger className="w-72"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="abertas">Em aberto ({all.filter((r) => !done(r)).length})</SelectItem>
@@ -139,7 +163,7 @@ function Page() {
         </div>
         <div className="space-y-1">
           <Label className="block text-xs">Acompanhar</Label>
-          <Select value={scope} onValueChange={(v) => setScope(v as Scope)}>
+          <Select value={scope} onValueChange={(v) => { focus.clear(); setScope(v as Scope); }}>
             <SelectTrigger className="w-60"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="todas">{isAdmin ? "Todas do sistema" : "Todas"} ({shownAll.length})</SelectItem>
@@ -148,35 +172,15 @@ function Page() {
             </SelectContent>
           </Select>
         </div>
-        <StatusFilter value={status} onChange={setStatus} counts={statusCounts(scoped)} />
+        <StatusFilter value={status} onChange={(v) => { focus.clear(); setStatus(v); }} counts={statusCounts(scoped)} />
         <Button variant="outline" className="ml-auto" onClick={() => setEventsOpen(true)}><History className="h-4 w-4" /> Eventos</Button>
+        <ScColumnsButton {...columns} />
         <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> Nova</Button>
       </div>
       <TotvsSyncBar canSync={canAccess("/compras/comprador") || admin} />
+      <ScFocusNote focus={focus} />
       {list.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
-        <ScTable rows={rows} clientName={clientName} linkFrom="solicitacoes" showRequester={scope !== "minhas"} actions={(r) => r.requester_id !== uid ? (
-          // Emergência: administrador (diretoria) envia e edita o rascunho de outro solicitante.
-          admin && r.stage === "rascunho" ? (
-            <div className="flex gap-1">
-              <Button size="sm" disabled={send.isPending} title={`Enviar pela pessoa (${r.requester_name ?? "solicitante"})`} onClick={() => send.mutate(r.id)}><Send className="h-3.5 w-3.5" /> Enviar</Button>
-              {editBtn(r)}
-              {copyBtn(r)}
-            </div>
-          ) : <div className="flex">{copyBtn(r)}</div>
-        ) : r.stage === "rascunho" ? (
-          <div className="flex gap-1">
-            <Button size="sm" disabled={send.isPending} onClick={() => send.mutate(r.id)}><Send className="h-3.5 w-3.5" /> Enviar</Button>
-            {editBtn(r)}
-            {copyBtn(r)}
-            <Button size="icon" variant="ghost" className="h-8 w-8" title="Apagar" aria-label="Apagar solicitação" onClick={() => setRemoving(r)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
-          </div>
-        ) : (
-          <div className="flex gap-1">
-            {r.stage === "aprovacao" && editBtn(r)}
-            {copyBtn(r)}
-            {(r.stage === "aprovacao" || r.stage === "compras") && !done(r) && <Button size="sm" variant="outline" onClick={() => setRemoving(r)}><Ban className="h-3.5 w-3.5" /> Cancelar</Button>}
-          </div>
-        )} />
+        <ScTable rows={rows} clientName={clientName} linkFrom="solicitacoes" showRequester={scope !== "minhas"} layout={columns.prefs} actions={rowActions} />
       )}
         </TabsContent>
       </Tabs>

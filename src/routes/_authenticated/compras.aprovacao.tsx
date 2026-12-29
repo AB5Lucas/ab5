@@ -4,6 +4,10 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Check, History, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { ScColumnsButton, useScColumns } from "@/components/compras/sc-columns";
+import { ScFocusNote, ScIndicators, useScFocus } from "@/components/compras/sc-indicators";
+import { RowMenu } from "@/components/compras/row-menu";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useAccess } from "@/hooks/use-access";
 import { scValidationPerms } from "@/lib/purchase-requests";
@@ -46,8 +50,11 @@ function Page() {
   const approved = all.filter((r) => r.decided_by === uid && r.stage !== "rascunho");
   const returned = all.filter((r) => r.decided_by === uid && r.stage === "rascunho");
   const base = view === "pendentes" ? pending : view === "aprovadas" ? approved : view === "devolvidas" ? returned : [...new Map([...pending, ...approved, ...returned].map((r) => [r.id, r])).values()];
-  const rows = base.filter((r) => client === "all" || r.client_id === client)
-    .sort((a, b) => (view === "pendentes" ? (a.due_date ?? "").localeCompare(b.due_date ?? "") : (b.sent_at ?? "").localeCompare(a.sent_at ?? "")));
+  // Indicadores: as SCs que ainda esperam a validação (do cliente escolhido).
+  const focus = useScFocus(pending.filter((r) => client === "all" || r.client_id === client), "em validação");
+  const columns = useScColumns("validacao");
+  const rows = (focus.focused ? focus.focused.rows : base).filter((r) => client === "all" || r.client_id === client)
+    .sort((a, b) => (focus.focused || view === "pendentes" ? (a.due_date ?? "").localeCompare(b.due_date ?? "") : (b.sent_at ?? "").localeCompare(a.sent_at ?? "")));
   const usedClients = [...new Set([...pending, ...approved, ...returned].map((r) => r.client_id).filter((x): x is string => !!x))];
 
   const [deciding, setDeciding] = useState<{ row: ScRow; approve: boolean } | null>(null);
@@ -67,10 +74,11 @@ function Page() {
         ? "Todas as solicitações em validação. Comprador que não é gestor da obra precisa escrever uma observação ao validar. Clique no número para ver os itens."
         : "Solicitações dos clientes em que você é o gestor (ou substituto durante as férias dele). Clique no número para ver os itens."} />
       <CronogramaAviso history={eventsOpen} onHistoryChange={setEventsOpen} />
+      <ScIndicators focus={focus} ready={!!list.data} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label className="text-xs">Situação</Label>
-          <Select value={view} onValueChange={(v) => setView(v as View)}>
+          <Select value={view} onValueChange={(v) => { focus.clear(); setView(v as View); }}>
             <SelectTrigger className="w-60"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="pendentes">{seesAll ? "Em validação (todas)" : "Para validar"} ({pending.length})</SelectItem>
@@ -82,7 +90,7 @@ function Page() {
         </div>
         <div className="space-y-1">
           <Label className="text-xs">Cliente</Label>
-          <Select value={client} onValueChange={setClient}>
+          <Select value={client} onValueChange={(v) => { focus.clear(); setClient(v); }}>
             <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
             <SelectContent className="max-h-72">
               <SelectItem value="all">Todos</SelectItem>
@@ -90,13 +98,14 @@ function Page() {
             </SelectContent>
           </Select>
         </div>
-        <div className="ml-auto"><Button variant="outline" title="Eventos do Cronograma em que você participa" onClick={() => setEventsOpen(true)}><History className="h-4 w-4" /> Eventos</Button></div>
+        <div className="ml-auto flex flex-wrap gap-2"><Button variant="outline" title="Eventos do Cronograma em que você participa" onClick={() => setEventsOpen(true)}><History className="h-4 w-4" /> Eventos</Button><ScColumnsButton {...columns} /></div>
       </div>
+      <ScFocusNote focus={focus} />
       {list.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
-        <ScTable rows={rows} clientName={clientName} linkFrom="validacao" actions={(r) => perms.canValidate(r) ? (
-          <div className="flex gap-1">
-            <Button size="sm" onClick={() => setDeciding({ row: r, approve: true })}><Check className="h-3.5 w-3.5" /> Validar</Button>
-            <Button size="sm" variant="outline" onClick={() => setDeciding({ row: r, approve: false })}><Undo2 className="h-3.5 w-3.5" /> Devolver</Button>
+        <ScTable rows={rows} clientName={clientName} linkFrom="validacao" layout={columns.prefs} actions={(r) => perms.canValidate(r) ? (
+          <div className="flex items-center gap-1">
+            <Button size="sm" className="h-7 px-2 text-xs" onClick={() => setDeciding({ row: r, approve: true })}><Check className="h-3.5 w-3.5" /> Validar</Button>
+            <RowMenu of={r.number}><DropdownMenuItem title="Devolver ao solicitante" onSelect={() => setDeciding({ row: r, approve: false })}><Undo2 className="h-4 w-4" /> Devolver</DropdownMenuItem></RowMenu>
           </div>
         ) : null} />
       )}

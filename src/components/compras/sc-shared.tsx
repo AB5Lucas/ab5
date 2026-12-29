@@ -74,7 +74,7 @@ const PIN_VARS = "[&_[data-pin='0']]:[--pin:var(--pin-0)] [&_[data-pin='1']]:[--
 /** Tabela de controle (mesmas colunas da aba CONTROLE DE SC que o sistema usa); cada título filtra/ordena como no Excel. */
 export type ScExtraCol = ColumnDef<ScRow> & { cell: (r: ScRow) => ReactNode; className?: string };
 export function ScTable({ rows, clientName, actions, showRequester = true, extraCols = [], endActions, linkFrom, layout }: {
-  /** Tabela do Comprador: colunas na ordem escolhida (botão Colunas), fixas até Ações, com Criada/Enviada juntas e o tipo ao lado do número. */
+  /** Colunas na ordem escolhida (botão Colunas), fixas até Ações, com Criada/Enviada juntas, status em até duas linhas e o tipo ao lado do número. */
   layout?: ScColumnPrefs;
   /** Origem passada ao abrir a SC (ex.: "comprador"). */
   linkFrom?: "solicitacoes" | "validacao" | "comprador" | "aprovador";
