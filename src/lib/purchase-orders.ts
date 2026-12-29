@@ -20,3 +20,8 @@ export function fileMatchesOrder(fileName: string, order: string) {
 export const splitOrders = (s: string | null | undefined) => String(s ?? "").split(";").map((x) => x.trim()).filter(Boolean);
 /** order_file_path guarda um link por pedido, na mesma ordem, separados por quebra de linha (vazio = não achado). */
 export const orderFilePaths = (s: string | null | undefined) => (s ? s.split("\n") : []);
+/** Falta o arquivo de algum pedido do item. */
+export const orderFileMissing = (order: string | null | undefined, paths: string | null | undefined) => {
+  const have = orderFilePaths(paths);
+  return splitOrders(order).some((_, k) => !have[k]);
+};

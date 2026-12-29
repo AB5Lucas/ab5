@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Check, Undo2 } from "lucide-react";
+import { Check, History, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useAccess } from "@/hooks/use-access";
@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { CronogramaAviso } from "@/components/compras/cronograma-aviso";
 import { ScTable, useClientsList, useScRequests, type ScRow } from "@/components/compras/sc-shared";
 
 export const Route = createFileRoute("/_authenticated/compras/aprovacao")({
@@ -36,6 +37,7 @@ function Page() {
   const qc = useQueryClient();
   const [view, setView] = useState<View>("pendentes");
   const [client, setClient] = useState("all");
+  const [eventsOpen, setEventsOpen] = useState(false);
   const list = useScRequests(`approval-${uid}`, (q) => q.or(`stage.eq.aprovacao,decided_by.eq.${uid || "00000000-0000-0000-0000-000000000000"}`));
   const clients = useClientsList();
   const clientName = useMemo(() => new Map((clients.data ?? []).map((c) => [c.id, c.name])), [clients.data]);
@@ -64,6 +66,7 @@ function Page() {
       <PageHeader title="Validação" description={seesAll
         ? "Todas as solicitações em validação. Comprador que não é gestor da obra precisa escrever uma observação ao validar. Clique no número para ver os itens."
         : "Solicitações dos clientes em que você é o gestor (ou substituto durante as férias dele). Clique no número para ver os itens."} />
+      <CronogramaAviso history={eventsOpen} onHistoryChange={setEventsOpen} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label className="text-xs">Situação</Label>
@@ -87,6 +90,7 @@ function Page() {
             </SelectContent>
           </Select>
         </div>
+        <div className="ml-auto"><Button variant="outline" title="Eventos do Cronograma em que você participa" onClick={() => setEventsOpen(true)}><History className="h-4 w-4" /> Eventos</Button></div>
       </div>
       {list.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
         <ScTable rows={rows} clientName={clientName} linkFrom="validacao" actions={(r) => perms.canValidate(r) ? (

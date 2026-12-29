@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Ban, Eye, Paperclip, Pencil, Undo2 } from "lucide-react";
+import { Ban, Eye, History, Paperclip, Pencil, Undo2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApproversPanel } from "@/components/compras/approvers";
+import { CronogramaAviso } from "@/components/compras/cronograma-aviso";
 import { CronogramaPanel } from "@/components/compras/cronograma";
 import { ReturnScDialog } from "@/components/compras/return-dialog";
 import { ScReportButton } from "@/components/compras/sc-report-dialog";
@@ -62,6 +63,7 @@ function Page() {
     key: "order", label: "Pedido de compras AB5", values: (r) => [missing(r) ? "Pendente" : ""], sort: (r) => missing(r), className: "whitespace-nowrap",
     cell: (r) => (missing(r) ? <Pill className="bg-amber-100 text-amber-950 dark:bg-amber-900/50 dark:text-amber-100" title="Item COMPRADO sem o pedido de compras. Abra a SC para lançar o número">Falta em {itemsText(missing(r))}</Pill> : <span className="text-muted-foreground">—</span>),
   };
+  const [eventsOpen, setEventsOpen] = useState(false);
   const [edit, setEdit] = useState<ScRow | null>(null);
   const [form, setForm] = useState({ status: "", notes: "", date: "" });
   const [returning, setReturning] = useState<ScRow | null>(null);
@@ -96,6 +98,7 @@ function Page() {
   return (
     <div className="space-y-4">
       <PageHeader title="Comprador" description="Solicitações validadas (e as do TOTVS). Em aberto ficam até a compra efetivada, almoxarifado, cancelada ou recusada. Clique no número para tratar os itens e anexar o pedido de compras." />
+      <CronogramaAviso history={eventsOpen} onHistoryChange={setEventsOpen} />
       <Tabs pageTabs value={tab} onValueChange={changeTab}>
         <TabsList>
           <TabsTrigger value="solicitacoes">Solicitações</TabsTrigger>
@@ -122,7 +125,7 @@ function Page() {
               </Select>
             </div>
             <StatusFilter value={status} onChange={(v) => { setOnlyPending(false); setStatus(v); }} counts={statusCounts(scoped)} exclude={["EM PREPARAÇÃO"]} />
-            <div className="ml-auto"><ScReportButton /></div>
+            <div className="ml-auto flex flex-wrap gap-2"><Button variant="outline" title="Eventos do Cronograma em que você participa" onClick={() => setEventsOpen(true)}><History className="h-4 w-4" /> Eventos</Button><ScReportButton /></div>
           </div>
           <TotvsSyncBar canSync />
           {showPending && (

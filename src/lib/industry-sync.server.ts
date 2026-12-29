@@ -6,7 +6,7 @@ type Credentials = { lovableKey: string; excelKey: string };
 export const DRIVE = "/drives/b!5V4Lk-rJCUCH4KwrKzBCgQtORfWyeVZNr7N5qacwdyb7xsyD9fxASIPz40EKW7xL";
 const GATEWAY = "https://connector-gateway.lovable.dev/microsoft_excel";
 
-class MissingFile extends Error {}
+export class MissingFile extends Error {}
 
 export async function graph(path: string, c: Credentials, binary = false): Promise<any> {
   for (let attempt = 0; attempt < 3; attempt++) {

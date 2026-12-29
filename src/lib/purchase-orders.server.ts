@@ -1,4 +1,4 @@
-import { DRIVE, graph } from "./industry-sync.server";
+import { DRIVE, graph, MissingFile } from "./industry-sync.server";
 import { fileMatchesOrder, purchaseOrdersFolder } from "./purchase-orders";
 
 type Credentials = { lovableKey: string; excelKey: string };
@@ -6,12 +6,25 @@ type Item = { id: string; name: string; webUrl?: string; folder?: unknown; file?
 const enc = (p: string) => p.split("/").map(encodeURIComponent).join("/");
 const GRAPH = "https://graph.microsoft.com/v1.0";
 
-async function children(path: string, c: Credentials): Promise<Item[]> {
+/** Listagens de pasta já feitas nesta chamada (vários pedidos usam a mesma pasta). */
+export type FolderCache = Map<string, Promise<Item[]>>;
+
+function children(path: string, c: Credentials, cache: FolderCache): Promise<Item[]> {
+  let hit = cache.get(path);
+  if (!hit) cache.set(path, (hit = list(path, c)));
+  return hit;
+}
+
+async function list(path: string, c: Credentials): Promise<Item[]> {
   const out: Item[] = [];
   let next: string | null = `${DRIVE}/root:/${enc(path)}:/children?$select=id,name,webUrl,folder,file&$top=999`;
   while (next) {
     let page: any;
-    try { page = await graph(next, c); } catch { return out; } // pasta do ano ainda não existe
+    try { page = await graph(next, c); }
+    catch (e) {
+      if (e instanceof MissingFile) return out; // pasta do ano ainda não existe
+      throw new Error("O SharePoint não respondeu agora; o pedido será procurado de novo"); // não é "pedido não encontrado"
+    }
     out.push(...((page?.value ?? []) as Item[]));
     const link = page?.["@odata.nextLink"] as string | undefined;
     next = link ? link.replace(GRAPH, "") : null;
@@ -23,14 +36,14 @@ async function children(path: string, c: Credentials): Promise<Item[]> {
  * Procura o arquivo do pedido de compras na pasta do ano (e nas subpastas de 1 nível, ex.: meses);
  * se não achar, no ano anterior. Devolve o link do SharePoint para abrir.
  */
-export async function findPurchaseOrderFile(order: string, year: number, c: Credentials): Promise<{ id: string; name: string; url: string } | null> {
+export async function findPurchaseOrderFile(order: string, year: number, c: Credentials, cache: FolderCache = new Map()): Promise<{ id: string; name: string; url: string } | null> {
   for (const y of [year, year - 1]) {
     const base = purchaseOrdersFolder(y);
-    const top = await children(base, c);
+    const top = await children(base, c, cache);
     const hit = top.find((i) => i.file && fileMatchesOrder(i.name, order));
     if (hit?.webUrl) return { id: hit.id, name: hit.name, url: hit.webUrl };
     for (const f of top.filter((i) => i.folder)) {
-      const inner = (await children(`${base}/${f.name}`, c)).find((i) => i.file && fileMatchesOrder(i.name, order));
+      const inner = (await children(`${base}/${f.name}`, c, cache)).find((i) => i.file && fileMatchesOrder(i.name, order));
       if (inner?.webUrl) return { id: inner.id, name: inner.name, url: inner.webUrl };
     }
   }

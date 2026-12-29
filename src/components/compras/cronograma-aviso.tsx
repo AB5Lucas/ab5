@@ -51,9 +51,9 @@ function rowsOf(events: TodayEvent[], responses: ScheduleResponse[], today: stri
 }
 
 /**
- * Faixa de aviso na aba Solicitações: no dia de um evento do Cronograma em que o usuário é participante.
+ * Faixa de aviso em Solicitações, Validação e Comprador (a resposta é uma só: some das três): no dia de um evento do Cronograma em que o usuário é participante.
  * Respondeu, a faixa some (no Sim do Envio de SC, só quando a SC nova é criada: a resposta grava no onCreated).
- * O botão Eventos lista o histórico para mudar uma resposta. A resposta aparece no evento para os compradores.
+ * O botão Eventos (nas três telas) lista o histórico para mudar uma resposta. A resposta aparece no evento para os compradores.
  */
 export function CronogramaAviso({ history, onHistoryChange }: { history: boolean; onHistoryChange: (o: boolean) => void }) {
   const { user } = useCurrentUser();
@@ -80,6 +80,8 @@ export function CronogramaAviso({ history, onHistoryChange }: { history: boolean
   const responses = useQuery({
     queryKey: ["schedule-today-responses", user?.id, ids.join(",")],
     enabled: !!user?.id && ids.length > 0,
+    // Respondida em outra tela ou janela: some daqui também.
+    refetchOnMount: "always", refetchOnWindowFocus: "always",
     queryFn: async () => {
       const { data, error } = await supabase.from("purchase_schedule_responses" as never).select("*").eq("user_id", user!.id).in("event_id", ids);
       if (error) throw error;

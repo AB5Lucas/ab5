@@ -1,12 +1,15 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { orderFilePaths, splitOrders } from "./purchase-orders";
+import { orderFileMissing, orderFilePaths, splitOrders } from "./purchase-orders";
 
-/** Comprador digitou o nº do pedido: acha o PDF na pasta de pedidos de compras e liga ao item da SC. */
-export const linkPurchaseOrderFile = createServerFn({ method: "POST" })
+/**
+ * Liga aos itens da SC os PDFs dos pedidos da pasta de pedidos de compras: todos os itens com pedido e sem arquivo de uma vez
+ * (a pasta é lida uma vez só) e mais os de `items`, procurados do zero (nº trocado ou "Procurar de novo").
+ */
+export const linkPurchaseOrderFiles = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((d: { item: string; order: string }) => {
-    if (!d?.item || typeof d.item !== "string" || typeof d.order !== "string") throw new Error("Pedido inválido");
+  .inputValidator((d: { request: string; items?: string[] }) => {
+    if (!d?.request || typeof d.request !== "string" || (d.items && !Array.isArray(d.items))) throw new Error("Pedido inválido");
     return d;
   })
   .handler(async ({ data, context }) => {
@@ -15,15 +18,34 @@ export const linkPurchaseOrderFile = createServerFn({ method: "POST" })
     const lovableKey = process.env["LOVABLE_API_KEY"];
     const excelKey = process.env["MICROSOFT_EXCEL_API_KEY"];
     if (!lovableKey || !excelKey) throw new Error("Conexão do SharePoint indisponível");
+    const read = async () => {
+      const { data: rows, error } = await context.supabase.from("purchase_request_items").select("id, order_number, order_file_path, totvs_item").eq("request_id", data.request);
+      if (error) throw new Error(error.message);
+      return rows ?? [];
+    };
+    const redo = new Set(data.items ?? []);
+    // Itens do TOTVS ficam com a leitura da planilha (markBoughtByPdf), salvo quando pedidos em `items`.
+    const todo = (await read()).filter((i) => redo.has(i.id) || (!i.totvs_item && orderFileMissing(i.order_number, i.order_file_path)));
     const { findPurchaseOrderFile } = await import("./purchase-orders.server");
     const year = Number(new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 4));
-    // Vários pedidos separados por ";": um link por pedido, na mesma ordem (Pedido 1, Pedido 2…).
-    const orders = splitOrders(data.order);
-    const files = await Promise.all(orders.map((o) => findPurchaseOrderFile(o, year, { lovableKey, excelKey })));
-    const path = files.some(Boolean) ? files.map((f) => f?.url ?? "").join("\n") : "";
-    const { error } = await context.supabase.rpc("purchase_item_set_file", { _item: data.item, _path: path });
-    if (error) throw new Error(error.message);
-    return { found: files.flatMap((f) => (f ? [f.name] : [])), missing: orders.filter((_, k) => !files[k]) };
+    const folders = new Map();
+    const numbers = [...new Set(todo.flatMap((i) => splitOrders(i.order_number)))];
+    const files = new Map(await Promise.all(numbers.map(async (n) => [n, await findPurchaseOrderFile(n, year, { lovableKey, excelKey }, folders)] as const)));
+    // O número pode ter mudado durante a procura: nesse caso não grava (a troca dispara outra procura).
+    const now = new Map((await read()).map((i) => [i.id, i.order_number]));
+    let linked = 0;
+    for (const it of todo) {
+      if (now.get(it.id) !== it.order_number) continue;
+      const have = redo.has(it.id) ? [] : orderFilePaths(it.order_file_path);
+      // Vários pedidos separados por ";": um link por pedido, na mesma ordem (Pedido 1, Pedido 2…).
+      const paths = splitOrders(it.order_number).map((n, k) => have[k] || files.get(n)?.url || "");
+      const path = paths.some(Boolean) ? paths.join("\n") : "";
+      if (path === (it.order_file_path ?? "")) continue;
+      const { error } = await context.supabase.rpc("purchase_item_set_file", { _item: it.id, _path: path });
+      if (error) throw new Error(error.message);
+      if (path) linked++;
+    }
+    return { linked, found: [...new Set([...files.values()].flatMap((f) => (f ? [f.name] : [])))], missing: numbers.filter((n) => !files.get(n)) };
   });
 
 /** PDF do pedido de compras do item (índice = Pedido 1, 2…), lido do SharePoint pelo app e devolvido em base64 só para exibir/baixar. */

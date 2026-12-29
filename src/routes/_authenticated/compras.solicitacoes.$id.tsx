@@ -3,8 +3,8 @@ import { NOTIF_KEY } from "@/hooks/use-notifications";
 import { createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { fetchPurchaseOrderPdf, linkPurchaseOrderFile } from "@/lib/purchase-orders.functions";
-import { canEditPurchaseOrder, orderFilePaths, splitOrders } from "@/lib/purchase-orders";
+import { fetchPurchaseOrderPdf, linkPurchaseOrderFiles } from "@/lib/purchase-orders.functions";
+import { orderFileMissing, canEditPurchaseOrder, orderFilePaths, splitOrders } from "@/lib/purchase-orders";
 import { toast } from "sonner";
 import { ArrowLeft, Ban, Link2, Camera, Check, Download, Eye, History, RefreshCw, Undo2, FileText, Image as ImageIcon, Paperclip, Pencil, Plus, Save, Send, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -466,21 +466,37 @@ function Page() {
       qc.invalidateQueries({ queryKey: ["sc-items", id] });
       // Procura o arquivo quando o nº muda ou ainda não há arquivo ligado.
       const prev = (items.data ?? []).find((it) => it.id === v.item);
-      if (!v.date && v.order.trim() && (prev?.order_number !== v.order.trim() || !prev?.order_file_path)) findOrder.mutate({ item: v.item, order: v.order.trim() });
+      if (!v.date && v.order.trim() && (prev?.order_number !== v.order.trim() || !prev?.order_file_path)) findOrder.mutate(v.item);
     },
     onError: (e: Error) => toast.error(e.message),
   });
   // Pedido de compras: ao digitar o nº, o sistema procura o PDF na pasta 04 COMPRAS/02 PEDIDOS DE COMPRAS/<ano> do SharePoint.
-  const linkOrder = useServerFn(linkPurchaseOrderFile);
+  const linkOrder = useServerFn(linkPurchaseOrderFiles);
+  // Uma procura por vez (scope), e cada uma já resolve todos os itens da SC que estão sem o arquivo.
   const findOrder = useMutation({
-    mutationFn: (v: { item: string; order: string }) => linkOrder({ data: v }),
+    scope: { id: `sc-orders-${id}` },
+    mutationFn: (item: string) => linkOrder({ data: { request: id, items: [item] } }),
     onSuccess: (file) => {
       qc.invalidateQueries({ queryKey: ["sc-items", id] });
-      if (file.missing.length) toast.warning(`Pedido não encontrado na pasta de pedidos de compras: ${file.missing.join(", ")}`);
+      if (file.missing.length) toast.warning(`Pedido ainda não está na pasta de pedidos de compras: ${file.missing.join(", ")}. O HUB continua procurando enquanto esta SC estiver aberta.`);
       if (file.found.length) toast.success(`Pedido encontrado: ${file.found.join(", ")}`);
     },
     onError: (e: Error) => toast.error(e.message),
   });
+  // Procura sozinho ao abrir a SC e a cada minuto, enquanto houver item com pedido e sem o PDF (ele pode chegar à pasta depois do nº).
+  const noFile = isBuyer ? (items.data ?? []).filter((i) => !i.totvs_item && orderFileMissing(i.order_number, i.order_file_path)).map((i) => `${i.id}:${i.order_number}`).join(",") : "";
+  const autoFind = useQuery({
+    queryKey: ["sc-order-files", id, noFile], enabled: !!noFile && !findOrder.isPending, refetchInterval: 60_000, retry: false, gcTime: 0,
+    queryFn: async () => {
+      const file = await linkOrder({ data: { request: id } });
+      if (file.linked) {
+        qc.invalidateQueries({ queryKey: ["sc-items", id] });
+        toast.success(`Pedido encontrado: ${file.found.join(", ")}`);
+      }
+      return file;
+    },
+  });
+  const finding = findOrder.isPending || autoFind.isFetching;
   const [orders, setOrders] = useState<Record<string, string>>({});
   // PDF do pedido: o app busca no SharePoint e mostra aqui (quem não tem acesso à pasta também vê); nada fica gravado.
   const getOrderPdf = useServerFn(fetchPurchaseOrderPdf);
@@ -838,9 +854,9 @@ function Page() {
                           ));
                         })()}
                         {isBuyer && saved.order_number && (
-                          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={findOrder.isPending} title="Procurar de novo na pasta de pedidos de compras"
-                            onClick={() => findOrder.mutate({ item: saved.id, order: saved.order_number! })}>
-                            <RefreshCw className={`h-3.5 w-3.5 ${findOrder.isPending ? "animate-spin" : ""}`} /> {saved.order_file_path ? "" : "Procurar"}
+                          <Button variant="ghost" size="sm" className="h-7 px-2 text-xs" disabled={finding} title="Procurar de novo na pasta de pedidos de compras"
+                            onClick={() => findOrder.mutate(saved.id)}>
+                            <RefreshCw className={`h-3.5 w-3.5 ${finding && (findOrder.isPending || !saved.order_file_path) ? "animate-spin" : ""}`} /> {saved.order_file_path ? "" : finding ? "Procurando..." : "Procurar"}
                           </Button>
                         )}
                       </div>
