@@ -3,7 +3,7 @@ import * as XLSX from "xlsx";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { DRIVE, graph } from "./industry-sync.server";
-import { STOCK_REASON, STOCK_WORK_NAME, allocatePurchase, clientFromCcName, isIndustryClient, parsePurchaseReportChecked, purchaseFileMonth, purchaseItemEntries, type CcItem, type PClient, type PWork } from "./purchases";
+import { STOCK_REASON, STOCK_WORK_NAME, allocatePurchase, clientFromCcName, pjPersonAllocation, isIndustryClient, parsePurchaseReportChecked, purchaseFileMonth, purchaseItemEntries, type CcItem, type PClient, type PWork } from "./purchases";
 import { assetCategory, clientPurchaseExclusionReason, detectPurchaseAsset, effectivePurchaseCc, exclusionReason, installmentPlan, segmentPlan, hoursSplitBenefit, sideLineCost, SIDE_WORK_ID, splitInstallmentsDue, currentMonthSP, purchaseItemKeys, purchaseDecisionRequired, matchPurchaseDecisions, adjustDecisionAmount, type AssetDecision, type ExclusionRule, type PurchaseItemState } from "./purchase-policy";
 import { EPI_BY_MOVEMENT_REASON, EPI_CC_PREFIX, epiReplacedByMovement } from "./valida-epi-cost";
 import { purchaseMonthHours } from "./purchase-hours";
@@ -53,7 +53,7 @@ export async function monthHours(ym: string) {
   return purchaseMonthHours(works, allocations, rows, headers, supports, { daysOff, vacations, leaves, noVtRows });
 }
 
-type PjCode = { code: string; kind: string; desc_match: string | null; target_client_id: string | null };
+type PjCode = { code: string; kind: string; desc_match: string | null; target_client_id: string | null; collaborator_id?: string | null };
 function pjMatch(r: { pjCodes: Map<string, PjCode>; pjByDesc: PjCode[] }, code: string, desc: string): PjCode | undefined {
   const c = code.trim().toUpperCase();
   const d = desc.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
@@ -69,7 +69,7 @@ export async function loadRefs() {
     // Serviços que guardam entrada de saldo do cliente (MARS, chaves SC:): fora do rateio.
     supabaseAdmin.from("mars_sync_items").select("work_id").like("key", "SC:%").not("work_id", "is", null),
     // PJ pela nota (0361): código do relatório → serviço ou reembolso do PJ.
-    supabaseAdmin.from("pj_purchase_codes" as never).select("code, kind, desc_match, target_client_id"),
+    supabaseAdmin.from("pj_purchase_codes" as never).select("code, kind, desc_match, target_client_id, collaborator_id"),
     // Meses com custo de EPI pela movimentação do Valida: neles o EPI do relatório de compras não é lançado.
     supabaseAdmin.from("purchase_cc_lines").select("ref_month").like("cc_code", `${EPI_CC_PREFIX}%`),
   ]);
@@ -84,7 +84,8 @@ export async function loadRefs() {
   const industryClients = new Set((c.data ?? []).filter((x) => isIndustryClient(x.name)).map((x) => x.id));
   const industryWorkIds = new Set(works.filter((x) => industryClients.has(x.client_id)).map((x) => x.id));
   return { clients, works, clientNames: new Map((c.data ?? []).map((x) => [x.id, x.name])), industryWorkIds, epiMonths: new Set((epi.data ?? []).map((x) => x.ref_month)), rules: rules.data as ExclusionRule[], redirects: redirects.data,
-    pjCodes: new Map(((pjCodes.data ?? []) as PjCode[]).filter((x) => x.code !== "*").map((x) => [x.code.trim().toUpperCase(), x] as const)),
+    // Código de mais de um PJ (SA00045, SPI001C, SA00061): não dá para saber de quem é a nota, fica sem colaborador.
+    pjCodes: ((rows) => new Map(rows.map((x) => [x.code.trim().toUpperCase(), rows.filter((y) => y.code === x.code).length > 1 ? { ...x, collaborator_id: null } : x] as const)))(((pjCodes.data ?? []) as PjCode[]).filter((x) => x.code !== "*")),
     // Código ainda não criado (0362): reconhece o PJ pelo nome na descrição de um serviço (SA/SP…).
     pjByDesc: ((pjCodes.data ?? []) as PjCode[]).filter((x) => x.code === "*" && x.desc_match) };
 }
@@ -182,6 +183,21 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
     hoursCache?.set(ym, h);
     return h;
   }
+  // Horas do próprio PJ por serviço no mês (RDO com presença), para a nota dele seguir onde ele trabalhou.
+  const personHoursCache = new Map<string, Map<string, number>>();
+  async function personHours(ym: string, collaboratorId: string) {
+    const k = `${ym}|${collaboratorId}`;
+    let m = personHoursCache.get(k);
+    if (!m) {
+      const { from, to } = monthRange(ym);
+      const { data, error: pe } = await supabaseAdmin.from("rdo_workforce").select("work_id, worked_hours").eq("collaborator_id", collaboratorId).eq("present", true).gte("report_date", from).lte("report_date", to);
+      if (pe) throw pe;
+      m = new Map();
+      for (const x of data ?? []) m.set(x.work_id, (m.get(x.work_id) ?? 0) + Number(x.worked_hours ?? 0));
+      personHoursCache.set(k, m);
+    }
+    return m;
+  }
   async function assetAllocation(ym: string, amount: number, dest = direction, destCc = cc) {
     return resolvePurchaseAssetAllocation(ym, amount, destCc, r.clients, r.works, dest, cachedHours);
   }
@@ -232,11 +248,13 @@ export async function applyLine(lineId: string, refs?: Awaited<ReturnType<typeof
         // Trecho com destino próprio (segments) passa por cima do destino da decisão.
         const partDirection = part.target_work_id || part.target_client_id ? { client_id: part.target_client_id ?? null, work_id: part.target_work_id ?? null } : itemDirection;
         const partCc = partDirection === itemDirection ? itemCc : effectivePurchaseCc(ccCode, r.redirects, true);
-        const resolved = side
+        const base = side
           ? { allocation: { status: "launched" as const, reason: null, parts: [{ work_id: SIDE_WORK_ID, amount: 0 }] }, hours: new Map([[SIDE_WORK_ID, 1]]) }
           : benefit
           ? await (async () => { const h = await cachedHours(part.month); return { allocation: { status: "launched" as const, reason: null, parts: [...h].filter(([, v]) => v > 0).map(([work_id]) => ({ work_id, amount: 0 })) }, hours: h }; })()
           : controlled ? await assetAllocation(part.month, part.amount, partDirection, partCc) : { allocation: alloc, hours };
+        const own = pjKind === "servico" && pj?.collaborator_id && !decision && !side && !benefit ? pjPersonAllocation(base.allocation.parts, await personHours(part.month, pj.collaborator_id), r.works) : null;
+        const resolved = own ?? base;
         if (!resolved.allocation.parts.length) { pendingReason = resolved.allocation.reason; break; }
         const portion: CcItem = { ...item, amount: part.amount, date: controlled ? null : item.date ?? null };
         const rows = purchaseItemEntries([portion], part.amount, resolved.allocation, resolved.hours, r.industryWorkIds, monthRange(part.month).from);

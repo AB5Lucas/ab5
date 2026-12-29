@@ -68,6 +68,19 @@ export function purchaseItemEntries(items: CcItem[], total: number, allocation: 
   });
 }
 
+/**
+ * Nota de serviço de um PJ ligado a um colaborador (29/12): dentro do cliente do centro de custo, vai só para os
+ * serviços em que o próprio PJ teve horas no mês, na proporção delas. Sem horas dele nesse cliente, fica o rateio
+ * de sempre (devolve null).
+ */
+export function pjPersonAllocation(parts: { work_id: string }[], personHours: Map<string, number>, works: PWork[]): { allocation: Allocation; hours: Map<string, number> } | null {
+  const clientOf = new Map(works.map((w) => [w.id, w.client_id] as const));
+  const clients = new Set(parts.map((p) => clientOf.get(p.work_id)).filter(Boolean));
+  const mine = [...personHours].filter(([wid, h]) => h > 0 && clients.has(clientOf.get(wid)));
+  if (!mine.length) return null;
+  return { allocation: { status: "launched", reason: null, parts: mine.map(([work_id]) => ({ work_id, amount: 0 })) }, hours: new Map(mine) };
+}
+
 /** Relatório "Compras de Produtos por Centro de Custo" (ABCOM003). */
 export function parsePurchaseReport(rows: unknown[][]): CcLine[] {
   return parsePurchaseReportChecked(rows).lines;
