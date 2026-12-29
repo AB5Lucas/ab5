@@ -147,7 +147,7 @@ export function ScTable({ rows, clientName, actions, showRequester = true, extra
     const el = box.current;
     if (!el || !pins) return;
     const heads = [...el.querySelectorAll<HTMLElement>("th[data-pin]")];
-    const place = () => { let x = 0; heads.forEach((h, i) => { el.style.setProperty(`--pin-${i}`, `${i ? Math.floor(x) - 1 : 0}px`); /* 1 px por cima da anterior: sem fresta */ x += h.getBoundingClientRect().width; }); };
+    const place = () => { let x = 0; heads.forEach((h, i) => { el.style.setProperty(`--pin-${i}`, `${i ? Math.floor(x) - i : 0}px`); /* cada uma até 1 px por cima da anterior: sem fresta */ x += h.getBoundingClientRect().width; }); };
     place();
     const obs = new ResizeObserver(place);
     heads.forEach((h) => obs.observe(h));
