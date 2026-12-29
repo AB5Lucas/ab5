@@ -175,6 +175,13 @@ describe("ranking de entrega de notas", () => {
       [{ vehicle_id: "v", schedule_date: "2026-11-04", driver_id: "c1" }], new Map([["TDJ9B39", "v"]]), names, "2026-11-18");
     expect(r.map((x) => [x.key, x.pending])).toEqual([["id:m3", 1]]);
   });
+  it("nome da nota sem cadastro e diferente do programado não vai para o motorista da Transporte", () => {
+    const names = new Map([["d1", "Davi Mota Machado"]]);
+    const r = driverRanking(
+      [{ id: "y", nf_number: "91", issued_at: "2026-12-02T12:20:00-03:00", plate: "LQA2I52", plate_fix: null, driver: "Rosiel Fone", driver_fix: null, total: 225.5, note_file: "n.jpg" }],
+      [{ vehicle_id: "v", schedule_date: "2026-12-02", driver_id: "d1" }], new Map([["LQA2I52", "v"]]), names, "2026-12-29");
+    expect(r.map((x) => x.key)).toEqual(["nome:ROSIEL FONE"]);
+  });
 });
 
 describe("CC à mão e placa com CC fixo", () => {

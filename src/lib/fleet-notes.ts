@@ -495,13 +495,17 @@ export function driverRanking(notes: RankingNote[], schedules: RankingSchedule[]
     const plate = normalizePlate(n.plate_fix ?? n.plate ?? "") || null;
     const vehicleId = plate ? vehicleIdByPlate.get(plate) : undefined;
     const written = (n.driver_fix ?? n.driver ?? "").trim();
-    // 1º o nome da nota quando casa com um só colaborador; senão o motorista do veículo na Transporte (dia, depois o anterior).
+    // 1º o nome da nota quando casa com um só colaborador; senão o motorista do veículo na Transporte (dia, depois o anterior),
+    // só se a nota não tem nome ou o nome dela combina com ele (como na aba Abastecimentos: "Rosiel Fone" não vira o programado).
     let driverId: string | null = written ? byWrittenName(written) : null;
     let fromTransport = false;
     if (!driverId && vehicleId && day) {
       for (const d of [day, addDays(day, -1)]) {
         const s = (byVehicleDay.get(`${vehicleId}|${d}`) ?? []).find((x) => x.driver_id) ?? null;
-        if (s?.driver_id) { driverId = s.driver_id; fromTransport = true; break; }
+        if (s?.driver_id) {
+          if (!written || matchDriverName(written, [names.get(s.driver_id) ?? ""])) { driverId = s.driver_id; fromTransport = true; }
+          break;
+        }
       }
     }
     const key = driverId ? `id:${driverId}` : written ? `nome:${plain(written).replace(/\s+/g, " ")}` : "sem-motorista";

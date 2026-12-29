@@ -249,8 +249,9 @@ function FuelNotes() {
                   <TableCell className="text-right tabular-nums">{num(r.quantity, 2)}</TableCell>
                   <TableCell className="text-right tabular-nums">{num(r.unit_price, 3)}</TableCell>
                   <TableCell className="text-right tabular-nums">{brl(r.total)}</TableCell>
-                  <TableCell className="min-w-36">
-                    {parts.length ? parts.map((p) => <div key={p.client_id} className="whitespace-nowrap">{p.client} {p.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</div>)
+                  <TableCell className="min-w-36 max-w-60">
+                    {/* Nome longo (cliente · serviço) corta com reticências: uma linha só não alarga a coluna da tabela inteira. */}
+                    {parts.length ? parts.map((p) => <div key={p.client_id} className="flex gap-1" title={p.client}><span className="truncate">{p.client}</span><span className="shrink-0">{p.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span></div>)
                       : <span className="text-destructive">sem programação</span>}
                     {r.rateio?.fallback && <div className="text-muted-foreground">último dia programado</div>}
                     {!r.rateio?.fallback && r.rateio?.basis === "dias" && <div className="text-muted-foreground">sem km lançado: pelos dias</div>}
@@ -635,9 +636,14 @@ function FoldersDialog({ open, onClose, values }: { open: boolean; onClose: () =
   );
 }
 
+type ItemAccountForm = { id: string; cc: string; item: string; description: string };
+const EMPTY_ITEM_ACCOUNT: ItemAccountForm = { id: "", cc: "", item: "", description: "" };
+
 function ItemAccounts() {
   const qc = useQueryClient();
-  const [form, setForm] = useState({ id: "", cc: "", item: "", description: "" });
+  // Adicionar fica no formulário de cima; o lápis edita a própria linha da tabela (o formulário de cima ficava fora da tela numa lista longa).
+  const [draft, setDraft] = useState<ItemAccountForm>(EMPTY_ITEM_ACCOUNT);
+  const [edit, setEdit] = useState<ItemAccountForm | null>(null);
   const list = useQuery({ queryKey: ["fleet-item-accounts"], queryFn: async () => ((await supabase.from("fleet_item_accounts").select("*").order("cc_code").order("description")).data ?? []) as Tables<"fleet_item_accounts">[] });
   const clients = useQuery({ queryKey: ["fleet-rateio-clients"], queryFn: async () => ((await supabase.from("clients").select("id, name, cc_prefix")).data ?? []) as RateioClient[] });
   // NFD separa os acentos; o filtro tira acentos, espaços e pontuação.
@@ -645,43 +651,46 @@ function ItemAccounts() {
   const systemClient = (a: { cc_code: string; description: string | null }) =>
     (clients.data ?? []).find((c) => a.description && plainName(c.name) === plainName(a.description))?.name
     ?? (clients.data ?? []).find((c) => c.cc_prefix && a.cc_code.startsWith(c.cc_prefix))?.name ?? null;
-  const done = () => { qc.invalidateQueries({ queryKey: ["fleet-item-accounts"] }); setForm({ id: "", cc: "", item: "", description: "" }); };
+  const refresh = () => qc.invalidateQueries({ queryKey: ["fleet-item-accounts"] });
   const save = useMutation({
-    mutationFn: async () => {
-      const row = { cc_code: form.cc.replace(/\s/g, ""), item_account: form.item.trim(), description: form.description.trim() || null, updated_at: new Date().toISOString() };
+    mutationFn: async (f: ItemAccountForm) => {
+      const row = { cc_code: f.cc.replace(/\s/g, ""), item_account: f.item.trim(), description: f.description.trim() || null, updated_at: new Date().toISOString() };
       if (!row.cc_code || !row.item_account) throw new Error("Preencha o centro de custo e o item conta.");
       if (!row.description) throw new Error("Preencha o rateio (nome do cliente).");
-      const { error } = form.id ? await supabase.from("fleet_item_accounts").update(row).eq("id", form.id) : await supabase.from("fleet_item_accounts").insert(row);
+      const { error } = f.id ? await supabase.from("fleet_item_accounts").update(row).eq("id", f.id) : await supabase.from("fleet_item_accounts").insert(row);
       if (error) throw error.code === "23505" ? new Error("Este rateio já está cadastrado com este centro de custo.") : error;
+      return f.id;
     },
-    onSuccess: () => { toast.success("Equivalência salva."); done(); },
+    onSuccess: (id) => { toast.success("Equivalência salva."); refresh(); if (id) setEdit(null); else setDraft(EMPTY_ITEM_ACCOUNT); },
     onError: (e: Error) => toast.error(e.message),
   });
   const remove = useMutation({
     mutationFn: async (id: string) => { const { error } = await supabase.from("fleet_item_accounts").delete().eq("id", id); if (error) throw error; },
-    onSuccess: () => { toast.success("Equivalência excluída."); done(); },
+    onSuccess: () => { toast.success("Equivalência excluída."); refresh(); },
     onError: (e: Error) => toast.error(e.message),
   });
+  // Rateio = cliente cadastrado (lista); um valor antigo fora da lista (ex.: TICKET) continua aparecendo para editar.
+  const rateioSelect = (value: string, onChange: (v: string) => void, id: string, width: string) => (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger id={id} className={width}><SelectValue placeholder="Escolha o cliente" /></SelectTrigger>
+      <SelectContent className="max-h-80">
+        {[...new Set([...(clients.data ?? []).map((c) => c.name), ...(value ? [value] : [])])]
+          .sort((x, y) => x.localeCompare(y, "pt-BR"))
+          .map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
+      </SelectContent>
+    </Select>
+  );
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">O item conta de cada parte do rateio vem do centro de custo dela. Quando o mesmo centro de custo aparece em mais de uma linha (ex.: 1001999 Indústria e Pátio), vale a linha cujo rateio tem o nome do cliente. Um CC de 4 dígitos vale para todos os CC do cliente.</p>
       <div className="flex flex-wrap items-end gap-3">
-        {/* Rateio = cliente cadastrado (lista); um valor antigo fora da lista (ex.: TICKET) continua aparecendo para editar. */}
         <div className="space-y-1">
           <Label htmlFor="eq-desc">Rateio</Label>
-          <Select value={form.description} onValueChange={(v) => setForm({ ...form, description: v })}>
-            <SelectTrigger id="eq-desc" className="w-64"><SelectValue placeholder="Escolha o cliente" /></SelectTrigger>
-            <SelectContent className="max-h-80">
-              {[...new Set([...(clients.data ?? []).map((c) => c.name), ...(form.description ? [form.description] : [])])]
-                .sort((a, b) => a.localeCompare(b, "pt-BR"))
-                .map((n) => <SelectItem key={n} value={n}>{n}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          {rateioSelect(draft.description, (v) => setDraft({ ...draft, description: v }), "eq-desc", "w-64")}
         </div>
-        <div className="space-y-1"><Label htmlFor="eq-cc">Centro de custo</Label><Input id="eq-cc" className="w-40" value={form.cc} onChange={(e) => setForm({ ...form, cc: e.target.value })} /></div>
-        <div className="space-y-1"><Label htmlFor="eq-item">Item conta</Label><Input id="eq-item" className="w-32" value={form.item} onChange={(e) => setForm({ ...form, item: e.target.value })} /></div>
-        <Button onClick={() => save.mutate()} disabled={save.isPending}>{form.id ? "Salvar" : "Adicionar"}</Button>
-        {form.id && <Button variant="ghost" onClick={() => setForm({ id: "", cc: "", item: "", description: "" })}>Cancelar</Button>}
+        <div className="space-y-1"><Label htmlFor="eq-cc">Centro de custo</Label><Input id="eq-cc" className="w-40" value={draft.cc} onChange={(e) => setDraft({ ...draft, cc: e.target.value })} /></div>
+        <div className="space-y-1"><Label htmlFor="eq-item">Item conta</Label><Input id="eq-item" className="w-32" value={draft.item} onChange={(e) => setDraft({ ...draft, item: e.target.value })} /></div>
+        <Button onClick={() => save.mutate(draft)} disabled={save.isPending}>Adicionar</Button>
       </div>
       <div className="panel overflow-x-auto">
         <Table>
@@ -689,15 +698,26 @@ function ItemAccounts() {
           <TableBody>
             {!(list.data ?? []).length ? (
               <TableRow><TableCell colSpan={5} className="text-muted-foreground">{list.isLoading ? "Carregando..." : "Nenhuma equivalência cadastrada."}</TableCell></TableRow>
-            ) : (list.data ?? []).map((a) => (
+            ) : (list.data ?? []).map((a) => edit?.id === a.id ? (
+              <TableRow key={a.id}>
+                <TableCell>{rateioSelect(edit.description, (v) => setEdit({ ...edit, description: v }), `eq-desc-${a.id}`, "w-56")}</TableCell>
+                <TableCell><Input aria-label="Centro de custo" className="w-32" value={edit.cc} onChange={(e) => setEdit({ ...edit, cc: e.target.value })} /></TableCell>
+                <TableCell><Input aria-label="Item conta" className="w-24" value={edit.item} onChange={(e) => setEdit({ ...edit, item: e.target.value })} /></TableCell>
+                <TableCell>{systemClient({ cc_code: edit.cc, description: edit.description }) ?? <span className="text-muted-foreground">—</span>}</TableCell>
+                <TableCell className="whitespace-nowrap text-right">
+                  <Button size="sm" onClick={() => save.mutate(edit)} disabled={save.isPending}>Salvar</Button>
+                  <Button variant="ghost" size="sm" onClick={() => setEdit(null)}>Cancelar</Button>
+                </TableCell>
+              </TableRow>
+            ) : (
               <TableRow key={a.id}>
                 <TableCell className="font-medium">{a.description ?? "—"}</TableCell>
                 <TableCell>{a.cc_code}</TableCell>
                 <TableCell>{a.item_account}</TableCell>
                 <TableCell>{systemClient(a) ?? <span className="text-muted-foreground">—</span>}</TableCell>
-                <TableCell className="text-right">
-                  <Button variant="ghost" size="sm" onClick={() => setForm({ id: a.id, cc: a.cc_code, item: a.item_account, description: a.description ?? "" })}><Pencil className="h-4 w-4" /></Button>
-                  <Button variant="ghost" size="sm" onClick={() => remove.mutate(a.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
+                <TableCell className="whitespace-nowrap text-right">
+                  <Button variant="ghost" size="sm" title="Editar" onClick={() => setEdit({ id: a.id, cc: a.cc_code, item: a.item_account, description: a.description ?? "" })}><Pencil className="h-4 w-4" /></Button>
+                  <Button variant="ghost" size="sm" title="Excluir" onClick={() => remove.mutate(a.id)}><Trash2 className="h-4 w-4 text-destructive" /></Button>
                 </TableCell>
               </TableRow>
             ))}
