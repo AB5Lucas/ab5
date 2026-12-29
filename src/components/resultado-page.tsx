@@ -464,7 +464,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     queryFn: () => loadFinanceRaws(aggBatches, aggShared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: financeUntil(aggTo.slice(0, 4)) }),
   });
   // Último resultado guardado no navegador (por pessoa, perfil e período): aparece na hora e é atualizado por trás.
-  const aggStoreKey = `resultados-todos:v5:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`; // v2 (17/12): imposto 18,5%; v3 (28/12): ajuste do fluxo de caixa; v4: horas padrão sem RDO
+  const aggStoreKey = `resultados-todos:v6:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`; // v2 (17/12): imposto 18,5%; v3 (28/12): ajuste do fluxo de caixa; v4: horas padrão sem RDO
   // Lido já no primeiro desenho (antes entrava um quadro depois, com o esqueleto na frente).
   const [agg, setAgg] = useState<{ key: string; data: AggResult; fresh: boolean } | null>(() => {
     if (!aggMode || !user?.id) return null;

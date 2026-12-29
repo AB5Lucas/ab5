@@ -124,6 +124,40 @@ export function mirrorHoursMap(days: MirrorDay[] | null | undefined): Map<string
   return m;
 }
 
+/** Horas de uma pessoa num serviço do cliente: [serviço, mês, horas, colaborador]. */
+export type IntegHour = [string, string, number, string];
+type IntegBucket = { total: number; byWork: Map<string, number> };
+export type IntegIndex = { all: Map<string, IntegBucket>; person: Map<string, IntegBucket>; family: Map<string, IntegBucket> };
+/** Família do cargo: sem o nível (N1–N4); tudo que é de andaime vira "andaime". */
+export function positionFamily(name?: string | null): string {
+  const n = String(name ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+n\s*\d+\s*$/, "").trim();
+  return n.includes("andaime") ? "andaime" : n;
+}
+export function integIndexOf(rows: IntegHour[], famOf: (id: string) => string): IntegIndex {
+  const ix: IntegIndex = { all: new Map(), person: new Map(), family: new Map() };
+  const add = (map: Map<string, IntegBucket>, key: string, wid: string, h: number) => {
+    let b = map.get(key);
+    if (!b) map.set(key, (b = { total: 0, byWork: new Map() }));
+    b.total += h;
+    b.byWork.set(wid, (b.byWork.get(wid) ?? 0) + h);
+  };
+  for (const [wid, m, h, id] of rows) {
+    add(ix.all, m, wid, h);
+    add(ix.person, `${id}|${m}`, wid, h);
+    const fam = famOf(id);
+    if (fam) add(ix.family, `${fam}|${m}`, wid, h);
+  }
+  return ix;
+}
+/** Parte da integração de uma pessoa que cabe aos serviços `mine` no mês. */
+export function integShare(ix: IntegIndex, id: string, fam: string, month: string, mine: Set<string>): number {
+  const p = ix.person.get(`${id}|${month}`), f = fam ? ix.family.get(`${fam}|${month}`) : undefined;
+  const b = p && p.total > 0 ? p : f && f.total > 0 ? f : ix.all.get(month);
+  if (!b || !(b.total > 0)) return 0;
+  let h = 0;
+  for (const [wid, v] of b.byWork) if (mine.has(wid)) h += v;
+  return h / b.total;
+}
 /** A partir do ciclo de 26/11/2026: dia com ASO, treinamento ou integração agendado não conta como dia no serviço da escala. */
 export const APPT_DAYS_FROM = "2026-11-26";
 /** Dias (colaborador|data) com ASO, treinamento ou integração (não cancelados), como os quadros da Programação. */
@@ -464,9 +498,9 @@ type ClientCtx = {
   tripleCount: Map<string, number>;
   pairCount: Map<string, number>;
   weights?: Map<string, Map<string, number>>;
-  integHours?: [string, string, number][];
+  integHours?: IntegHour[];
   /** Índice de integHours: soma do cliente por mês e as linhas de cada serviço, na ordem original das somas. */
-  integIndex?: { of: unknown; all: Map<string, number>; byWork: Map<string, [string, number][]> };
+  integIndex?: { of: unknown; ix: IntegIndex };
   /** Pessoa|dia das escalações sem RDO próprio que entram em integHours e têm RDO em mais de um serviço. */
   integMulti?: Set<string>;
   /**
@@ -1077,28 +1111,26 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const integChoice = new Map<string, string>(((raw as any).integChoices ?? []).map((c: any) => [`${c.collaborator_id}|${String(c.schedule_date).slice(0, 10)}`, c.work_id as string]));
     {
       // Rateio por mês entre todos os serviços com efetivo no mês (inclui concluídos).
-      let allByM = new Map<string, number>();
-      const myByM = new Map<string, number>();
       // Base: todos os serviços do cliente com pessoas escaladas (RDO; sem RDO = 8h por escalação). O apoio
       // (result_support_allocations) fica fora da base: a escalação dele não é atividade do serviço (21/12).
       // Horas por mês e serviço (mesma ordem de soma do cálculo original), reaproveitadas por cliente
       const computeHours = (hoursFor: (a: any, date: string) => number, multiKeys?: Set<string>) => {
-        const order: [string, string, number][] = [];
+        const order: IntegHour[] = [];
         const seen = new Set<string>();
         for (const r of raw.sibRdo ?? []) {
           if (!r.report_date || !r.collaborator_id || supportIds.has(r.collaborator_id)) continue;
           seen.add(`${r.work_id}|${r.collaborator_id}|${r.report_date}`);
-          if (r.present && !absent(r.collaborator_id, r.report_date)) order.push([r.work_id, String(r.report_date).slice(0, 7), Number(r.worked_hours ?? 0)]);
+          if (r.present && !absent(r.collaborator_id, r.report_date)) order.push([r.work_id, String(r.report_date).slice(0, 7), Number(r.worked_hours ?? 0), r.collaborator_id]);
         }
         for (const a of raw.sibAllocs ?? []) {
           const dt = a.daily_schedules?.schedule_date as string | undefined;
           if (!dt || !a.work_id || supportIds.has(a.collaborator_id) || seen.has(`${a.work_id}|${a.collaborator_id}|${dt}`)) continue;
-          order.push([a.work_id, dt.slice(0, 7), hoursFor(a, dt)]);
+          order.push([a.work_id, dt.slice(0, 7), hoursFor(a, dt), a.collaborator_id]);
           if (multiKeys) { const k = `${a.collaborator_id}|${dt}`; if ((ctx!.pairCount.get(k) ?? 0) > 1) multiKeys.add(k); }
         }
         return order;
       };
-      let hoursData: [string, string, number][];
+      let hoursData: IntegHour[];
       if (!ctx) hoursData = computeHours(hoursA);
       else {
         // Guardado pelo RDO do cliente. Só é refeito para o serviço cujo RDO troca as horas de alguma dessas escalações.
@@ -1107,29 +1139,15 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         if (ov) for (const k of ov.keys()) if (ctx.integMulti.has(k)) { own = true; break; }
         hoursData = own ? computeHours(hoursA) : ctx.integHours;
       }
-      if (ctx && single && hoursData === ctx.integHours) {
-        // Soma do cliente por mês feita uma vez; do serviço, só as linhas dele (mesma ordem de soma de antes).
-        let ix = ctx.integIndex;
-        if (!ix || ix.of !== hoursData) {
-          ix = { of: hoursData, all: new Map<string, number>(), byWork: new Map<string, [string, number][]>() };
-          for (const [wid, m, h] of hoursData) {
-            ix.all.set(m, (ix.all.get(m) ?? 0) + h);
-            const l = ix.byWork.get(wid);
-            if (l) l.push([m, h]); else ix.byWork.set(wid, [[m, h]]);
-          }
-          ctx.integIndex = ix;
-        }
-        allByM = ix.all;
-        for (const [m, h] of ix.byWork.get(work.id) ?? NONE) myByM.set(m, (myByM.get(m) ?? 0) + h);
-      } else for (const [wid, m, h] of hoursData) {
-        allByM.set(m, (allByM.get(m) ?? 0) + h);
-        if (idSet.has(wid)) myByM.set(m, (myByM.get(m) ?? 0) + h);
-      }
-      const shareOf = (date: string) => {
-        const m = date.slice(0, 7);
-        const all = allByM.get(m) ?? 0;
-        return all > 0 ? (myByM.get(m) ?? 0) / all : 0;
-      };
+      // De quem é a integração decide para onde ela vai (29/12): serviços em que a própria pessoa teve horas no mês;
+      // sem horas dela, os que usaram a mesma função (família do cargo); sem isso, todos os do cliente (regra antiga).
+      const famOf = (id: string) => positionFamily(person.get(id)?.positions?.name);
+      let ix: IntegIndex;
+      if (ctx && hoursData === ctx.integHours) {
+        if (ctx.integIndex?.of !== hoursData) ctx.integIndex = { of: hoursData, ix: integIndexOf(hoursData, famOf) };
+        ix = ctx.integIndex.ix;
+      } else ix = integIndexOf(hoursData, famOf);
+      const shareOf = (id: string, date: string) => integShare(ix, id, famOf(id), date.slice(0, 7), idSet);
       const days = new Map<string, { id: string; date: string; paysVt: boolean; travel?: boolean | null }>();
       for (const a of raw.integAppts ?? []) {
         if (a.status === "cancelado" || a.status === "cancelled" || a.status === "canceled") continue;
@@ -1168,7 +1186,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
         const wd = new Date(`${date}T12:00:00`).getDay();
         const hours = wd >= 1 && wd <= 4 ? 9 : 8;
         const chosenWork = integChoice.get(`${id}|${date}`);
-        const shareF = chosenWork ? (idSet.has(chosenWork) ? 1 : 0) : shareOf(date);
+        const shareF = chosenWork ? (idSet.has(chosenWork) ? 1 : 0) : shareOf(id, date);
         if (!shareF) continue;
         const mo = hours * (realHourly(id, date) ?? rateAt(id, date) * enc(id)) * shareF;
         const p = person.get(id);
