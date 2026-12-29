@@ -249,15 +249,15 @@ function FuelNotes() {
                   <TableCell className="text-right tabular-nums">{num(r.quantity, 2)}</TableCell>
                   <TableCell className="text-right tabular-nums">{num(r.unit_price, 3)}</TableCell>
                   <TableCell className="text-right tabular-nums">{brl(r.total)}</TableCell>
-                  <TableCell className="min-w-36 max-w-60">
-                    {/* Nome longo (cliente · serviço) corta com reticências: uma linha só não alarga a coluna da tabela inteira. */}
+                  <TableCell className="w-40 min-w-40 max-w-40">
+                    {/* Nome longo (cliente · serviço) corta com reticências: a largura é fixa, senão uma nota só abre um vão em todas as linhas. */}
                     {parts.length ? parts.map((p) => <div key={p.client_id} className="flex gap-1" title={p.client}><span className="truncate">{p.client}</span><span className="shrink-0">{p.pct.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%</span></div>)
                       : <span className="text-destructive">sem programação</span>}
                     {r.rateio?.fallback && <div className="text-muted-foreground">último dia programado</div>}
                     {!r.rateio?.fallback && r.rateio?.basis === "dias" && <div className="text-muted-foreground">sem km lançado: pelos dias</div>}
                     {!r.approved_at && r.rateio?.parts[0]?.client_id.startsWith("manual") && <div className="text-muted-foreground">{r.rateio.parts[0].cc_rule}</div>}
                   </TableCell>
-                  <TableCell>{parts.map((p) => <div key={p.client_id} className="whitespace-nowrap" title={p.cc_rule}>{p.cc ?? <span className="text-destructive">{p.cc_rule}</span>}</div>)}</TableCell>
+                  <TableCell>{parts.map((p) => <div key={p.client_id} className="whitespace-nowrap" title={p.cc_rule}>{p.cc ?? <span className="block max-w-40 truncate text-destructive">{p.cc_rule}</span>}</div>)}</TableCell>
                   <TableCell>{parts.map((p) => <div key={p.client_id} className="whitespace-nowrap">{p.item_account ?? <span className="text-muted-foreground">sem equivalência</span>}</div>)}</TableCell>
                   <TableCell className="whitespace-nowrap">
                     {r.note_file ? (
