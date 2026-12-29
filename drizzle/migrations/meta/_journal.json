@@ -2857,6 +2857,13 @@
       "when": 1798568443176,
       "tag": "0407_industria_estorna_notas_duplicadas",
       "breakpoints": true
+    },
+    {
+      "idx": 408,
+      "version": "7",
+      "when": 1798569240022,
+      "tag": "0408_industria_nota_que_saiu_da_planilha",
+      "breakpoints": true
     }
   ]
 }
