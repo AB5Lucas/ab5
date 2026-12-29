@@ -2822,6 +2822,13 @@
       "when": 1798565612865,
       "tag": "0402_iss_rates",
       "breakpoints": true
+    },
+    {
+      "idx": 403,
+      "version": "7",
+      "when": 1798566867070,
+      "tag": "0403_remove_tabelas_entrega_epi",
+      "breakpoints": true
     }
   ]
 }
