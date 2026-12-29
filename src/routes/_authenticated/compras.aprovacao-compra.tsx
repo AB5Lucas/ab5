@@ -5,6 +5,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
 import { ScColumnsButton, useScColumns } from "@/components/compras/sc-columns";
 import { ScFocusNote, ScIndicators, useScFocus } from "@/components/compras/sc-indicators";
+import { Tile } from "@/components/compras/tile";
+import { cn } from "@/lib/utils";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { useAccess } from "@/hooks/use-access";
 import { PageHeader } from "@/components/page-header";
@@ -59,7 +61,9 @@ function Page() {
     decididas: (r) => r.fa_state === "aprovada" || r.fa_state === "recusada",
     todas: () => true,
   };
-  const focus = useScFocus(mine.filter(by.pendentes), "em aprovação");
+  // Compradas/aprovadas com aprovação dupla: falta só a ciência do Executivo (mesma conta do filtro Mostrar).
+  const ackRows = mine.filter(by.ciencia);
+  const focus = useScFocus(mine.filter(by.pendentes), "em aprovação", { ack: { rows: ackRows, text: "aguardando a ciência do Executivo" } });
   const columns = useScColumns("aprovador");
   const rows = focus.focused ? focus.focused.rows : mine.filter(by[view]);
   const totals = useRecTotals(rows);
@@ -76,7 +80,10 @@ function Page() {
           <TabsTrigger value="alcadas">Alçadas</TabsTrigger>
         </TabsList>
         <TabsContent value="aprovador" className="mt-4 space-y-4">
-      <ScIndicators focus={focus} ready={!!list.data} />
+      <ScIndicators focus={focus} ready={!!list.data} first={
+        <button {...focus.button("ack")} className={cn("rounded-lg text-left disabled:cursor-default", focus.ring("ack"))}>
+          <Tile label="Aguardando ciência do Executivo" value={list.data ? ackRows.length : "—"} tone={ackRows.length ? "text-amber-600 dark:text-amber-400" : undefined} sub="Aprovação dupla já decidida, falta a ciência" />
+        </button>} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label className="block text-xs">Mostrar</Label>

@@ -566,7 +566,7 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
         </Popover>
         <Popover>
           <PopoverTrigger asChild><Button variant="outline" size="sm"><Columns3 className="h-4 w-4" /> Colunas</Button></PopoverTrigger>
-          <PopoverContent className="w-56 space-y-1" align="end">
+          <PopoverContent className="max-h-[var(--radix-popover-content-available-height)] w-56 space-y-1 overflow-y-auto" align="end" collisionPadding={8}>
             {cols.filter((c) => !c.fixed).map((c) => (
               <label key={c.key} className="flex cursor-pointer items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted">
                 <Checkbox checked={!hidden.has(c.key)} onCheckedChange={() => toggleCol(c.key)} /> {c.label}
