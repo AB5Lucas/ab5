@@ -50,8 +50,11 @@ export function applyColumnFilters<T>(rows: T[], columns: ColumnDef<T>[], filter
 }
 
 /** Cabeçalho da coluna com o botão de filtro. `rows` = linhas sem o filtro desta coluna (como no Excel). */
-export function FilterHead<T>({ column, rows, filters, setFilters, sort, setSort }: {
+export function FilterHead<T>({ column, rows, filters, setFilters, sort, setSort, className = "", pin }: {
   column: ColumnDef<T>; rows: T[]; filters: ColumnFilters; setFilters: (f: ColumnFilters) => void; sort: ColumnSort; setSort: (s: ColumnSort) => void;
+  className?: string | undefined;
+  /** Coluna fixa à esquerda (a tabela mede pelo data-pin e define a posição). */
+  pin?: number | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -80,7 +83,7 @@ export function FilterHead<T>({ column, rows, filters, setFilters, sort, setSort
     setOpen(false);
   };
   return (
-    <TableHead className={`px-1 py-1 ${column.align === "right" ? "text-right" : ""}`}>
+    <TableHead data-pin={pin} className={`px-1 py-1 ${column.align === "right" ? "text-right" : ""} ${className}`}>
       <div className={column.align === "right" ? "flex justify-end" : undefined}>
         <Popover open={open} onOpenChange={onOpen}>
           {/* Card com o nome da coluna; o símbolo do filtro fica pequeno no canto (destacado quando filtrada/ordenada). */}

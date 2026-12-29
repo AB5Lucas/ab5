@@ -88,6 +88,15 @@ export function deadlineControl(r: { sent_at: string | null; due_date: string | 
   return { label: "FORA DO PRAZO", cls: "bg-red-200 text-red-950 dark:bg-red-900/60 dark:text-red-100" };
 }
 
+/** Situação do prazo de uma SC em aberto: atrasada, vence de hoje até 3 dias, ou dentro do prazo. */
+export function dueBucket(due: string | null, today: string): "late" | "soon" | "ok" | null {
+  if (!due) return null;
+  if (due < today) return "late";
+  const d = new Date(`${today}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 3);
+  return due <= d.toISOString().slice(0, 10) ? "soon" : "ok";
+}
+
 /** Verba obrigatória (por item ou total), menos quando a natureza é PROGRAMADA. */
 export function budgetMissing(nature: string | null, totalBudget: number | null | undefined, itemBudgets: (number | null | undefined)[]) {
   if ((nature ?? "").toUpperCase() === "PROGRAMADA") return false;

@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -25,6 +25,7 @@ import {
   FIXED_OBSERVERS, SC_CATEGORIES, SC_NATURES, SC_PRIORITIES, SC_STATUSES, SC_SYSTEMS, STAGE_LABEL, brDate, deadlineControl, deliveryLabel,
   priorityClass, statusClass, statusDot, type ScStage,
 } from "@/lib/purchase-requests";
+import { SC_PINNED, type ScColumnPrefs } from "@/lib/sc-columns";
 import type { Tables } from "@/integrations/supabase/types";
 
 export type ScRow = Tables<"purchase_requests">;
@@ -66,9 +67,14 @@ export function StatusFilter({ value, onChange, counts, exclude = [] }: { value:
   );
 }
 
+/** Cada célula fixa (data-pin) usa a distância medida em ScTable. */
+const PIN_VARS = "[&_[data-pin='0']]:[--pin:var(--pin-0)] [&_[data-pin='1']]:[--pin:var(--pin-1)] [&_[data-pin='2']]:[--pin:var(--pin-2)] [&_[data-pin='3']]:[--pin:var(--pin-3)] [&_[data-pin='4']]:[--pin:var(--pin-4)]";
+
 /** Tabela de controle (mesmas colunas da aba CONTROLE DE SC que o sistema usa); cada título filtra/ordena como no Excel. */
 export type ScExtraCol = ColumnDef<ScRow> & { cell: (r: ScRow) => ReactNode; className?: string };
-export function ScTable({ rows, clientName, actions, showRequester = true, extraCols = [], endActions, linkFrom }: {
+export function ScTable({ rows, clientName, actions, showRequester = true, extraCols = [], endActions, linkFrom, layout }: {
+  /** Tabela do Comprador: colunas na ordem escolhida (botão Colunas), fixas até Ações, com Criada/Enviada juntas e o tipo ao lado do número. */
+  layout?: ScColumnPrefs;
   /** Origem passada ao abrir a SC (ex.: "comprador"). */
   linkFrom?: "solicitacoes" | "validacao" | "comprador" | "aprovador";
   rows: ScRow[]; clientName: Map<string, string>; actions?: (r: ScRow) => ReactNode; showRequester?: boolean;
@@ -115,8 +121,40 @@ export function ScTable({ rows, clientName, actions, showRequester = true, extra
       cell: (r) => (r.status_at ? brDate(r.status_at) : "—") },
     { key: "buyer", label: "Obs. comprador", values: (r) => [r.buyer_notes ?? ""], className: "max-w-48 truncate", cell: (r) => r.buyer_notes ?? "—" },
   ];
-  const shown = applyColumnFilters(rows, cols, filters, sort);
-  const filtered = Object.keys(filters).some((k) => filters[k]);
+  const byKey = new Map(cols.map((c) => [c.key, c]));
+  if (layout) {
+    const num = byKey.get("number")!, type = (r: ScRow) => (r.system === "TOTVS" ? "TOTVS" : "PLAN");
+    byKey.set("number", { ...num, values: (r) => [...num.values(r), `Tipo ${type(r)}`], cell: (r, dl) => (
+      <div className="flex items-center gap-2"><div>{num.cell(r, dl)}</div><Pill className="ml-auto bg-muted px-1 text-[10px] text-muted-foreground" title={`Tipo: ${r.system}`}>{type(r)}</Pill></div>) });
+    byKey.set("status", { ...byKey.get("status")!, cell: (r) => <Pill className={cn("max-w-36 whitespace-normal", statusClass(r.status))}>{r.status}</Pill> });
+    const day = (iso: string) => (iso.slice(0, 4) === today.slice(0, 4) ? brDate(iso).slice(0, 5) : brDate(iso));
+    const sent = (r: ScRow) => r.sent_at?.slice(0, 10);
+    byKey.set("date", { key: "date", label: "Criada / Enviada", className: "whitespace-nowrap", sort: (r) => r.request_date,
+      values: (r) => [`Criada ${brDate(r.request_date)}`, sent(r) ? `Enviada ${brDate(sent(r)!)}` : "Não enviada"],
+      cell: (r) => <div title={`Criada ${brDate(r.request_date)}${sent(r) ? `, enviada ${brDate(sent(r)!)}` : ""}`}><div>Criada {day(r.request_date)}</div><div className="text-muted-foreground">{sent(r) ? `Enviada ${day(sent(r)!)}` : "Não enviada"}</div></div> });
+  }
+  // Colunas na ordem da tela; null = Ações. Sem layout, Ações vem depois do Status.
+  const slots: (Col | null)[] = layout
+    ? [...SC_PINNED, ...layout.order].filter((k) => !layout.hidden.includes(k)).flatMap((k) => (k === "actions" ? [null] : byKey.get(k) ? [byKey.get(k)!] : []))
+    : cols.flatMap((c) => (actions && c.key === "status" ? [c, null] : [c]));
+  const used = slots.filter((c): c is Col => !!c);
+  const pins = layout ? slots.findIndex((c) => !c) + 1 : 0;
+  // Fixas só em tela larga (lg): no celular elas tomariam a tela toda. A posição de cada uma vem da largura medida das anteriores.
+  const pinCls = (i: number) => (i < pins ? cn("bg-card px-1.5 lg:sticky lg:z-10 lg:left-[var(--pin)] lg:group-hover:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]", i === pins - 1 && "lg:shadow-[inset_-1px_0_0_0_var(--border)]") : "");
+  const box = useRef<HTMLDivElement>(null);
+  const pinKey = slots.slice(0, pins).map((c) => c?.key ?? "actions").join();
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || !pins) return;
+    const heads = [...el.querySelectorAll<HTMLElement>("th[data-pin]")];
+    const place = () => { let x = 0; heads.forEach((h, i) => { el.style.setProperty(`--pin-${i}`, `${i ? Math.floor(x) - 1 : 0}px`); /* 1 px por cima da anterior: sem fresta */ x += h.getBoundingClientRect().width; }); };
+    place();
+    const obs = new ResizeObserver(place);
+    heads.forEach((h) => obs.observe(h));
+    return () => obs.disconnect();
+  }, [pinKey, pins]);
+  const shown = applyColumnFilters(rows, used, filters, sort);
+  const filtered = used.some((c) => filters[c.key]);
   return (
     <div className="space-y-1">
       {filtered && (
@@ -125,32 +163,26 @@ export function ScTable({ rows, clientName, actions, showRequester = true, extra
           <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setFilters({})}>Limpar filtros</Button>
         </div>
       )}
-      <div className="panel overflow-x-auto">
-        <Table className="text-xs">
+      <div ref={box} className="panel overflow-x-auto">
+        <Table className={cn("text-xs", pins > 0 && PIN_VARS)}>
           <TableHeader>
             <TableRow>
-              {cols.map((c) => (
-                <Fragment key={c.key}>
-                  <FilterHead column={c} rows={rowsForColumn(rows, cols, filters, c.key)} filters={filters} setFilters={setFilters} sort={sort} setSort={setSort} />
-                  {actions && c.key === "status" && <TableHead>Ações</TableHead>}
-                </Fragment>
-              ))}
+              {slots.map((c, i) => (c
+                ? <FilterHead key={c.key} pin={i < pins ? i : undefined} className={pinCls(i)} column={c} rows={rowsForColumn(rows, used, filters, c.key)} filters={filters} setFilters={setFilters} sort={sort} setSort={setSort} />
+                : <TableHead key="actions" data-pin={i < pins ? i : undefined} className={pinCls(i)}>Ações</TableHead>))}
               {endActions && <TableHead className="w-10" />}
             </TableRow>
           </TableHeader>
           <TableBody>
             {!shown.length ? (
-              <TableRow><TableCell colSpan={cols.length + 2} className="text-center text-muted-foreground">Nenhuma solicitação.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={slots.length + 1} className="text-center text-muted-foreground">Nenhuma solicitação.</TableCell></TableRow>
             ) : shown.map((r) => {
               const dl = deadlineControl(r, today);
               return (
-                <TableRow key={r.id}>
-                  {cols.map((c) => (
-                    <Fragment key={c.key}>
-                      <TableCell className={c.className} title={c.key === "buyer" ? r.buyer_notes ?? undefined : c.key === "stage" ? r.return_notes ?? r.approver_notes ?? undefined : undefined}>{c.cell(r, dl)}</TableCell>
-                      {actions && c.key === "status" && <TableCell className="whitespace-nowrap">{actions(r)}</TableCell>}
-                    </Fragment>
-                  ))}
+                <TableRow key={r.id} className={pins ? "group" : undefined}>
+                  {slots.map((c, i) => (c
+                    ? <TableCell key={c.key} data-pin={i < pins ? i : undefined} className={cn(c.className, pinCls(i))} title={c.key === "buyer" ? r.buyer_notes ?? undefined : c.key === "stage" ? r.return_notes ?? r.approver_notes ?? undefined : undefined}>{c.cell(r, dl)}</TableCell>
+                    : <TableCell key="actions" data-pin={i < pins ? i : undefined} className={cn("whitespace-nowrap", pinCls(i))}>{actions?.(r)}</TableCell>))}
                   {endActions && <TableCell className="whitespace-nowrap">{endActions(r)}</TableCell>}
                 </TableRow>
               );
