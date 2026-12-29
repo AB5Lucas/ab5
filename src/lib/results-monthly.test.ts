@@ -26,6 +26,14 @@ describe("andamento e receita mensal compartilhados", () => {
     if (!b) throw new Error("Missing base");
     expect(totalMargin(w, b).margin).toBeCloseTo(2632.5);
   });
+  it("mês com nota e sem pedido datado nele: a receita é o faturado do mês; com pedido, só o pedido", () => {
+    const nf = (d: string, amount: number) => ({ work_id: "m", category: "faturamento", entry_date: d, amount });
+    const raw = { ...empty, entries: [nf("2026-12-10", 500), nf("2026-10-10", 700)] };
+    expect(buildBase(w, raw, "2026-12", "2026-12", opts)?.last?.revenue).toBe(500);
+    expect(buildBase(w, raw, "2026-10", "2026-10", opts)?.last?.revenue).toBe(2000);
+    // ISS do serviço entra no imposto: 9,25% + 5% sobre 2.000
+    expect(buildBase({ ...w, iss_rate: 0.05 }, raw, "2026-10", "2026-10", opts)?.last?.margin).toBeCloseTo(2000 * (1 - 0.1425));
+  });
   it("mensal sem pedido mantém 100%, sem inventar receita", () => {
     const b = buildBase({ ...w, orders: [] }, { ...empty, entries: [{ work_id: "m", category: "materiais", entry_date: "2026-10-10", amount: 100 }] }, "2026-10", "2026-10", opts);
     expect(b?.last?.progress).toBe(100);

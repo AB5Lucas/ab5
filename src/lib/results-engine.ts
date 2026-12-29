@@ -1405,7 +1405,14 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
           .filter((o) => o?.date && (!upTo || String(o.date).slice(0, 10) <= upTo) && isResultMonth(String(o.date).slice(0, 7), fromMonth, until, opts.selectedMonths))
           .reduce((sum, o) => sum + Number(o.value ?? 0) * share(String(o.date).slice(0, 7)), 0)
       : monthlyOrderRevenue(work, fromMonth, until, opts.selectedMonths, upTo);
-    let order = monthlyWork ? ordersUntil(untilMonth) : Number(work.order_value ?? 0);
+    // Mensal (29/12): mês com nota e sem pedido datado nele (ex.: locação que seguiu sem pedido novo) = o faturado do mês.
+    const orderYms = new Set(orderMonths);
+    const nfOnly = (until: string) => {
+      let v = 0;
+      for (const [ym, m] of monthly) if (m.billing && !orderYms.has(ym) && isResultMonth(ym, fromMonth, until, opts.selectedMonths)) v += m.billing;
+      return v;
+    };
+    let order = monthlyWork ? ordersUntil(untilMonth) + nfOnly(untilMonth) : Number(work.order_value ?? 0);
     const biRaw = ((work as any).budget_items ?? {}) as Record<string, number>;
     const bdiOn = hhMonthly || (!isAll && Number(biRaw["bdi"] ?? 0) === 1);
     const budget = bdiOn ? order * BDI_RATE : Number(work.budget_cost ?? 0);
@@ -1431,7 +1438,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       accAdvance += (lastPct - prev) * share(ym);
       const fbNow = monthlyWork ? 0 : fb.at(ym, false);
       const revenue = monthlyWork
-        ? ordersUntil(ym, today)
+        ? ordersUntil(ym, today) + nfOnly(ym)
         : Math.max(0, (byDays ? (order * Math.max(0, accAdvance)) / 100 : (order * Math.max(0, lastPct - basePct)) / 100) + fbNow - fbBase);
       const margin = revenue - revenue * taxRate - accCost;
       const marginPct = marginPercent(margin, revenue);
