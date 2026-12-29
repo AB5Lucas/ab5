@@ -2801,6 +2801,13 @@
       "when": 1798481478271,
       "tag": "0399_sc_helder_prazos",
       "breakpoints": true
+    },
+    {
+      "idx": 400,
+      "version": "7",
+      "when": 1798550335096,
+      "tag": "0400_exemplos_whatsapp",
+      "breakpoints": true
     }
   ]
 }
