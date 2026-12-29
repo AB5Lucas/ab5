@@ -761,7 +761,7 @@ function Page() {
                       </>
                     ) : x.unit}
                   </TableCell>
-                  <TableCell className="align-top">{ed
+                  <TableCell>{ed
                     // A descrição quebra em várias linhas e a caixa cresce com o texto.
                     ? <Textarea rows={1} className="min-h-8 resize-none py-1.5 text-sm [field-sizing:content]" value={x.description} onChange={(e) => change(i, { description: e.target.value })} />
                     : <span className="whitespace-pre-wrap break-words">{x.description}</span>}</TableCell>
@@ -776,7 +776,7 @@ function Page() {
                       <ItemLink value={x.link} editable={editable} onChange={(v) => change(i, { link: v })} />
                     </div>
                   </TableCell>
-                  <TableCell className="align-top">{ed
+                  <TableCell>{ed
                     ? <Textarea rows={1} className="min-h-8 resize-none py-1.5 text-sm [field-sizing:content]" value={x.notes} onChange={(e) => change(i, { notes: e.target.value })} />
                     : <span className="whitespace-pre-wrap break-words">{x.notes || "—"}</span>}</TableCell>
                   <TableCell>
