@@ -682,7 +682,7 @@ function ItemAccounts() {
       <p className="text-sm text-muted-foreground">O item conta de cada parte do rateio vem do centro de custo dela. Quando o mesmo centro de custo aparece em mais de uma linha (ex.: 1001999 Indústria e Pátio), vale a linha cujo rateio tem o nome do cliente; se nenhuma tiver, a linha com esse cliente no sistema. Um CC de 4 dígitos vale para todos os CC do cliente.</p>
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1"><Label htmlFor="eq-desc">Rateio</Label><Input id="eq-desc" className="w-56" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} /></div>
-        <div className="space-y-1"><Label htmlFor="eq-client">Cliente no sistema</Label>{clientPicker(draft.clientId, (v) => setDraft({ ...draft, clientId: v }), "eq-client", "w-60")}</div>
+        <div className="space-y-1"><Label htmlFor="eq-client" className="block">Cliente no sistema</Label>{clientPicker(draft.clientId, (v) => setDraft({ ...draft, clientId: v }), "eq-client", "w-60")}</div>
         <div className="space-y-1"><Label htmlFor="eq-cc">Centro de custo</Label><Input id="eq-cc" className="w-36" value={draft.cc} onChange={(e) => setDraft({ ...draft, cc: e.target.value })} /></div>
         <div className="space-y-1"><Label htmlFor="eq-item">Item conta</Label><Input id="eq-item" className="w-28" value={draft.item} onChange={(e) => setDraft({ ...draft, item: e.target.value })} /></div>
         <Button onClick={() => save.mutate(draft)} disabled={save.isPending}>Adicionar</Button>
