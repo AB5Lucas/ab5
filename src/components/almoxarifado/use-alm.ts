@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser } from "@/hooks/use-auth";
+import { fetchAll } from "@/lib/fetch-all";
 
 // Chamar pelo objeto: solta, a função perde o this (this.rest) e toda chamada falhava.
 const rpc = (fn: string, args?: Record<string, unknown>) => (supabase as any).rpc(fn, args);
@@ -35,6 +36,19 @@ export function useAlmRequests() {
       ]);
       if (r.error) throw r.error;
       return { requests: r.data ?? [], items: i.data ?? [] };
+    } });
+}
+
+/** Passos do histórico que mudam a situação da requisição (edição de cabeçalho, verba e reposição não contam). */
+const STATUS_ACTIONS = ["enviada ao almoxarifado", "ALMOXARIFADO", "COMPRAR", "CANCELADO", "desfeito", "SC gerada", "SC gerada em rascunho", "SC gerada e enviada à validação", "cancelada"];
+/** Data do status: o último desses passos em cada requisição. A chave começa como a da lista, para atualizar junto. */
+export function useAlmStatusDates() {
+  return useQuery({ queryKey: ["alm-requests", "status-dates"],
+    queryFn: async () => {
+      const rows = await fetchAll<{ request_id: string; at: string }>((a, b) => supabase.from("alm_events").select("request_id, at").in("action", STATUS_ACTIONS).order("at", { ascending: false }).order("id").range(a, b));
+      const m = new Map<string, string>();
+      for (const e of rows) if (!m.has(e.request_id)) m.set(e.request_id, e.at);
+      return m;
     } });
 }
 

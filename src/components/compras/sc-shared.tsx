@@ -1,5 +1,6 @@
 import { ScrollTable } from "@/components/compras/scroll-table";
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { PIN_VARS, usePinnedColumns } from "@/components/compras/pinned-columns";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -67,9 +68,6 @@ export function StatusFilter({ value, onChange, counts, exclude = [] }: { value:
     </div>
   );
 }
-
-/** Cada célula fixa (data-pin) usa a distância medida em ScTable. */
-const PIN_VARS = "[&_[data-pin='0']]:[--pin:var(--pin-0)] [&_[data-pin='1']]:[--pin:var(--pin-1)] [&_[data-pin='2']]:[--pin:var(--pin-2)] [&_[data-pin='3']]:[--pin:var(--pin-3)] [&_[data-pin='4']]:[--pin:var(--pin-4)]";
 
 /** Tabela de controle (mesmas colunas da aba CONTROLE DE SC que o sistema usa); cada título filtra/ordena como no Excel. */
 export type ScExtraCol = ColumnDef<ScRow> & { cell: (r: ScRow) => ReactNode; className?: string };
@@ -139,21 +137,7 @@ export function ScTable({ rows, clientName, actions, showRequester = true, extra
     ? [...SC_PINNED, ...layout.order].filter((k) => !layout.hidden.includes(k)).flatMap((k) => (k === "actions" ? [null] : byKey.get(k) ? [byKey.get(k)!] : []))
     : cols.flatMap((c) => (actions && c.key === "status" ? [c, null] : [c]));
   const used = slots.filter((c): c is Col => !!c);
-  const pins = layout ? slots.findIndex((c) => !c) + 1 : 0;
-  // Fixas só em tela larga (lg): no celular elas tomariam a tela toda. A posição de cada uma vem da largura medida das anteriores.
-  const pinCls = (i: number) => (i < pins ? cn("bg-card px-1.5 lg:sticky lg:z-10 lg:left-[var(--pin)] lg:group-hover:bg-[color-mix(in_oklab,var(--muted)_50%,var(--card))]", i === pins - 1 && "lg:shadow-[inset_-1px_0_0_0_var(--border)]") : "");
-  const box = useRef<HTMLDivElement>(null);
-  const pinKey = slots.slice(0, pins).map((c) => c?.key ?? "actions").join();
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (!el || !pins) return;
-    const heads = [...el.querySelectorAll<HTMLElement>("th[data-pin]")];
-    const place = () => { let x = 0; heads.forEach((h, i) => { el.style.setProperty(`--pin-${i}`, `${i ? Math.floor(x) - i : 0}px`); /* cada uma até 1 px por cima da anterior: sem fresta */ x += h.getBoundingClientRect().width; }); };
-    place();
-    const obs = new ResizeObserver(place);
-    heads.forEach((h) => obs.observe(h));
-    return () => obs.disconnect();
-  }, [pinKey, pins]);
+  const { pins, pinCls, box } = usePinnedColumns(layout ? slots.slice(0, slots.findIndex((c) => !c) + 1).map((c) => c?.key ?? "actions") : []);
   const shown = applyColumnFilters(rows, used, filters, sort);
   const filtered = used.some((c) => filters[c.key]);
   return (

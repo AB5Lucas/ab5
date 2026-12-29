@@ -3,11 +3,11 @@ import { ArrowDown, ArrowUp, Columns3, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { moveColumn, SC_COLUMNS, SC_PINNED, sanitizeColumns, type ScColumnPrefs, type ScScreen } from "@/lib/sc-columns";
+import { moveColumn, pinnedKeys, SC_COLUMNS, sanitizeColumns, type ScColumnPrefs, type ScScreen } from "@/lib/sc-columns";
 
-const KEY: Record<ScScreen, string> = { comprador: "sc-buyer-columns", solicitacoes: "sc-req-columns", validacao: "sc-val-columns", aprovador: "sc-fa-columns" };
+const KEY: Record<ScScreen, string> = { comprador: "sc-buyer-columns", solicitacoes: "sc-req-columns", validacao: "sc-val-columns", aprovador: "sc-fa-columns", requisicoes: "alm-req-columns", almoxarife: "alm-serve-columns" };
 
-/** Ordem e colunas visíveis da tabela de SCs de cada tela, guardadas no navegador da pessoa. */
+/** Ordem e colunas visíveis da tabela de cada tela (SCs e requisições do almoxarifado), guardadas no navegador da pessoa. */
 export function useScColumns(screen: ScScreen) {
   const columns = SC_COLUMNS[screen];
   const [prefs, setPrefs] = useState<ScColumnPrefs>(() => {
@@ -32,7 +32,7 @@ export function ScColumnsButton({ prefs, save, columns }: ReturnType<typeof useS
       <PopoverTrigger asChild><Button variant="outline"><Columns3 className="h-4 w-4" /> Colunas</Button></PopoverTrigger>
       <PopoverContent align="end" className="max-h-[min(32rem,70vh)] w-72 overflow-y-auto p-3 text-sm">
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Lock className="h-3 w-3" /> Fixas à esquerda</p>
-        {SC_PINNED.map((k) => <div key={k} className="flex items-center">{check(k, columns.find((c) => c.key === k)?.always)}</div>)}
+        {pinnedKeys(columns).map((k) => <div key={k} className="flex items-center">{check(k, columns.find((c) => c.key === k)?.always)}</div>)}
         <p className="mt-2 border-t border-border pt-2 text-xs text-muted-foreground">Demais colunas, na ordem da tabela</p>
         {prefs.order.map((k, i) => (
           <div key={k} className="flex items-center gap-1">

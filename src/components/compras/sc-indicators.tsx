@@ -1,21 +1,22 @@
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { Tile } from "@/components/compras/tile";
-import { todayISO, type ScRow } from "@/components/compras/sc-shared";
+import { todayISO } from "@/components/compras/sc-shared";
 import { dueBucket, priorityClass, SC_PRIORITIES } from "@/lib/purchase-requests";
 import { cn } from "@/lib/utils";
 
-type FocusSet = { rows: ScRow[]; text: string };
+type DueRow = { due_date: string | null; priority: string | null };
+type FocusSet<T> = { rows: T[]; text: string };
 
 /**
- * Indicadores das telas de SC: cada quadro conta e, clicado, mostra só as suas SCs (`focused`).
+ * Indicadores das telas de SC e de requisição (`noun`): cada quadro conta e, clicado, mostra só as suas SCs (`focused`).
  * `open` = as SCs que ainda dependem de alguém naquela tela; `what` = como chamá-las ("em aberto", "em validação").
  */
-export function useScFocus(open: ScRow[], what: string, extra: Record<string, FocusSet> = {}) {
+export function useScFocus<T extends DueRow>(open: T[], what: string, extra: Record<string, FocusSet<T>> = {}, noun = "SCs") {
   const [focus, setFocus] = useState("");
   const today = todayISO();
   const due = (b: "late" | "soon" | "ok") => open.filter((r) => dueBucket(r.due_date, today) === b);
-  const sets: Record<string, FocusSet> = {
+  const sets: Record<string, FocusSet<T>> = {
     ...extra,
     late: { rows: due("late"), text: `${what} atrasadas` },
     soon: { rows: due("soon"), text: `${what} que vencem de hoje até 3 dias` },
@@ -25,12 +26,12 @@ export function useScFocus(open: ScRow[], what: string, extra: Record<string, Fo
   const focused = sets[focus]?.rows.length ? sets[focus] : undefined;
   const button = (key: string) => {
     const on = !!focused && focus === key;
-    return { type: "button" as const, "aria-pressed": on, disabled: !sets[key]!.rows.length, onClick: () => setFocus(on ? "" : key), title: on ? "Voltar à lista completa" : `Ver só as SCs ${sets[key]!.text.split(".")[0]}` };
+    return { type: "button" as const, "aria-pressed": on, disabled: !sets[key]!.rows.length, onClick: () => setFocus(on ? "" : key), title: on ? "Voltar à lista completa" : `Ver só as ${noun} ${sets[key]!.text.split(".")[0]}` };
   };
   const ring = (key: string) => (focused && focus === key ? "ring-2 ring-primary" : "");
-  return { sets, focused, button, ring, what, clear: () => setFocus("") };
+  return { sets, focused, button, ring, what, noun, clear: () => setFocus("") };
 }
-export type ScFocus = ReturnType<typeof useScFocus>;
+export type ScFocus = ReturnType<typeof useScFocus<DueRow>>;
 
 /** Atrasadas, Vencem em 3 dias, Dentro do prazo e o semáforo das prioridades. `first` = quadro a mais no começo (Comprador). */
 export function ScIndicators({ focus, ready, first }: { focus: ScFocus; ready: boolean; first?: ReactNode }) {
@@ -48,7 +49,7 @@ export function ScIndicators({ focus, ready, first }: { focus: ScFocus; ready: b
       {tile("soon", "Vencem em 3 dias", `${What}, de hoje até 3 dias`, "text-amber-600 dark:text-amber-400")}
       {tile("ok", "Dentro do prazo", `${What}, com mais de 3 dias`, "text-emerald-700 dark:text-emerald-400")}
       <div className={cn("panel p-4 lg:col-span-1", first && "sm:col-span-2")}>
-        <p className="text-sm text-muted-foreground">SCs {focus.what} por prioridade</p>
+        <p className="text-sm text-muted-foreground">{focus.noun} {focus.what} por prioridade</p>
         <div className="mt-2 grid grid-cols-4 gap-2">
           {SC_PRIORITIES.map((p) => {
             const name = p.value.split(" - ")[1]!;
@@ -70,7 +71,7 @@ export function ScFocusNote({ focus }: { focus: ScFocus }) {
   if (!focus.focused) return null;
   return (
     <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-      Mostrando só as SCs {focus.focused.text}.
+      Mostrando só as {focus.noun} {focus.focused.text}.
       <Button size="sm" variant="outline" onClick={focus.clear}>Ver todas</Button>
     </p>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { moveColumn, SC_COLUMNS, sanitizeColumns } from "./sc-columns";
+import { moveColumn, pinnedKeys, SC_COLUMNS, sanitizeColumns } from "./sc-columns";
 import { dueBucket } from "./purchase-requests";
 
 describe("colunas da tabela do Comprador", () => {
@@ -14,6 +14,11 @@ describe("colunas da tabela do Comprador", () => {
     const buyer = SC_COLUMNS.comprador.map((c) => c.key);
     for (const s of ["solicitacoes", "validacao"] as const) expect(SC_COLUMNS[s].map((c) => c.key)).toEqual(buyer.filter((k) => k !== "order"));
     expect(sanitizeColumns({ order: ["order", "stage"] }, SC_COLUMNS.aprovador).order.slice(0, 4)).toEqual(["stage", "best", "fa", "deadline"]);
+  });
+  it("Requisições e Almoxarife: ordem própria, Prazo dos itens escondido até a pessoa marcar", () => {
+    expect(pinnedKeys(SC_COLUMNS.requisicoes)).toEqual(["date", "number", "warehouse", "status", "status_at", "actions"]);
+    expect(sanitizeColumns(null, SC_COLUMNS.almoxarife)).toEqual({ order: ["deadline", "wdue", "category", "priority", "nature", "client", "delivery", "scs", "requester", "due"], hidden: ["due"] });
+    expect(sanitizeColumns({ order: [], hidden: [] }, SC_COLUMNS.requisicoes).hidden).toEqual([]);
   });
   it("move sem passar das pontas", () => expect([moveColumn(["a", "b"], "b", -1), moveColumn(["a", "b"], "a", -1)]).toEqual([["b", "a"], ["a", "b"]]));
 });
