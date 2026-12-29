@@ -122,7 +122,7 @@ function Overview() {
     queryFn: () => loadFinanceRaws(batches, qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: financeUntil(year) }),
   });
   // Último cálculo guardado por pessoa e seleção de meses (finance_dash_cache): abre na hora e refaz por trás.
-  const cacheKey = `v10:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte; v6 (28/12): ajuste do fluxo de caixa; v7: horas padrão sem RDO
+  const cacheKey = `v11:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte; v6 (28/12): ajuste do fluxo de caixa; v7: horas padrão sem RDO
   // Conta feita em pedaços (sem travar a tela); mantém o resultado anterior enquanto refaz.
   // O último cálculo desta seleção fica na memória (cache do React Query, some ao sair do sistema) com as entradas que o
   // geraram: voltar à tela mostra o resultado completo na hora e, se nada mudou, nem refaz a conta.
@@ -185,7 +185,7 @@ function Overview() {
     const below = lines.filter((l) => l.monthPct != null && l.monthPct < MARGIN_GOAL).length;
     // Fluxo de caixa: receita realizada (avanço) × (1 − imposto) − as mesmas despesas da margem.
     const realized = s((l) => l.realized ?? 0), compBilled = s((l) => l.compBilled ?? 0);
-    const cashOf = (l: FinanceLine) => (l.realized ?? 0) * (1 - FIN_TAX) - l.mo - l.transport - l.materials - (l.cashShift ?? 0);
+    const cashOf = (l: FinanceLine) => l.margin - (l.cashShift ?? 0);
     const cash = s(cashOf);
     const cashPct = realized > 0 ? marginPercent(cash, realized) : null;
     const cashLines = lines.filter((l) => (l.realized ?? 0) > 0.5);
@@ -205,7 +205,7 @@ function Overview() {
   const shownKey = `${fromCache ? cacheKey : groupsKey}|${hidden.join(",")}`;
   const stale = !loading && (groupsKey !== cacheKey || raws.isPlaceholderData || active.isPlaceholderData || computing);
   const when = !yms.length ? "Selecione ao menos um mês" : yms.length === 1 ? `${MONTHS[months[0]! - 1]}/${year}` : `${yms.length} meses de ${year}`;
-  const maxBilled = Math.max(1, ...shown.map((g) => g.lines.reduce((a, l) => a + l.billed, 0)));
+  const maxBilled = Math.max(1, ...shown.map((g) => g.lines.reduce((a, l) => a + (l.realized ?? 0), 0)));
 
   const clientFilter = (
     <MultiFilter compact applyOnClose noun="clientes" className="-ml-1 gap-1.5 px-1.5 py-1 text-xs [&>svg]:h-3.5 [&>svg]:w-3.5" title="Clientes" mode="show" hint="Marque os clientes considerados nos quadros e na tabela."
@@ -233,18 +233,18 @@ function Overview() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="flex items-baseline gap-3">
             <h1 className="font-display text-xl font-medium">Financeiro</h1>
-            <p className="hidden text-xs text-muted-foreground md:block">{when} · mesma conta do Fechamento (imposto 18,5%)</p>
+            <p className="hidden text-xs text-muted-foreground md:block">{when} · mesma conta do Fechamento (imposto: PIS 1,65% + COFINS 7,6% + ISS das notas)</p>
             {stale && <span className="text-xs text-muted-foreground" aria-live="polite">atualizando…</span>}
           </div>
         </div>
 
         {loading || !yms.length ? (yms.length ? <DashboardSkeleton /> : <p className="text-sm text-muted-foreground">Selecione ao menos um mês.</p>) : (
           <div className="grid gap-3 md:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)]">
-            <OverviewCard key={`res|${shownKey}`} quiet dark title="Resultado do período" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Faturado, todas as despesas e a margem; os % são sobre o faturado" className="min-h-0">
-              <ResultBody billed={d.billed} spent={d.spent} margin={d.margin} tax={d.tax} mo={d.mo} transport={d.transport} materials={d.materials} />
+            <OverviewCard key={`res|${shownKey}`} quiet dark title="Resultado do período" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint="Realizado (valor do pedido conforme o andamento), todas as despesas e a margem; os % são sobre o realizado. Imposto: PIS 1,65% + COFINS 7,6% + ISS das notas de cada serviço" className="min-h-0">
+              <ResultBody billed={d.realized} spent={d.spent} margin={d.margin} tax={d.tax} mo={d.mo} transport={d.transport} materials={d.materials} />
             </OverviewCard>
 
-            <OverviewCard key={`cash|${shownKey}`} quiet dark title="Fluxo de caixa" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`HH: dia escalado sem RDO conta as horas padrão, provisório até o RDO entrar. Gasto de serviço que já estava em 100% e não teve receita no mês volta para o último mês com receita (linha Ajuste). Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − 18,5%) − despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
+            <OverviewCard key={`cash|${shownKey}`} quiet dark title="Fluxo de caixa" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`HH: dia escalado sem RDO conta as horas padrão, provisório até o RDO entrar. Gasto de serviço que já estava em 100% e não teve receita no mês volta para o último mês com receita (linha Ajuste). Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) menos imposto (PIS, COFINS e ISS) e despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
               <CashFlowBody pct={d.cashPct} cash={d.cash} realized={d.realized} billed={d.compBilled} shift={d.cashShift} note={`${d.cashBelow} de ${d.cashN} abaixo da meta`} />
             </OverviewCard>
 
@@ -271,7 +271,7 @@ function Overview() {
                   <thead className="sticky top-0 z-10 bg-card text-[13px] text-muted-foreground">
                     <tr className="h-10 border-b">
                       <th className="px-3 text-left font-medium">Cliente / serviço</th>
-                      <th className="px-3 text-right font-medium">Faturado</th>
+                      <th className="px-3 text-right font-medium" title="Receita realizada no período: valor do pedido conforme o andamento, com ou sem nota. Realizado − Despesas = Margem. Passe o mouse no valor para ver o faturado (notas)">Realizado</th>
                       <th className="px-3 text-left font-medium" title="Quanto dos pedidos (até o fim do período) já foi faturado">Porcentagem faturada</th>
                       <th className="px-3 text-right font-medium">Despesas</th>
                       <th className="px-3 text-left font-medium">
@@ -286,7 +286,7 @@ function Overview() {
                   <tbody>
                     {!shown.length && <tr><td colSpan={9} className="px-3 py-4 text-muted-foreground">Nenhuma movimentação no período.</td></tr>}
                     {[...shown].sort((a, b) => Number(a.key === PAYROLL_GROUP) - Number(b.key === PAYROLL_GROUP) || a.name.localeCompare(b.name, "pt-BR", { sensitivity: "base" })).map((g) => {
-                      const gb = g.lines.reduce((a, l) => a + l.billed, 0), gm = g.lines.reduce((a, l) => a + l.margin, 0), gc = g.lines.reduce((a, l) => a + cost(l), 0);
+                      const gb = g.lines.reduce((a, l) => a + (l.realized ?? 0), 0), gnf = g.lines.reduce((a, l) => a + l.billed, 0), gm = g.lines.reduce((a, l) => a + l.margin, 0), gc = g.lines.reduce((a, l) => a + cost(l), 0);
                       const gComp = g.lines.reduce((a, l) => a + (l.monthPct != null && l.margin ? l.margin / (l.monthPct / 100) : 0), 0);
                       const isOpen = !closed.has(g.key);
                       const tog = () => setClosed((s) => { const n = new Set(s); n.has(g.key) ? n.delete(g.key) : n.add(g.key); return n; });
@@ -302,7 +302,7 @@ function Overview() {
                                 <span className="shrink-0 text-[13px] text-muted-foreground">{g.lines.length} {g.lines.length === 1 ? "serviço" : "serviços"}</span>
                               </span>
                             </td>
-                            <td className="px-3 text-right font-medium tabular-nums">{brl(gb)}</td>
+                            <td className="px-3 text-right font-medium tabular-nums" title={`Faturado (notas): ${brl(gnf)}`}>{brl(gb)}</td>
                             <td className="px-3"><OrderBar o={ordersOf(g.lines, end)} /></td>
                             <td className="px-3 text-right tabular-nums text-muted-foreground">{brl(gc)}</td>
                             <td className="px-3"><CostBar lines={g.lines} total={gc} /></td>
@@ -313,7 +313,7 @@ function Overview() {
                           {isOpen && g.lines.map((l) => (
                             <tr key={l.work.id} className="h-9 cursor-pointer border-t border-border/40 transition-colors hover:bg-muted/30" onClick={() => !isHistLine(l) && setDetail({ line: l, client: false })}>
                               <td className="truncate pl-9 pr-3 text-muted-foreground hover:text-foreground" title={l.work.name}>{l.work.name}</td>
-                              <td className="px-3 text-right tabular-nums">{brl(l.billed)}</td>
+                              <td className="px-3 text-right tabular-nums" title={`Faturado (notas): ${brl(l.billed)}`}>{brl(l.realized ?? 0)}</td>
                               <td className="px-3"><OrderBar o={orderOf(l, end)} /></td>
                               <td className="px-3 text-right tabular-nums text-muted-foreground">{brl(cost(l))}</td>
                               <td className="px-3"><CostBar lines={[l]} total={cost(l)} /></td>

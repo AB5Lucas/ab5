@@ -19,7 +19,17 @@ import { fetchAll } from "./fetch-all";
 import { SIDE_WORK_ID } from "./purchase-policy";
 
 /** Motor de cálculo de Resultados — usado pela página Resultados e pelo Financeiro (mesma lógica). */
-export const TAX_RATE = 0.185; // 18,5%, o mesmo do Financeiro (FIN_TAX), a pedido em 17/12 (antes 18,67%)
+// Imposto pelo Lucro Real (29/12/2026, no lugar dos 18,5%): PIS 1,65% + COFINS 7,6% + ISS das notas do serviço
+// (works.iss_rate, migração 0402: média das notas dele; sem nota, a do cliente; Indústria = 0). IRPJ e CSLL são sobre o lucro, fora daqui.
+export const PIS_COFINS = 0.0925;
+export const DEFAULT_ISS = 0.03;
+/** Alíquota de quem não tem serviço por trás (histórico das planilhas, somas sem serviço). */
+export const TAX_RATE = PIS_COFINS + DEFAULT_ISS;
+export const taxRateOf = (w: { iss_rate?: number | string | null } | null | undefined) => {
+  const v = w?.iss_rate;
+  const iss = v == null || v === "" || !Number.isFinite(Number(v)) ? DEFAULT_ISS : Number(v);
+  return PIS_COFINS + iss;
+};
 export const KM_RATE = 1.35;
 export const DEFAULT_HOURS = 8;
 export const ITEMS = [
@@ -1399,7 +1409,8 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     const biRaw = ((work as any).budget_items ?? {}) as Record<string, number>;
     const bdiOn = hhMonthly || (!isAll && Number(biRaw["bdi"] ?? 0) === 1);
     const budget = bdiOn ? order * BDI_RATE : Number(work.budget_cost ?? 0);
-    const budgetMarginPct = order ? ((order - order * TAX_RATE - budget) / order) * 100 : 0;
+    const taxRate = taxRateOf(work as any);
+    const budgetMarginPct = order ? ((order - order * taxRate - budget) / order) * 100 : 0;
     // Com mês inicial: receita só do avanço dentro do período (desconta o andamento anterior)
     const pStart = fromMonth || "";
     const basePct = pStart ? [...progMap.entries()].filter(([ym]) => ym < pStart).sort(([a], [b]) => a.localeCompare(b)).pop()?.[1] ?? 0 : 0;
@@ -1422,7 +1433,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       const revenue = monthlyWork
         ? ordersUntil(ym, today)
         : Math.max(0, (byDays ? (order * Math.max(0, accAdvance)) / 100 : (order * Math.max(0, lastPct - basePct)) / 100) + fbNow - fbBase);
-      const margin = revenue - revenue * TAX_RATE - accCost;
+      const margin = revenue - revenue * taxRate - accCost;
       const marginPct = marginPercent(margin, revenue);
       return {
         ym,
@@ -1488,7 +1499,7 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
       }
       for (const it of items) it.used = it.budget ? (it.real / it.budget) * 100 : it.real ? 100 : 0;
       budgetOut = items.reduce((a, i) => a + i.budget, 0);
-      budgetMarginOut = order ? ((order - order * TAX_RATE - budgetOut) / order) * 100 : 0;
+      budgetMarginOut = order ? ((order - order * taxRate - budgetOut) / order) * 100 : 0;
       for (const r of rows) { r.consumed = budgetOut ? (r.cost / budgetOut) * 100 : 0; r.budgetMarginPct = budgetMarginOut; }
     }
     const dates = [
@@ -1558,10 +1569,10 @@ export function totalMargin(work: any, full: NonNullable<ReturnType<typeof build
     const list = ((Array.isArray(work.orders) ? work.orders : []) as any[]).filter((o) => o.date && String(o.date).slice(0, 7) <= lastMonth);
     const revenue = list.reduce((a, o) => a + Number(o.value ?? 0), 0);
     const cost = full.last.cost;
-    const margin = revenue * (1 - TAX_RATE) - cost;
+    const margin = revenue * (1 - taxRateOf(work)) - cost;
     return { margin, pct: marginPercent(margin, revenue) };
   }
-  const margin = full.last.revenue * (1 - TAX_RATE) - full.last.cost;
+  const margin = full.last.revenue * (1 - taxRateOf(work)) - full.last.cost;
   return { margin, pct: marginPercent(margin, full.last.revenue) };
 }
 

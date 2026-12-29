@@ -10,7 +10,7 @@ import { monthlyByOrders, isResultMonth } from "@/lib/result-period";
 import { DateRangePicker, type DayRange } from "@/components/date-range-picker";
 import { displayedBudgetItems } from "@/lib/result-budget";
 import { filterPurchaseEntries } from "@/lib/purchase-policy";
-import { loadWorkData, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
+import { loadWorkData, buildBase as engineBuildBase, fetchAll, totalMargin, taxRateOf, KM_RATE, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
 import { resplitClient, splitDesc } from "@/lib/resplit";
 import { Switch } from "@/components/ui/switch";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
@@ -212,7 +212,7 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
     if (!isAll && monthlyByOrders(w)) {
       return totalMargin(w, b);
     }
-    const margin = b.last.revenue * (1 - TAX_RATE) - b.last.cost;
+    const margin = b.last.revenue * (1 - taxRateOf(work as any)) - b.last.cost;
     return { margin, pct: marginPercent(margin, b.last.revenue) };
   }, [work, data.data, hasPeriod, isAll, holidaysQ.data, works.data, workIds, fromMonth, untilMonth, toDate, selectedMonths]);
 
@@ -365,7 +365,7 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
     const last = calcHH.last ? { ...calcHH.last, progress: f * 100 } : calcHH.last;
     // Margem orçada do contrato: sempre pelo total (pedido cheio × custo orçado cheio), não acompanha a conclusão.
     const fullBudget = calcHH.items.reduce((a, i) => a + i.budget, 0);
-    return { ...calcHH, items, budget, last, budgetMarginPct: order ? ((order - order * TAX_RATE - fullBudget) / order) * 100 : 0 };
+    return { ...calcHH, items, budget, last, budgetMarginPct: order ? ((order - order * taxRateOf(work as any) - fullBudget) / order) * 100 : 0 };
   }, [calcHH, hhSavedWork, isAll]);
   const calcRt = calcCt;
   /** Mensal: pedido = soma dos pedidos com data no período (sem período = todos); orçado = % fixo do pedido. */
@@ -393,11 +393,11 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
     const list = (Array.isArray(hhSavedWork?.orders) ? hhSavedWork.orders : []) as any[];
     const rows = calcRt.rows.map((r) => {
       const revenue = list.filter((o) => o.date && isResultMonth(String(o.date).slice(0, 7), fromMonth, r.ym, selectedMonths)).reduce((a, o) => a + Number(o.value ?? 0) * share(String(o.date).slice(0, 7)), 0);
-      const margin = revenue - revenue * TAX_RATE - r.cost;
+      const margin = revenue - revenue * taxRateOf(work as any) - r.cost;
       return { ...r, progress: 100, revenue, margin, marginPct: marginPercent(margin, revenue), consumed: budget ? (r.cost / budget) * 100 : 0 };
     });
     const last = rows.length ? { ...rows[rows.length - 1]!, progress: calcRt.last?.progress ?? rows[rows.length - 1]!.progress } : calcRt.last;
-    return { ...calcRt, items, budget, order, rows, last, budgetMarginPct: order ? ((order - order * TAX_RATE - budget) / order) * 100 : 0 };
+    return { ...calcRt, items, budget, order, rows, last, budgetMarginPct: order ? ((order - order * taxRateOf(work as any) - budget) / order) * 100 : 0 };
   }, [calcRt, monthlyInfo, hhSavedWork, hasPeriod, periodStart, fromMonth, fromDate, toDate, selectedMonths]);
   const [ctOn, setCtOn] = useState(false);
   const [moOn, setMoOn] = useState(false);
@@ -704,8 +704,8 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
     XLSX.writeFile(wb, name);
     setExpDlg(false);
   };
-  const budgetMargin = order - order * TAX_RATE - (calc?.budget ?? 0);
-  const realMargin = (last?.revenue ?? 0) * (1 - TAX_RATE) - (last?.cost ?? 0);
+  const budgetMargin = order - order * taxRateOf(work as any) - (calc?.budget ?? 0);
+  const realMargin = (last?.revenue ?? 0) * (1 - taxRateOf(work as any)) - (last?.cost ?? 0);
   // Margens fixas (independentes do filtro de período)
   const fullOrder = monthlyInfo
     ? ((Array.isArray((work as any)?.orders) ? (work as any).orders : []) as any[]).reduce((a, o) => a + Number(o.value ?? 0), 0)
@@ -718,7 +718,7 @@ export function ResultadoPageClassic({ initialWorkId, initialMonths = [], initia
     const tot = svcs.reduce((a: number, s: any) => a + ((Array.isArray(s.orders) ? s.orders : []) as any[]).filter((o) => o?.date && inP(String(o.date).slice(0, 7))).reduce((b, o) => b + Number(o.value ?? 0) * share(String(o.date).slice(0, 7)), 0), 0);
     return tot > 0 ? tot : null;
   })();
-  const fixedBudgetPct = allMonthlyOrders != null ? (1 - TAX_RATE - BDI_RATE) * 100 : calc?.budgetMarginPct ?? 0;
+  const fixedBudgetPct = allMonthlyOrders != null ? (1 - taxRateOf(work as any) - BDI_RATE) * 100 : calc?.budgetMarginPct ?? 0;
   const fixedBudget = { margin: (allMonthlyOrders ?? fullOrder) * (fixedBudgetPct / 100), pct: fixedBudgetPct };
   const fixedReal = totalReal ?? { margin: realMargin, pct: last?.marginPct ?? null };
   const totReal = calc?.items.reduce((a, i) => a + i.real, 0) ?? 0;

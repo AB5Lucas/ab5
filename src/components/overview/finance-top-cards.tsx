@@ -20,7 +20,7 @@ export function ResultBody({ billed, spent, margin, tax, mo, transport, material
   return (
     <div className="invert-scope">
       <div className="grid grid-cols-3 gap-2">
-        <div><p className="text-[11px] text-foreground">Faturado</p><p className="text-lg font-medium tabular-nums text-foreground"><CountUp value={brlK(billed)} /></p></div>
+        <div><p className="text-[11px] text-foreground" title="Receita realizada no período: valor do pedido conforme o andamento (com ou sem nota emitida). Realizado − Despesas = Margem">Realizado</p><p className="text-lg font-medium tabular-nums text-foreground"><CountUp value={brlK(billed)} /></p></div>
         <div><p className="text-[11px] text-foreground">Despesas</p><p className="text-lg font-medium tabular-nums text-foreground"><CountUp value={brlK(spent)} /></p></div>
         <div><p className="text-[11px] text-foreground">Margem</p><p className={cn("text-lg font-medium tabular-nums", margin < 0 && "text-destructive")}><CountUp value={brlK(margin)} /></p></div>
       </div>

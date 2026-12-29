@@ -104,13 +104,14 @@ function FinanceiroPage() {
   const shown = useMemo(() => allGroups.filter((g) => !hidden.includes(g.key)), [allGroups, hidden]);
   const sum = (f: (l: Line) => number) => shown.reduce((a, g) => a + g.lines.reduce((b, l) => b + f(l), 0), 0);
   const tBilled = sum((l) => l.billed);
+  const tRealized = sum((l) => l.realized ?? 0);
   const tMargin = sum((l) => l.margin);
   const toggle = (m: number) => setMonths((s) => (s.includes(m) ? s.filter((x) => x !== m) : [...s, m]));
   const years = Array.from({ length: 5 }, (_, i) => String(now.getFullYear() - 3 + i));
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Fechamento" description="Entradas e saídas por cliente e serviço, com base em Resultados. Impostos de 18,5% sobre o faturamento." />
+      <PageHeader title="Fechamento" description="Entradas e saídas por cliente e serviço, com base em Resultados. Margem pela receita realizada (pedido × andamento). Impostos: PIS 1,65% + COFINS 7,6% + ISS das notas de cada serviço." />
       <div className="flex flex-wrap items-end gap-3">
         <div>
           <Label>Ano</Label>
@@ -146,7 +147,8 @@ function FinanceiroPage() {
           <TableHeader className="sticky top-0 z-10 bg-card shadow-sm">
             <TableRow>
               <TableHead>Serviço</TableHead>
-              <TableHead className="text-right">Valor faturado</TableHead>
+              <TableHead className="text-right" title="Notas emitidas no período">Valor faturado</TableHead>
+              <TableHead className="text-right" title="Receita realizada: valor do pedido conforme o andamento. É a base do imposto e da margem">Realizado</TableHead>
               <TableHead className="text-right">Impostos</TableHead>
               <TableHead className="text-right">Mão de obra</TableHead>
               <TableHead className="text-right">Transporte</TableHead>
@@ -158,18 +160,19 @@ function FinanceiroPage() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {!months.length && <TableRow><TableCell colSpan={10} className="text-muted-foreground">Selecione ao menos um mês.</TableCell></TableRow>}
-            {months.length > 0 && loading && <TableRow><TableCell colSpan={10}>Carregando...</TableCell></TableRow>}
-            {months.length > 0 && !loading && !groups.length && <TableRow><TableCell colSpan={10} className="text-muted-foreground">Nenhuma movimentação no período.</TableCell></TableRow>}
+            {!months.length && <TableRow><TableCell colSpan={11} className="text-muted-foreground">Selecione ao menos um mês.</TableCell></TableRow>}
+            {months.length > 0 && loading && <TableRow><TableCell colSpan={11}>Carregando...</TableCell></TableRow>}
+            {months.length > 0 && !loading && !groups.length && <TableRow><TableCell colSpan={11} className="text-muted-foreground">Nenhuma movimentação no período.</TableCell></TableRow>}
             {months.length > 0 && shown.map((g) => (
               <Fragment key={g.name}>
                 <TableRow className="bg-muted/40">
-                  <TableCell colSpan={10} className="font-display font-semibold">{g.name}</TableCell>
+                  <TableCell colSpan={11} className="font-display font-semibold">{g.name}</TableCell>
                 </TableRow>
                 {g.lines.map((l) => (
                   <TableRow key={l.work.id} className="cursor-pointer hover:bg-muted/30" onClick={() => !isHistLine(l) && setDetail(l)}>
                     <TableCell className="pl-6 underline-offset-2 hover:underline">{l.work.name}</TableCell>
                     <TableCell className="text-right">{brl(l.billed)}</TableCell>
+                    <TableCell className="text-right">{brl(l.realized ?? 0)}</TableCell>
                     <TableCell className="text-right">{brl(l.tax)}</TableCell>
                     <TableCell className="text-right">{brl(l.mo)}</TableCell>
                     <TableCell className="text-right">{brl(l.transport)}</TableCell>
@@ -188,13 +191,14 @@ function FinanceiroPage() {
               <TableRow>
                 <TableCell>Total</TableCell>
                 <TableCell className="text-right">{brl(tBilled)}</TableCell>
+                <TableCell className="text-right">{brl(tRealized)}</TableCell>
                 <TableCell className="text-right">{brl(sum((l) => l.tax))}</TableCell>
                 <TableCell className="text-right">{brl(sum((l) => l.mo))}</TableCell>
                 <TableCell className="text-right">{brl(sum((l) => l.transport))}</TableCell>
                 <TableCell className="text-right">{brl(sum((l) => l.materials))}</TableCell>
                 <TableCell className="text-right">{brl(tMargin)}</TableCell>
                 <TableCell />
-                <TableCell className="text-right">{<MarginPercent value={marginPercent(tMargin, tBilled)} margin={tMargin} />}</TableCell>
+                <TableCell className="text-right">{<MarginPercent value={marginPercent(tMargin, tRealized)} margin={tMargin} />}</TableCell>
                 <TableCell className="text-right">
                   {(() => {
                     const ls = shown.flatMap((g) => g.lines);

@@ -10,7 +10,7 @@ import { sumCashShift } from "@/lib/cash-shift";
 import { billedUntil, contractValueFraction } from "@/lib/contract";
 import { monthlyByOrders, isResultMonth } from "@/lib/result-period";
 import { marginPercent } from "@/lib/result-labor";
-import { bdiBudget, buildBase, monthShare, TAX_RATE } from "@/lib/results-engine";
+import { bdiBudget, buildBase, monthShare, TAX_RATE, taxRateOf } from "@/lib/results-engine";
 
 type Base = NonNullable<ReturnType<typeof buildBase>>;
 export type ViewOpts = { hasPeriod: boolean; fromMonth: string; untilMonth: string; selectedMonths: readonly string[]; fromDate?: string | undefined; toDate?: string | undefined };
@@ -33,7 +33,7 @@ export function serviceView(w: any, base: Base | null | undefined, isAll: boolea
     const last = base.last ? { ...base.last, progress: f * 100 } : base.last;
     // Margem orçada do contrato: sempre pelo total (pedido cheio × custo orçado cheio), não acompanha a conclusão.
     const fullBudget = base.items.reduce((a, i) => a + i.budget, 0);
-    calcRt = { ...base, items, budget, last, budgetMarginPct: order ? ((order - order * TAX_RATE - fullBudget) / order) * 100 : 0 };
+    calcRt = { ...base, items, budget, last, budgetMarginPct: order ? ((order - order * taxRateOf(w) - fullBudget) / order) * 100 : 0 };
   }
   // Mensal: pedido = soma dos pedidos com data no período (sem período = todos); orçado = % fixo do pedido.
   let monthlyInfo: ServiceView["monthlyInfo"] = null;
@@ -58,11 +58,11 @@ export function serviceView(w: any, base: Base | null | undefined, isAll: boolea
   const list = (Array.isArray(w?.orders) ? w.orders : []) as any[];
   const rows = calcRt.rows.map((r) => {
     const revenue = list.filter((x) => x.date && isResultMonth(String(x.date).slice(0, 7), o.fromMonth, r.ym, o.selectedMonths)).reduce((a, x) => a + Number(x.value ?? 0) * share(String(x.date).slice(0, 7)), 0);
-    const margin = revenue - revenue * TAX_RATE - r.cost;
+    const margin = revenue - revenue * taxRateOf(w) - r.cost;
     return { ...r, progress: 100, revenue, margin, marginPct: marginPercent(margin, revenue), consumed: budget ? (r.cost / budget) * 100 : 0 };
   });
   const last = rows.length ? { ...rows[rows.length - 1]!, progress: calcRt.last?.progress ?? rows[rows.length - 1]!.progress } : calcRt.last;
-  return { calc: { ...calcRt, items, budget, order, rows, last, budgetMarginPct: order ? ((order - order * TAX_RATE - budget) / order) * 100 : 0 }, monthlyInfo };
+  return { calc: { ...calcRt, items, budget, order, rows, last, budgetMarginPct: order ? ((order - order * taxRateOf(w) - budget) / order) * 100 : 0 }, monthlyInfo };
 }
 
 type HourDay = { normal: number; he60: number; he100: number; people: Set<string> };
@@ -73,6 +73,8 @@ export type AggResult = {
   order: number;
   billed: number;
   revenue: number;
+  /** Imposto médio dos serviços somados (pela receita de cada um). */
+  taxRate: number;
   /** Parte da receita vinda do faturado (serviços não mensais sem andamento lançado). */
   billedRevenue: number;
   cost: number;
@@ -108,7 +110,7 @@ export function aggregateViews(entries: { w: any; view: ServiceView }[], people:
   const hours = new Map<string, HourDay>();
   const labor = new Map<string, AggResult["laborRows"][number]>();
   const out = {
-    order: 0, billed: 0, revenue: 0, billedRevenue: 0, cost: 0, budgetMargin: 0, progW: 0, services: 0,
+    order: 0, billed: 0, revenue: 0, tax: 0, billedRevenue: 0, cost: 0, budgetMargin: 0, progW: 0, services: 0,
     tot: { labor: 0, transport: 0, others: 0 }, vtTotal: 0, driverTotal: 0, travelTotal: 0, billingCount: 0,
     missingRdo: [] as AggResult["missingRdo"], transportRows: [] as AggResult["transportRows"], vtRows: [] as AggResult["vtRows"],
     first: undefined as string | undefined, lastDay: undefined as string | undefined,
@@ -127,6 +129,7 @@ export function aggregateViews(entries: { w: any; view: ServiceView }[], people:
     out.order += order;
     out.billed += billed;
     out.revenue += rev;
+    out.tax += rev * taxRateOf(w);
     out.billedRevenue += Number(c.last?.billedRevenue ?? 0);
     out.cost += cost;
     out.budgetMargin += order * (Number(c.budgetMarginPct ?? 0) / 100);
@@ -176,7 +179,7 @@ export function aggregateViews(entries: { w: any; view: ServiceView }[], people:
     if (c.first && (!out.first || c.first < out.first)) out.first = c.first;
     if (c.lastDay && (!out.lastDay || c.lastDay > out.lastDay)) out.lastDay = c.lastDay;
   }
-  const margin = out.revenue * (1 - TAX_RATE) - out.cost;
+  const margin = out.revenue - out.tax - out.cost;
   let acc = 0;
   const rowList = [...rows.values()].sort((a, b) => a.ym.localeCompare(b.ym)).map((r) => {
     acc += r.rev;
@@ -189,6 +192,7 @@ export function aggregateViews(entries: { w: any; view: ServiceView }[], people:
     order: out.order,
     billed: out.billed,
     revenue: out.revenue,
+    taxRate: out.revenue > 0 ? out.tax / out.revenue : TAX_RATE,
     billedRevenue: out.billedRevenue,
     cost: out.cost,
     margin,

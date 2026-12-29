@@ -2815,6 +2815,13 @@
       "when": 1798554621984,
       "tag": "0401_integracao_sp_engenharia",
       "breakpoints": true
+    },
+    {
+      "idx": 402,
+      "version": "7",
+      "when": 1798565612865,
+      "tag": "0402_iss_rates",
+      "breakpoints": true
     }
   ]
 }

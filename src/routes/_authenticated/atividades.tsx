@@ -337,7 +337,7 @@ function HubOverview() {
         if (e.category === "mao_obra") x.mo += v; else if (e.category === "materiais" || e.category === "ferramentas") x.mat += v;
       }
     }
-    // Imposto de 18,5% sobre todo o faturado do dia.
+    // Imposto padrão (PIS/COFINS + ISS de 3%) sobre todo o faturado do dia.
     for (const b of P.buckets) costBy.set(b, costBy.get(b)! + (byBucket.get(b) ?? 0) * FIN_TAX);
     const moRows = [...moBy.entries()].map(([label, v]) => ({ label, ...v })).sort((a, b) => b.normal + b.extra - a.normal - a.extra);
     let ind = 0;

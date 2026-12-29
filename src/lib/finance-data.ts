@@ -5,7 +5,7 @@ import { withIntegrationTravel } from "@/lib/integration-travel";
 import { activeFinancialEntries } from "./billing-sync";
 import { cashShiftOf } from "./cash-shift";
 import { marginPercent } from "./result-labor";
-import { loadTrainingDays, buildBase, fetchAll, hhRdoAfter, isSuzanoName, progressUntil, sliceResultRaw, totalMargin, vsClientIds, vsDriverIds, vsOfDrivers, vsTouchesClient, VS_COLS, type loadResultShared } from "./results-engine";
+import { loadTrainingDays, buildBase, fetchAll, hhRdoAfter, isSuzanoName, progressUntil, sliceResultRaw, totalMargin, vsClientIds, vsDriverIds, vsOfDrivers, vsTouchesClient, VS_COLS, type loadResultShared, TAX_RATE, taxRateOf } from "./results-engine";
 import type { PayrollTotals } from "@/lib/payroll-extrato";
 import { SIDE_WORK_ID } from "@/lib/purchase-policy";
 
@@ -16,7 +16,7 @@ import { SIDE_WORK_ID } from "@/lib/purchase-policy";
  * "raw" de cada cliente é montado em memória, no mesmo formato de loadWorkData.
  * Por quê: mesmos totais, poucas idas ao banco.
  */
-export const FIN_TAX = 0.185; // imposto do relatório Financeiro
+export const FIN_TAX = TAX_RATE; // linhas sem serviço (histórico das planilhas); cada serviço usa taxRateOf (Lucro Real, 29/12)
 
 type Shared = Awaited<ReturnType<typeof loadResultShared>>;
 export type FinanceBatch = { key: string; work: any; ids: string[] };
@@ -333,17 +333,19 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
     else if (e.category === "terceiros") transport += v;
     else if (["materiais", "ferramentas", "andaimes"].includes(e.category)) materials += v;
   }
-  const tax = billed * FIN_TAX;
-  const margin = compBilled * (1 - FIN_TAX) - mo - transport - materials;
+  // 29/12: a margem é pela receita realizada no período (pedido × andamento), não pela nota emitida; imposto pelo
+  // Lucro Real do serviço (taxRateOf). Assim Realizado − Despesas (imposto, MO, transporte, materiais) = Margem.
+  const rate = taxRateOf(w);
+  const tax = realized * rate;
+  const margin = realized - tax - mo - transport - materials;
   const hasOrder = (Array.isArray(w.orders) ? w.orders : []).some((o: any) => o?.date && sel.has(String(o.date).slice(0, 7)));
   const cashShift = cashShiftOf(w, full.rows, (ym) => sel.has(ym));
-  if (!billed && !compBilled && !mo && !transport && !materials && !hasOrder && !cashShift) return null;
+  if (!billed && !compBilled && !mo && !transport && !materials && !hasOrder && !cashShift && Math.abs(realized) < 0.005) return null;
   const progress = progressUntil(w, full, lastYm);
   // Margem acumulada: todo o histórico até o último mês. Serviço mensal (28/12): só a do período escolhido, pelo realizado.
   let total: FinanceLine["total"];
   if (w.monthly_enabled) {
-    const own = realized * (1 - FIN_TAX) - mo - transport - materials;
-    total = { margin: own, pct: marginPercent(own, realized) };
+    total = { margin, pct: marginPercent(margin, realized) };
   } else {
     let upto = c.upto.get(lastYm);
     if (upto === undefined) {
@@ -352,7 +354,7 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
     }
     total = totalMargin(w, upto);
   }
-  return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, compBilled), total, full, raw, hours, realized, compBilled, cashShift, moClt, moPerson };
+  return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, realized), total, full, raw, hours, realized, compBilled, cashShift, moClt, moPerson };
 }
 
 /**

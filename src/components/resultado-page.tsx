@@ -20,7 +20,7 @@ import { loadFinanceActive, financeList, financeUntil, financeBatches, loadFinan
 import { useWorkScope } from "@/hooks/use-work-scope";
 import { filterPurchaseEntries } from "@/lib/purchase-policy";
 import { sumCashShift } from "@/lib/cash-shift";
-import { loadWorkData, loadResultShared, sliceResultRaw, noOrder, buildBase as engineBuildBase, fetchAll, totalMargin, TAX_RATE, KM_RATE, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
+import { loadWorkData, loadResultShared, sliceResultRaw, noOrder, buildBase as engineBuildBase, fetchAll, totalMargin, taxRateOf, KM_RATE, ITEMS, entryItem, monthLabel, monthEnd, monthShare, bdiBudget, BDI_RATE, type ItemKey } from "@/lib/results-engine";
 import { resplitClient, splitDesc } from "@/lib/resplit";
 import { Switch } from "@/components/ui/switch";
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -280,7 +280,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     if (!isAll && monthlyByOrders(w)) {
       return totalMargin(w, b);
     }
-    const margin = b.last.revenue * (1 - TAX_RATE) - b.last.cost;
+    const margin = b.last.revenue * (1 - taxRateOf(work as any)) - b.last.cost;
     return { margin, pct: marginPercent(margin, b.last.revenue) };
   }, [work, data.data, hasPeriod, isAll, holidaysQ.data, works.data, workIds, fromMonth, untilMonth, toDate, selectedMonths]);
 
@@ -464,7 +464,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     queryFn: () => loadFinanceRaws(aggBatches, aggShared.data ?? qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: financeUntil(aggTo.slice(0, 4)) }),
   });
   // Último resultado guardado no navegador (por pessoa, perfil e período): aparece na hora e é atualizado por trás.
-  const aggStoreKey = `resultados-todos:v6:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`; // v2 (17/12): imposto 18,5%; v3 (28/12): ajuste do fluxo de caixa; v4: horas padrão sem RDO
+  const aggStoreKey = `resultados-todos:v7:${user?.id ?? ""}:${role ?? ""}:${aggFrom}:${aggTo}`; // v2 (17/12): imposto 18,5%; v3 (28/12): ajuste do fluxo de caixa; v4: horas padrão sem RDO
   // Lido já no primeiro desenho (antes entrava um quadro depois, com o esqueleto na frente).
   const [agg, setAgg] = useState<{ key: string; data: AggResult; fresh: boolean } | null>(() => {
     if (!aggMode || !user?.id) return null;
@@ -827,8 +827,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     XLSX.writeFile(wb, name);
     setExpDlg(false);
   };
-  const budgetMargin = order - order * TAX_RATE - (calc?.budget ?? 0);
-  const realMargin = (last?.revenue ?? 0) * (1 - TAX_RATE) - (last?.cost ?? 0);
+  const budgetMargin = order - order * taxRateOf(work as any) - (calc?.budget ?? 0);
+  const realMargin = (last?.revenue ?? 0) * (1 - taxRateOf(work as any)) - (last?.cost ?? 0);
   // Margens fixas (independentes do filtro de período)
   const fullOrder = monthlyInfo
     ? ((Array.isArray((work as any)?.orders) ? (work as any).orders : []) as any[]).reduce((a, o) => a + Number(o.value ?? 0), 0)
@@ -841,7 +841,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     const tot = svcs.reduce((a: number, s: any) => a + ((Array.isArray(s.orders) ? s.orders : []) as any[]).filter((o) => o?.date && inP(String(o.date).slice(0, 7))).reduce((b, o) => b + Number(o.value ?? 0) * share(String(o.date).slice(0, 7)), 0), 0);
     return tot > 0 ? tot : null;
   })();
-  const fixedBudgetPct = allMonthlyOrders != null ? (1 - TAX_RATE - BDI_RATE) * 100 : calc?.budgetMarginPct ?? 0;
+  const fixedBudgetPct = allMonthlyOrders != null ? (1 - taxRateOf(work as any) - BDI_RATE) * 100 : calc?.budgetMarginPct ?? 0;
   const fixedBudget = { margin: (allMonthlyOrders ?? fullOrder) * (fixedBudgetPct / 100), pct: fixedBudgetPct };
   const fixedReal = totalReal ?? { margin: realMargin, pct: last?.marginPct ?? null };
   const totReal = calc?.items.reduce((a, i) => a + i.real, 0) ?? 0;
@@ -876,6 +876,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const vCalc: any = aggMode ? A : calc;
   const vLast: any = A ? { revenue: A.revenue, cost: A.cost, billing: A.billed, progress: A.progress, marginPct: A.marginPct } : aggMode ? undefined : last;
   const vBilled = A ? A.billed : billed;
+  // Imposto pelo Lucro Real: do serviço aberto ou a média dos serviços somados (pela receita).
+  const vTax = A ? A.taxRate : taxRateOf(work as any);
   const vBilledRevenue = Number(A ? A.billedRevenue : vLast?.billedRevenue ?? 0) || 0;
   const vShownOrder = A ? A.order : shownOrder;
   const vFixedReal = A ? { margin: A.margin, pct: A.marginPct } : fixedReal;
@@ -963,7 +965,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const billedMonths = monthRows.map((r) => ({ label: r.label, value: Number(r.monthBilling ?? 0), tip: `Faturado em ${r.label}` }));
   const marginMonths = monthRows.map((r, i) => {
     const rev = Number(r.revenue ?? 0) - Number(monthRows[i - 1]?.revenue ?? 0);
-    const m = rev * (1 - TAX_RATE) - Number(r.monthCost ?? 0);
+    const m = rev * (1 - vTax) - Number(r.monthCost ?? 0);
     const fromBill = Number(r.billedRevenue ?? 0) - Number(monthRows[i - 1]?.billedRevenue ?? 0);
     return { label: r.label, pct: rev > 0 ? marginPercent(m, rev) : null, tip: `Margem de ${r.label}`, extra: `Receita ${brlK(rev)} · custos ${brlK(Number(r.monthCost ?? 0))}${fromBill > 0.5 ? ` · receita pelo faturado (sem andamento lançado): ${brlK(fromBill)}` : ""}` };
   });
@@ -993,7 +995,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
     const real = (k: string) => items.filter((i) => i.key === k).reduce((a, i) => a + i.real, 0);
     const cost = Number(vLast?.cost ?? vTotReal) || 0;
     const rev = Number(vLast?.revenue ?? 0) || 0;
-    const tax = rev * TAX_RATE;
+    const tax = rev * vTax;
     const margin = rev - tax - cost;
     const mo = real("mo"), transport = real("transporte");
     const ms = marginMonths.filter((m) => m.pct != null);
@@ -1079,7 +1081,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
         <div className="min-w-0">
           <div className="flex items-baseline gap-3">
             <h1 className="font-display text-xl font-semibold tracking-tight">Resultados</h1>
-            <p className="hidden text-xs text-muted-foreground md:block">Atualização {fmtDate(new Date().toISOString().slice(0, 10))} · imposto {pct(TAX_RATE * 100)}</p>
+            <p className="hidden text-xs text-muted-foreground md:block">Atualização {fmtDate(new Date().toISOString().slice(0, 10))} · imposto {pct(vTax * 100)} (PIS, COFINS e ISS)</p>
           </div>
           {aggMode && (
             <p className="mt-0.5 flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
@@ -1171,7 +1173,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
           </ResCard>
 
           <ResCard dark title="Resultado do período" hint="Faturado, todas as despesas e a margem; os % são sobre o faturado. Clique para abrir os faturamentos" onClick={goBilling} className={fitCls}>
-            {loading ? <Skel dark className="h-24 w-full" /> : <ResultBody billed={vBilled} spent={top.tax + top.cost} margin={top.margin} tax={top.tax} mo={top.mo} transport={top.transport} materials={top.materials} />}
+            {loading ? <Skel dark className="h-24 w-full" /> : <ResultBody billed={top.rev} spent={top.tax + top.cost} margin={top.margin} tax={top.tax} mo={top.mo} transport={top.transport} materials={top.materials} />}
           </ResCard>
 
           <ResCard title="Fluxo de caixa" hint={`HH: dia escalado sem RDO conta as horas padrão, provisório até o RDO entrar. Gasto de serviço que já estava em 100% e não teve receita no mês volta para o último mês com receita (linha Ajuste). Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − imposto) − despesas; % sobre o realizado; margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
