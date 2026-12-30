@@ -27,5 +27,8 @@ export function prizeDates(month: string, holidays: string[], withEntries: strin
   return dates;
 }
 
+/** Opções do adicional no popup "Adicionar HP"; o padrão de cada dia vem de prizeMultiplier. */
+export const PRIZE_OPTIONS = [{ value: 1, label: "Normal" }, { value: 1.6, label: "60%" }, { value: 2, label: "100%" }] as const;
+
 export const prizeAmount = (hours: number, rate: number, multiplier: number) => Math.round(hours * rate * multiplier * 100) / 100;
 export const canManagePrizeHours = (role: string) => role === "admin" || role === "programmer";

@@ -9,10 +9,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeader } from "@/components/page-header";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useCanPrizeHours } from "@/hooks/use-can-prize-hours";
-import { prizeAmount, prizeDates, prizeDayLabel, prizeMultiplier, prizePeriod } from "@/lib/prize-hours";
+import { prizeAmount, prizeDates, prizeDayLabel, prizeMultiplier, prizePeriod, PRIZE_OPTIONS } from "@/lib/prize-hours";
 import { rateOn } from "@/lib/rate-history";
 
 const money = (value: number) => value.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -34,6 +35,7 @@ export function PrizeHoursPage() {
   const [commonHours, setCommonHours] = useState("8");
   const [selected, setSelected] = useState<{ id: string; hours: string }[]>([]);
   const [personSearch, setPersonSearch] = useState("");
+  const [chosen, setChosen] = useState<number | null>(null);
   const { start, end } = prizePeriod(month);
   const data = useQuery({
     queryKey: ["prize-hours", month], enabled: allowed,
@@ -52,7 +54,8 @@ export function PrizeHoursPage() {
   const entries = data.data?.entries ?? [];
   const dates = prizeDates(month, holidays, entries.map((entry) => entry.entry_date));
   const inPeriod = !!date && date >= start && date <= end;
-  const multiplier = inPeriod ? prizeMultiplier(date, holidays) : null;
+  const dayMultiplier = inPeriod ? prizeMultiplier(date, holidays) : null;
+  const multiplier = dayMultiplier ? chosen ?? dayMultiplier : null;
   const rows = people.filter((person) => `${person.full_name} ${person.registration_number}`.toLowerCase().includes(search.toLowerCase()));
   const entryMap = useMemo(() => new Map(entries.map((entry) => [`${entry.collaborator_id}:${entry.entry_date}`, entry])), [entries]);
   const save = useMutation({
@@ -64,7 +67,7 @@ export function PrizeHoursPage() {
         const hours = Number(row.hours.replace(",", "."));
         if (!Number.isFinite(hours) || hours <= 0) throw new Error("Informe horas maiores que zero para cada colaborador.");
         if (rateOn(person, date) <= 0) throw new Error(`${person?.full_name ?? "Colaborador"} está sem valor hora cadastrado.`);
-        return { collaborator_id: row.id, entry_date: date, hours };
+        return { collaborator_id: row.id, entry_date: date, hours, multiplier };
       });
       const { error } = await supabase.from("prize_hours").upsert(payload, { onConflict: "collaborator_id,entry_date" });
       if (error) throw error;
@@ -110,7 +113,7 @@ export function PrizeHoursPage() {
   }
   if (!allowed) return null;
   return <div className="space-y-4">
-    <PageHeader title="Horas Prêmio" description={`${br(start)} a ${br(end)} · ${month.slice(0, 4)}`} actions={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!data.data || data.isError} onClick={exportSheet}><Download className="h-4 w-4" />Exportar planilha</Button><Button disabled={!data.data} onClick={() => { setDate(""); setSelected([]); setCommonHours("8"); setPersonSearch(""); setOpen(true); }}><Plus className="h-4 w-4" />Adicionar HP</Button></div>} />
+    <PageHeader title="Horas Prêmio" description={`${br(start)} a ${br(end)} · ${month.slice(0, 4)}`} actions={<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={!data.data || data.isError} onClick={exportSheet}><Download className="h-4 w-4" />Exportar planilha</Button><Button disabled={!data.data} onClick={() => { setDate(""); setChosen(null); setSelected([]); setCommonHours("8"); setPersonSearch(""); setOpen(true); }}><Plus className="h-4 w-4" />Adicionar HP</Button></div>} />
     <div className="flex flex-wrap items-end gap-3">
       <div className="space-y-1.5"><Label htmlFor="hp-month">Competência</Label><Input id="hp-month" type="month" value={month} onChange={(event) => { if (event.target.value) setMonth(event.target.value); }} /></div>
       <div className="min-w-56 flex-1 space-y-1.5"><Label htmlFor="hp-search">Nome ou matrícula</Label><Input id="hp-search" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
@@ -119,11 +122,11 @@ export function PrizeHoursPage() {
       <Table><TableHeader><TableRow><TableHead className="min-w-24">Matrícula</TableHead><TableHead className="min-w-64">Funcionário</TableHead>{dates.map((day) => <TableHead key={day} className="min-w-24 text-center"><div>{br(day)}</div><div className="text-xs font-normal">{prizeDayLabel(day, holidays)}</div></TableHead>)}<TableHead className="min-w-36 text-right">Total em reais</TableHead></TableRow></TableHeader>
       <TableBody>{data.isLoading ? <TableRow><TableCell colSpan={dates.length + 3}>Carregando...</TableCell></TableRow> : rows.length === 0 ? <TableRow><TableCell colSpan={dates.length + 3}>Nenhum funcionário encontrado.</TableCell></TableRow> : rows.map((person) => <TableRow key={person.id}><TableCell>{person.registration_number}</TableCell><TableCell className="font-medium">{person.full_name}</TableCell>{dates.map((day) => {
         const entry = entryMap.get(`${person.id}:${day}`);
-        return <TableCell key={day} className="text-center"><Button variant="ghost" size="sm" aria-label={`Horas de ${person.full_name} em ${br(day)}`} onClick={() => { setDate(day); setSelected([{ id: person.id, hours: String(entry?.hours ?? 8) }]); setPersonSearch(""); setOpen(true); }}>{entry ? `${entry.hours} h` : "—"}</Button></TableCell>;
+        return <TableCell key={day} className="text-center"><Button variant="ghost" size="sm" aria-label={`Horas de ${person.full_name} em ${br(day)}`} onClick={() => { setDate(day); setChosen(entry ? Number(entry.multiplier) : null); setSelected([{ id: person.id, hours: String(entry?.hours ?? 8) }]); setPersonSearch(""); setOpen(true); }}>{entry ? `${entry.hours} h` : "—"}</Button></TableCell>;
       })}<TableCell className="text-right font-medium">{money(entries.filter((entry) => entry.collaborator_id === person.id).reduce((sum, entry) => sum + prizeAmount(Number(entry.hours), Number(entry.hourly_rate), Number(entry.multiplier)), 0))}</TableCell></TableRow>)}</TableBody></Table>
     </div>}
     <Dialog open={open} onOpenChange={setOpen}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"><DialogHeader><DialogTitle>Adicionar HP</DialogTitle></DialogHeader>
-      <div className="flex flex-wrap items-end gap-3"><div className="flex-1 space-y-1.5"><Label htmlFor="hp-date">Dia</Label><Input id="hp-date" type="date" min={start} max={end} value={date} disabled={save.isPending} onChange={(event) => { setDate(event.target.value); setSelected([]); }} /></div><div className="space-y-1.5"><Label>Adicional</Label><div className="h-9 flex items-center text-sm font-medium">{multiplier ? `${multiplier === 2 ? "100%" : multiplier === 1 ? "Hora normal" : "60%"} · × ${multiplier.toLocaleString("pt-BR")}` : "—"}</div></div></div>
+      <div className="flex flex-wrap items-end gap-3"><div className="flex-1 space-y-1.5"><Label htmlFor="hp-date">Dia</Label><Input id="hp-date" type="date" min={start} max={end} value={date} disabled={save.isPending} onChange={(event) => { setDate(event.target.value); setChosen(null); setSelected([]); }} /></div><div className="space-y-1.5"><Label>Adicional</Label><ToggleGroup type="single" variant="outline" size="sm" className="h-9 justify-start" aria-label="Adicional" disabled={!multiplier || save.isPending} value={multiplier ? String(multiplier) : ""} onValueChange={(value) => { if (value) setChosen(Number(value)); }}>{PRIZE_OPTIONS.map((option) => <ToggleGroupItem key={option.value} value={String(option.value)} className="px-3 data-[state=on]:bg-foreground data-[state=on]:text-background" title={`× ${option.value.toLocaleString("pt-BR")}`}>{option.label}</ToggleGroupItem>)}</ToggleGroup></div></div>
       {date && !multiplier && <p className="text-sm text-destructive">Escolha um dia entre {br(start)} e {br(end)}.</p>}
       {multiplier && <>
         <div className="space-y-1.5"><Label htmlFor="hp-common">Horas para novos colaboradores</Label><Input id="hp-common" type="number" min="0.01" step="0.25" value={commonHours} onChange={(event) => setCommonHours(event.target.value)} /></div>

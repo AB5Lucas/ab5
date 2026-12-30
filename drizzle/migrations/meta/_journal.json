@@ -2948,6 +2948,13 @@
       "when": 1798648081415,
       "tag": "0420_rikelme_horas_premio",
       "breakpoints": true
+    },
+    {
+      "idx": 421,
+      "version": "7",
+      "when": 1798652422237,
+      "tag": "0421_horas_premio_adicional_escolhido",
+      "breakpoints": true
     }
   ]
 }
