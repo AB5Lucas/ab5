@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { loadResultShared } from "@/lib/results-engine";
 import { FIN_TAX, buildFinanceGroupsAsync, financeBatches, financeList, financeUntil, isHistLine, loadFinanceActive, loadFinanceBackfill, loadFinanceRaws, loadPayrollMonths, PAYROLL_GROUP, type FinanceLine } from "@/lib/finance-data";
-import { NotesMark, LineDetailDialog } from "@/components/finance-notes";
+import { LineDetailDialog } from "@/components/finance-notes";
 import { FIN_TIP, FIN_LINE_TIP } from "@/lib/finance-glossary";
 
 export const Route = createFileRoute("/_authenticated/fechamentos/financeiro")({
@@ -173,7 +173,7 @@ function FinanceiroPage() {
                 </TableRow>
                 {g.lines.map((l) => (
                   <TableRow key={l.work.id} className="cursor-pointer hover:bg-muted/30" onClick={() => (l.work?.payroll ? setPayDetail(l) : !isHistLine(l) && setDetail(l))}>
-                    <TableCell className="pl-6 underline-offset-2 hover:underline" title={FIN_LINE_TIP[l.work.name]}>{l.work.name}<NotesMark notes={l.notes} /></TableCell>
+                    <TableCell className="pl-6 underline-offset-2 hover:underline" title={FIN_LINE_TIP[l.work.name]}>{l.work.name}</TableCell>
                     <TableCell className="text-right">{brl(l.billed)}</TableCell>
                     <TableCell className="text-right">{brl(l.realized ?? 0)}</TableCell>
                     <TableCell className="text-right">{brl(l.tax)}</TableCell>

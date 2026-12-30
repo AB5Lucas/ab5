@@ -30,9 +30,3 @@ export function LineDetailDialog({ line, period, onClose }: { line: FinanceLine 
     </Dialog>
   );
 }
-
-/** Marca ao lado do nome do serviço: quantas observações a linha tem (o texto aparece ao passar o mouse). */
-export function NotesMark({ notes }: { notes?: string[] | undefined }) {
-  if (!notes?.length) return null;
-  return <span className="ml-1.5 rounded bg-muted px-1 text-[11px] tabular-nums text-muted-foreground" title={notes.join("\n\n")}>{notes.length} obs.</span>;
-}

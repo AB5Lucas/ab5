@@ -423,8 +423,8 @@ export type PayrollMonthRow = { ym: string; calc: string; file_name: string | nu
 export const PAYROLL_GROUP = "payroll";
 export const PAYROLL_GROUP_NAME = "PESSOAL FORA DE SERVIÇO";
 export const PAYROLL_LINE_NAME = "Horas pagas sem serviço";
-export const PAYROLL_SICK_NAME = "Atestados";
-export const PAYROLL_AWAY_NAME = "Afastamentos (15 primeiros dias)";
+// Atestados e afastamentos numa linha só (30/12, pedido do usuário); do afastamento, só os 15 primeiros dias (depois é o INSS).
+export const PAYROLL_SICK_NAME = "Atestados e afastamentos (15 primeiros dias)";
 export const SIDE_PARTS = [["aso", "ASOs"], ["treinamento", "Treinamentos"], ["sst", "Segurança do trabalho"]] as const;
 export async function loadPayrollMonths(year: string): Promise<PayrollMonthRow[]> {
   const [{ data, error }, split] = await Promise.all([
@@ -474,17 +474,14 @@ function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, Financ
   // Só as linhas com valor (30/12): mês sem folha não mostra "Horas pagas sem serviço", mês sem afastamento não mostra a linha.
   const paidSick = (m: PayrollMonthRow) => Number(m.totals?.afastamentos ?? 0);
   return [
-    line("payroll-sick", PAYROLL_SICK_NAME, (m) => (m.est ? sp(m, "est_atestado") : paidSick(m) * (1 - awayPart(m))) + leave(m), (m) => m.est ? [
+    line("payroll-sick", PAYROLL_SICK_NAME, (m) => (m.est ? sp(m, "est_atestado") + sp(m, "est_afastamento") : paidSick(m)) + leave(m), (m) => m.est ? [
       { label: "atestados lançados no sistema", value: sp(m, "est_atestado"), note: "Folha do mês ainda não lida: dias dos atestados lançados × custo da hora da pessoa na última folha. Troca pelo valor da folha quando ela entrar." },
+      { label: "afastamentos lançados no sistema (15 primeiros dias)", value: sp(m, "est_afastamento"), note: "Folha do mês ainda não lida: só os 15 primeiros dias de cada afastamento × custo da hora da pessoa na última folha. Depois disso quem paga é o INSS." },
       { label: "licenças e consultas médicas", value: leave(m), note: "Dias marcados na Programação × jornada do dia × custo da hora da pessoa." },
     ] : [
       { label: "atestados pagos na folha", value: paidSick(m) * (1 - awayPart(m)), note: `A folha pagou ${brlNote(paidSick(m))} a quem estava doente; ${Math.round((1 - awayPart(m)) * 100)}% é de quem não foi para o INSS (atestado).` },
+      { label: "afastamentos pagos na folha (15 primeiros dias)", value: paidSick(m) * awayPart(m), note: `${Math.round(awayPart(m) * 100)}% do pago a quem estava doente é de quem também teve dias pelo INSS: a empresa paga só os 15 primeiros dias.` },
       { label: "licenças e consultas médicas", value: leave(m), note: "Dias marcados na Programação × jornada do dia × custo da hora da pessoa na folha. Sai de \"Horas pagas sem serviço\"." },
-    ]),
-    line("payroll-away", PAYROLL_AWAY_NAME, (m) => (m.est ? sp(m, "est_afastamento") : paidSick(m) * awayPart(m)), (m) => m.est ? [
-      { label: "afastamentos lançados no sistema", value: sp(m, "est_afastamento"), note: "Folha do mês ainda não lida: só os 15 primeiros dias de cada afastamento × custo da hora da pessoa na última folha." },
-    ] : [
-      { label: "15 primeiros dias pagos na folha", value: paidSick(m) * awayPart(m), note: `A folha pagou ${brlNote(paidSick(m))} a quem estava doente; ${Math.round(awayPart(m) * 100)}% é de quem também teve dias pelo INSS (afastamento).` },
     ]),
     line("payroll", PAYROLL_LINE_NAME, (m) => (m.est ? 0 : rest(m) - leave(m)), (m) => m.est ? [] : [
       { label: "custo das horas na folha", value: hoursCost(m), note: "Salários, encargos e benefícios das horas pagas no mês (sem o que foi pago a doentes)." },

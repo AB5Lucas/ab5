@@ -13,7 +13,6 @@ import { ResultRecurrences } from "@/components/result-recurrences";
 import { billedUntil, contractValueFraction } from "@/lib/contract";
 import { resultWorksForRole } from "@/lib/result-work-access";
 import { monthlyByOrders, monthlyByHH, isResultMonth } from "@/lib/result-period";
-import { financeNotes } from "@/lib/finance-notes";
 import { DateRangePicker, type DayRange } from "@/components/date-range-picker";
 import { displayedBudgetItems } from "@/lib/result-budget";
 import { serviceView, periodSummary, buildAggregateAsync, aggFromJSON, aggToJSON, type AggResult } from "@/lib/result-aggregate";
@@ -1013,11 +1012,6 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
       monthsN: ms.length, monthsBelow: ms.filter((m) => (m.pct ?? 0) < MARGIN_GOAL).length };
   })();
   const cashShift = A ? A.cashShift ?? 0 : ownShift;
-  // Observações do período (as mesmas do Financeiro): só com um serviço aberto e período escolhido.
-  const periodNotes = !aggMode && !isAll && work && hasPeriod && data.data && !loading
-    ? financeNotes(work, data.data, { realized: top.rev, billed: Number(vBilled) || 0, mo: top.mo, transport: top.transport, materials: top.materials, margin: top.margin, pct: top.pct, billedRevenue: vBilledRevenue },
-        (ym) => isResultMonth(ym, fromMonth, untilMonth, selectedMonths), new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()))
-    : [];
   const cashValue = top.margin - cashShift;
   // Roda de meses: escolhe o período (meses inteiros do ano do centro).
   const p2 = (m: number) => String(m).padStart(2, "0");
@@ -1176,14 +1170,6 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
         </div>
       )}
 
-      {periodNotes.length > 0 && (
-        <details open className="panel shrink-0 px-4 py-2.5 text-[13px]">
-          <summary className="cursor-pointer select-none font-medium">Observações <span className="font-normal text-muted-foreground">· {periodNotes.length} sobre os números deste período</span></summary>
-          <ul className="mt-1.5 max-h-28 list-disc space-y-0.5 overflow-y-auto pl-5 leading-relaxed text-muted-foreground">
-            {periodNotes.map((t, i) => <li key={i}>{t}</li>)}
-          </ul>
-        </details>
-      )}
       {(work || aggMode) && (
         <div key={`${workId}|${clientKey}`} className={cn("grid gap-3 md:grid-cols-2",
           embedded ? "xl:min-h-0 xl:flex-1 xl:grid-cols-4 xl:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]" : "lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]")}>

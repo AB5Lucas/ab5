@@ -22,7 +22,7 @@ import { buildFinanceGroupsAsync, FIN_TAX, financeBatches, financeList, financeU
 import { MARGIN_GOAL } from "@/lib/director-overview";
 import { marginPercent } from "@/lib/result-labor";
 import { cn } from "@/lib/utils";
-import { NotesMark, LineDetailDialog } from "@/components/finance-notes";
+import { LineDetailDialog } from "@/components/finance-notes";
 import { FIN_TIP, FIN_LINE_TIP } from "@/lib/finance-glossary";
 
 export const Route = createFileRoute("/_authenticated/financeiro")({
@@ -130,7 +130,7 @@ function Overview() {
     queryFn: () => loadFinanceRaws(batches, qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: financeUntil(year) }),
   });
   // Último cálculo guardado por pessoa e seleção de meses (finance_dash_cache): abre na hora e refaz por trás.
-  const cacheKey = `v17:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte; v6 (28/12): ajuste do fluxo de caixa; v7: horas padrão sem RDO
+  const cacheKey = `v18:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte; v6 (28/12): ajuste do fluxo de caixa; v7: horas padrão sem RDO
   // Conta feita em pedaços (sem travar a tela); mantém o resultado anterior enquanto refaz.
   // O último cálculo desta seleção fica na memória (cache do React Query, some ao sair do sistema) com as entradas que o
   // geraram: voltar à tela mostra o resultado completo na hora e, se nada mudou, nem refaz a conta.
@@ -321,7 +321,7 @@ function Overview() {
                           </tr>
                           {isOpen && g.lines.map((l) => (
                             <tr key={l.work.id} className="h-9 cursor-pointer border-t border-border/40 transition-colors hover:bg-muted/30" onClick={() => (l.work?.payroll ? setPayDetail(l) : !isHistLine(l) && setDetail({ line: l, client: false }))}>
-                              <td className="truncate pl-9 pr-3 text-muted-foreground hover:text-foreground" title={FIN_LINE_TIP[l.work.name] ?? l.work.name}>{l.work.name}<NotesMark notes={l.notes} /></td>
+                              <td className="truncate pl-9 pr-3 text-muted-foreground hover:text-foreground" title={FIN_LINE_TIP[l.work.name] ?? l.work.name}>{l.work.name}</td>
                               <td className="px-3 text-right tabular-nums" title={`Realizado ${brl(l.realized ?? 0)} · faturado (notas) ${brl(l.billed)} · a faturar ${brl((l.realized ?? 0) - l.billed)}`}>{brl(l.realized ?? 0)}</td>
                               <td className="px-3"><OrderBar o={orderOf(l, end)} /></td>
                               <td className="px-3 text-right tabular-nums text-muted-foreground" title={costTip([l])}>{brl(cost(l))}</td>

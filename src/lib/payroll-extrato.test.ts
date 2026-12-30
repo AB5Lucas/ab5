@@ -143,13 +143,13 @@ describe("linha da folha no Financeiro", () => {
     // saem das horas sem serviço; folga não é paga e não aparece
     const split = [{ ...payroll[0]!, split: { atestado: 30, afastamento: 10, folga: 200, licenca: 50, medico: 50 } }];
     const sl = buildFinanceGroups([], new Map(), ["2026-11"], "2026", [], [], [], split)[0]!.lines;
-    expect(sl.map((l) => [l.work.name, Math.round(l.mo)])).toEqual([["Atestados", 175], ["Afastamentos (15 primeiros dias)", 25], ["Horas pagas sem serviço", 900]]);
+    expect(sl.map((l) => [l.work.name, Math.round(l.mo)])).toEqual([["Atestados e afastamentos (15 primeiros dias)", 200], ["Horas pagas sem serviço", 900]]);
     // licenças acima do que sobra da folha: limitadas, o total do mês não passa da folha
     const big = [{ ...payroll[0]!, split: { folga: 3000, licenca: 4000 } }];
     expect(buildFinanceGroups([], new Map(), ["2026-11"], "2026", [], [], [], big)[0]!.lines.map((l) => Math.round(l.mo))).toEqual([1100]);
     // mês sem folha lida (0416): atestados lançados, sem horas pagas sem serviço e sem folga
     const est = [{ ym: "2026-12", calc: "", file_name: null, file_modified: null, imported_at: "", totals: {}, checks: null, est: true, split: { est_atestado: 40, est_afastamento: 60, folga: 300, medico: 20 } }];
-    expect(buildFinanceGroups([], new Map(), ["2026-12"], "2026", [], [], [], est)[0]!.lines.map((l) => l.mo)).toEqual([60, 60]);
+    expect(buildFinanceGroups([], new Map(), ["2026-12"], "2026", [], [], [], est)[0]!.lines.map((l) => l.mo)).toEqual([120]);
     expect(moCltByMonth([{ moClt: { "2026-11": 300 } }, { moClt: { "2026-11": 200, "2026-10": 5 } }] as never).get("2026-11")).toBe(500);
   });
 });

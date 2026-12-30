@@ -104,7 +104,7 @@ describe("Pessoal fora de serviço: detalhe do popup", () => {
       { ym: "2026-12", totals: {}, est: true, split: { est_atestado: 400, est_afastamento: 150, licenca: 70 } },
     ];
     const lines = buildFinanceGroups([], new Map(), ["2026-11", "2026-12"], "2026", [], [], undefined, payroll).flatMap((g) => g.lines);
-    expect(lines.length).toBe(3);
+    expect(lines.length).toBe(2);
     for (const l of lines) {
       expect(l.detail?.length).toBeGreaterThan(0);
       expect(l.detail!.reduce((a, r) => a + r.value, 0)).toBeCloseTo(l.mo, 6);
