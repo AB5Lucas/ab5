@@ -414,8 +414,6 @@ export const PAYROLL_GROUP_NAME = "PESSOAL FORA DE SERVIÇO";
 export const PAYROLL_LINE_NAME = "Horas pagas sem serviço";
 export const PAYROLL_SICK_NAME = "Atestados";
 export const PAYROLL_AWAY_NAME = "Afastamentos (15 primeiros dias)";
-export const PAYROLL_DAYOFF_NAME = "Folgas";
-export const PAYROLL_LEAVE_NAME = "Licenças e consultas médicas";
 export const SIDE_PARTS = [["aso", "ASOs"], ["treinamento", "Treinamentos"], ["sst", "Segurança do trabalho"]] as const;
 export async function loadPayrollMonths(year: string): Promise<PayrollMonthRow[]> {
   const [{ data, error }, split] = await Promise.all([
@@ -454,22 +452,16 @@ function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, Financ
   // sem serviço" (não há folha para fechar). Quando a folha do mês entra, valem os valores dela.
   const sp = (m: PayrollMonthRow, k: string) => Number(m.split?.[k] ?? 0);
   const awayPart = (m: PayrollMonthRow) => { const a = Math.max(0, m.split?.["afastamento"] ?? 0), s = Math.max(0, m.split?.["atestado"] ?? 0); return a + s > 0 ? a / (a + s) : 0; };
-  // Folgas, licenças e consultas: dias da Programação × custo da hora da pessoa na folha; saem de "Horas pagas sem serviço"
-  // (no máximo o que ela tem), para o total do mês continuar fechando com a folha.
+  // Licenças e consultas médicas (dias da Programação × custo da hora da pessoa na folha) entram junto com os atestados e
+  // saem de "Horas pagas sem serviço" (no máximo o que ela tem), para o mês continuar fechando com a folha.
+  // Folga não é paga ao funcionário: não entra em linha nenhuma (30/12).
   const rest = (m: PayrollMonthRow) => (m.est ? 0 : hoursCost(m) - (sys.get(m.ym) ?? 0));
-  const off = (m: PayrollMonthRow, keys: string[]) => {
-    const all = (m.split?.["folga"] ?? 0) + (m.split?.["licenca"] ?? 0) + (m.split?.["medico"] ?? 0);
-    const mine = keys.reduce((a, k) => a + (m.split?.[k] ?? 0), 0);
-    if (m.est) return mine;
-    return all > 0 ? mine * Math.min(1, Math.max(0, rest(m)) / all) : 0;
-  };
+  const leave = (m: PayrollMonthRow) => { const v = sp(m, "licenca") + sp(m, "medico"); return m.est ? v : Math.min(v, Math.max(0, rest(m))); };
   // Só as linhas com valor (30/12): mês sem folha não mostra "Horas pagas sem serviço", mês sem afastamento não mostra a linha.
   return [
-    line("payroll-sick", PAYROLL_SICK_NAME, (m) => (m.est ? sp(m, "est_atestado") : Number(m.totals?.afastamentos ?? 0) * (1 - awayPart(m)))),
+    line("payroll-sick", PAYROLL_SICK_NAME, (m) => (m.est ? sp(m, "est_atestado") : Number(m.totals?.afastamentos ?? 0) * (1 - awayPart(m))) + leave(m)),
     line("payroll-away", PAYROLL_AWAY_NAME, (m) => (m.est ? sp(m, "est_afastamento") : Number(m.totals?.afastamentos ?? 0) * awayPart(m))),
-    line("payroll-dayoff", PAYROLL_DAYOFF_NAME, (m) => off(m, ["folga"])),
-    line("payroll-leave", PAYROLL_LEAVE_NAME, (m) => off(m, ["licenca", "medico"])),
-    line("payroll", PAYROLL_LINE_NAME, (m) => (m.est ? 0 : rest(m) - off(m, ["folga", "licenca", "medico"]))),
+    line("payroll", PAYROLL_LINE_NAME, (m) => (m.est ? 0 : rest(m) - leave(m))),
   ].filter(([, l]) => Math.abs(l.mo) >= 0.005);
 }
 
