@@ -75,7 +75,6 @@ export function CashFlowBody({ pct, cash, realized, billed, shift = 0, note, dar
           <p className="flex justify-between" title={FIN_TIP.realizado}><span>Realizado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(realized)}</span></p>
           <p className="flex justify-between" title={FIN_TIP.faturado}><span>Faturado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(billed)}</span></p>
           <p className="flex justify-between" title={FIN_TIP.aFaturar}><span className="whitespace-nowrap">A faturar</span><span className={cn("whitespace-nowrap font-medium tabular-nums", toBill < 0 ? "text-muted-foreground" : "text-foreground")}>{brlK(toBill)}</span></p>
-          {Math.abs(shift) > 0.5 && <p className="flex justify-between" title={shift < 0 ? "Gasto deste período com serviços que já estavam em 100%: foi levado para o último mês em que eles tiveram receita" : "Gasto de meses seguintes com serviços que terminaram neste período: baixa o fluxo de caixa daqui"}><span>Ajuste</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{shift < 0 ? "+" : "−"}{brlK(Math.abs(shift))}</span></p>}
         </div>
       </div>
     </div>
