@@ -560,4 +560,4 @@
 - 2026-12-30 — Cartão "Resultado Real": a linha "Ajuste" saiu da tela (pedido do usuário: dificultava a compreensão). O ajuste (cashShift) segue no cálculo do valor e do percentual; não recolocar a linha.
 - 2026-12-30 — Cartão "Resultado Real": o percentual usa a mesma cor do arco do indicador (vermelho até 10%, laranja até a meta, verde acima), a pedido do usuário.
 - 2026-12-30 — Cores do Resultado Real (`tones` em CashFlowBody/BandGauge): em Resultados, vermelho até 10%, laranja até a meta, verde acima; no Financeiro, vermelho abaixo de 0, laranja de 0 a 10%, verde acima de 10% (pedido do usuário).
-- 2026-12-30 — Atividades › "Clientes que mais faturaram": o valor grande é o faturado de todos os clientes no período (`topTotal`), igual ao Financeiro; antes somava só os 5 maiores (R$ 2,54 mi contra R$ 2,74 mi em dez/2026). As barras seguem mostrando os 3 maiores.
+- 2026-12-30 — Atividades › "Clientes que mais faturaram": o valor grande é o faturado dos 3 maiores (os das barras) e, ao lado, a parte deles no faturado de todos os clientes (`topTotal`). Não mostrar o total geral aqui: já está no quadro "Faturado" ao lado (pedido do usuário).

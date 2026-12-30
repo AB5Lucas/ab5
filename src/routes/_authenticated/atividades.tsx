@@ -508,20 +508,24 @@ function HubOverview() {
 /** Clientes que mais faturaram: mesmo desenho do antigo quadro "MO: horas normais × HE" (components/overview/programacao-cards.tsx MoBars). */
 function ClientBars({ rows, limit = 99, total }: { rows: { label: string; value: number }[]; limit?: number; total?: number }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
-  // Total = faturado de todos os clientes no período (o mesmo do Financeiro), não só dos que aparecem nas barras.
-  const tot = total ?? rows.reduce((a, r) => a + r.value, 0);
+  // Número grande = faturado dos clientes mostrados nas barras; ao lado, a parte deles no faturado de todos os
+  // clientes do período (30/12, pedido do usuário: o total já está no quadro "Faturado", ao lado).
+  const shown = rows.slice(0, limit);
+  const tot = shown.reduce((a, r) => a + r.value, 0);
+  const all = total ?? rows.reduce((a, r) => a + r.value, 0);
+  const part = all > 0 ? (tot / all) * 100 : null;
   if (!rows.length) return <p className="py-8 text-center text-xs text-muted-foreground">Nenhuma nota lançada no período.</p>;
   return (
     <div className="flex flex-1 flex-col">
       {/* Total no mesmo formato dos quadros Faturado e Despesas (número grande), legenda embaixo. */}
       <Big value={brl(tot)} />
       <div className="mt-1 flex gap-3 text-[11px] text-muted-foreground">
-        <span className="flex items-center gap-1"><span className="h-2 w-2 rounded-sm bg-destructive" />Faturado</span>
+        <span className="flex items-center gap-1" title={`Os ${shown.length} maiores faturaram ${brl(tot)} de ${brl(all)} no período`}><span className="h-2 w-2 rounded-sm bg-destructive" />{shown.length === 1 ? "Maior cliente" : `${shown.length} maiores`}{part != null && ` · ${part.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do faturado`}</span>
       </div>
       {/* Mesmo formato das barras de Agendamentos (Documentos): nome, barra h-1.5 e valor. */}
       <div className="mt-auto space-y-1.5 pt-2">
-        {rows.slice(0, limit).map((r, i) => (
-          <div key={r.label} className="grid grid-cols-[5.5rem_minmax(0,1fr)_4.5rem] items-center gap-2 text-[11px]" title={`${r.label}: ${brl(r.value)}`}>
+        {shown.map((r, i) => (
+          <div key={r.label} className="grid grid-cols-[5.5rem_minmax(0,1fr)_4.5rem] items-center gap-2 text-[11px]" title={`${r.label}: ${brl(r.value)}${all > 0 ? ` · ${((r.value / all) * 100).toLocaleString("pt-BR", { maximumFractionDigits: 1 })}% do faturado` : ""}`}>
             <span className="truncate">{r.label}</span>
             <span className="relative h-1.5 overflow-hidden rounded-full bg-muted">
               <span className="ov-widen absolute inset-y-0 left-0 rounded-full bg-destructive" style={{ width: `${(r.value / max) * 100}%`, animationDelay: `${i * 90}ms` }} />
