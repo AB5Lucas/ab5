@@ -146,6 +146,9 @@ describe("linha da folha no Financeiro", () => {
     // folgas acima do que sobra da folha: limitadas, o total do mês não passa da folha
     const big = [{ ...payroll[0]!, split: { folga: 3000, licenca: 1000 } }];
     expect(buildFinanceGroups([], new Map(), ["2026-11"], "2026", [], [], [], big)[0]!.lines.map((l) => Math.round(l.mo))).toEqual([100, 0, 750, 250, 0]);
+    // mês sem folha lida (0416): só as estimativas pelos dias da Programação, sem horas pagas sem serviço
+    const est = [{ ym: "2026-12", calc: "", file_name: null, file_modified: null, imported_at: "", totals: {}, checks: null, est: true, split: { est_atestado: 40, est_afastamento: 60, folga: 300, medico: 20 } }];
+    expect(buildFinanceGroups([], new Map(), ["2026-12"], "2026", [], [], [], est)[0]!.lines.map((l) => l.mo)).toEqual([40, 60, 300, 20, 0]);
     expect(moCltByMonth([{ moClt: { "2026-11": 300 } }, { moClt: { "2026-11": 200, "2026-10": 5 } }] as never).get("2026-11")).toBe(500);
   });
 });

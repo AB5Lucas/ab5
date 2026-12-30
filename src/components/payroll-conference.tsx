@@ -114,7 +114,7 @@ export function usePayrollImport(ym: string, enabled: boolean) {
   const cafe = useServerFn(applyPayrollCafe);
   const on = enabled && ym >= PAYROLL_FROM;
   const payrollQ = useQuery({ queryKey: ["fin-payroll", ym.slice(0, 4)], enabled: on, staleTime: 30 * 60_000, queryFn: () => loadPayrollMonths(ym.slice(0, 4)) });
-  const payroll = payrollQ.data ?? [];
+  const payroll = (payrollQ.data ?? []).filter((p) => !p.est);
   const [busy, setBusy] = useState<string | null>(null);
   // Todos os meses da folha real até o ciclo aberto (no máximo 24): qualquer extrato novo ou atualizado (inclusive pelo
   // extrato do 13º) é lido sozinho junto com os espelhos, sem precisar abrir mês por mês.
@@ -129,7 +129,7 @@ export function usePayrollImport(ym: string, enabled: boolean) {
   const file = files.data?.found.find((f) => f.ym === ym) ?? null;
   const outdated = !!file && (!month || Number(month.totals?.v ?? 1) < PAYROLL_VERSION || (!!file.modified && (!month.file_modified || new Date(file.modified).getTime() > new Date(month.file_modified).getTime() + 1000)));
   const isOutdated = (f: { ym: string; modified: string | null }) => {
-    const m = [...payroll, ...(prevQ.data ?? [])].find((p) => p.ym === f.ym);
+    const m = [...payroll, ...(prevQ.data ?? []).filter((p) => !p.est)].find((p) => p.ym === f.ym);
     return !m || Number(m.totals?.v ?? 1) < PAYROLL_VERSION || (!!f.modified && (!m.file_modified || new Date(f.modified).getTime() > new Date(m.file_modified).getTime() + 1000));
   };
   const runOne = async (f: { ym: string; name: string; modified: string | null }) => {

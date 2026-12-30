@@ -406,7 +406,9 @@ function histPairs(rows: FinanceBackfillRow[] | undefined, sel: Set<string>): [a
  */
 /** split (0415, payroll_side_split): por tipo, o valor bruto da folha (atestado, afastamento) ou o custo dos dias da
  *  Programação (folga, licenca, medico) no mês. */
-export type PayrollMonthRow = { ym: string; calc: string; file_name: string | null; file_modified: string | null; imported_at: string; totals: Partial<PayrollTotals>; checks: { proventos?: number; parsed?: number } | null; split?: Record<string, number> | undefined };
+export type PayrollMonthRow = { ym: string; calc: string; file_name: string | null; file_modified: string | null; imported_at: string; totals: Partial<PayrollTotals>; checks: { proventos?: number; parsed?: number } | null; split?: Record<string, number> | undefined;
+  /** Mês sem folha lida: só as estimativas pelos dias da Programação (0416); a conferência da folha ignora. */
+  est?: boolean };
 export const PAYROLL_GROUP = "payroll";
 export const PAYROLL_GROUP_NAME = "PESSOAL FORA DE SERVIÇO";
 export const PAYROLL_LINE_NAME = "Horas pagas sem serviço";
@@ -423,7 +425,10 @@ export async function loadPayrollMonths(year: string): Promise<PayrollMonthRow[]
   if (error) return []; // só admin lê
   const by = new Map<string, Record<string, number>>();
   for (const r of ((split.error ? [] : split.data) ?? []) as { ym: string; kind: string; amount: number | string }[]) by.set(r.ym, { ...(by.get(r.ym) ?? {}), [r.kind]: Number(r.amount) || 0 });
-  return ((data ?? []) as PayrollMonthRow[]).map((m) => ({ ...m, split: by.get(m.ym) }));
+  const rows = ((data ?? []) as PayrollMonthRow[]).map((m) => ({ ...m, split: by.get(m.ym) }));
+  const have = new Set(rows.map((m) => m.ym));
+  for (const [ym, split] of by) if (!have.has(ym)) rows.push({ ym, calc: "", file_name: null, file_modified: null, imported_at: "", totals: {}, checks: null, split, est: true });
+  return rows;
 }
 export const isPayrollLine = (l: { work?: any } | null | undefined) => !!l?.work?.payroll;
 /** MO de CLT lançada nos serviços por mês do calendário, somando todas as linhas. */
@@ -445,21 +450,25 @@ function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, Financ
   const hoursCost = (m: PayrollMonthRow) => Number(m.totals?.v ?? 1) >= 2 ? Number(m.totals?.workCost ?? 0) : Number(m.totals?.total ?? 0) - Number(m.totals?.afastamentos ?? 0);
   // Pago pela empresa a quem estava doente: a folha não separa atestado de afastamento; quem também teve dias pelo INSS
   // no mês é afastamento (a empresa paga só os 15 primeiros dias), os demais são atestados. Sem a divisão, tudo atestado.
+  // Mês sem folha lida: estimativa pelos dias da Programação × custo da hora da última folha da pessoa; sem "horas pagas
+  // sem serviço" (não há folha para fechar). Quando a folha do mês entra, valem os valores dela.
+  const sp = (m: PayrollMonthRow, k: string) => Number(m.split?.[k] ?? 0);
   const awayPart = (m: PayrollMonthRow) => { const a = Math.max(0, m.split?.["afastamento"] ?? 0), s = Math.max(0, m.split?.["atestado"] ?? 0); return a + s > 0 ? a / (a + s) : 0; };
   // Folgas, licenças e consultas: dias da Programação × custo da hora da pessoa na folha; saem de "Horas pagas sem serviço"
   // (no máximo o que ela tem), para o total do mês continuar fechando com a folha.
-  const rest = (m: PayrollMonthRow) => hoursCost(m) - (sys.get(m.ym) ?? 0);
+  const rest = (m: PayrollMonthRow) => (m.est ? 0 : hoursCost(m) - (sys.get(m.ym) ?? 0));
   const off = (m: PayrollMonthRow, keys: string[]) => {
     const all = (m.split?.["folga"] ?? 0) + (m.split?.["licenca"] ?? 0) + (m.split?.["medico"] ?? 0);
     const mine = keys.reduce((a, k) => a + (m.split?.[k] ?? 0), 0);
+    if (m.est) return mine;
     return all > 0 ? mine * Math.min(1, Math.max(0, rest(m)) / all) : 0;
   };
   return [
-    line("payroll-sick", PAYROLL_SICK_NAME, (m) => Number(m.totals?.afastamentos ?? 0) * (1 - awayPart(m))),
-    line("payroll-away", PAYROLL_AWAY_NAME, (m) => Number(m.totals?.afastamentos ?? 0) * awayPart(m)),
+    line("payroll-sick", PAYROLL_SICK_NAME, (m) => (m.est ? sp(m, "est_atestado") : Number(m.totals?.afastamentos ?? 0) * (1 - awayPart(m)))),
+    line("payroll-away", PAYROLL_AWAY_NAME, (m) => (m.est ? sp(m, "est_afastamento") : Number(m.totals?.afastamentos ?? 0) * awayPart(m))),
     line("payroll-dayoff", PAYROLL_DAYOFF_NAME, (m) => off(m, ["folga"])),
     line("payroll-leave", PAYROLL_LEAVE_NAME, (m) => off(m, ["licenca", "medico"])),
-    line("payroll", PAYROLL_LINE_NAME, (m) => rest(m) - off(m, ["folga", "licenca", "medico"])),
+    line("payroll", PAYROLL_LINE_NAME, (m) => (m.est ? 0 : rest(m) - off(m, ["folga", "licenca", "medico"]))),
   ];
 }
 
