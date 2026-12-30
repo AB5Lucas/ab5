@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { loadResultShared } from "@/lib/results-engine";
 import { FIN_TAX, buildFinanceGroupsAsync, financeBatches, financeList, financeUntil, isHistLine, loadFinanceActive, loadFinanceBackfill, loadFinanceRaws, loadPayrollMonths, PAYROLL_GROUP, type FinanceLine } from "@/lib/finance-data";
+import { FIN_TIP, FIN_LINE_TIP } from "@/lib/finance-glossary";
 
 export const Route = createFileRoute("/_authenticated/fechamentos/financeiro")({
   head: () => ({
@@ -147,16 +148,16 @@ function FinanceiroPage() {
           <TableHeader className="sticky top-0 z-10 bg-card shadow-sm">
             <TableRow>
               <TableHead>Serviço</TableHead>
-              <TableHead className="text-right" title="Notas emitidas no período">Valor faturado</TableHead>
-              <TableHead className="text-right" title="Receita realizada: valor do pedido conforme o andamento. É a base do imposto e da margem">Realizado</TableHead>
-              <TableHead className="text-right">Impostos</TableHead>
-              <TableHead className="text-right">Mão de obra</TableHead>
-              <TableHead className="text-right">Transporte</TableHead>
-              <TableHead className="text-right">Materiais</TableHead>
-              <TableHead className="text-right">Margem de contribuição</TableHead>
-              <TableHead className="text-right">% Andamento</TableHead>
-              <TableHead className="text-right">Margem do mês</TableHead>
-              <TableHead className="text-right">Margem total</TableHead>
+              <TableHead className="text-right" title={FIN_TIP.faturado}>Valor faturado</TableHead>
+              <TableHead className="text-right" title={FIN_TIP.realizado}>Realizado</TableHead>
+              <TableHead className="text-right" title={FIN_TIP.impostos}>Impostos</TableHead>
+              <TableHead className="text-right" title={FIN_TIP.mo}>Mão de obra</TableHead>
+              <TableHead className="text-right" title={FIN_TIP.transporte}>Transporte</TableHead>
+              <TableHead className="text-right" title={FIN_TIP.materiais}>Materiais</TableHead>
+              <TableHead className="text-right" title={FIN_TIP.margem}>Margem de contribuição</TableHead>
+              <TableHead className="text-right" title={FIN_TIP.andamento}>% Andamento</TableHead>
+              <TableHead className="text-right" title={FIN_TIP.margemMes}>Margem do mês</TableHead>
+              <TableHead className="text-right" title={FIN_TIP.margemTotal}>Margem total</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -170,7 +171,7 @@ function FinanceiroPage() {
                 </TableRow>
                 {g.lines.map((l) => (
                   <TableRow key={l.work.id} className="cursor-pointer hover:bg-muted/30" onClick={() => !isHistLine(l) && setDetail(l)}>
-                    <TableCell className="pl-6 underline-offset-2 hover:underline">{l.work.name}</TableCell>
+                    <TableCell className="pl-6 underline-offset-2 hover:underline" title={FIN_LINE_TIP[l.work.name]}>{l.work.name}</TableCell>
                     <TableCell className="text-right">{brl(l.billed)}</TableCell>
                     <TableCell className="text-right">{brl(l.realized ?? 0)}</TableCell>
                     <TableCell className="text-right">{brl(l.tax)}</TableCell>

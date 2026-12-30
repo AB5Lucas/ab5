@@ -8,6 +8,7 @@ import { CountUp } from "@/components/count-up";
 import { StackBar } from "@/components/overview/charts";
 import { MARGIN_GOAL } from "@/lib/director-overview";
 import { cn } from "@/lib/utils";
+import { FIN_TIP } from "@/lib/finance-glossary";
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 export const brlK = (v: number) => Math.abs(v) >= 1e6 ? `R$ ${(v / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 2 })} mi` : Math.abs(v) >= 1e4 ? `R$ ${(v / 1e3).toLocaleString("pt-BR", { maximumFractionDigits: 0 })} mil` : brl(v);
@@ -20,15 +21,15 @@ export function ResultBody({ billed, spent, margin, tax, mo, transport, material
   return (
     <div className="invert-scope">
       <div className="grid grid-cols-3 gap-2">
-        <div><p className="text-[11px] text-foreground" title="Receita realizada no período: valor do pedido conforme o andamento (com ou sem nota emitida). Realizado − Despesas = Margem">Realizado</p><p className="text-lg font-medium tabular-nums text-foreground"><CountUp value={brlK(billed)} /></p></div>
-        <div><p className="text-[11px] text-foreground">Despesas</p><p className="text-lg font-medium tabular-nums text-foreground"><CountUp value={brlK(spent)} /></p></div>
-        <div><p className="text-[11px] text-foreground">Margem</p><p className={cn("text-lg font-medium tabular-nums", margin < 0 && "text-destructive")}><CountUp value={brlK(margin)} /></p></div>
+        <div><p className="text-[11px] text-foreground" title={FIN_TIP.realizado}>Realizado</p><p className="text-lg font-medium tabular-nums text-foreground"><CountUp value={brlK(billed)} /></p></div>
+        <div title={FIN_TIP.despesas}><p className="text-[11px] text-foreground">Despesas</p><p className="text-lg font-medium tabular-nums text-foreground"><CountUp value={brlK(spent)} /></p></div>
+        <div title={FIN_TIP.margem}><p className="text-[11px] text-foreground">Margem</p><p className={cn("text-lg font-medium tabular-nums", margin < 0 && "text-destructive")}><CountUp value={brlK(margin)} /></p></div>
       </div>
       <div className="mt-3"><StackBar strong format={brlK} base={billed} parts={[
-        { label: "Impostos", value: tax, className: "bg-destructive" },
-        { label: "Mão de obra", value: mo, className: "bg-foreground" },
-        { label: "Transporte", value: transport, className: "bg-foreground/60" },
-        { label: "Materiais", value: materials, className: "bg-foreground/40" },
+        { label: "Impostos", value: tax, className: "bg-destructive", tip: FIN_TIP.impostos },
+        { label: "Mão de obra", value: mo, className: "bg-foreground", tip: FIN_TIP.mo },
+        { label: "Transporte", value: transport, className: "bg-foreground/60", tip: FIN_TIP.transporte },
+        { label: "Materiais", value: materials, className: "bg-foreground/40", tip: FIN_TIP.materiais },
       ]} /></div>
     </div>
   );
@@ -66,14 +67,14 @@ export function CashFlowBody({ pct, cash, realized, billed, shift = 0, note, dar
       <div className="min-w-0 space-y-1.5">
         <div>
           <p className={cn("text-3xl font-medium leading-none tabular-nums", pct != null && pct < MARGIN_GOAL && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p>
-          <p className={cn("mt-1 text-sm font-medium tabular-nums", cash < 0 && "text-destructive")}>{brlK(cash)}</p>
+          <p className={cn("mt-1 text-sm font-medium tabular-nums", cash < 0 && "text-destructive")} title={FIN_TIP.fluxoCaixa}>{brlK(cash)}</p>
           <p className="text-[11px] text-muted-foreground">{note}</p>
         </div>
         {/* Uma linha por valor (rótulo à esquerda, valor à direita): cabe sem quebrar com a Barlow normal. */}
         <div className="max-w-56 space-y-0.5 text-[11px] leading-4 text-muted-foreground [&>p]:gap-2">
-          <p className="flex justify-between"><span>Realizado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(realized)}</span></p>
-          <p className="flex justify-between"><span>Faturado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(billed)}</span></p>
-          <p className="flex justify-between" title="Realizado − faturado: o que já foi feito e ainda não virou nota (negativo = faturado antes de realizar)"><span className="whitespace-nowrap">A faturar</span><span className={cn("whitespace-nowrap font-medium tabular-nums", toBill < 0 ? "text-muted-foreground" : "text-foreground")}>{brlK(toBill)}</span></p>
+          <p className="flex justify-between" title={FIN_TIP.realizado}><span>Realizado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(realized)}</span></p>
+          <p className="flex justify-between" title={FIN_TIP.faturado}><span>Faturado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(billed)}</span></p>
+          <p className="flex justify-between" title={FIN_TIP.aFaturar}><span className="whitespace-nowrap">A faturar</span><span className={cn("whitespace-nowrap font-medium tabular-nums", toBill < 0 ? "text-muted-foreground" : "text-foreground")}>{brlK(toBill)}</span></p>
           {Math.abs(shift) > 0.5 && <p className="flex justify-between" title={shift < 0 ? "Gasto deste período com serviços que já estavam em 100%: foi levado para o último mês em que eles tiveram receita" : "Gasto de meses seguintes com serviços que terminaram neste período: baixa o fluxo de caixa daqui"}><span>Ajuste</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{shift < 0 ? "+" : "−"}{brlK(Math.abs(shift))}</span></p>}
         </div>
       </div>
@@ -106,10 +107,10 @@ export function StatusBody({ ordered, billedToDate, wheel, orderedNote = "em ped
   return (
     <div className="grid h-full w-full grid-cols-2 items-center gap-3">
       <div className={cn("min-w-0 space-y-1.5", (filter || pr != null) && "-mt-3")}>
-        <div><p className="text-2xl font-medium tabular-nums"><CountUp value={brlK(ordered)} /></p><p className="text-[11px] text-muted-foreground">{orderedNote} · {ordered ? `${Math.round((billedToDate / ordered) * 100)}% faturado` : "—"}</p></div>
+        <div title={FIN_TIP.pedidos}><p className="text-2xl font-medium tabular-nums"><CountUp value={brlK(ordered)} /></p><p className="text-[11px] text-muted-foreground">{orderedNote} · {ordered ? `${Math.round((billedToDate / ordered) * 100)}% faturado` : "—"}</p></div>
         <div className="flex gap-4">
-          <div><p className="text-base font-medium tabular-nums"><CountUp value={brlK(billedToDate)} /></p><p className="text-[11px] text-muted-foreground">faturado deles</p></div>
-          <div><p className="text-base font-medium tabular-nums"><CountUp value={brlK(ordered - billedToDate)} /></p><p className="text-[11px] text-muted-foreground">em aberto</p></div>
+          <div title={FIN_TIP.faturado}><p className="text-base font-medium tabular-nums"><CountUp value={brlK(billedToDate)} /></p><p className="text-[11px] text-muted-foreground">faturado deles</p></div>
+          <div title={FIN_TIP.emAberto}><p className="text-base font-medium tabular-nums"><CountUp value={brlK(ordered - billedToDate)} /></p><p className="text-[11px] text-muted-foreground">em aberto</p></div>
         </div>
         {progressLine && (onProgress
           ? <button type="button" onClick={onProgress} title="Clique para alterar o andamento do serviço" className="block w-full rounded-md pt-1 text-left outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-ring">{progressLine}</button>
@@ -134,8 +135,8 @@ export function HoursBody({ n, e, top, topLabel, fill }: { n: number; e: number;
         <div className="flex items-end justify-between">
           <div><p className="text-2xl font-medium tabular-nums"><CountUp value={n + e ? `${Math.round((e / (n + e)) * 100)}%` : "—"} /></p><p className="text-[11px] text-muted-foreground">das horas são extras</p></div>
           <div className="flex gap-4 text-right text-[11px]">
-            <div><p className="font-medium tabular-nums text-foreground">{hrs(n)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground" />normais</p></div>
-            <div><p className="font-medium tabular-nums text-foreground">{hrs(e)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-destructive" />extras</p></div>
+            <div title={FIN_TIP.horasNormais}><p className="font-medium tabular-nums text-foreground">{hrs(n)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-foreground" />normais</p></div>
+            <div title={FIN_TIP.horasExtras}><p className="font-medium tabular-nums text-foreground">{hrs(e)}</p><p className="flex items-center justify-end gap-1 text-muted-foreground"><span className="h-2 w-2 rounded-full bg-destructive" />extras</p></div>
           </div>
         </div>
         <HourBar n={n} e={e} className={cn("mt-2", fill ? "h-3.5" : "h-2.5")} />

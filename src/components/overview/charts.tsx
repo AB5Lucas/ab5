@@ -365,7 +365,7 @@ export function BilledVsCost({ data, format }: { data: { label: string; billed: 
 
 /** Barra empilhada com legenda (composição de custos, situação do dia…). */
 /** strong: rótulos e % na cor do texto (não cinza). */
-export function StackBar({ parts, format, base, strong }: { parts: { label: string; value: number; className: string }[]; format: (v: number) => string; base?: number; strong?: boolean }) {
+export function StackBar({ parts, format, base, strong }: { parts: { label: string; value: number; className: string; tip?: string }[]; format: (v: number) => string; base?: number; strong?: boolean }) {
   const total = parts.reduce((a, p) => a + p.value, 0) || 1;
   const pctBase = base || total; // base = % sobre outro valor (ex.: faturado) só na legenda
   return (
@@ -375,7 +375,7 @@ export function StackBar({ parts, format, base, strong }: { parts: { label: stri
       </div>
       <div className="mt-2 grid gap-1 text-[11px]">
         {parts.map((p) => (
-          <div key={p.label} className="flex items-center gap-1.5">
+          <div key={p.label} className="flex items-center gap-1.5" title={p.tip}>
             <span className={cn("h-2 w-2 rounded-full", p.className)} /><span className={strong ? "text-foreground" : "text-muted-foreground"}>{p.label}</span>
             <span className="ml-auto tabular-nums">{format(p.value)}</span>
             <span className={cn("w-9 text-right tabular-nums", strong ? "text-foreground" : "text-muted-foreground")}>{Math.round((p.value / pctBase) * 100)}%</span>

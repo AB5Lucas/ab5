@@ -1172,11 +1172,11 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
             <OrdersBody dark orders={obraOrders} billed={loading ? 0 : vBilled} emptyHint={goOrders ? "Nenhum pedido lançado — clique para adicionar." : "Nenhum pedido lançado."} />
           </ResCard>
 
-          <ResCard dark title="Resultado do período" hint="Faturado, todas as despesas e a margem; os % são sobre o faturado. Clique para abrir os faturamentos" onClick={goBilling} className={fitCls}>
+          <ResCard dark title="Resultado do período" hint="Realizado (valor do pedido conforme o andamento), todas as despesas e a margem; os % são sobre o realizado. Passe o mouse em cada termo para ver a conta. Clique para abrir os faturamentos" onClick={goBilling} className={fitCls}>
             {loading ? <Skel dark className="h-24 w-full" /> : <ResultBody billed={top.rev} spent={top.tax + top.cost} margin={top.margin} tax={top.tax} mo={top.mo} transport={top.transport} materials={top.materials} />}
           </ResCard>
 
-          <ResCard title="Fluxo de caixa" hint={`HH: dia escalado sem RDO conta as horas padrão, provisório até o RDO entrar. Gasto de serviço que já estava em 100% e não teve receita no mês volta para o último mês com receita (linha Ajuste). Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − imposto) − despesas; % sobre o realizado; margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
+          <ResCard title="Resultado Real" hint={`HH: dia escalado sem RDO conta as horas padrão, provisório até o RDO entrar. Gasto de serviço que já estava em 100% e não teve receita no mês volta para o último mês com receita (linha Ajuste). Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) × (1 − imposto) − despesas; % sobre o realizado; margem orçada ${pct(vFixedBudget.pct)}`} className={fitCls} bodyClassName="flex min-h-0">
             {loading ? <Skel className="h-28 w-full" /> : <CashFlowBody dark={false} pct={top.rev > 0 ? marginPercent(cashValue, top.rev) : null} cash={cashValue} realized={top.rev} billed={vBilled} shift={cashShift} note={`${top.monthsN ? `${top.monthsBelow} de ${top.monthsN} meses abaixo da meta · orçada ${pct(vFixedBudget.pct)}` : `margem orçada ${pct(vFixedBudget.pct)}`}${vBilledRevenue > 0.5 ? ` · ${brlK(vBilledRevenue)} da receita pelo faturado (sem andamento lançado)` : ""}`} />}
           </ResCard>
 

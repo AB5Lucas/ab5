@@ -22,6 +22,7 @@ import { buildFinanceGroupsAsync, FIN_TAX, financeBatches, financeList, financeU
 import { MARGIN_GOAL } from "@/lib/director-overview";
 import { marginPercent } from "@/lib/result-labor";
 import { cn } from "@/lib/utils";
+import { FIN_TIP, FIN_LINE_TIP } from "@/lib/finance-glossary";
 
 export const Route = createFileRoute("/_authenticated/financeiro")({
   pendingComponent: DashboardSkeleton,
@@ -57,11 +58,16 @@ function orderOf(l: FinanceLine, end: string) {
   return { ordered: o, billed: Math.min(o, b) };
 }
 const ordersOf = (ls: FinanceLine[], end: string) => ls.reduce((a, l) => { const o = orderOf(l, end); return { ordered: a.ordered + o.ordered, billed: a.billed + o.billed }; }, { ordered: 0, billed: 0 });
+/** Composição das despesas de uma ou mais linhas, para o balão do valor. */
+const costTip = (ls: FinanceLine[]) => {
+  const t = ls.reduce((a, l) => ({ tax: a.tax + l.tax, mo: a.mo + l.mo, tr: a.tr + l.transport, ma: a.ma + l.materials }), { tax: 0, mo: 0, tr: 0, ma: 0 });
+  return `Impostos ${brl(t.tax)} + mão de obra ${brl(t.mo)} + transporte ${brl(t.tr)} + materiais ${brl(t.ma)}`;
+};
 const COST_PARTS = [
-  { key: "tax", label: "Impostos", cls: "bg-foreground/15" },
-  { key: "mo", label: "Mão de obra", cls: "bg-foreground" },
-  { key: "transport", label: "Transporte", cls: "bg-foreground/50" },
-  { key: "materials", label: "Materiais", cls: "cost-hatch" },
+  { key: "tax", label: "Impostos", cls: "bg-foreground/15", tip: FIN_TIP.impostos },
+  { key: "mo", label: "Mão de obra", cls: "bg-foreground", tip: FIN_TIP.mo },
+  { key: "transport", label: "Transporte", cls: "bg-foreground/50", tip: FIN_TIP.transporte },
+  { key: "materials", label: "Materiais", cls: "cost-hatch", tip: FIN_TIP.materiais },
 ] as const;
 
 /** Dashboard do Financeiro (26/11): para apresentar à diretoria. Acesso = quem abre alguma página do Financeiro; valores só para coordenador. */
@@ -244,7 +250,7 @@ function Overview() {
               <ResultBody billed={d.realized} spent={d.spent} margin={d.margin} tax={d.tax} mo={d.mo} transport={d.transport} materials={d.materials} />
             </OverviewCard>
 
-            <OverviewCard key={`cash|${shownKey}`} quiet dark title="Fluxo de caixa" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`HH: dia escalado sem RDO conta as horas padrão, provisório até o RDO entrar. Gasto de serviço que já estava em 100% e não teve receita no mês volta para o último mês com receita (linha Ajuste). Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) menos imposto (PIS, COFINS e ISS) e despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
+            <OverviewCard key={`cash|${shownKey}`} quiet dark title="Resultado Real" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`HH: dia escalado sem RDO conta as horas padrão, provisório até o RDO entrar. Gasto de serviço que já estava em 100% e não teve receita no mês volta para o último mês com receita (linha Ajuste). Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) menos imposto (PIS, COFINS e ISS) e despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
               <CashFlowBody pct={d.cashPct} cash={d.cash} realized={d.realized} billed={d.compBilled} shift={d.cashShift} note={`${d.cashBelow} de ${d.cashN} abaixo da meta`} />
             </OverviewCard>
 
@@ -272,16 +278,16 @@ function Overview() {
                   <thead className="sticky top-0 z-10 bg-card text-[13px] text-muted-foreground">
                     <tr className="h-10 border-b">
                       <th className="px-3 text-left font-medium">Cliente / serviço</th>
-                      <th className="px-3 text-right font-medium" title="Receita realizada no período: valor do pedido conforme o andamento, com ou sem nota. Realizado − Despesas = Margem. Passe o mouse no valor para ver o faturado (notas)">Realizado</th>
-                      <th className="px-3 text-left font-medium" title="Quanto dos pedidos (até o fim do período) já foi faturado">Porcentagem faturada</th>
-                      <th className="px-3 text-right font-medium">Despesas</th>
+                      <th className="px-3 text-right font-medium" title={`${FIN_TIP.realizado} Passe o mouse no valor para ver o faturado.`}>Realizado</th>
+                      <th className="px-3 text-left font-medium" title={FIN_TIP.pctFaturada}>Porcentagem faturada</th>
+                      <th className="px-3 text-right font-medium" title={FIN_TIP.despesas}>Despesas</th>
                       <th className="px-3 text-left font-medium">
-                        <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px]">{COST_PARTS.map((x) => <span key={x.key} className="flex items-center gap-1"><span className={cn("h-2.5 w-2.5 rounded-[2px]", x.cls)} />{x.label}</span>)}</div>
+                        <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[11px]">{COST_PARTS.map((x) => <span key={x.key} className="flex items-center gap-1" title={x.tip}><span className={cn("h-2.5 w-2.5 rounded-[2px]", x.cls)} />{x.label}</span>)}</div>
                       </th>
-                      <th className="px-3 text-right font-medium">Margem</th>
-                      <th className="px-3 text-center font-medium">Margem %</th>
-                      <th className="px-3 text-left font-medium">Andamento</th>
-                      <th className="px-3 text-right font-medium" title="Margem desde o início do serviço até o último mês escolhido. Serviço mensal: só a do período escolhido (receita realizada, com ou sem nota)">Margem acum.</th>
+                      <th className="px-3 text-right font-medium" title={FIN_TIP.margem}>Margem</th>
+                      <th className="px-3 text-center font-medium" title={FIN_TIP.margemPct}>Margem %</th>
+                      <th className="px-3 text-left font-medium" title={FIN_TIP.andamento}>Andamento</th>
+                      <th className="px-3 text-right font-medium" title={FIN_TIP.margemAcum}>Margem acum.</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -303,22 +309,22 @@ function Overview() {
                                 <span className="shrink-0 text-[13px] text-muted-foreground">{g.lines.length} {g.lines.length === 1 ? "serviço" : "serviços"}</span>
                               </span>
                             </td>
-                            <td className="px-3 text-right font-medium tabular-nums" title={`Faturado (notas): ${brl(gnf)}`}>{brl(gb)}</td>
+                            <td className="px-3 text-right font-medium tabular-nums" title={`Realizado ${brl(gb)} · faturado (notas) ${brl(gnf)} · a faturar ${brl(gb - gnf)}`}>{brl(gb)}</td>
                             <td className="px-3"><OrderBar o={ordersOf(g.lines, end)} /></td>
-                            <td className="px-3 text-right tabular-nums text-muted-foreground">{brl(gc)}</td>
+                            <td className="px-3 text-right tabular-nums text-muted-foreground" title={costTip(g.lines)}>{brl(gc)}</td>
                             <td className="px-3"><CostBar lines={g.lines} total={gc} /></td>
-                            <td className={cn("px-3 text-right font-medium tabular-nums", gm < 0 && "text-destructive")}>{brl(gm)}</td>
+                            <td className={cn("px-3 text-right font-medium tabular-nums", gm < 0 && "text-destructive")} title={`Realizado ${brl(gb)} − despesas ${brl(gc)} = ${brl(gm)}`}>{brl(gm)}</td>
                             <td className="px-3 text-center"><Chip pct={marginPercent(gm, gComp)} margin={gm} /></td>
                             <td /><td />
                           </tr>
                           {isOpen && g.lines.map((l) => (
                             <tr key={l.work.id} className="h-9 cursor-pointer border-t border-border/40 transition-colors hover:bg-muted/30" onClick={() => !isHistLine(l) && setDetail({ line: l, client: false })}>
-                              <td className="truncate pl-9 pr-3 text-muted-foreground hover:text-foreground" title={l.work.name}>{l.work.name}</td>
-                              <td className="px-3 text-right tabular-nums" title={`Faturado (notas): ${brl(l.billed)}`}>{brl(l.realized ?? 0)}</td>
+                              <td className="truncate pl-9 pr-3 text-muted-foreground hover:text-foreground" title={FIN_LINE_TIP[l.work.name] ?? l.work.name}>{l.work.name}</td>
+                              <td className="px-3 text-right tabular-nums" title={`Realizado ${brl(l.realized ?? 0)} · faturado (notas) ${brl(l.billed)} · a faturar ${brl((l.realized ?? 0) - l.billed)}`}>{brl(l.realized ?? 0)}</td>
                               <td className="px-3"><OrderBar o={orderOf(l, end)} /></td>
-                              <td className="px-3 text-right tabular-nums text-muted-foreground">{brl(cost(l))}</td>
+                              <td className="px-3 text-right tabular-nums text-muted-foreground" title={costTip([l])}>{brl(cost(l))}</td>
                               <td className="px-3"><CostBar lines={[l]} total={cost(l)} /></td>
-                              <td className={cn("px-3 text-right tabular-nums", l.margin < 0 && "text-destructive")}>{brl(l.margin)}</td>
+                              <td className={cn("px-3 text-right tabular-nums", l.margin < 0 && "text-destructive")} title={`Realizado ${brl(l.realized ?? 0)} − despesas ${brl(cost(l))} = ${brl(l.margin)}`}>{brl(l.margin)}</td>
                               <td className="px-3 text-center"><Chip pct={l.monthPct} margin={l.margin} /></td>
                               <td className="px-3"><div className="flex items-center gap-2"><div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full bg-foreground/70" style={{ width: `${Math.min(100, Math.max(0, l.progress))}%` }} /></div><span className="w-11 text-right text-[13px] tabular-nums text-muted-foreground">{Math.round(l.progress)}%</span></div></td>
                               <td className="px-3 text-right tabular-nums" title={`${l.work.monthly_enabled ? "Mensal, margem do período" : "Margem acumulada"}: ${brl(l.total.margin)}`}><MarginPercent value={l.total.pct} margin={l.total.margin} /></td>

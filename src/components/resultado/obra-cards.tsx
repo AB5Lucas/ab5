@@ -3,6 +3,7 @@
  * despesas lançadas e pedidos com valores. Leem só o que mostram (RDOs/fotos e lançamentos dos serviços
  * escolhidos no período); os números do resultado continuam vindo do results-engine.
  */
+import { FIN_TIP } from "@/lib/finance-glossary";
 import { useGrow } from "@/hooks/use-grow";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -294,15 +295,15 @@ export function OrdersBody({ orders, billed, emptyHint, dark }: { orders: Order[
     <div className={cn("flex h-full min-h-0 flex-col", dark && "invert-scope")}>
       <div className="flex items-end justify-between gap-2">
         <div>
-          <p className="font-display text-2xl font-semibold tabular-nums" title={brl(total)}><CountUp value={brlK(total)} /></p>
+          <p className="font-display text-2xl font-semibold tabular-nums" title={`Total dos pedidos lançados no serviço: ${brl(total)}`}><CountUp value={brlK(total)} /></p>
           <p className="text-[11px] text-muted-foreground">{list.length} pedido{list.length === 1 ? "" : "s"}</p>
         </div>
         <div className="flex gap-4 text-right">
-          <div title={brl(billed)}>
+          <div title={`${FIN_TIP.faturado} Valor: ${brl(billed)}`}>
             <p className="text-xs text-muted-foreground">Faturado</p>
             <p className="font-display text-lg font-semibold leading-tight tabular-nums">{brlK(billed)}</p>
           </div>
-          <div title={brl(Math.max(0, total - billed))}>
+          <div title={`A faturar: total dos pedidos − notas já emitidas. Valor: ${brl(Math.max(0, total - billed))}`}>
             <p className="text-xs text-muted-foreground">A faturar</p>
             <p className="font-display text-lg font-semibold leading-tight tabular-nums">{brlK(Math.max(0, total - billed))}</p>
           </div>
