@@ -2920,6 +2920,13 @@
       "when": 1798633597300,
       "tag": "0416_payroll_side_split_sem_folha",
       "breakpoints": true
+    },
+    {
+      "idx": 417,
+      "version": "7",
+      "when": 1798633797724,
+      "tag": "0417_atestados_lancados",
+      "breakpoints": true
     }
   ]
 }
