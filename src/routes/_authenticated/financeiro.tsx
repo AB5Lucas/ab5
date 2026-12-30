@@ -262,7 +262,8 @@ function Overview() {
                 <p className="font-medium text-muted-foreground">Resumo das obras · {shown.length} clientes · {d.lines.length} serviços</p>
                 <p className="text-muted-foreground">Clique no cliente para o resultado geral, no serviço para o detalhe</p>
               </div>
-              <div className="min-h-0 flex-1 overflow-auto px-1 pb-2">
+              {/* Folga no fim da rolagem (30/12): a última linha sobe acima da barra de tarefas ou de barra flutuante. */}
+              <div className="min-h-0 flex-1 overflow-auto px-1 pb-16">
                 <table className="w-full table-fixed text-sm">
                   <colgroup>
                     {/* As três colunas de barra (Porcentagem faturada, composição das despesas, Andamento) têm sempre a mesma largura. */}
