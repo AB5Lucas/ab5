@@ -221,3 +221,17 @@ describe("escala sem RDO custa as horas padrão, em qualquer serviço (28/12)", 
     expect(run({ ...w, monthly_enabled: false }, raw)?.order).toBe(10000);
   });
 });
+describe("equipe grande num só serviço (Três Corações, 30/12)", () => {
+  // Outubro: dia dividido com 14 pessoas em cada serviço. Dezembro: domingo com 15 só em "a" e um dia dividido 1 a 1.
+  const people = Array.from({ length: 28 }, (_, i) => ({ id: `p${i}`, full_name: `P${i}`, salary: 10 }));
+  const day = (date: string, work: string, n: number, from = 0) => Array.from({ length: n }, (_, i) => alloc(`p${from + i}`, work, date));
+  const sib = [...day("2026-10-25", "a", 14), ...day("2026-10-25", "b", 14, 14), ...day("2026-12-06", "a", 15), ...day("2026-12-30", "a", 1), ...day("2026-12-30", "b", 1, 1)];
+  const raw = { ...empty, allocs: sib, sibAllocs: sib, people, today: "2026-12-31" };
+  const run = (from: string, until: string) => buildBase(works[0], sliceResultRaw(raw, "a"), from, until, { isAll: false, workIds: ["a"], holidays: [], allWorks: works, today: "2026-12-31" });
+  it("o domingo da equipe inteira conta no serviço também quando o período é só dezembro", () => {
+    const full = run("", "")!.rows.find((r: any) => r.ym === "2026-12")!.labor;
+    const dec = run("2026-12", "2026-12")!.tot.labor;
+    expect(full).toBeGreaterThan(0);
+    expect(dec).toBeCloseTo(full, 6);
+  });
+});

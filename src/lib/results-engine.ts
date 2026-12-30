@@ -525,6 +525,8 @@ type ClientCtx = {
   splitRows?: any[];
   /** O que depende do período (corte, início e meses escolhidos), guardado por período. */
   plans?: Map<string, ClientPlan>;
+  /** Máximo de pessoas de cada serviço em dia dividido, pela escala inteira do cliente. */
+  maxSplit?: Map<string, number>;
 };
 /**
  * Dados do cliente já recortados pelo período: os mesmos para todos os serviços do cliente (um cliente chega a ter mais
@@ -912,7 +914,24 @@ export function buildBase(work: any, raw: any, fromMonth: string, untilMonth: st
     };
     // O que é guardado usa sempre as horas pelo RDO do cliente (valem para qualquer serviço dele).
     const cd = sharedList ? (plan!.days ??= clientDaysOf(plan!.sibAllocs, sharedHours)) : clientDaysOf(d.sibAllocs ?? [], hoursA);
-    const { dayWorks, maxSplit, dayTotal } = cd;
+    const { dayWorks, dayTotal } = cd;
+    // Máximo de cada serviço em dia dividido: pela escala inteira do cliente, não só pela do período (30/12). Com o período
+    // de um mês só, um único dia dividido 1 a 1 fazia todo dia de equipe grande do serviço sair da conta dele (Três
+    // Corações, dezembro: os domingos de limpeza sumiam da MO em Resultados e ficavam no Financeiro, que lê tudo).
+    const maxSplitOf = () => {
+      const days = new Map<string, Map<string, number>>();
+      for (const a of (raw.sibAllocs ?? []) as any[]) {
+        const dt = a.daily_schedules?.schedule_date as string | undefined;
+        if (!dt || absentA(a, dt)) continue;
+        const m = days.get(dt) ?? new Map<string, number>();
+        m.set(a.work_id, (m.get(a.work_id) ?? 0) + 1);
+        days.set(dt, m);
+      }
+      const out = new Map<string, number>();
+      for (const m of days.values()) if (m.size >= 2) for (const [w, n] of m) out.set(w, Math.max(out.get(w) ?? 0, n));
+      return out;
+    };
+    const maxSplit = ctx && cacheOk ? (ctx.maxSplit ??= maxSplitOf()) : maxSplitOf();
     let dayHoursTotal = cd.dayHoursTotal;
     // Horas que mudam neste serviço (dia em que vale o RDO dele): só essas linhas e os dias delas são refeitos, na mesma
     // ordem de soma; o restante vem do que está guardado.
