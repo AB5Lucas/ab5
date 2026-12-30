@@ -203,6 +203,7 @@ function HubOverview() {
     let ordered = 0, openBalance = 0;
     for (const w of active) { const o = orderedUntil(w); if (o > 0) { ordered += o; openBalance += Math.max(0, o - (billedUntil.get(w.id) ?? 0)); } }
     const top = [...byClient.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([label, value]) => ({ label, value }));
+    const topTotal = [...byClient.values()].reduce((a, v) => a + v, 0);
 
     // RDOs: clientes com atividade (MO escalada) no mês = índice máximo; preenchido = clientes com RDO no dia (ou média por dia útil no mês).
     const clientOf = (wid: string) => { const w = workBy.get(wid); return w && w.client_id && !/^(adm|comercial)$/i.test(String(w.clients?.name ?? "").trim()) ? w.client_id as string : null; };
@@ -349,7 +350,7 @@ function HubOverview() {
       billedCost: P.buckets.map((b) => ({ label: bLabel(b), a: byBucket.get(b) ?? 0, b: costBy.get(b) ?? 0 })), moRows, ind,
       patioDays: P.buckets.map((b) => ({ key: b, label: P.unit === "day" ? String(Number(b.slice(8, 10))) : monthLabel(b), title: bLabel(b), value: patioBy.get(b)!.size })), patioCount: patioAll.size,
       servedWorks: [...servedWorks].map((id) => workBy.get(id)).filter((w: any) => w && !isInternalClient(w.clients?.name ?? "")),
-      byClientId, activeIds, svcSeries, pplSeries, svcCount: svcAll.size, cur, prev, ordered, openBalance, top, cols,
+      byClientId, activeIds, svcSeries, pplSeries, svcCount: svcAll.size, cur, prev, ordered, openBalance, top, topTotal, cols,
       // Barras: o mês inteiro (ou o ano inteiro), mesmo os dias/meses que ainda não chegaram.
       series: (P.unit === "day"
         ? Array.from({ length: new Date(Number(P.from.slice(0, 4)), Number(P.from.slice(5, 7)), 0).getDate() }, (_, i) => `${P.from.slice(0, 7)}-${pad(i + 1)}`)
@@ -427,7 +428,7 @@ function HubOverview() {
             )}
             {can("/obras/resultado") && (
               <OverviewCard title={`Clientes que mais faturaram — ${pLabel}`} to="/clientes" linkLabel="Ver Clientes" hint="Notas lançadas nos serviços do cliente no período" bodyClassName="flex min-h-0 flex-col">
-                <ClientBars rows={d.top} limit={3} />
+                <ClientBars rows={d.top} limit={3} total={d.topTotal} />
               </OverviewCard>
             )}
             {can("/obras/resultado") && (
@@ -505,9 +506,10 @@ function HubOverview() {
 
 
 /** Clientes que mais faturaram: mesmo desenho do antigo quadro "MO: horas normais × HE" (components/overview/programacao-cards.tsx MoBars). */
-function ClientBars({ rows, limit = 99 }: { rows: { label: string; value: number }[]; limit?: number }) {
+function ClientBars({ rows, limit = 99, total }: { rows: { label: string; value: number }[]; limit?: number; total?: number }) {
   const max = Math.max(1, ...rows.map((r) => r.value));
-  const tot = rows.reduce((a, r) => a + r.value, 0);
+  // Total = faturado de todos os clientes no período (o mesmo do Financeiro), não só dos que aparecem nas barras.
+  const tot = total ?? rows.reduce((a, r) => a + r.value, 0);
   if (!rows.length) return <p className="py-8 text-center text-xs text-muted-foreground">Nenhuma nota lançada no período.</p>;
   return (
     <div className="flex flex-1 flex-col">
