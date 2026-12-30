@@ -445,12 +445,12 @@ function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, Financ
   const hoursCost = (m: PayrollMonthRow) => Number(m.totals?.v ?? 1) >= 2 ? Number(m.totals?.workCost ?? 0) : Number(m.totals?.total ?? 0) - Number(m.totals?.afastamentos ?? 0);
   // Pago pela empresa a quem estava doente: a folha não separa atestado de afastamento; quem também teve dias pelo INSS
   // no mês é afastamento (a empresa paga só os 15 primeiros dias), os demais são atestados. Sem a divisão, tudo atestado.
-  const awayPart = (m: PayrollMonthRow) => { const a = Math.max(0, m.split?.afastamento ?? 0), s = Math.max(0, m.split?.atestado ?? 0); return a + s > 0 ? a / (a + s) : 0; };
+  const awayPart = (m: PayrollMonthRow) => { const a = Math.max(0, m.split?.["afastamento"] ?? 0), s = Math.max(0, m.split?.["atestado"] ?? 0); return a + s > 0 ? a / (a + s) : 0; };
   // Folgas, licenças e consultas: dias da Programação × custo da hora da pessoa na folha; saem de "Horas pagas sem serviço"
   // (no máximo o que ela tem), para o total do mês continuar fechando com a folha.
   const rest = (m: PayrollMonthRow) => hoursCost(m) - (sys.get(m.ym) ?? 0);
   const off = (m: PayrollMonthRow, keys: string[]) => {
-    const all = (m.split?.folga ?? 0) + (m.split?.licenca ?? 0) + (m.split?.medico ?? 0);
+    const all = (m.split?.["folga"] ?? 0) + (m.split?.["licenca"] ?? 0) + (m.split?.["medico"] ?? 0);
     const mine = keys.reduce((a, k) => a + (m.split?.[k] ?? 0), 0);
     return all > 0 ? mine * Math.min(1, Math.max(0, rest(m)) / all) : 0;
   };
@@ -481,8 +481,8 @@ function sidePairs(w: any, l: FinanceLine, sel: Set<string>): [any, FinanceLine]
   let asoW = 0, allW = 0;
   for (const [k, v] of Object.entries(l.moPerson ?? {})) { const d = days.get(k.slice(0, -8)); if (d?.all) { asoW += v * (d.aso / d.all); allW += v; } }
   if (!allW) for (const d of days.values()) { asoW += d.aso; allW += d.all; }
-  const others = l.mo + l.transport + l.materials - buy.aso! - buy.treinamento! - buy.sst!; // MO dos dias (motor)
-  const cost: Record<string, number> = { aso: buy.aso! + (allW ? others * (asoW / allW) : 0), treinamento: buy.treinamento! + (allW ? others * (1 - asoW / allW) : others), sst: buy.sst! };
+  const others = l.mo + l.transport + l.materials - buy["aso"]! - buy["treinamento"]! - buy["sst"]!; // MO dos dias (motor)
+  const cost: Record<string, number> = { aso: buy["aso"]! + (allW ? others * (asoW / allW) : 0), treinamento: buy["treinamento"]! + (allW ? others * (1 - asoW / allW) : others), sst: buy["sst"]! };
   return SIDE_PARTS.filter(([k]) => Math.abs(cost[k]!) >= 0.005).map(([k, name], i) => {
     const pw = { id: `side:${k}`, payroll: true, side: true, name, client_id: null, client: PAYROLL_GROUP_NAME, clients: { name: PAYROLL_GROUP_NAME }, orders: [], order_value: 0 };
     const mo = cost[k]!;
