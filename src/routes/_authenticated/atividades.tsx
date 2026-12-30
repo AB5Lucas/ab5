@@ -116,6 +116,8 @@ function HubOverview() {
   const P = useMemo(() => periodOf(period, today), [period, isoOf(today)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const qc = useQueryClient();
+  // Serviços com andamento lançado em 100% (30/12): contam como concluídos no quadro "Clientes atendidos".
+  const doneQ = useQuery({ queryKey: ["overview", "works-100"], staleTime: STATIC, queryFn: () => fetchAll<any>((a, b) => supabase.from("work_progress").select("work_id, month").gte("percent", 100).order("id").range(a, b)) });
   const worksQ = useQuery({ queryKey: ["overview", "works"], staleTime: STATIC, queryFn: () => fetchAll<any>((a, b) => supabase.from("works").select("id, name, client_id, status, active, order_value, orders, clients(name)").order("id").range(a, b)) });
   const billingQ = useQuery({ queryKey: ["overview", "billing"], staleTime: 2 * 60_000, queryFn: () => fetchAll<any>((a, b) => supabase.from("work_entries").select("work_id, entry_date, amount").eq("category", "faturamento").eq("sync_cancelled", false).order("id").range(a, b)) });
   const peopleQ = useQuery({ queryKey: ["overview", "people-rates"], staleTime: STATIC, queryFn: () => fetchAll<any>((a, b) => supabase.from("collaborators").select(`id, salary, contract_type, ${RATE_HISTORY_EMBED}`).order("id").range(a, b)) });
@@ -441,9 +443,10 @@ function HubOverview() {
                         <p className="text-xs text-muted-foreground">de {total} clientes no cadastro</p>
                         <p className="mt-1 text-[11px] text-muted-foreground">Sem atividade: {Math.max(0, total - served)}</p>
                         {(() => {
-                          const sw = d.servedWorks.length, done = d.servedWorks.filter((w: any) => w.status === "completed").length;
+                          const full = new Set((doneQ.data ?? []).filter((r: any) => String(r.month).slice(0, 10) <= P.to).map((r: any) => r.work_id as string));
+                          const sw = d.servedWorks.length, done = d.servedWorks.filter((w: any) => w.status === "completed" || full.has(w.id)).length;
                           return (
-                            <div className="mt-3" title={`${sw} serviços com escalação, RDO ou faturamento no período; ${done} já concluídos`}>
+                            <div className="mt-3" title={`${sw} serviços com escalação, RDO ou faturamento no período; ${done} concluídos (andamento em 100% ou marcados como concluídos)`}>
                               <div className="flex items-baseline justify-between gap-2 text-[11px]">
                                 <span><span className="font-display text-base font-semibold tabular-nums"><CountUp value={sw} /></span> serviços atendidos</span>
                               </div>
