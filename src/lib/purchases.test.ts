@@ -148,6 +148,12 @@ describe("Almoxarifado do cliente", () => {
     expect(a.status).toBe("launched");
     expect(a.parts).toEqual([{ work_id: "alm", amount: 459 }]);
   });
+  it("cliente com serviço que já teve movimentação: vai para o último, não para o Almoxarifado", () => {
+    const ws = [{ id: "alm", client_id: "ype", suffix: null, stock: true }, { id: "velho", client_id: "ype", suffix: null, lastMove: "2026-09-18" }, { id: "novo", client_id: "ype", suffix: null, lastMove: "2026-11-21" }, { id: "nunca", client_id: "ype", suffix: null }];
+    const a = allocatePurchase("2043999", 352, cs, ws, new Map());
+    expect(a.status).toBe("launched");
+    expect(a.parts).toEqual([{ work_id: "novo", amount: 352 }]);
+  });
   it("quando um serviço do cliente passa a ter movimentação, o custo vai para ele e sai do Almoxarifado", () => {
     const ws = [{ id: "alm", client_id: "ype", suffix: null, stock: true }, { id: "s1", client_id: "ype", suffix: null }];
     const a = allocatePurchase("2043999", 459, cs, ws, new Map([["s1", 8]]));

@@ -80,7 +80,11 @@ export async function loadRefs() {
   if (redirects.error) throw redirects.error;
   if (epi.error) throw epi.error;
   const clients: PClient[] = (c.data ?? []).map((x) => ({ id: x.id, prefix: x.cc_prefix, altPrefixes: ((x as { cc_alt_prefixes?: string[] | null }).cc_alt_prefixes ?? []) }));
-  const works: PWork[] = (w.data ?? []).flatMap((x) => x.client_id ? [{ id: x.id, client_id: x.client_id, suffix: x.cc_suffix, stock: !!(x as { is_stock?: boolean }).is_stock, noSplit: noSplit.has(x.id) }] : []);
+  // Último RDO ou escala de cada serviço: destino da compra do cliente que não teve movimentação no mês.
+  const { data: moves, error: me } = await supabaseAdmin.rpc("works_last_move" as never);
+  if (me) throw me;
+  const lastMove = new Map(((moves ?? []) as { work_id: string; last_date: string }[]).map((m) => [m.work_id, m.last_date]));
+  const works: PWork[] = (w.data ?? []).flatMap((x) => x.client_id ? [{ id: x.id, client_id: x.client_id, suffix: x.cc_suffix, stock: !!(x as { is_stock?: boolean }).is_stock, noSplit: noSplit.has(x.id), lastMove: lastMove.get(x.id) ?? null }] : []);
   const industryClients = new Set((c.data ?? []).filter((x) => isIndustryClient(x.name)).map((x) => x.id));
   const industryWorkIds = new Set(works.filter((x) => industryClients.has(x.client_id)).map((x) => x.id));
   return { clients, works, clientNames: new Map((c.data ?? []).map((x) => [x.id, x.name])), industryWorkIds, epiMonths: new Set((epi.data ?? []).map((x) => x.ref_month)), rules: rules.data as ExclusionRule[], redirects: redirects.data,

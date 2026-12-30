@@ -5,7 +5,8 @@ export type CcLine = { cc: string; name: string; amount: number; items: CcItem[]
 export type PClient = { id: string; prefix: string | null; altPrefixes?: string[] };
 /** stock: serviço fictício "Almoxarifado" do cliente (works.is_stock). */
 /** noSplit: serviço que só guarda uma entrada de saldo do cliente (MARS): nunca entra no rateio. */
-export type PWork = { id: string; client_id: string; suffix: string | null; stock?: boolean; noSplit?: boolean };
+/** lastMove: data do último RDO ou da última escala do serviço (works_last_move), para o cliente sem movimentação no mês. */
+export type PWork = { id: string; client_id: string; suffix: string | null; stock?: boolean; noSplit?: boolean; lastMove?: string | null };
 export const STOCK_REASON = "Nenhum serviço do cliente com movimentação no mês";
 export const STOCK_WORK_NAME = "Almoxarifado";
 export type Direction = { client_id?: string | null; work_id?: string | null };
@@ -238,7 +239,8 @@ export function clientFromCcName(ccName: string | null | undefined, clients: { i
  * 1) Direcionamento manual para um serviço: valor total nele.
  * 2) Prefixo + sufixo cadastrados: rateio por horas entre os serviços com esse sufixo.
  * 3) Sem sufixo correspondente: serviços do cliente com movimentação no mês — 1 recebe o total, vários rateiam por horas.
- * 4) Cliente sem serviço com movimentação: vai para o Almoxarifado do cliente (serviço fictício, temporário);
+ * 4) Cliente sem serviço com movimentação no mês: vai para o serviço dele que teve movimentação por último (30/12).
+ *    Só o cliente que nunca teve serviço com RDO ou escala usa o Almoxarifado (serviço fictício, temporário);
  *    sem Almoxarifado ainda, pendente com STOCK_REASON (o servidor cria o Almoxarifado e refaz).
  * 5) Sem cliente: pendente para direcionamento.
  */
@@ -256,6 +258,8 @@ export function allocatePurchase(cc: string, amount: number, clients: PClient[],
   }
   const moving = own.filter((w) => (hours.get(w.id) ?? 0) > 0).map((w) => w.id);
   if (!moving.length) {
+    const last = own.filter((w) => w.lastMove).sort((x, y) => String(y.lastMove).localeCompare(String(x.lastMove)) || x.id.localeCompare(y.id))[0];
+    if (last) return { status: "launched", reason: "Último serviço do cliente com movimentação (nenhum com movimentação no mês)", parts: [{ work_id: last.id, amount }] };
     if (stock) return { status: "launched", reason: "Almoxarifado do cliente (nenhum serviço com movimentação no mês)", parts: [{ work_id: stock.id, amount }] };
     return { status: "pending", reason: STOCK_REASON, parts: [] };
   }
