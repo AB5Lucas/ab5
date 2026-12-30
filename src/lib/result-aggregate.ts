@@ -40,9 +40,8 @@ export function serviceView(w: any, base: Base | null | undefined, isAll: boolea
   if (calcRt && !isAll && monthlyByOrders(w)) {
     const list = (Array.isArray(w.orders) ? w.orders : []) as any[];
     const total = list.reduce((a, x) => a + Number(x.value ?? 0), 0);
-    const order = o.hasPeriod
-      ? list.filter((x) => x.date && isResultMonth(String(x.date).slice(0, 7), o.fromMonth, o.untilMonth, o.selectedMonths)).reduce((a, x) => a + Number(x.value ?? 0) * share(String(x.date).slice(0, 7)), 0)
-      : total;
+    // Com período, o pedido é o do motor (pedidos datados no período + mês só com nota), o mesmo do Financeiro.
+    const order = o.hasPeriod ? Number(calcRt.order ?? 0) : total;
     monthlyInfo = { order, f: total ? order / total : 0 };
   }
   if (!calcRt || !monthlyInfo) return { calc: calcRt, monthlyInfo };
@@ -54,15 +53,27 @@ export function serviceView(w: any, base: Base | null | undefined, isAll: boolea
   });
   const budget = items.reduce((a, i) => a + i.budget, 0);
   const order = monthlyInfo.order;
-  // Mensal com período: receita = soma dos pedidos datados no período (até o mês da linha), sem avanço de andamento
-  const list = (Array.isArray(w?.orders) ? w.orders : []) as any[];
-  const rows = calcRt.rows.map((r) => {
-    const revenue = list.filter((x) => x.date && isResultMonth(String(x.date).slice(0, 7), o.fromMonth, r.ym, o.selectedMonths)).reduce((a, x) => a + Number(x.value ?? 0) * share(String(x.date).slice(0, 7)), 0);
-    const margin = revenue - revenue * taxRateOf(w) - r.cost;
-    return { ...r, progress: 100, revenue, margin, marginPct: marginPercent(margin, revenue), consumed: budget ? (r.cost / budget) * 100 : 0 };
-  });
+  // A receita (realizado) de cada mês é a do motor, a mesma do Financeiro (30/12): pedidos com data até hoje e, em mês
+  // com nota e sem pedido, o faturado. Antes este quadro somava todos os pedidos do período, até os de data futura, e
+  // ignorava o mês só com nota: Resultados e Financeiro mostravam realizados diferentes para o mesmo serviço e mês.
+  const rows = calcRt.rows.map((r) => ({ ...r, progress: 100, consumed: budget ? (r.cost / budget) * 100 : 0 }));
   const last = rows.length ? { ...rows[rows.length - 1]!, progress: calcRt.last?.progress ?? rows[rows.length - 1]!.progress } : calcRt.last;
   return { calc: { ...calcRt, items, budget, order, rows, last, budgetMarginPct: order ? ((order - order * taxRateOf(w) - budget) / order) * 100 : 0 }, monthlyInfo };
+}
+
+/**
+ * Os números de cima do Resultados (um serviço ou a soma): realizado, imposto, custos e margem do período. É a mesma conta
+ * da linha do serviço no Financeiro (finance-mirror.test.ts compara as duas, por tipo de serviço e mês).
+ */
+export function periodSummary(calc: { last?: any; items?: { key: string; real: number }[] } | null | undefined, w: any, taxRate = taxRateOf(w)) {
+  const items = calc?.items ?? [];
+  const real = (k: string) => items.filter((i) => i.key === k).reduce((a, i) => a + i.real, 0);
+  const cost = Number(calc?.last?.cost ?? items.reduce((a, i) => a + i.real, 0)) || 0;
+  const realized = Number(calc?.last?.revenue ?? 0) || 0;
+  const tax = realized * taxRate;
+  const mo = real("mo"), transport = real("transporte");
+  const margin = realized - tax - cost;
+  return { realized, cost, tax, mo, transport, materials: Math.max(0, cost - mo - transport), margin, pct: realized > 0 ? marginPercent(margin, realized) : null };
 }
 
 type HourDay = { normal: number; he60: number; he100: number; people: Set<string> };

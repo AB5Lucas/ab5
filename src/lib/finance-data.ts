@@ -1,4 +1,5 @@
 import { yieldToMain } from "./yield";
+import { financeNotes } from "@/lib/finance-notes";
 import { supabase } from "@/integrations/supabase/client";
 import { bulkRpc } from "@/lib/bulk-rpc";
 import { withIntegrationTravel } from "@/lib/integration-travel";
@@ -8,6 +9,7 @@ import { marginPercent } from "./result-labor";
 import { loadTrainingDays, buildBase, fetchAll, hhRdoAfter, isSuzanoName, progressUntil, sliceResultRaw, totalMargin, vsClientIds, vsDriverIds, vsOfDrivers, vsTouchesClient, VS_COLS, type loadResultShared, TAX_RATE, taxRateOf } from "./results-engine";
 import type { PayrollTotals } from "@/lib/payroll-extrato";
 import { SIDE_WORK_ID } from "@/lib/purchase-policy";
+const SP_TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" });
 
 /**
  * Carregamento do Fechamento Financeiro em lote.
@@ -273,6 +275,7 @@ export async function loadFinanceRaws(batches: FinanceBatch[], sharedIn: Shared 
   return out;
 }
 
+export type FinanceDetailRow = { label: string; value: number; note?: string };
 export type FinanceLine = {
   work: any; billed: number; tax: number; mo: number; transport: number; materials: number;
   margin: number; progress: number; monthPct: number | null; total: { margin: number; pct: number | null }; full: any; raw: any;
@@ -285,6 +288,10 @@ export type FinanceLine = {
   hours: { normal: number; extra: number };
   /** MO de CLT por mês escolhido (sem PJ e sem lançamentos), para a linha e a conferência da folha real. */
   moClt?: Record<string, number>;
+  /** Linhas de "Pessoal fora de serviço": de onde vem o valor (popup ao clicar). */
+  detail?: FinanceDetailRow[];
+  /** Observações do período (lib/finance-notes.ts): o que um leitor do relatório perguntaria sobre a linha. */
+  notes?: string[];
   /** MO de CLT por pessoa e folha que paga o dia ("colaborador|AAAA-MM", ciclo 26–25); não vai para o cache do dashboard. */
   moPerson?: Record<string, number>;
 };
@@ -354,7 +361,11 @@ function financeLineOf(w: any, raw: any, sel: Set<string>, lastYm: string, holid
     }
     total = totalMargin(w, upto);
   }
-  return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct: marginPercent(margin, realized), total, full, raw, hours, realized, compBilled, cashShift, moClt, moPerson };
+  const monthPct = marginPercent(margin, realized);
+  let billedRevenue = 0;
+  (full.rows as any[]).forEach((r, i) => { if (sel.has(r.ym)) billedRevenue += Math.max(0, Number(r.billedRevenue ?? 0) - Number(full.rows[i - 1]?.billedRevenue ?? 0)); });
+  const notes = financeNotes(w, raw, { realized, billed, mo, transport, materials, margin, pct: monthPct, billedRevenue }, (ym) => sel.has(ym), SP_TODAY.format(new Date()));
+  return { work: w, billed, tax, mo, transport, materials, margin, progress, monthPct, total, full, raw, hours, realized, compBilled, cashShift, moClt, moPerson, notes };
 }
 
 /**
@@ -435,13 +446,16 @@ export function moCltByMonth(lines: FinanceLine[]): Map<string, number> {
   for (const l of lines) for (const [ym, v] of Object.entries(l.moClt ?? {})) out.set(ym, (out.get(ym) ?? 0) + v);
   return out;
 }
+const brlNote = (v: number) => v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, FinanceLine][], sel: Set<string>): [any, FinanceLine][] {
   const ms = (months ?? []).filter((m) => sel.has(m.ym));
   if (!ms.length) return [];
-  const line = (id: string, name: string, value: (m: PayrollMonthRow) => number): [any, FinanceLine] => {
+  const mLabel = (ym: string) => `${ym.slice(5)}/${ym.slice(0, 4)}`;
+  const line = (id: string, name: string, value: (m: PayrollMonthRow) => number, rows: (m: PayrollMonthRow) => FinanceDetailRow[]): [any, FinanceLine] => {
     const mo = ms.reduce((a, m) => a + value(m), 0);
+    const detail = ms.flatMap((m) => rows(m).filter((r) => Math.abs(r.value) >= 0.005).map((r) => ({ ...r, label: `${mLabel(m.ym)} · ${r.label}` })));
     const w = { id, payroll: true, name, client_id: null, client: PAYROLL_GROUP_NAME, clients: { name: PAYROLL_GROUP_NAME }, orders: [], order_value: 0, months: ms.map((m) => m.ym) };
-    return [w, { work: w, billed: 0, tax: 0, mo, transport: 0, materials: 0, margin: -mo, progress: 100, monthPct: null, total: { margin: -mo, pct: null }, full: null, raw: { entries: [] }, realized: 0, compBilled: 0, hours: { normal: 0, extra: 0 }, moClt: {} }];
+    return [w, { work: w, billed: 0, tax: 0, mo, transport: 0, materials: 0, margin: -mo, progress: 100, monthPct: null, total: { margin: -mo, pct: null }, full: null, raw: { entries: [] }, realized: 0, compBilled: 0, hours: { normal: 0, extra: 0 }, moClt: {}, detail }];
   };
   const sys = moCltByMonth(pairs.map(([, l]) => l));
   // Mês lido na conta antiga (totals.v < 2), só até ser relido no Comparativo: usa o total, para nada sumir das telas.
@@ -458,10 +472,25 @@ function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, Financ
   const rest = (m: PayrollMonthRow) => (m.est ? 0 : hoursCost(m) - (sys.get(m.ym) ?? 0));
   const leave = (m: PayrollMonthRow) => { const v = sp(m, "licenca") + sp(m, "medico"); return m.est ? v : Math.min(v, Math.max(0, rest(m))); };
   // Só as linhas com valor (30/12): mês sem folha não mostra "Horas pagas sem serviço", mês sem afastamento não mostra a linha.
+  const paidSick = (m: PayrollMonthRow) => Number(m.totals?.afastamentos ?? 0);
   return [
-    line("payroll-sick", PAYROLL_SICK_NAME, (m) => (m.est ? sp(m, "est_atestado") : Number(m.totals?.afastamentos ?? 0) * (1 - awayPart(m))) + leave(m)),
-    line("payroll-away", PAYROLL_AWAY_NAME, (m) => (m.est ? sp(m, "est_afastamento") : Number(m.totals?.afastamentos ?? 0) * awayPart(m))),
-    line("payroll", PAYROLL_LINE_NAME, (m) => (m.est ? 0 : rest(m) - leave(m))),
+    line("payroll-sick", PAYROLL_SICK_NAME, (m) => (m.est ? sp(m, "est_atestado") : paidSick(m) * (1 - awayPart(m))) + leave(m), (m) => m.est ? [
+      { label: "atestados lançados no sistema", value: sp(m, "est_atestado"), note: "Folha do mês ainda não lida: dias dos atestados lançados × custo da hora da pessoa na última folha. Troca pelo valor da folha quando ela entrar." },
+      { label: "licenças e consultas médicas", value: leave(m), note: "Dias marcados na Programação × jornada do dia × custo da hora da pessoa." },
+    ] : [
+      { label: "atestados pagos na folha", value: paidSick(m) * (1 - awayPart(m)), note: `A folha pagou ${brlNote(paidSick(m))} a quem estava doente; ${Math.round((1 - awayPart(m)) * 100)}% é de quem não foi para o INSS (atestado).` },
+      { label: "licenças e consultas médicas", value: leave(m), note: "Dias marcados na Programação × jornada do dia × custo da hora da pessoa na folha. Sai de \"Horas pagas sem serviço\"." },
+    ]),
+    line("payroll-away", PAYROLL_AWAY_NAME, (m) => (m.est ? sp(m, "est_afastamento") : paidSick(m) * awayPart(m)), (m) => m.est ? [
+      { label: "afastamentos lançados no sistema", value: sp(m, "est_afastamento"), note: "Folha do mês ainda não lida: só os 15 primeiros dias de cada afastamento × custo da hora da pessoa na última folha." },
+    ] : [
+      { label: "15 primeiros dias pagos na folha", value: paidSick(m) * awayPart(m), note: `A folha pagou ${brlNote(paidSick(m))} a quem estava doente; ${Math.round(awayPart(m) * 100)}% é de quem também teve dias pelo INSS (afastamento).` },
+    ]),
+    line("payroll", PAYROLL_LINE_NAME, (m) => (m.est ? 0 : rest(m) - leave(m)), (m) => m.est ? [] : [
+      { label: "custo das horas na folha", value: hoursCost(m), note: "Salários, encargos e benefícios das horas pagas no mês (sem o que foi pago a doentes)." },
+      { label: "mão de obra já lançada nos serviços", value: -(sys.get(m.ym) ?? 0), note: "Horas de RDO e escala que o sistema colocou em cada serviço." },
+      { label: "licenças e consultas (linha Atestados)", value: -leave(m) },
+    ]),
   ].filter(([, l]) => Math.abs(l.mo) >= 0.005);
 }
 
@@ -472,7 +501,12 @@ function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, Financ
 function sidePairs(w: any, l: FinanceLine, sel: Set<string>): [any, FinanceLine][] {
   const kindOf = (d: string) => (/^\s*ASO/i.test(d) ? "aso" : /^\s*Seguran/i.test(d) ? "sst" : "treinamento");
   const buy: Record<string, number> = { aso: 0, treinamento: 0, sst: 0 };
-  for (const e of (l.raw?.entries ?? []) as any[]) if (e.category !== "faturamento" && sel.has(String(e.entry_date).slice(0, 7))) buy[kindOf(String(e.description ?? ""))]! += Number(e.amount) || 0;
+  const bought: Record<string, FinanceDetailRow[]> = { aso: [], treinamento: [], sst: [] };
+  for (const e of (l.raw?.entries ?? []) as any[]) if (e.category !== "faturamento" && sel.has(String(e.entry_date).slice(0, 7))) {
+    const k = kindOf(String(e.description ?? ""));
+    buy[k]! += Number(e.amount) || 0;
+    bought[k]!.push({ label: `${String(e.entry_date).slice(8, 10)}/${String(e.entry_date).slice(5, 7)} · ${String(e.description ?? "Lançamento").trim() || "Lançamento"}`, value: Number(e.amount) || 0 });
+  }
   const days = new Map<string, { aso: number; all: number }>();
   for (const t of (l.raw?.trainingDays ?? []) as { id: string; date: string; kind?: string }[]) {
     if (!sel.has(t.date.slice(0, 7))) continue;
@@ -488,8 +522,13 @@ function sidePairs(w: any, l: FinanceLine, sel: Set<string>): [any, FinanceLine]
   return SIDE_PARTS.filter(([k]) => Math.abs(cost[k]!) >= 0.005).map(([k, name], i) => {
     const pw = { id: `side:${k}`, payroll: true, side: true, name, client_id: null, client: PAYROLL_GROUP_NAME, clients: { name: PAYROLL_GROUP_NAME }, orders: [], order_value: 0 };
     const mo = cost[k]!;
+    const nDays = k === "sst" ? 0 : [...days.values()].reduce((a, d) => a + (k === "aso" ? d.aso : d.all - d.aso), 0);
+    const detail: FinanceDetailRow[] = [
+      { label: `Mão de obra dos dias de ${k === "aso" ? "ASO" : "treinamento e integração"} (${nDays} dia(s)-pessoa)`, value: mo - buy[k]!, note: "Jornada do dia × custo da hora de cada pessoa, nos dias agendados em que ela não estava em RDO de serviço." },
+      ...bought[k]!.sort((a, b) => b.value - a.value),
+    ].filter((r) => Math.abs(r.value) >= 0.005);
     // moClt e moPerson ficam só na 1ª parte: são somados no total (conferência da folha), nunca por linha.
-    return [pw, { work: pw, billed: 0, tax: 0, mo, transport: 0, materials: 0, margin: -mo, progress: 100, monthPct: null, total: { margin: -mo, pct: null }, full: null, raw: { entries: [] }, realized: 0, compBilled: 0, hours: i ? { normal: 0, extra: 0 } : l.hours, moClt: i ? {} : l.moClt, moPerson: i ? {} : l.moPerson }] as [any, FinanceLine];
+    return [pw, { work: pw, billed: 0, tax: 0, mo, transport: 0, materials: 0, margin: -mo, progress: 100, monthPct: null, total: { margin: -mo, pct: null }, full: null, raw: { entries: [] }, realized: 0, compBilled: 0, hours: i ? { normal: 0, extra: 0 } : l.hours, moClt: i ? {} : l.moClt, moPerson: i ? {} : l.moPerson, detail }] as [any, FinanceLine];
   });
 }
 /** Troca a linha do serviço fixo do ADM pelas três partes dela. */

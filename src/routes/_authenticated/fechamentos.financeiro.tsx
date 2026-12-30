@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { loadResultShared } from "@/lib/results-engine";
 import { FIN_TAX, buildFinanceGroupsAsync, financeBatches, financeList, financeUntil, isHistLine, loadFinanceActive, loadFinanceBackfill, loadFinanceRaws, loadPayrollMonths, PAYROLL_GROUP, type FinanceLine } from "@/lib/finance-data";
+import { FinanceNotesList, LineDetailDialog } from "@/components/finance-notes";
 import { FIN_TIP, FIN_LINE_TIP } from "@/lib/finance-glossary";
 
 export const Route = createFileRoute("/_authenticated/fechamentos/financeiro")({
@@ -46,6 +47,7 @@ function FinanceiroPage() {
   const [year, setYear] = useState(String(now.getFullYear()));
   const [months, setMonths] = useState<number[]>([now.getMonth() + 1]);
   const [detail, setDetail] = useState<Line | null>(null);
+  const [payDetail, setPayDetail] = useState<Line | null>(null);
   // Clientes ocultos (salvos no navegador); padrão: todos visíveis
   const [hidden, setHidden] = useState<string[]>([]);
   useEffect(() => {
@@ -170,7 +172,7 @@ function FinanceiroPage() {
                   <TableCell colSpan={11} className="font-display font-semibold">{g.name}</TableCell>
                 </TableRow>
                 {g.lines.map((l) => (
-                  <TableRow key={l.work.id} className="cursor-pointer hover:bg-muted/30" onClick={() => !isHistLine(l) && setDetail(l)}>
+                  <TableRow key={l.work.id} className="cursor-pointer hover:bg-muted/30" onClick={() => (l.work?.payroll ? setPayDetail(l) : !isHistLine(l) && setDetail(l))}>
                     <TableCell className="pl-6 underline-offset-2 hover:underline" title={FIN_LINE_TIP[l.work.name]}>{l.work.name}</TableCell>
                     <TableCell className="text-right">{brl(l.billed)}</TableCell>
                     <TableCell className="text-right">{brl(l.realized ?? 0)}</TableCell>
@@ -213,8 +215,10 @@ function FinanceiroPage() {
             </TableFooter>
           )}
         </table>
+        {months.length > 0 && <FinanceNotesList groups={shown.filter((g) => g.key !== PAYROLL_GROUP)} className="px-4 py-5" />}
       </div>
       <DetailDialog line={detail} months={yms} onClose={() => setDetail(null)} />
+      <LineDetailDialog line={payDetail} period={yms.map((y) => `${y.slice(5)}/${y.slice(0, 4)}`).join(", ")} onClose={() => setPayDetail(null)} />
     </div>
   );
 }

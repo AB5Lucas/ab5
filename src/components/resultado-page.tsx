@@ -13,9 +13,10 @@ import { ResultRecurrences } from "@/components/result-recurrences";
 import { billedUntil, contractValueFraction } from "@/lib/contract";
 import { resultWorksForRole } from "@/lib/result-work-access";
 import { monthlyByOrders, monthlyByHH, isResultMonth } from "@/lib/result-period";
+import { financeNotes } from "@/lib/finance-notes";
 import { DateRangePicker, type DayRange } from "@/components/date-range-picker";
 import { displayedBudgetItems } from "@/lib/result-budget";
-import { serviceView, buildAggregateAsync, aggFromJSON, aggToJSON, type AggResult } from "@/lib/result-aggregate";
+import { serviceView, periodSummary, buildAggregateAsync, aggFromJSON, aggToJSON, type AggResult } from "@/lib/result-aggregate";
 import { loadFinanceActive, financeList, financeUntil, financeBatches, loadFinanceRaws } from "@/lib/finance-data";
 import { useWorkScope } from "@/hooks/use-work-scope";
 import { filterPurchaseEntries } from "@/lib/purchase-policy";
@@ -511,6 +512,20 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const aggData = aggMode && agg?.key === aggStoreKey ? agg.data : null;
   const aggUpdating = aggMode && !(agg?.key === aggStoreKey && agg.fresh);
   // Ajuste do fluxo de caixa no serviço e no geral do cliente (gasto depois dos 100%; lib/cash-shift.ts).
+  // "Geral" do cliente com período (30/12): a soma dos serviços dele, cada um calculado como no Financeiro (o mesmo processo
+  // de "Todos os serviços"). Antes era uma conta única do cliente inteiro, que não fechava com a soma das linhas do Financeiro.
+  const [clientAgg, setClientAgg] = useState<{ key: string; data: AggResult } | null>(null);
+  const clientAggKey = isAll && hasPeriod ? `${workIds.join(",")}|${fromDate}|${toDate}|${selectedMonths.join(",")}` : "";
+  useEffect(() => {
+    const raw = data.data;
+    if (!clientAggKey || !raw || !holidaysQ.data || !works.data) return;
+    let cancelled = false;
+    const list = (works.data as any[]).filter((x) => workIds.includes(x.id));
+    void buildAggregateAsync(list, new Map(list.map((x) => [x.id as string, sliceResultRaw(raw, x.id)])), { hasPeriod, fromMonth, untilMonth, selectedMonths, fromDate, toDate }, holidaysQ.data as string[], works.data, raw.people ?? [], () => cancelled)
+      .then((r) => { if (!cancelled && r) setClientAgg({ key: clientAggKey, data: r }); });
+    return () => { cancelled = true; };
+  }, [clientAggKey, data.data, holidaysQ.data, works.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const clientSum = clientAggKey && clientAgg?.key === clientAggKey ? clientAgg.data : null;
   const [ownShift, setOwnShift] = useState(0);
   useEffect(() => {
     setOwnShift(0);
@@ -872,8 +887,8 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
 
   // ---------- Modelo novo (01/12): dashboard no padrão dos módulos ----------
   // Sem cliente escolhido: os mesmos quadros com a soma de todos os serviços (aggData); com cliente, o serviço/geral.
-  const A = aggMode ? aggData : null;
-  const vCalc: any = aggMode ? A : calc;
+  const A = aggMode ? aggData : clientSum;
+  const vCalc: any = aggMode ? A : clientSum ?? calc;
   const vLast: any = A ? { revenue: A.revenue, cost: A.cost, billing: A.billed, progress: A.progress, marginPct: A.marginPct } : aggMode ? undefined : last;
   const vBilled = A ? A.billed : billed;
   // Imposto pelo Lucro Real: do serviço aberto ou a média dos serviços somados (pela receita).
@@ -889,7 +904,7 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
   const vRealMargin = A ? A.margin : realMargin;
   const vMonthlyInfo = aggMode ? null : monthlyInfo;
   const vPeople: any[] = (A ? A.people : data.data?.people) ?? [];
-  const loading = aggMode ? !A : !!work && (data.isLoading || !vCalc);
+  const loading = aggMode || clientAggKey ? !A : !!work && (data.isLoading || !vCalc);
   const keyOf = groupKey;
   const clientMap = new Map<string, string>();
   visibleWorks.forEach((x: any) => clientMap.set(keyOf(x), x.clients?.name ?? x.client ?? "Sem cliente"));
@@ -991,18 +1006,18 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
 
   // 1ª linha igual ao Financeiro (01/12): receita, imposto, custos e margem do período.
   const top = (() => {
-    const items = (vScaledItems ?? []) as { key: string; real: number }[];
-    const real = (k: string) => items.filter((i) => i.key === k).reduce((a, i) => a + i.real, 0);
-    const cost = Number(vLast?.cost ?? vTotReal) || 0;
-    const rev = Number(vLast?.revenue ?? 0) || 0;
-    const tax = rev * vTax;
-    const margin = rev - tax - cost;
-    const mo = real("mo"), transport = real("transporte");
+    // Mesma conta da linha do serviço no Financeiro (periodSummary, conferida em finance-mirror.test.ts).
+    const t = periodSummary({ last: vLast, items: (vScaledItems ?? []) as { key: string; real: number }[] }, work, vTax);
     const ms = marginMonths.filter((m) => m.pct != null);
-    return { rev, cost, tax, margin, pct: rev > 0 ? marginPercent(margin, rev) : null, mo, transport, materials: Math.max(0, cost - mo - transport),
+    return { rev: t.realized, cost: t.cost, tax: t.tax, margin: t.margin, pct: t.pct, mo: t.mo, transport: t.transport, materials: t.materials,
       monthsN: ms.length, monthsBelow: ms.filter((m) => (m.pct ?? 0) < MARGIN_GOAL).length };
   })();
   const cashShift = A ? A.cashShift ?? 0 : ownShift;
+  // Observações do período (as mesmas do Financeiro): só com um serviço aberto e período escolhido.
+  const periodNotes = !aggMode && !isAll && work && hasPeriod && data.data && !loading
+    ? financeNotes(work, data.data, { realized: top.rev, billed: Number(vBilled) || 0, mo: top.mo, transport: top.transport, materials: top.materials, margin: top.margin, pct: top.pct, billedRevenue: vBilledRevenue },
+        (ym) => isResultMonth(ym, fromMonth, untilMonth, selectedMonths), new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date()))
+    : [];
   const cashValue = top.margin - cashShift;
   // Roda de meses: escolhe o período (meses inteiros do ano do centro).
   const p2 = (m: number) => String(m).padStart(2, "0");
@@ -1161,6 +1176,14 @@ function ResultadoDashboard({ initialWorkId, initialMonths = [], initialClientAl
         </div>
       )}
 
+      {periodNotes.length > 0 && (
+        <details open className="panel shrink-0 px-4 py-2.5 text-[13px]">
+          <summary className="cursor-pointer select-none font-medium">Observações <span className="font-normal text-muted-foreground">· {periodNotes.length} sobre os números deste período</span></summary>
+          <ul className="mt-1.5 max-h-28 list-disc space-y-0.5 overflow-y-auto pl-5 leading-relaxed text-muted-foreground">
+            {periodNotes.map((t, i) => <li key={i}>{t}</li>)}
+          </ul>
+        </details>
+      )}
       {(work || aggMode) && (
         <div key={`${workId}|${clientKey}`} className={cn("grid gap-3 md:grid-cols-2",
           embedded ? "xl:min-h-0 xl:flex-1 xl:grid-cols-4 xl:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]" : "lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[13.25rem_minmax(0,1fr)_minmax(0,1fr)]")}>
