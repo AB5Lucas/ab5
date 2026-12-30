@@ -181,7 +181,7 @@ function apptDaysOf(rows: any[]): string[] {
 }
 
 /** Dia de ASO ou treinamento cobrado no serviço fixo do ADM (SIDE_WORK_ID). */
-export type TrainingDay = { id: string; date: string };
+export type TrainingDay = { id: string; date: string; kind?: "aso" | "treinamento" };
 /**
  * Dias (até hoje) em que a pessoa estava escalada para ASO ou treinamento, desde APPT_DAYS_FROM (antes, o dia ainda conta
  * no serviço da escala). Fora: cancelado, antes da admissão (exame admissional), dia com presença em RDO (a MO já está no
@@ -196,7 +196,8 @@ export function trainingDaysOf(appts: any[], rdoPresent: ReadonlySet<string>, to
     const k = key(r), date = k.slice(-10);
     if ((r.type !== "aso" && r.type !== "treinamento") || date < APPT_DAYS_FROM || date > today || integ.has(k) || rdoPresent.has(k)) continue;
     if (r.collaborators?.hire_date && String(r.collaborators.hire_date).slice(0, 10) > date) continue;
-    out.set(k, { id: r.collaborator_id, date });
+    // Dia com os dois: fica como treinamento (o ASO costuma tomar só parte do dia).
+    if (out.get(k)?.kind !== "treinamento") out.set(k, { id: r.collaborator_id, date, kind: r.type });
   }
   return [...out.values()].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
 }

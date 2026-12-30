@@ -261,7 +261,7 @@ export function PayrollConference({ ym }: { ym: string }) {
               <Part l="Custo extra de rescisões no mês (não soma)" v={Number(t.rescExtra ?? 0)} />
               <Part l="Comissões, na hora dos vendedores" v={Number(t.comissoes ?? 0)} />
               <Part l="Faltas descontadas" v={-Number(t.faltas ?? 0)} />
-              <Part l="Afastamentos e atestados (linha à parte)" v={Number(t.afastamentos ?? 0)} />
+              <Part l="Atestados e afastamentos (linhas à parte)" v={Number(t.afastamentos ?? 0)} />
             </div>
             <p className="mt-2 text-xs text-muted-foreground">Fora da folha (o sistema já lança à parte): VT, prêmios, café da manhã e reembolsos. Pró-labore fora. Afastados pagos pelo INSS ({brl(Number(t.afastInss ?? 0))}) entram e saem do extrato: custo zero.</p>
           </div>

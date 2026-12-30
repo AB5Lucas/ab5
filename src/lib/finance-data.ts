@@ -404,15 +404,26 @@ function histPairs(rows: FinanceBackfillRow[] | undefined, sel: Set<string>): [a
  * - treinamentos, ASOs e segurança do trabalho (serviço fixo SIDE_WORK_ID, migração 0364): compras e a MO dos dias de ASO
  *   e treinamento (loadTrainingDays), que por isso sai de "Horas pagas sem serviço".
  */
-export type PayrollMonthRow = { ym: string; calc: string; file_name: string | null; file_modified: string | null; imported_at: string; totals: Partial<PayrollTotals>; checks: { proventos?: number; parsed?: number } | null };
+/** split (0415, payroll_side_split): por tipo, o valor bruto da folha (atestado, afastamento) ou o custo dos dias da
+ *  Programação (folga, licenca, medico) no mês. */
+export type PayrollMonthRow = { ym: string; calc: string; file_name: string | null; file_modified: string | null; imported_at: string; totals: Partial<PayrollTotals>; checks: { proventos?: number; parsed?: number } | null; split?: Record<string, number> | undefined };
 export const PAYROLL_GROUP = "payroll";
-export const PAYROLL_GROUP_NAME = "AFASTAMENTOS E TREINAMENTOS";
+export const PAYROLL_GROUP_NAME = "PESSOAL FORA DE SERVIÇO";
 export const PAYROLL_LINE_NAME = "Horas pagas sem serviço";
-export const PAYROLL_AWAY_NAME = "Afastamentos e atestados";
+export const PAYROLL_SICK_NAME = "Atestados";
+export const PAYROLL_AWAY_NAME = "Afastamentos (15 primeiros dias)";
+export const PAYROLL_DAYOFF_NAME = "Folgas";
+export const PAYROLL_LEAVE_NAME = "Licenças e consultas médicas";
+export const SIDE_PARTS = [["aso", "ASOs"], ["treinamento", "Treinamentos"], ["sst", "Segurança do trabalho"]] as const;
 export async function loadPayrollMonths(year: string): Promise<PayrollMonthRow[]> {
-  const { data, error } = await supabase.from("payroll_months" as never).select("ym, calc, file_name, file_modified, imported_at, totals, checks").gte("ym", `${year}-01`).lte("ym", `${year}-12`);
+  const [{ data, error }, split] = await Promise.all([
+    supabase.from("payroll_months" as never).select("ym, calc, file_name, file_modified, imported_at, totals, checks").gte("ym", `${year}-01`).lte("ym", `${year}-12`),
+    supabase.rpc("payroll_side_split" as never, { p_year: year } as never),
+  ]);
   if (error) return []; // só admin lê
-  return (data ?? []) as PayrollMonthRow[];
+  const by = new Map<string, Record<string, number>>();
+  for (const r of ((split.error ? [] : split.data) ?? []) as { ym: string; kind: string; amount: number | string }[]) by.set(r.ym, { ...(by.get(r.ym) ?? {}), [r.kind]: Number(r.amount) || 0 });
+  return ((data ?? []) as PayrollMonthRow[]).map((m) => ({ ...m, split: by.get(m.ym) }));
 }
 export const isPayrollLine = (l: { work?: any } | null | undefined) => !!l?.work?.payroll;
 /** MO de CLT lançada nos serviços por mês do calendário, somando todas as linhas. */
@@ -432,11 +443,55 @@ function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, Financ
   const sys = moCltByMonth(pairs.map(([, l]) => l));
   // Mês lido na conta antiga (totals.v < 2), só até ser relido no Comparativo: usa o total, para nada sumir das telas.
   const hoursCost = (m: PayrollMonthRow) => Number(m.totals?.v ?? 1) >= 2 ? Number(m.totals?.workCost ?? 0) : Number(m.totals?.total ?? 0) - Number(m.totals?.afastamentos ?? 0);
+  // Pago pela empresa a quem estava doente: a folha não separa atestado de afastamento; quem também teve dias pelo INSS
+  // no mês é afastamento (a empresa paga só os 15 primeiros dias), os demais são atestados. Sem a divisão, tudo atestado.
+  const awayPart = (m: PayrollMonthRow) => { const a = Math.max(0, m.split?.afastamento ?? 0), s = Math.max(0, m.split?.atestado ?? 0); return a + s > 0 ? a / (a + s) : 0; };
+  // Folgas, licenças e consultas: dias da Programação × custo da hora da pessoa na folha; saem de "Horas pagas sem serviço"
+  // (no máximo o que ela tem), para o total do mês continuar fechando com a folha.
+  const rest = (m: PayrollMonthRow) => hoursCost(m) - (sys.get(m.ym) ?? 0);
+  const off = (m: PayrollMonthRow, keys: string[]) => {
+    const all = (m.split?.folga ?? 0) + (m.split?.licenca ?? 0) + (m.split?.medico ?? 0);
+    const mine = keys.reduce((a, k) => a + (m.split?.[k] ?? 0), 0);
+    return all > 0 ? mine * Math.min(1, Math.max(0, rest(m)) / all) : 0;
+  };
   return [
-    line("payroll-away", PAYROLL_AWAY_NAME, (m) => Number(m.totals?.afastamentos ?? 0)),
-    line("payroll", PAYROLL_LINE_NAME, (m) => hoursCost(m) - (sys.get(m.ym) ?? 0)),
+    line("payroll-sick", PAYROLL_SICK_NAME, (m) => Number(m.totals?.afastamentos ?? 0) * (1 - awayPart(m))),
+    line("payroll-away", PAYROLL_AWAY_NAME, (m) => Number(m.totals?.afastamentos ?? 0) * awayPart(m)),
+    line("payroll-dayoff", PAYROLL_DAYOFF_NAME, (m) => off(m, ["folga"])),
+    line("payroll-leave", PAYROLL_LEAVE_NAME, (m) => off(m, ["licenca", "medico"])),
+    line("payroll", PAYROLL_LINE_NAME, (m) => rest(m) - off(m, ["folga", "licenca", "medico"])),
   ];
 }
+
+/**
+ * Serviço fixo do ADM (SIDE_WORK_ID) em três linhas: ASOs, Treinamentos e Segurança do trabalho. As compras vão pelo
+ * começo da descrição do lançamento; a MO dos dias de ASO e treinamento, pela parte de cada pessoa em cada tipo de dia.
+ */
+function sidePairs(w: any, l: FinanceLine, sel: Set<string>): [any, FinanceLine][] {
+  const kindOf = (d: string) => (/^\s*ASO/i.test(d) ? "aso" : /^\s*Seguran/i.test(d) ? "sst" : "treinamento");
+  const buy: Record<string, number> = { aso: 0, treinamento: 0, sst: 0 };
+  for (const e of (l.raw?.entries ?? []) as any[]) if (e.category !== "faturamento" && sel.has(String(e.entry_date).slice(0, 7))) buy[kindOf(String(e.description ?? ""))]! += Number(e.amount) || 0;
+  const days = new Map<string, { aso: number; all: number }>();
+  for (const t of (l.raw?.trainingDays ?? []) as { id: string; date: string; kind?: string }[]) {
+    if (!sel.has(t.date.slice(0, 7))) continue;
+    const d = days.get(t.id) ?? { aso: 0, all: 0 };
+    d.all += 1; if (t.kind === "aso") d.aso += 1;
+    days.set(t.id, d);
+  }
+  let asoW = 0, allW = 0;
+  for (const [k, v] of Object.entries(l.moPerson ?? {})) { const d = days.get(k.slice(0, -8)); if (d?.all) { asoW += v * (d.aso / d.all); allW += v; } }
+  if (!allW) for (const d of days.values()) { asoW += d.aso; allW += d.all; }
+  const others = l.mo + l.transport + l.materials - buy.aso! - buy.treinamento! - buy.sst!; // MO dos dias (motor)
+  const cost: Record<string, number> = { aso: buy.aso! + (allW ? others * (asoW / allW) : 0), treinamento: buy.treinamento! + (allW ? others * (1 - asoW / allW) : others), sst: buy.sst! };
+  return SIDE_PARTS.filter(([k]) => Math.abs(cost[k]!) >= 0.005).map(([k, name], i) => {
+    const pw = { id: `side:${k}`, payroll: true, side: true, name, client_id: null, client: PAYROLL_GROUP_NAME, clients: { name: PAYROLL_GROUP_NAME }, orders: [], order_value: 0 };
+    const mo = cost[k]!;
+    // moClt e moPerson ficam só na 1ª parte: são somados no total (conferência da folha), nunca por linha.
+    return [pw, { work: pw, billed: 0, tax: 0, mo, transport: 0, materials: 0, margin: -mo, progress: 100, monthPct: null, total: { margin: -mo, pct: null }, full: null, raw: { entries: [] }, realized: 0, compBilled: 0, hours: i ? { normal: 0, extra: 0 } : l.hours, moClt: i ? {} : l.moClt, moPerson: i ? {} : l.moPerson }] as [any, FinanceLine];
+  });
+}
+/** Troca a linha do serviço fixo do ADM pelas três partes dela. */
+const withSideParts = (pairs: [any, FinanceLine][], sel: Set<string>) => pairs.flatMap((p) => (p[0].id === SIDE_WORK_ID ? sidePairs(p[0], p[1], sel) : [p]));
 
 type FinanceGroup = { key: string; name: string; lines: FinanceLine[] };
 function groupLines(pairs: [any, FinanceLine][]): FinanceGroup[] {
@@ -464,7 +519,7 @@ export function buildFinanceGroups(list: any[], rawByWork: Map<string, any>, yms
   }
   pairs.push(...histPairs(hist, sel));
   pairs.push(...payrollPairs(payroll, pairs, sel));
-  return groupLines(pairs);
+  return groupLines(withSideParts(pairs, sel));
 }
 
 /** Mesmo resultado de buildFinanceGroups, mas em pedaços de ~12 ms, devolvendo a vez ao navegador
@@ -487,5 +542,5 @@ export async function buildFinanceGroupsAsync(list: any[], rawByWork: Map<string
   }
   pairs.push(...histPairs(hist, sel));
   pairs.push(...payrollPairs(payroll, pairs, sel));
-  return groupLines(pairs);
+  return groupLines(withSideParts(pairs, sel));
 }

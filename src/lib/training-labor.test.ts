@@ -10,7 +10,7 @@ describe("MO dos dias de ASO e treinamento no serviço fixo do ADM", () => {
       ap("d", "2026-12-07"), ap("d", "2026-12-07", "integracao"), ap("e", "2026-12-07", "aso", { collaborators: { hire_date: "2026-12-10" } }),
       ap("f", "2026-11-25"), ap("g", "2026-12-30", "aso", { status: "agendado" }),
     ], new Set(["c|2026-12-07"]), "2026-12-28");
-    expect(days).toEqual([{ id: "a", date: "2026-12-07" }]);
+    expect(days).toEqual([{ id: "a", date: "2026-12-07", kind: "treinamento" }]);
   });
   const raw = { allocs: [], sibAllocs: [], sibRdo: [], rdoWf: [], entries: [], progress: [], vs: [], client: {}, workVt: [], workTravelRows: [], noVtRows: [], leaves: [], vtRules: [], dbRules: [], tbRules: [], cityDist: [], integAppts: [], integBoxes: [], integChoices: [], driverVs: [], passengers: [],
     people: [{ id: "a", full_name: "Ana", salary: 10 }, { id: "b", full_name: "Beto", salary: 10 }], vacations: [{ collaborator_id: "b", start_date: "2026-12-01", end_date: "2026-12-20" }],
