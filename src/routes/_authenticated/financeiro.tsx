@@ -253,7 +253,7 @@ function Overview() {
             </OverviewCard>
 
             <OverviewCard key={`cash|${shownKey}`} quiet dark title="Resultado Real" to="/fechamentos/financeiro" linkLabel="Abrir Fechamento" hint={`HH: dia escalado sem RDO conta as horas padrão, provisório até o RDO entrar. Gasto de serviço que já estava em 100% e não teve receita no mês volta para o último mês com receita (linha Ajuste). Receita realizada no período (pedido × avanço do andamento; mensal, contrato e serviço sem andamento lançado = o faturado) menos imposto (PIS, COFINS e ISS) e despesas; % sobre o realizado; meta ${MARGIN_GOAL}%`} className="min-h-0" bodyClassName="flex min-h-0">
-              <CashFlowBody pct={d.cashPct} cash={d.cash} realized={d.realized} billed={d.compBilled} shift={d.cashShift} note={`${d.cashBelow} de ${d.cashN} abaixo da meta`} />
+              <CashFlowBody tones={[0, 10]} pct={d.cashPct} cash={d.cash} realized={d.realized} billed={d.compBilled} shift={d.cashShift} note={`${d.cashBelow} de ${d.cashN} abaixo da meta`} />
             </OverviewCard>
 
             <OverviewCard key="status" quiet arrowOnly title="Status gerais" to="/fechamentos/suzano" linkLabel="Abrir Pedidos" hint="Pedidos dos serviços exibidos com data até o fim do período × o que já foi faturado neles até essa data. A roda escolhe os meses (clique = só aquele mês; segure e arraste para pegar vários) e o ano fica no centro." className="min-h-0" bodyClassName="flex min-h-0 items-center">

@@ -55,7 +55,8 @@ export function MarginBody({ pct, margin, note, dark = true }: { pct: number | n
  * período; mensal, contrato e serviço sem andamento = o faturado) × (1 − imposto) − despesas. Mesmo medidor da meta;
  * embaixo, realizado × faturado e o realizado a faturar.
  */
-export function CashFlowBody({ pct, cash, realized, billed, shift = 0, note, dark = true }: {
+export function CashFlowBody({ pct, cash, realized, billed, shift = 0, note, dark = true, tones = [10, MARGIN_GOAL] }: {
+  tones?: GaugeTones;
   pct: number | null; cash: number; realized: number; billed: number; note: string; dark?: boolean;
   /** Custo trazido (+) ou levado (−) pelo ajuste de serviços já em 100% (lib/cash-shift.ts). */
   shift?: number;
@@ -63,11 +64,11 @@ export function CashFlowBody({ pct, cash, realized, billed, shift = 0, note, dar
   const toBill = realized - billed;
   return (
     <div className={cn(dark && "invert-scope", "grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-4")}>
-      <BandGauge pct={pct} alert />
+      <BandGauge pct={pct} alert tones={tones} />
       <div className="min-w-0 space-y-1">
         <div>
           {/* Mesma cor do arco do indicador: vermelho até 10%, laranja até a meta, verde acima. */}
-          <p className={cn("text-3xl font-medium leading-none tabular-nums", pct == null ? "" : pct < 10 ? "text-destructive" : pct < MARGIN_GOAL ? "text-orange-500" : "text-success")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p>
+          <p className={cn("text-3xl font-medium leading-none tabular-nums", pct == null ? "" : { destructive: "text-destructive", "orange-500": "text-orange-500", success: "text-success" }[toneOf(pct, tones)])}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p>
           <p className={cn("mt-1 text-sm font-medium tabular-nums", cash < 0 && "text-destructive")} title={FIN_TIP.fluxoCaixa}>{brlK(cash)}</p>
           <p className="text-[11px] text-muted-foreground">{note}</p>
         </div>
@@ -182,13 +183,17 @@ const GAUGE_BANDS = [
 ];
 /** Medidor de ponteiro moderno (gauge do Excel repaginado): faixas arredondadas com respiro, agulha fina e valor no centro.
  * alert: abaixo da meta, o arco que acompanha o ponteiro fica vermelho; o ponteiro continua na cor do texto (Fluxo de caixa). */
-export function BandGauge({ pct, alert }: { pct: number | null; alert?: boolean }) {
+/** Faixas de cor do Resultado Real: [vermelho abaixo de, laranja abaixo de]; acima disso, verde.
+ *  Resultados: 10% e a meta. Financeiro (pedido do usuário, 30/12): 0% e 10%. */
+export type GaugeTones = readonly [number, number];
+const toneOf = (pct: number, [red, orange]: GaugeTones) => (pct < red ? "destructive" : pct < orange ? "orange-500" : "success");
+export function BandGauge({ pct, alert, tones = [10, MARGIN_GOAL] }: { pct: number | null; alert?: boolean; tones?: GaugeTones }) {
   const cx = 80, cy = 78, r = 60;
   const pt = (v: number, rr: number) => { const a = Math.PI * (1 - Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX); return [cx + rr * Math.cos(a), cy - rr * Math.sin(a)] as const; };
   const arc = (a: number, b: number) => { const [x1, y1] = pt(a, r), [x2, y2] = pt(b, r); return `M ${x1} ${y1} A ${r} ${r} 0 0 1 ${x2} ${y2}`; };
   const v = pct ?? 0;
   // Com alerta (Fluxo de caixa), o arco do valor muda de cor: vermelho até 10%, laranja até a meta (23%), verde acima.
-  const arcCls = !alert || pct == null ? "stroke-foreground/70" : pct < 10 ? "stroke-destructive" : pct < MARGIN_GOAL ? "stroke-orange-500" : "stroke-success";
+  const arcCls = !alert || pct == null ? "stroke-foreground/70" : { destructive: "stroke-destructive", "orange-500": "stroke-orange-500", success: "stroke-success" }[toneOf(pct, tones)];
   const ang = -90 + (Math.max(0, Math.min(GAUGE_MAX, v)) / GAUGE_MAX) * 180;
   return (
     <div className="relative">

@@ -559,3 +559,4 @@
 - 2026-12-30 — Cartão "Resultado Real" (CashFlowBody): Realizado, Faturado, A faturar e Ajuste em `text-sm` (antes 11px), a pedido do usuário.
 - 2026-12-30 — Cartão "Resultado Real": a linha "Ajuste" saiu da tela (pedido do usuário: dificultava a compreensão). O ajuste (cashShift) segue no cálculo do valor e do percentual; não recolocar a linha.
 - 2026-12-30 — Cartão "Resultado Real": o percentual usa a mesma cor do arco do indicador (vermelho até 10%, laranja até a meta, verde acima), a pedido do usuário.
+- 2026-12-30 — Cores do Resultado Real (`tones` em CashFlowBody/BandGauge): em Resultados, vermelho até 10%, laranja até a meta, verde acima; no Financeiro, vermelho abaixo de 0, laranja de 0 a 10%, verde acima de 10% (pedido do usuário).
