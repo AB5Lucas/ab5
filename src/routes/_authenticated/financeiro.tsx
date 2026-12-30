@@ -280,7 +280,7 @@ function Overview() {
                   <thead className="sticky top-0 z-10 bg-card text-[13px] text-muted-foreground">
                     <tr className="h-10 border-b">
                       <th className="px-3 text-left font-medium">Cliente / serviço</th>
-                      <th className="px-3 text-right font-medium" title={`${FIN_TIP.realizado} Passe o mouse no valor para ver o faturado.`}>Realizado</th>
+                      <th className="px-3 text-right font-medium" title={`${FIN_TIP.faturado} Passe o mouse no valor para ver o realizado, que é a base da margem.`}>Faturado</th>
                       <th className="px-3 text-left font-medium" title={FIN_TIP.pctFaturada}>Porcentagem faturada</th>
                       <th className="px-3 text-right font-medium" title={FIN_TIP.despesas}>Despesas</th>
                       <th className="px-3 text-left font-medium">
@@ -311,7 +311,7 @@ function Overview() {
                                 <span className="shrink-0 text-[13px] text-muted-foreground">{g.lines.length} {g.lines.length === 1 ? "serviço" : "serviços"}</span>
                               </span>
                             </td>
-                            <td className="px-3 text-right font-medium tabular-nums" title={`Realizado ${brl(gb)} · faturado (notas) ${brl(gnf)} · a faturar ${brl(gb - gnf)}`}>{brl(gb)}</td>
+                            <td className="px-3 text-right font-medium tabular-nums" title={`Faturado (notas) ${brl(gnf)} · realizado ${brl(gb)} (base da margem) · a faturar ${brl(gb - gnf)}`}>{brl(gnf)}</td>
                             <td className="px-3"><OrderBar o={ordersOf(g.lines, end)} /></td>
                             <td className="px-3 text-right tabular-nums text-muted-foreground" title={costTip(g.lines)}>{brl(gc)}</td>
                             <td className="px-3"><CostBar lines={g.lines} total={gc} /></td>
@@ -322,7 +322,7 @@ function Overview() {
                           {isOpen && g.lines.map((l) => (
                             <tr key={l.work.id} className="h-9 cursor-pointer border-t border-border/40 transition-colors hover:bg-muted/30" onClick={() => (l.work?.payroll ? setPayDetail(l) : !isHistLine(l) && setDetail({ line: l, client: false }))}>
                               <td className="truncate pl-9 pr-3 text-muted-foreground hover:text-foreground" title={FIN_LINE_TIP[l.work.name] ?? l.work.name}>{l.work.name}</td>
-                              <td className="px-3 text-right tabular-nums" title={`Realizado ${brl(l.realized ?? 0)} · faturado (notas) ${brl(l.billed)} · a faturar ${brl((l.realized ?? 0) - l.billed)}`}>{brl(l.realized ?? 0)}</td>
+                              <td className="px-3 text-right tabular-nums" title={`Faturado (notas) ${brl(l.billed)} · realizado ${brl(l.realized ?? 0)} (base da margem) · a faturar ${brl((l.realized ?? 0) - l.billed)}`}>{brl(l.billed)}</td>
                               <td className="px-3"><OrderBar o={orderOf(l, end)} /></td>
                               <td className="px-3 text-right tabular-nums text-muted-foreground" title={costTip([l])}>{brl(cost(l))}</td>
                               <td className="px-3"><CostBar lines={[l]} total={cost(l)} /></td>
