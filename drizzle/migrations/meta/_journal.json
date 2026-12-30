@@ -2927,6 +2927,13 @@
       "when": 1798633797724,
       "tag": "0417_atestados_lancados",
       "breakpoints": true
+    },
+    {
+      "idx": 418,
+      "version": "7",
+      "when": 1798634509119,
+      "tag": "0418_pedido_pelo_faturamento",
+      "breakpoints": true
     }
   ]
 }
