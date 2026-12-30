@@ -21,6 +21,8 @@ import { TotvsSyncBar } from "@/components/compras/totvs";
 import { Pill, ScTable, todayISO, StatusFilter, statusCounts, useClientsList, useScRequests, type ScExtraCol, type ScRow } from "@/components/compras/sc-shared";
 import { ScColumnsButton, useScColumns } from "@/components/compras/sc-columns";
 import { ScFocusNote, ScIndicators, useScFocus } from "@/components/compras/sc-indicators";
+import { ScCopyButton, ScSearchBar, ScSearchNote, useScSearch } from "@/components/compras/sc-search";
+import { useScCopy } from "@/components/compras/sc-copy";
 import { RowMenu } from "@/components/compras/row-menu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { SC_DONE_STATUSES, SC_STATUSES, statusClass } from "@/lib/purchase-requests";
@@ -37,13 +39,22 @@ export const Route = createFileRoute("/_authenticated/compras/comprador")({
 /** Comprador: só chegam as SCs já aprovadas. Muda o status (a data do status é a do dia) e escreve a observação. */
 function Page() {
   const qc = useQueryClient();
-  const [status, setStatus] = useState("all");
-  const [scope, setScope] = useState<"abertas" | "concluidas" | "todas">("abertas");
+  // Com a pesquisa ativa, a lista é o resultado e os filtros da tela valem sobre ele.
+  const search = useScSearch("comprador");
+  const copy = useScCopy();
+  type Scope = "abertas" | "concluidas" | "todas";
+  const [statusL, setStatusL] = useState("all");
+  const [scopeL, setScopeL] = useState<Scope>("abertas");
+  const status = search.on ? search.pick("status", "all") : statusL;
+  const scope = search.on ? search.pick("scope", "todas") as Scope : scopeL;
+  const setStatus = (v: string) => (search.on ? search.setPick("status", v) : setStatusL(v));
+  const setScope = (v: Scope) => (search.on ? search.setPick("scope", v) : setScopeL(v));
   const list = useScRequests("buyer", (q) => q.eq("stage", "compras"));
   const clients = useClientsList();
   const clientName = useMemo(() => new Map((clients.data ?? []).map((c) => [c.id, c.name])), [clients.data]);
   const done = (r: ScRow) => SC_DONE_STATUSES.includes(r.status);
-  const scoped = (list.data ?? []).filter((r) => scope === "todas" || (scope === "concluidas" ? done(r) : !done(r)));
+  const base = search.on ? search.rows : list.data ?? [];
+  const scoped = base.filter((r) => scope === "todas" || (scope === "concluidas" ? done(r) : !done(r)));
   // Pedido de compras pendente: SC com COMPRA EFETIVADA e item COMPRADO sem o nº do pedido (lançado dentro da SC).
   const noOrder = useQuery({
     queryKey: ["sc-requests", "items-without-order"], refetchOnMount: "always",
@@ -57,10 +68,10 @@ function Page() {
     },
   });
   const missing = (r: ScRow) => (r.status === "COMPRA EFETIVADA" ? noOrder.data?.get(r.id) ?? 0 : 0);
-  const pending = (list.data ?? []).filter((r) => missing(r) > 0);
+  const pending = base.filter((r) => missing(r) > 0);
   const pendingItems = pending.reduce((n, r) => n + missing(r), 0);
   // Indicadores: cada um conta e, clicado, mostra só as suas SCs (os de prazo e prioridade olham as SCs em aberto).
-  const focus = useScFocus((list.data ?? []).filter((r) => !done(r)), "em aberto", { order: { rows: pending, text: "com pedido de compras pendente. Clique no número da SC para lançar o pedido no item" } });
+  const focus = useScFocus(base.filter((r) => !done(r)), "em aberto", { order: { rows: pending, text: "com pedido de compras pendente. Clique no número da SC para lançar o pedido no item" } });
   const columns = useScColumns("comprador");
   const itemsText = (n: number) => `${n} ${n === 1 ? "item" : "itens"}`;
   const rows = focus.focused ? focus.focused.rows : scoped.filter((r) => status === "all" || r.status === status);
@@ -112,7 +123,7 @@ function Page() {
           <TabsTrigger value="cronograma">Cronograma</TabsTrigger>
         </TabsList>
         <TabsContent value="solicitacoes" className="mt-4 space-y-4">
-          <ScIndicators focus={focus} ready={!!list.data} first={
+          <ScIndicators focus={focus} ready={search.on ? search.ready : !!list.data} first={
             <button {...focus.button("order")} className={cn("rounded-lg text-left disabled:cursor-default", focus.ring("order"))}>
               <Tile label="Pedido de Compras pendente" value={noOrder.data && list.data ? pending.length : "—"} hot={pending.length > 0}
                 sub={noOrder.error ? "Não foi possível carregar" : !noOrder.data || !list.data ? "Carregando..." : pending.length ? `SC com compra efetivada; ${itemsText(pendingItems)} sem pedido` : "Nenhuma SC com compra efetivada sem pedido"} />
@@ -123,22 +134,26 @@ function Page() {
               <Select value={scope} onValueChange={(v) => { focus.clear(); setScope(v as typeof scope); }}>
                 <SelectTrigger className="w-56"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="abertas">Em aberto ({(list.data ?? []).filter((r) => !done(r)).length})</SelectItem>
-                  <SelectItem value="concluidas">Compradas/encerradas ({(list.data ?? []).filter(done).length})</SelectItem>
-                  <SelectItem value="todas">Todas ({(list.data ?? []).length})</SelectItem>
+                  <SelectItem value="abertas">Em aberto ({base.filter((r) => !done(r)).length})</SelectItem>
+                  <SelectItem value="concluidas">Compradas/encerradas ({base.filter(done).length})</SelectItem>
+                  <SelectItem value="todas">Todas ({base.length})</SelectItem>
                 </SelectContent>
               </Select>
             </div>
-            <StatusFilter value={status} onChange={(v) => { focus.clear(); setStatus(v); }} counts={statusCounts(scoped)} exclude={["EM PREPARAÇÃO"]} />
+            <StatusFilter value={status} onChange={(v) => { focus.clear(); setStatus(v); }} counts={statusCounts(scoped)} exclude={search.on ? [] : ["EM PREPARAÇÃO"]} />
             <div className="ml-auto flex flex-wrap gap-2"><Button variant="outline" title="Eventos do Cronograma em que você participa" onClick={() => setEventsOpen(true)}><History className="h-4 w-4" /> Eventos</Button><ScReportButton /><ScColumnsButton {...columns} /></div>
           </div>
-          <TotvsSyncBar canSync />
+          <div className="flex flex-wrap items-center gap-3"><TotvsSyncBar canSync /><ScSearchBar search={search} /></div>
+          <ScSearchNote search={search} shown={rows.length} />
           <ScFocusNote focus={focus} />
-          {list.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
-            <ScTable rows={rows} clientName={clientName} linkFrom="comprador" extraCols={[orderCol]} layout={columns.prefs} actions={(r) => {
+          {search.on && search.error ? null : (search.on ? !search.ready : list.isLoading) ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
+            <ScTable key={search.tableKey} {...search.table} rows={rows} clientName={clientName} linkFrom="comprador" extraCols={[orderCol]} layout={columns.prefs} actions={(r) => {
               const n = totals.get(r.id)?.quotes ?? 0;
+              // Na pesquisa, as ações do Comprador só nas SCs dele ou em cópia que já estão em Compras.
+              if (search.on && (!search.own(r) || r.stage !== "compras")) return <ScCopyButton r={r} copy={copy} />;
               return (
                 <div className="flex items-center gap-1">
+                  {search.on && <ScCopyButton r={r} copy={copy} />}
                   <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => { setEdit(r); setForm({ status: r.status, notes: r.buyer_notes ?? "", date: r.status_at }); }}><Pencil className="h-3.5 w-3.5" /> Status</Button>
                   <Button size="icon" variant="ghost" className="relative h-7 w-7" title={n ? `${n} cotação(ões) · anexar mais` : "Anexar cotações"} aria-label="Anexar cotações" onClick={() => setAttachRow(r)}>
                     <Paperclip className={`h-4 w-4 ${n ? "text-primary" : "text-muted-foreground"}`} />

@@ -39,6 +39,8 @@ export function MultiFilter({
   wrapperClassName,
   contentClassName,
   wrapLabels = false,
+  modal = false,
+  hideAll = false,
 }: {
   title: string;
   options: MultiFilterOption[];
@@ -66,6 +68,10 @@ export function MultiFilter({
   contentClassName?: string;
   /** Nomes longos quebram linha no quadro em vez de cortar com "…". */
   wrapLabels?: boolean;
+  /** Dentro de um quadro (Dialog): a lista rola com a roda do mouse. */
+  modal?: boolean;
+  /** Sem a linha "Todos" (vazio = nada escolhido). */
+  hideAll?: boolean;
 }) {
   const id = useId();
   const [q, setQ] = useState("");
@@ -106,7 +112,7 @@ export function MultiFilter({
               <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => emit(options.map((o) => o.value))}>Marcar todos</Button>
               <Button type="button" size="sm" variant="ghost" className="h-7 px-2" onClick={() => emit([])}>Desmarcar todos</Button>
             </div>
-          ) : (
+          ) : hideAll ? null : (
             <label className="mb-2 flex items-center gap-2 text-sm">
               <Checkbox checked={!known.length} onCheckedChange={() => emit([])} />
               <span>{allLabel}</span>
@@ -124,7 +130,7 @@ export function MultiFilter({
         </PopoverContent>
   );
   if (compact) return (
-    <Popover onOpenChange={onOpenChange}>
+    <Popover modal={modal} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <button type="button" disabled={disabled} aria-label={title} title={`${title}: ${known.map((o) => o.label).join(", ")}`}
           className={cn("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-1 py-0.5 text-[11px] text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring", className)}>
@@ -138,7 +144,7 @@ export function MultiFilter({
   return (
     <div className={cn("space-y-1", wrapperClassName)}>
       <Label htmlFor={id} className={cn("block", labelClassName)}>{title}</Label>
-      <Popover onOpenChange={onOpenChange}>
+      <Popover modal={modal} onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>
           <Button id={id} type="button" variant="outline" disabled={disabled} className={cn("w-48 justify-start font-normal", className)} title={known.map((o) => o.label).join(", ")}>
             <Filter className="h-4 w-4 shrink-0" />

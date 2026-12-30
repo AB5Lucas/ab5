@@ -34,6 +34,7 @@ import { useActionHistory, useUndoRedoKeys } from "@/hooks/use-action-history";
 import { QuotesAttachDialog } from "@/components/compras/quotes";
 import { ReturnScDialog } from "@/components/compras/return-dialog";
 import { RecommendationView, useFaPerms } from "@/components/compras/recommendation-view";
+import { BackToSearch, ScReadOnly, useScRead } from "@/components/compras/sc-readonly";
 import { exportScPdf, exportScXlsx, scExportFileBase, type ScExportHeader, type ScExportRow } from "@/lib/sc-export";
 
 const SC_FROM = ["solicitacoes", "validacao", "comprador", "aprovador"] as const;
@@ -45,13 +46,29 @@ export const Route = createFileRoute("/_authenticated/compras/solicitacoes/$id")
   // ?tab=recomendacao abre direto na Recomendação de compras (comprador).
   // ?from= tela de origem, que decide as abas em qualquer status: solicitacoes/validacao = só Solicitação;
   // comprador = Solicitação + Recomendação; aprovador = só Recomendação. Sem origem (ex.: notificação), regra antiga.
-  validateSearch: (s: Record<string, unknown>): { edit?: boolean; tab?: "recomendacao"; from?: ScFrom } => ({
+  // ?pesquisa= aberta do resultado da pesquisa: "Voltar para a pesquisa"; de outra pessoa (sem cópia), só ver e copiar.
+  validateSearch: (s: Record<string, unknown>): { edit?: boolean; tab?: "recomendacao"; from?: ScFrom; pesquisa?: boolean } => ({
+    ...(s["pesquisa"] === true || s["pesquisa"] === "true" ? { pesquisa: true } : {}),
     ...(typeof s["from"] === "string" && (SC_FROM as readonly string[]).includes(s["from"]) ? { from: s["from"] as ScFrom } : {}),
     ...(s["edit"] === true || s["edit"] === 1 || s["edit"] === "1" || s["edit"] === "true" ? { edit: true } : {}),
     ...(s["tab"] === "recomendacao" ? { tab: "recomendacao" as const } : {}),
   }),
-  component: Page,
+  component: Entry,
 });
+
+const SEARCH_HOME = { solicitacoes: "/compras/solicitacoes", validacao: "/compras/solicitacoes", comprador: "/compras/comprador", aprovador: "/compras/aprovacao-compra" } as const;
+function Entry() {
+  const { id } = Route.useParams();
+  const { pesquisa, from } = Route.useSearch();
+  const navigate = useNavigate();
+  const read = useScRead(id, !!pesquisa);
+  if (!pesquisa) return <Page key={id} />;
+  if (read.isLoading) return <p className="text-sm text-muted-foreground">Carregando...</p>;
+  const back = <BackToSearch to={SEARCH_HOME[from ?? "solicitacoes"]} />;
+  if (!read.data) return <div className="space-y-2">{back}<p className="text-sm text-muted-foreground">{read.error ? `Não foi possível abrir: ${read.error.message}` : "Solicitação não encontrada."}</p></div>;
+  if (read.data.own) return <Page key={id} />;
+  return <ScReadOnly data={read.data} back={back} onOpenNormal={() => void navigate({ to: "/compras/solicitacoes/$id", params: { id }, search: from ? { from } : {} })} />;
+}
 
 type Item = Tables<"purchase_request_items">;
 type Draft = { _k?: string; id?: string; quantity: string; unit: string; description: string; budget: string; notes: string; work_id: string; cc: string; photo_path: string | null; quote_path: string | null; link: string };
@@ -135,7 +152,7 @@ function Page() {
   const valPerms = scValidationPerms({ uid: user?.id ?? "", isAdmin, isBuyer: canAccess("/compras/comprador") });
   const isValidator = !!r && !!user?.id && valPerms.canValidate(r);
   const canValidate = isValidator;
-  const { edit: editParam, tab: tabParam, from: fromParam } = Route.useSearch();
+  const { edit: editParam, tab: tabParam, from: fromParam, pesquisa } = Route.useSearch();
   const [editMode, setEditMode] = useState(!!editParam);
   const canEdit = canSendDraft || isValidator;
   const editable = canEdit && editMode;
@@ -635,9 +652,9 @@ function Page() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         {/* Volta para a tela de onde veio (Solicitações, Validação ou Comprador); aberta direto, vai para Solicitações. */}
-        <Button variant="ghost" size="sm" onClick={() => (router.history.canGoBack() ? router.history.back() : navigate({ to: "/compras/solicitacoes" }))}>
+        {pesquisa ? <BackToSearch to={SEARCH_HOME[fromParam ?? "solicitacoes"]} /> : <Button variant="ghost" size="sm" onClick={() => (router.history.canGoBack() ? router.history.back() : navigate({ to: "/compras/solicitacoes" }))}>
           <ArrowLeft className="h-4 w-4" /> Voltar
-        </Button>
+        </Button>}
         <span className={`inline-block h-3 w-3 rounded-full ${statusDot(r.status)}`} title={r.status} aria-label={`Status: ${r.status}`} />
         <h1 className="font-display text-xl font-semibold uppercase">{r.number}</h1>
         {r.totvs_number && <Pill className="bg-muted text-foreground" title="Número da SC no TOTVS">TOTVS · SC {r.totvs_number}</Pill>}

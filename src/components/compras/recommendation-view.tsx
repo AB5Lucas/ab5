@@ -70,8 +70,8 @@ type Col = ColumnDef<RecRow> & { cell: (r: RecRow) => ReactNode; className?: str
  * Mesmo cabeçalho da SC; itens com a melhor escolha pelos critérios, botão para a próxima melhor e o resumo
  * (cotações analisadas, fornecedores e critérios).
  */
-export function RecommendationView({ requestId, mode, onBack, embedded, history: outerHistory, isGestor = false }: {
-  requestId: string; mode: "comprador" | "aprovacao"; onBack?: () => void;
+export function RecommendationView({ requestId, mode, onBack, backLabel = "Voltar", embedded, history: outerHistory, isGestor = false }: {
+  requestId: string; mode: "comprador" | "aprovacao"; onBack?: () => void; backLabel?: string;
   /** Dentro da página da SC (aba Recomendação): sem Voltar/título, o cabeçalho já está na página. */
   embedded?: boolean;
   /** Desfazer/refazer da página (comprador): critérios e escolhas entram nele. */
@@ -432,7 +432,7 @@ export function RecommendationView({ requestId, mode, onBack, embedded, history:
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         {!embedded && <>
-          {onBack && <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="h-4 w-4" /> Voltar</Button>}
+          {onBack && <Button variant="ghost" size="sm" onClick={onBack}><ArrowLeft className="h-4 w-4" /> {backLabel}</Button>}
           <span className={`inline-block h-3 w-3 rounded-full ${statusDot(r.status)}`} title={r.status} />
           <h2 className="font-display text-xl font-semibold uppercase">{r.number}</h2>
         </>}

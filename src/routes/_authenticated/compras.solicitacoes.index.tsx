@@ -3,10 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Ban, Copy, History, Pencil, Plus, Send, Trash2 } from "lucide-react";
+import { Ban, History, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { ScColumnsButton, useScColumns } from "@/components/compras/sc-columns";
 import { ScFocusNote, ScIndicators, useScFocus } from "@/components/compras/sc-indicators";
+import { ScCopyButton, ScSearchBar, ScSearchNote, useScSearch } from "@/components/compras/sc-search";
+import { useScCopy } from "@/components/compras/sc-copy";
 import { RowMenu } from "@/components/compras/row-menu";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { useCurrentUser } from "@/hooks/use-auth";
@@ -35,17 +37,26 @@ function Page() {
   // Administrador e comprador veem todas as SCs (a RLS libera).
   const isAdmin = admin || canAccess("/compras/comprador");
   const qc = useQueryClient();
-  const [status, setStatus] = useState("all");
-  const [scope, setScope] = useState<Scope>("todas");
+  // Com a pesquisa ativa, a lista é o resultado e os filtros da tela valem sobre ele.
+  const search = useScSearch("solicitacoes");
+  const [statusL, setStatusL] = useState("all");
+  const [scopeL, setScopeL] = useState<Scope>("todas");
+  const status = search.on ? search.pick("status", "all") : statusL;
+  const scope = search.on ? search.pick("scope", "todas") as Scope : scopeL;
+  const setStatus = (v: string) => (search.on ? search.setPick("status", v) : setStatusL(v));
+  const setScope = (v: Scope) => (search.on ? search.setPick("scope", v) : setScopeL(v));
   const [creating, setCreating] = useState(false);
   const [eventsOpen, setEventsOpen] = useState(false);
   const [tab, setTab] = useState(() => (typeof location !== "undefined" && location.hash === "#cronograma" ? "cronograma" : "lista"));
   const [removing, setRemoving] = useState<ScRow | null>(null);
   const uid = user?.id ?? "00000000-0000-0000-0000-000000000000";
   const list = useScRequests(`mine-${uid}-${isAdmin}`, (q) => (isAdmin ? q : q.or(`requester_id.eq.${uid},observer_ids.cs.{${uid}}`)));
-  const [show, setShow] = useState<"abertas" | "concluidas" | "todas" | "totvs_sem_pedido">("abertas");
+  type Show = "abertas" | "concluidas" | "todas" | "totvs_sem_pedido";
+  const [showL, setShowL] = useState<Show>("abertas");
+  const show = search.on ? search.pick("show", "todas") as Show : showL;
+  const setShow = (v: Show) => (search.on ? search.setPick("show", v) : setShowL(v));
   const done = (r: ScRow) => SC_DONE_STATUSES.includes(r.status);
-  const all = list.data ?? [];
+  const all = search.on ? search.rows : list.data ?? [];
   // SCs do TOTVS enviadas há mais de 7 dias com item ainda sem pedido (para Compras cobrar ou cancelar).
   const noOrder = useQuery({
     queryKey: ["sc-totvs-no-order"],
@@ -85,38 +96,10 @@ function Page() {
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ["sc-requests"] }); qc.invalidateQueries({ queryKey: ["menu-badges"] }); navigate({ to: "/compras/solicitacoes/$id", params: { id: r.id }, search: { edit: true, from: "solicitacoes" } }); },
     onError: (e: Error) => toast.error(e.message),
   });
-  // Copiar: SC nova (rascunho, número novo, minha) com o mesmo cabeçalho e itens; status, pedidos e datas ficam de fora.
-  const copy = useMutation({
-    mutationFn: async (r: ScRow) => {
-      const today = new Date(Date.now() - 3 * 3600_000).toISOString().slice(0, 10);
-      const payload = {
-        category: r.category, nature: r.nature, priority: r.priority, client_id: r.client_id ?? "",
-        due_date: r.due_date && r.due_date >= today ? r.due_date : null, delivery_kind: r.delivery_kind, delivery_place: r.delivery_place ?? "",
-        notes: r.notes ?? "", justification: r.justification || "Cópia de " + r.number, observer_ids: r.observer_ids ?? [],
-      };
-      const { data: newId, error } = await supabase.rpc("purchase_request_create", { _p: payload as never });
-      if (error) throw error;
-      const { data: items, error: ie } = await supabase.from("purchase_request_items").select("*").eq("request_id", r.id).order("item_no");
-      if (ie) throw ie;
-      if (items?.length) {
-        const { error: ce } = await supabase.from("purchase_request_items").insert(items.map((i) => ({
-          request_id: newId as string, item_no: i.item_no, quantity: i.quantity, unit: i.unit, description: i.description, budget: i.budget,
-          notes: i.notes, work_id: i.work_id, cc_code: i.cc_code, photo_path: i.photo_path, quote_path: i.quote_path, link_url: i.link_url,
-        })));
-        if (ce) throw ce;
-      }
-      if (r.total_budget != null) await supabase.from("purchase_requests").update({ total_budget: r.total_budget }).eq("id", newId as string);
-      return newId as string;
-    },
-    onSuccess: (id) => {
-      toast.success("Cópia criada. Confira a data prazo e envie.");
-      qc.invalidateQueries({ queryKey: ["sc-requests"] });
-      navigate({ to: "/compras/solicitacoes/$id", params: { id }, search: { from: "solicitacoes" } });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
+  const copy = useScCopy();
   // Ações: o passo principal (Enviar ou Editar) e o copiar na linha; o resto no menu ⋯.
   const rowActions = (r: ScRow) => {
+    if (search.on && !search.own(r)) return <ScCopyButton r={r} copy={copy} />;
     const own = r.requester_id === uid, draft = r.stage === "rascunho";
     // Emergência: administrador (diretoria) envia e edita o rascunho de outro solicitante.
     const canSend = draft && (own || admin);
@@ -125,7 +108,7 @@ function Page() {
       <div className="flex items-center gap-1">
         {canSend && <Button size="sm" className="h-7 px-2 text-xs" disabled={send.isPending} title={own ? undefined : `Enviar pela pessoa (${r.requester_name ?? "solicitante"})`} onClick={() => send.mutate(r.id)}><Send className="h-3.5 w-3.5" /> Enviar</Button>}
         {own && r.stage === "aprovacao" && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" title="Puxar de volta e editar (antes da validação)" disabled={edit.isPending} onClick={() => edit.mutate(r)}><Pencil className="h-3.5 w-3.5" /> Editar</Button>}
-        <Button size="icon" variant="ghost" className="h-7 w-7" title="Copiar para uma SC nova" aria-label="Copiar solicitação" disabled={copy.isPending} onClick={() => copy.mutate(r)}><Copy className="h-4 w-4" /></Button>
+        <ScCopyButton r={r} copy={copy} />
         {(canSend || canCancel) && (
           <RowMenu of={r.number}>
             {canSend && <DropdownMenuItem disabled={edit.isPending} onSelect={() => edit.mutate(r)}><Pencil className="h-4 w-4" /> Editar</DropdownMenuItem>}
@@ -138,7 +121,7 @@ function Page() {
   };
   return (
     <div className="space-y-4">
-      <PageHeader title="Solicitações" description="Suas solicitações e as que você acompanha em cópia. Enviar manda para o validador (gestor do cliente); depois de validada, vai para o Comprador. Antes da validação você pode puxar de volta pelo lápis (fica bloqueado enquanto o validador está com ela aberta); depois, só se o validador ou o Comprador devolver. O botão de copiar cria uma SC nova igual." />
+      <PageHeader title="Solicitações" description="Suas solicitações e as que você acompanha em cópia. Enviar manda para o validador (gestor do cliente); depois de validada, vai para o Comprador. Antes da validação você pode puxar de volta pelo lápis (fica bloqueado enquanto o validador está com ela aberta); depois, só se o validador ou o Comprador devolver. O botão de copiar cria uma SC nova com o mesmo cabeçalho e itens, sem prazo nem verba." />
       <CronogramaAviso history={eventsOpen} onHistoryChange={setEventsOpen} />
       <Tabs value={tab} onValueChange={(v) => { setTab(v); history.replaceState(null, "", v === "cronograma" ? "#cronograma" : location.pathname + location.search); }}>
         <TabsList>
@@ -147,7 +130,7 @@ function Page() {
         </TabsList>
         <TabsContent value="cronograma" className="mt-4"><CronogramaPanel readOnly /></TabsContent>
         <TabsContent value="lista" className="mt-4 space-y-4">
-      <ScIndicators focus={focus} ready={!!list.data} />
+      <ScIndicators focus={focus} ready={search.on ? search.ready : !!list.data} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
           <Label className="block text-xs">Mostrar</Label>
@@ -166,7 +149,7 @@ function Page() {
           <Select value={scope} onValueChange={(v) => { focus.clear(); setScope(v as Scope); }}>
             <SelectTrigger className="w-60"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="todas">{isAdmin ? "Todas do sistema" : "Todas"} ({shownAll.length})</SelectItem>
+              <SelectItem value="todas">{isAdmin && !search.on ? "Todas do sistema" : "Todas"} ({shownAll.length})</SelectItem>
               <SelectItem value="minhas">Feitas por mim ({mine.length})</SelectItem>
               <SelectItem value="copia">Em cópia (observador) ({copied.length})</SelectItem>
             </SelectContent>
@@ -177,10 +160,11 @@ function Page() {
         <ScColumnsButton {...columns} />
         <Button onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> Nova</Button>
       </div>
-      <TotvsSyncBar canSync={canAccess("/compras/comprador") || admin} />
+      <div className="flex flex-wrap items-center gap-3"><TotvsSyncBar canSync={canAccess("/compras/comprador") || admin} /><ScSearchBar search={search} /></div>
+      <ScSearchNote search={search} shown={rows.length} />
       <ScFocusNote focus={focus} />
-      {list.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
-        <ScTable rows={rows} clientName={clientName} linkFrom="solicitacoes" showRequester={scope !== "minhas"} layout={columns.prefs} actions={rowActions} />
+      {search.on && search.error ? null : (search.on ? !search.ready : list.isLoading) ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
+        <ScTable key={search.tableKey} {...search.table} rows={rows} clientName={clientName} linkFrom="solicitacoes" showRequester={scope !== "minhas"} layout={columns.prefs} actions={rowActions} />
       )}
         </TabsContent>
       </Tabs>

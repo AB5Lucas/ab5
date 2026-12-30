@@ -2955,6 +2955,13 @@
       "when": 1798652422237,
       "tag": "0421_horas_premio_adicional_escolhido",
       "breakpoints": true
+    },
+    {
+      "idx": 422,
+      "version": "7",
+      "when": 1798660324715,
+      "tag": "0422_sc_pesquisa_e_copia",
+      "breakpoints": true
     }
   ]
 }

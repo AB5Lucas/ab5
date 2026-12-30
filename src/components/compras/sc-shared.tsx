@@ -1,6 +1,6 @@
 import { ScrollTable } from "@/components/compras/scroll-table";
 import { PIN_VARS, usePinnedColumns } from "@/components/compras/pinned-columns";
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -28,6 +28,9 @@ import {
   priorityClass, statusClass, statusDot, type ScStage,
 } from "@/lib/purchase-requests";
 import { SC_PINNED, type ScColumnPrefs } from "@/lib/sc-columns";
+import { packFilters, saveSearchView, searchView, unpackFilters, type SearchScreen } from "@/components/compras/sc-search-store";
+import { FoundItems } from "@/components/compras/sc-search";
+import type { ScFound } from "@/lib/sc-search";
 import type { Tables } from "@/integrations/supabase/types";
 
 export type ScRow = Tables<"purchase_requests">;
@@ -71,7 +74,11 @@ export function StatusFilter({ value, onChange, counts, exclude = [] }: { value:
 
 /** Tabela de controle (mesmas colunas da aba CONTROLE DE SC que o sistema usa); cada título filtra/ordena como no Excel. */
 export type ScExtraCol = ColumnDef<ScRow> & { cell: (r: ScRow) => ReactNode; className?: string };
-export function ScTable({ rows, clientName, actions, showRequester = true, extraCols = [], endActions, linkFrom, layout }: {
+export function ScTable({ rows, clientName, actions, showRequester = true, extraCols = [], endActions, linkFrom, layout, found, stateKey }: {
+  /** Resultado da pesquisa: itens que corresponderam abaixo do número, e a SC aberta com "Voltar para a pesquisa". */
+  found?: Map<string, ScFound<ScRow>>;
+  /** Guarda filtros de coluna, ordenação e rolagem da pesquisa desta tela. */
+  stateKey?: SearchScreen;
   /** Colunas na ordem escolhida (botão Colunas), fixas até Ações, com Criada/Enviada juntas, status em até duas linhas e o tipo ao lado do número. */
   layout?: ScColumnPrefs;
   /** Origem passada ao abrir a SC (ex.: "comprador"). */
@@ -83,8 +90,10 @@ export function ScTable({ rows, clientName, actions, showRequester = true, extra
   endActions?: (r: ScRow) => ReactNode;
 }) {
   const today = todayISO();
-  const [filters, setFilters] = useState<ColumnFilters>({});
-  const [sort, setSort] = useState<ColumnSort>(null);
+  const [filters, setF] = useState<ColumnFilters>(() => (stateKey ? unpackFilters(searchView(stateKey).filters) : {}));
+  const [sort, setS] = useState<ColumnSort>(() => (stateKey ? searchView(stateKey).sort ?? null : null));
+  const setFilters = (f: ColumnFilters) => { setF(f); if (stateKey) saveSearchView(stateKey, { filters: packFilters(f) }); };
+  const setSort = (v: ColumnSort) => { setS(v); if (stateKey) saveSearchView(stateKey, { sort: v }); };
   const cli = (r: ScRow) => (r.client_id ? clientName.get(r.client_id) ?? "" : "");
   type Col = ColumnDef<ScRow> & { cell: (r: ScRow, dl: ReturnType<typeof deadlineControl>) => ReactNode; className?: string };
   const cols: Col[] = [
@@ -92,9 +101,10 @@ export function ScTable({ rows, clientName, actions, showRequester = true, extra
     { key: "number", label: "Nº da solicitação", values: (r) => [r.number, ...(r.totvs_number && !r.number.endsWith(r.totvs_number) ? [`TOTVS ${r.totvs_number}`] : [])], sort: (r) => r.number, className: "whitespace-nowrap font-medium",
       cell: (r) => <>
         <span className={cn("mr-1.5 inline-block h-2.5 w-2.5 rounded-full align-middle", statusDot(r.status))} title={r.status} aria-label={`Status: ${r.status}`} />
-        <Link to="/compras/solicitacoes/$id" params={{ id: r.id }} search={linkFrom ? { from: linkFrom } : {}} className="text-primary hover:underline">{r.number}</Link>
+        <Link to="/compras/solicitacoes/$id" params={{ id: r.id }} search={found ? { from: linkFrom === "aprovador" && !r.fa_state ? "solicitacoes" : linkFrom ?? "solicitacoes", pesquisa: true } : linkFrom ? { from: linkFrom } : {}} className="text-primary hover:underline">{r.number}</Link>
         {r.totvs_number && !r.number.endsWith(r.totvs_number) && <span className="block text-[11px] font-normal text-muted-foreground">TOTVS · SC {r.totvs_number}</span>}
         {r.totvs_waiting && <span className="block text-[11px] font-normal text-amber-700 dark:text-amber-300">Aguardando TOTVS</span>}
+        {found && <FoundItems found={found.get(r.id)} />}
       </> },
     { key: "date", label: "Data", values: (r) => [brDate(r.request_date)], sort: (r) => r.request_date, cell: (r) => brDate(r.request_date) },
     { key: "status", label: "Status", values: (r) => [r.status], className: "whitespace-nowrap",
@@ -140,6 +150,17 @@ export function ScTable({ rows, clientName, actions, showRequester = true, extra
   const { pins, pinCls, box } = usePinnedColumns(layout ? slots.slice(0, slots.findIndex((c) => !c) + 1).map((c) => c?.key ?? "actions") : []);
   const shown = applyColumnFilters(rows, used, filters, sort);
   const filtered = used.some((c) => filters[c.key]);
+  // Pesquisa: ao abrir uma SC guarda a posição; ao voltar, a tabela e a página ficam onde estavam.
+  const inner = () => box.current?.querySelector<HTMLElement>("[data-scroll-table]");
+  const keepScroll = () => { const b = inner(); if (stateKey && b) saveSearchView(stateKey, { scroll: { page: window.scrollY, top: b.scrollTop, left: b.scrollLeft } }); };
+  useLayoutEffect(() => {
+    const pos = stateKey && searchView(stateKey).scroll;
+    if (!pos) return;
+    const back = () => { window.scrollTo(0, pos.page); inner()?.scrollTo(pos.left, pos.top); };
+    back();
+    const t = requestAnimationFrame(back);
+    return () => cancelAnimationFrame(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="space-y-1">
       {filtered && (
@@ -148,7 +169,7 @@ export function ScTable({ rows, clientName, actions, showRequester = true, extra
           <Button variant="ghost" size="sm" className="h-6 px-2 text-xs" onClick={() => setFilters({})}>Limpar filtros</Button>
         </div>
       )}
-      <div ref={box}><ScrollTable className="panel">
+      <div ref={box} onClickCapture={stateKey ? keepScroll : undefined}><ScrollTable className="panel">
         <Table className={cn("text-xs", pins > 0 && PIN_VARS)}>
           <TableHeader>
             <TableRow>
@@ -253,7 +274,7 @@ export function ScHeaderDialog({ open, onOpenChange, editing, onCreated }: { ope
     setLoadedFor(key);
     if (open) {
       // Edição: já traz o nº do TOTVS para trocar no cabeçalho (só antes de os itens virem da planilha).
-      setTotvs({ number: editing?.system === "TOTVS" ? editing.totvs_number ?? editing.number.replace(/^TOTVS-/, "") : "", file: null });
+      setTotvs({ number: editing?.system === "TOTVS" ? editing.totvs_number ?? (editing.number.startsWith("TOTVS-") ? editing.number.slice(6) : "") : "", file: null });
       setLookup(null);
       setF(editing ? {
         system: editing.system, category: editing.category ?? "", nature: editing.nature ?? "", priority: editing.priority ?? "", client_id: editing.client_id ?? "",

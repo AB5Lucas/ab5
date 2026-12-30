@@ -5,6 +5,8 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Eye } from "lucide-react";
 import { ScColumnsButton, useScColumns } from "@/components/compras/sc-columns";
 import { ScFocusNote, ScIndicators, useScFocus } from "@/components/compras/sc-indicators";
+import { ScCopyButton, ScSearchBar, ScSearchNote, useScSearch } from "@/components/compras/sc-search";
+import { useScCopy } from "@/components/compras/sc-copy";
 import { Tile } from "@/components/compras/tile";
 import { cn } from "@/lib/utils";
 import { useCurrentUser } from "@/hooks/use-auth";
@@ -37,7 +39,12 @@ function Page() {
   const uid = user?.id ?? "";
   const navigate = useNavigate({ from: Route.fullPath });
   const { sc } = Route.useSearch();
-  const [view, setView] = useState<View>("pendentes");
+  // Com a pesquisa ativa, a lista é o resultado e o filtro da tela vale sobre ele.
+  const search = useScSearch("aprovador");
+  const copy = useScCopy();
+  const [viewL, setViewL] = useState<View>("pendentes");
+  const view = search.on ? search.pick("view", "todas") as View : viewL;
+  const setView = (v: View) => (search.on ? search.setPick("view", v) : setViewL(v));
   const list = useScRequests("final-approval", (q) => q.not("fa_state", "is", null));
   const clients = useClientsList();
   const clientName = useMemo(() => new Map((clients.data ?? []).map((c) => [c.id, c.name])), [clients.data]);
@@ -50,11 +57,13 @@ function Page() {
     enabled: !!uid,
     queryFn: async () => new Set(((await supabase.rpc("purchase_fa_my_gestor_ids" as never)).data as unknown as string[] | null) ?? []),
   });
-  const mine = (list.data ?? []).filter((r) => {
+  const visible = (list.data ?? []).filter((r) => {
     if (seesAll) return true;
     if (perms.data?.oper || perms.data?.shared) return true;
     return gestorIds.data?.has(r.id) || r.fa_decided_by === uid || r.fa_partial_by === uid;
   });
+  const mine = search.on ? search.rows : visible;
+  const canOpen = new Set(visible.map((r) => r.id));
   const by: Record<View, (r: ScRow) => boolean> = {
     pendentes: (r) => r.fa_state === "em_aprovacao",
     ciencia: (r) => !!r.fa_ack_needed,
@@ -69,7 +78,7 @@ function Page() {
   const totals = useRecTotals(rows);
   const open = (id: string | undefined) => navigate({ search: { sc: id }, replace: !id });
 
-  if (sc) return <RecommendationView requestId={sc} mode="aprovacao" isGestor={!!gestorIds.data?.has(sc)} onBack={() => open(undefined)} />;
+  if (sc) return <RecommendationView requestId={sc} mode="aprovacao" isGestor={!!gestorIds.data?.has(sc)} onBack={() => open(undefined)} backLabel={search.on ? "Voltar para a pesquisa" : "Voltar"} />;
   const count = (v: View) => mine.filter(by[v]).length;
   return (
     <div className="space-y-4">
@@ -80,9 +89,9 @@ function Page() {
           <TabsTrigger value="alcadas">Alçadas</TabsTrigger>
         </TabsList>
         <TabsContent value="aprovador" className="mt-4 space-y-4">
-      <ScIndicators focus={focus} ready={!!list.data} first={
+      <ScIndicators focus={focus} ready={search.on ? search.ready : !!list.data} first={
         <button {...focus.button("ack")} className={cn("rounded-lg text-left disabled:cursor-default", focus.ring("ack"))}>
-          <Tile label="Aguardando ciência do Executivo" value={list.data ? ackRows.length : "—"} tone={ackRows.length ? "text-amber-600 dark:text-amber-400" : undefined} sub="Aprovação dupla já decidida, falta a ciência" />
+          <Tile label="Aguardando ciência do Executivo" value={(search.on ? search.ready : list.data) ? ackRows.length : "—"} tone={ackRows.length ? "text-amber-600 dark:text-amber-400" : undefined} sub="Aprovação dupla já decidida, falta a ciência" />
         </button>} />
       <div className="flex flex-wrap items-end gap-3">
         <div className="space-y-1">
@@ -102,10 +111,15 @@ function Page() {
         </p>
         <div className="ml-auto"><ScColumnsButton {...columns} /></div>
       </div>
+      <div className="flex"><ScSearchBar search={search} /></div>
+      <ScSearchNote search={search} shown={rows.length} />
       <ScFocusNote focus={focus} />
-      {list.isLoading ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
-        <ScTable rows={rows} clientName={clientName} linkFrom="aprovador" layout={columns.prefs} extraCols={recCols(totals, true)} actions={(r) => (
-          <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => open(r.id)}><Eye className="h-3.5 w-3.5" /> Abrir</Button>
+      {search.on && search.error ? null : (search.on ? !search.ready : list.isLoading) ? <p className="text-sm text-muted-foreground">Carregando...</p> : (
+        <ScTable key={search.tableKey} {...search.table} rows={rows} clientName={clientName} linkFrom="aprovador" layout={columns.prefs} extraCols={recCols(totals, true)} actions={(r) => (
+          <div className="flex items-center gap-1">
+            {(!search.on || (search.own(r) && canOpen.has(r.id))) && <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => open(r.id)}><Eye className="h-3.5 w-3.5" /> Abrir</Button>}
+            {search.on && <ScCopyButton r={r} copy={copy} />}
+          </div>
         )} />
       )}
         </TabsContent>
