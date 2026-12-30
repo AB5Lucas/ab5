@@ -46,10 +46,13 @@ describe("Resultados: soma de todos os serviços", () => {
     expect(back.order).toBe(4000);
   });
 
-  it("serviceView sem contrato nem mensal devolve o cálculo do motor sem mudar", () => {
+  it("serviceView sem contrato nem mensal: sem período devolve o cálculo do motor; com período só o orçado acompanha o realizado", () => {
     const a = calcOf({ order: 1000, rev: [100], cost: [50], billing: [80], prog: [10], items: [["mo", 400, 90]], hours: [], labor: [] });
+    expect(serviceView({ id: "w1" }, a, false, { hasPeriod: false, fromMonth: "", untilMonth: "", selectedMonths: [] }).calc).toBe(a);
     const v = serviceView({ id: "w1" }, a, false, { hasPeriod: true, fromMonth: "2026-10", untilMonth: "2026-10", selectedMonths: [] });
-    expect(v.calc).toBe(a);
+    expect(v.calc?.items[0]?.budget).toBe(40); // 400 × (100 realizado ÷ 1000 de pedido)
+    expect(v.calc?.items[0]?.real).toBe(90);
+    expect(v.calc?.last?.revenue).toBe(a.last?.revenue);
     expect(v.monthlyInfo).toBeNull();
   });
 });

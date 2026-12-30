@@ -111,3 +111,16 @@ describe("Pessoal fora de serviço: detalhe do popup", () => {
     }
   });
 });
+
+describe("orçado no período", () => {
+  it("acompanha o realizado do período: pedido de 30 mil com 25% de avanço no mês usa 25% do orçado", () => {
+    const w = { id: "a", order_value: 30000, orders: [{ value: 30000 }], budget_cost: 12000, budget_items: { mo: 8000, materiais: 4000 } };
+    const raw = { ...base, progress: [{ work_id: "a", month: "2026-11-30", percent: 55 }, { work_id: "a", month: "2026-12-20", percent: 80 }] };
+    const o = { hasPeriod: true, fromMonth: "2026-12", untilMonth: "2026-12", selectedMonths: [] as string[], fromDate: "2026-12-01", toDate: "2026-12-31" };
+    const v = serviceView(w, buildBase(w, raw, "2026-12", "2026-12", { isAll: false, workIds: ["a"], holidays: [], allWorks: [w], selectedMonths: [], fromDate: o.fromDate, toDate: o.toDate }), false, o).calc!;
+    expect(v.last?.revenue).toBeCloseTo(7500, 6);
+    expect(v.items.reduce((a: number, i: any) => a + i.budget, 0)).toBeCloseTo(3000, 6);
+    const all = serviceView(w, buildBase(w, raw, "", "", { isAll: false, workIds: ["a"], holidays: [], allWorks: [w] }), false, { hasPeriod: false, fromMonth: "", untilMonth: "", selectedMonths: [] }).calc!;
+    expect(all.items.reduce((a: number, i: any) => a + i.budget, 0)).toBeCloseTo(12000, 6);
+  });
+});

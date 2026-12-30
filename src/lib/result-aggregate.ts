@@ -44,6 +44,18 @@ export function serviceView(w: any, base: Base | null | undefined, isAll: boolea
     const order = o.hasPeriod ? Number(calcRt.order ?? 0) : total;
     monthlyInfo = { order, f: total ? order / total : 0 };
   }
+  // Com período (30/12): o orçado acompanha o que foi realizado no período (orçado do pedido × realizado ÷ pedido). Antes
+  // o quadro "Custos orçados × realizado" comparava o custo do período com o orçado do pedido inteiro; e, no geral do
+  // cliente, serviço com Custos BDI entrava com orçado zero (MARS MM, dezembro: 226% de consumo com margem de 30%).
+  if (calcRt && base && !monthlyInfo && !isAll && o.hasPeriod) {
+    const order = Number(base.order ?? 0), rev = Number(base.last?.revenue ?? 0);
+    const f = order > 0 ? Math.min(1, Math.max(0, rev / order)) : 0;
+    const items = base.items.map((i) => { const b = i.budget * f; return { ...i, budget: b, used: b ? (i.real / b) * 100 : i.real ? 100 : 0 }; });
+    const budget = items.reduce((a, i) => a + i.budget, 0);
+    const rows = calcRt.rows.map((r) => ({ ...r, consumed: budget ? (r.cost / budget) * 100 : 0 }));
+    const last = calcRt.last && rows.length ? { ...calcRt.last, consumed: rows[rows.length - 1]!.consumed } : calcRt.last;
+    calcRt = { ...calcRt, items, budget, rows, last };
+  }
   if (!calcRt || !monthlyInfo) return { calc: calcRt, monthlyInfo };
   // Mensal: custo orçado = pedidos do período × BDI (distribuído como em Custos BDI)
   const bb = bdiBudget(monthlyInfo.order, Object.fromEntries(calcRt.items.map((i) => [i.key, i.real])), { weights: w?.budget_items?.weights });
