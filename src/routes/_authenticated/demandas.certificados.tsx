@@ -85,7 +85,7 @@ function useBase() {
   const trainings = useQuery({
     queryKey: ["cert-trainings"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("trainings").select("id, name, active, description").order("name");
+      const { data, error } = await supabase.from("trainings").select("id, name, active, description, validity_months").order("name");
       if (error) throw error;
       return data ?? [];
     },
@@ -807,15 +807,19 @@ function TrainingDataTab() {
       if (!edit) return;
       const f = edit.form;
       let trainingId = edit.id;
+      const name = (edit.nr ?? "").trim();
+      if (name.length < 2) throw new Error("Informe a NR do treinamento");
+      const months = Number(edit.months);
+      if (!Number.isInteger(months) || months <= 0) throw new Error("Informe a validade em meses");
+      const values = { name, description: edit.desc?.trim() || null, validity_months: months };
       if (!trainingId) {
-        const name = (edit.nr ?? "").trim();
-        if (name.length < 2) throw new Error("Informe a NR do treinamento");
-        const months = Number(edit.months);
-        if (!Number.isInteger(months) || months <= 0) throw new Error("Informe a validade em meses");
-        const { data, error: insError } = await supabase.from("trainings")
-          .insert({ name, description: edit.desc?.trim() || null, validity_months: months }).select("id").single();
+        const { data, error: insError } = await supabase.from("trainings").insert(values).select("id").single();
         if (insError) throw insError;
         trainingId = data.id;
+      } else {
+        // Mesmo id: o histórico dos colaboradores e os agendamentos continuam ligados ao treinamento.
+        const { error: updError } = await supabase.from("trainings").update(values).eq("id", trainingId);
+        if (updError) throw updError;
       }
       const { error } = await supabase.from("training_cert_data").upsert({
         training_id: trainingId,
@@ -873,7 +877,7 @@ function TrainingDataTab() {
                 <TableCell>{d?.workload_hours || d?.workload_hours_periodic ? `Inicial ${d?.workload_hours ?? "—"} h / Periódico ${d?.workload_hours_periodic ?? "—"} h` : "—"}</TableCell>
                 <TableCell>{m.length ? <Badge variant="outline" className="text-destructive">Incompleto</Badge> : <Badge>Pronto</Badge>}</TableCell>
                 <TableCell>
-                  <Button size="icon" variant="ghost" aria-label="Editar" onClick={() => setEdit({ id: t.id, name: t.name, form: { ...(d ?? {}) } })}>
+                  <Button size="icon" variant="ghost" aria-label="Editar" onClick={() => setEdit({ id: t.id, name: t.name, form: { ...(d ?? {}) }, nr: t.name, desc: t.description ?? "", months: String(t.validity_months ?? 12) })}>
                     <Pencil className="h-4 w-4" />
                   </Button>
                 </TableCell>
@@ -886,7 +890,7 @@ function TrainingDataTab() {
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader><DialogTitle>{edit?.name}</DialogTitle></DialogHeader>
           <div className="grid gap-3">
-            {edit && !edit.id && (
+            {edit && (
               <div className="grid gap-3 sm:grid-cols-[1fr_2fr_8rem]">
                 <div>
                   <Label>NR *</Label>
