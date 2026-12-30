@@ -66,7 +66,8 @@ export function CashFlowBody({ pct, cash, realized, billed, shift = 0, note, dar
       <BandGauge pct={pct} alert />
       <div className="min-w-0 space-y-1">
         <div>
-          <p className={cn("text-3xl font-medium leading-none tabular-nums", pct != null && pct < MARGIN_GOAL && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p>
+          {/* Mesma cor do arco do indicador: vermelho até 10%, laranja até a meta, verde acima. */}
+          <p className={cn("text-3xl font-medium leading-none tabular-nums", pct == null ? "" : pct < 10 ? "text-destructive" : pct < MARGIN_GOAL ? "text-orange-500" : "text-success")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p>
           <p className={cn("mt-1 text-sm font-medium tabular-nums", cash < 0 && "text-destructive")} title={FIN_TIP.fluxoCaixa}>{brlK(cash)}</p>
           <p className="text-[11px] text-muted-foreground">{note}</p>
         </div>

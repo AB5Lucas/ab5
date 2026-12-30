@@ -558,3 +558,4 @@
 - 2026-12-30 — Financeiro (tabela "Resumo das obras"): a 2ª coluna mostra o **faturado** (notas do período, `l.billed`), não mais o realizado (pedido do usuário). Só a coluna mudou: margem, impostos, Resultado Real e os cartões seguem pelo realizado, que aparece ao passar o mouse no valor.
 - 2026-12-30 — Cartão "Resultado Real" (CashFlowBody): Realizado, Faturado, A faturar e Ajuste em `text-sm` (antes 11px), a pedido do usuário.
 - 2026-12-30 — Cartão "Resultado Real": a linha "Ajuste" saiu da tela (pedido do usuário: dificultava a compreensão). O ajuste (cashShift) segue no cálculo do valor e do percentual; não recolocar a linha.
+- 2026-12-30 — Cartão "Resultado Real": o percentual usa a mesma cor do arco do indicador (vermelho até 10%, laranja até a meta, verde acima), a pedido do usuário.
