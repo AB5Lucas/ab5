@@ -297,9 +297,15 @@ export function OrdersBody({ orders, billed, emptyHint, dark }: { orders: Order[
           <p className="font-display text-2xl font-semibold tabular-nums" title={brl(total)}><CountUp value={brlK(total)} /></p>
           <p className="text-[11px] text-muted-foreground">{list.length} pedido{list.length === 1 ? "" : "s"}</p>
         </div>
-        <div className="text-right text-[11px] leading-tight">
-          <p><b className="tabular-nums">{brlK(billed)}</b> <span className="text-muted-foreground">faturado</span></p>
-          <p><b className="tabular-nums">{brlK(Math.max(0, total - billed))}</b> <span className="text-muted-foreground">a faturar</span></p>
+        <div className="flex gap-4 text-right">
+          <div title={brl(billed)}>
+            <p className="text-xs text-muted-foreground">Faturado</p>
+            <p className="font-display text-lg font-semibold leading-tight tabular-nums">{brlK(billed)}</p>
+          </div>
+          <div title={brl(Math.max(0, total - billed))}>
+            <p className="text-xs text-muted-foreground">A faturar</p>
+            <p className="font-display text-lg font-semibold leading-tight tabular-nums">{brlK(Math.max(0, total - billed))}</p>
+          </div>
         </div>
       </div>
       <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-muted"><div className="ov-widen h-full bg-foreground" style={{ width: `${total ? Math.min(100, (billed / total) * 100) : 0}%` }} /></div>
