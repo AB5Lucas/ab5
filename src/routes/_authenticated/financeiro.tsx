@@ -122,7 +122,7 @@ function Overview() {
     queryFn: () => loadFinanceRaws(batches, qc.fetchQuery({ queryKey: ["fin-shared"], staleTime: 10 * 60_000, queryFn: loadResultShared }), { until: financeUntil(year) }),
   });
   // Último cálculo guardado por pessoa e seleção de meses (finance_dash_cache): abre na hora e refaz por trás.
-  const cacheKey = `v13:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte; v6 (28/12): ajuste do fluxo de caixa; v7: horas padrão sem RDO
+  const cacheKey = `v14:${yms.join(",")}`; // v2 (09/12): realized/compBilled do fluxo de caixa; v3 (16/12): linhas do histórico; v4 e v5 (22/12): folha real; encargos na hora e afastamentos à parte; v6 (28/12): ajuste do fluxo de caixa; v7: horas padrão sem RDO
   // Conta feita em pedaços (sem travar a tela); mantém o resultado anterior enquanto refaz.
   // O último cálculo desta seleção fica na memória (cache do React Query, some ao sair do sistema) com as entradas que o
   // geraram: voltar à tela mostra o resultado completo na hora e, se nada mudou, nem refaz a conta.

@@ -134,10 +134,10 @@ describe("linha da folha no Financeiro", () => {
     const payroll = [{ ym: "2026-11", calc: "Folha Mensal", file_name: null, file_modified: null, imported_at: "", totals: { v: 2, total: 1100, workCost: 1000, afastamentos: 100 }, checks: null }];
     const g = buildFinanceGroups([], new Map(), ["2026-10", "2026-11"], "2026", [], [], [], payroll);
     const lines = g.find((x) => x.key === PAYROLL_GROUP)!.lines;
-    expect(lines.map((l) => l.mo)).toEqual([100, 0, 0, 0, 1000]);
+    expect(lines.map((l) => l.mo)).toEqual([100, 1000]);
     // extrato na conta antiga: o total continua inteiro até a releitura
     const old = [{ ...payroll[0]!, totals: { total: 1100, workCost: 900, afastamentos: 100 } }];
-    expect(buildFinanceGroups([], new Map(), ["2026-11"], "2026", [], [], [], old)[0]!.lines.map((l) => l.mo)).toEqual([100, 0, 0, 0, 1000]);
+    expect(buildFinanceGroups([], new Map(), ["2026-11"], "2026", [], [], [], old)[0]!.lines.map((l) => l.mo)).toEqual([100, 1000]);
     expect(buildFinanceGroups([], new Map(), ["2026-10"], "2026", [], [], [], payroll)).toHaveLength(0);
     // com a divisão (0415): atestado × afastamento pela proporção bruta da folha; folga e licença saem das horas sem serviço
     const split = [{ ...payroll[0]!, split: { atestado: 30, afastamento: 10, folga: 200, licenca: 50, medico: 50 } }];
@@ -145,10 +145,10 @@ describe("linha da folha no Financeiro", () => {
     expect(sl.map((l) => [l.work.name, Math.round(l.mo)])).toEqual([["Atestados", 75], ["Afastamentos (15 primeiros dias)", 25], ["Folgas", 200], ["Licenças e consultas médicas", 100], ["Horas pagas sem serviço", 700]]);
     // folgas acima do que sobra da folha: limitadas, o total do mês não passa da folha
     const big = [{ ...payroll[0]!, split: { folga: 3000, licenca: 1000 } }];
-    expect(buildFinanceGroups([], new Map(), ["2026-11"], "2026", [], [], [], big)[0]!.lines.map((l) => Math.round(l.mo))).toEqual([100, 0, 750, 250, 0]);
+    expect(buildFinanceGroups([], new Map(), ["2026-11"], "2026", [], [], [], big)[0]!.lines.map((l) => Math.round(l.mo))).toEqual([100, 750, 250]);
     // mês sem folha lida (0416): só as estimativas pelos dias da Programação, sem horas pagas sem serviço
     const est = [{ ym: "2026-12", calc: "", file_name: null, file_modified: null, imported_at: "", totals: {}, checks: null, est: true, split: { est_atestado: 40, est_afastamento: 60, folga: 300, medico: 20 } }];
-    expect(buildFinanceGroups([], new Map(), ["2026-12"], "2026", [], [], [], est)[0]!.lines.map((l) => l.mo)).toEqual([40, 60, 300, 20, 0]);
+    expect(buildFinanceGroups([], new Map(), ["2026-12"], "2026", [], [], [], est)[0]!.lines.map((l) => l.mo)).toEqual([40, 60, 300, 20]);
     expect(moCltByMonth([{ moClt: { "2026-11": 300 } }, { moClt: { "2026-11": 200, "2026-10": 5 } }] as never).get("2026-11")).toBe(500);
   });
 });

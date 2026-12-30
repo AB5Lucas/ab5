@@ -463,13 +463,14 @@ function payrollPairs(months: PayrollMonthRow[] | undefined, pairs: [any, Financ
     if (m.est) return mine;
     return all > 0 ? mine * Math.min(1, Math.max(0, rest(m)) / all) : 0;
   };
+  // Só as linhas com valor (30/12): mês sem folha não mostra "Horas pagas sem serviço", mês sem afastamento não mostra a linha.
   return [
     line("payroll-sick", PAYROLL_SICK_NAME, (m) => (m.est ? sp(m, "est_atestado") : Number(m.totals?.afastamentos ?? 0) * (1 - awayPart(m)))),
     line("payroll-away", PAYROLL_AWAY_NAME, (m) => (m.est ? sp(m, "est_afastamento") : Number(m.totals?.afastamentos ?? 0) * awayPart(m))),
     line("payroll-dayoff", PAYROLL_DAYOFF_NAME, (m) => off(m, ["folga"])),
     line("payroll-leave", PAYROLL_LEAVE_NAME, (m) => off(m, ["licenca", "medico"])),
     line("payroll", PAYROLL_LINE_NAME, (m) => (m.est ? 0 : rest(m) - off(m, ["folga", "licenca", "medico"]))),
-  ];
+  ].filter(([, l]) => Math.abs(l.mo) >= 0.005);
 }
 
 /**
