@@ -47,18 +47,22 @@ function Month({ r, title }: { r: Row; title: string }) {
     [`INSS da empresa, RAT e terceiros (${pct(d.inssRate)})`, d.inss], ["FGTS (8%)", d.fgts], [`Rescisões da empresa, diluídas (${pct(d.rescRate)})`, d.rescisao],
   ];
   const h = d.hours;
+  // Horista: o salário do extrato já é por hora; mensalista: salário ÷ 220.
+  const sal = Number(r.salary) || 0, wage = sal > 0 && sal < 400 ? sal : sal / 220;
   return (
     <section>
-      <h3 className="mb-2 font-medium">{title}</h3>
+      <h3 className="mb-1 font-medium">{title}</h3>
+      {/* 30/12: o salário-hora do holerite à vista; "Horas normais ÷ horas equivalentes" era lido como o valor da hora. */}
+      {wage > 0 && <p className="mb-2 text-muted-foreground">Salário-hora no holerite: <b className="font-medium text-foreground">{brl(wage)}</b>. Com encargos, 13º, férias e extras, cada hora de serviço custa <b className="font-medium text-foreground">{r.hourly_cost ? brl(Number(r.hourly_cost)) : "—"}</b>.</p>}
       <table className="w-full tabular-nums">
-        <thead><tr className="border-b text-muted-foreground"><th className="py-1 text-left font-normal">O que entra</th><th className="text-right font-normal">No mês</th><th className="text-right font-normal">Por hora</th></tr></thead>
+        <thead><tr className="border-b text-muted-foreground"><th className="py-1 text-left font-normal">O que entra</th><th className="text-right font-normal">No mês</th><th className="text-right font-normal" title="Cada verba dividida pelas horas equivalentes do mês. Não é o salário-hora.">Parte na hora</th></tr></thead>
         <tbody>
           {items.filter(([, v]) => Math.abs(v) >= 0.005).map(([l, v]) => <tr key={l} className="border-b border-border/40"><td className="py-1">{l}</td><td className="text-right">{brl(v)}</td><td className="text-right">{eq > 0 ? brl(v / eq) : "—"}</td></tr>)}
           <tr className="font-medium"><td className="py-1.5">Custo da hora</td><td className="text-right">{brl(Number(r.work_cost))}</td><td className="text-right">{r.hourly_cost ? brl(Number(r.hourly_cost)) : "—"}</td></tr>
         </tbody>
       </table>
       <p className="mt-2 text-xs text-muted-foreground">
-        Dividido por {num(eq)} horas equivalentes: jornada de {num(h.jornada)} h no ciclo de 26 a 25{h.faltas ? ` menos ${num(h.faltas)} h de faltas` : ""}{h.extra ? `, extras ${num(h.extra)} h (já com 60% e 100%)` : ""}{h.noturno ? `, noturno ${num(h.noturno)} h` : ""}. Na obra, a hora extra custa 1,6 ou 2 vezes esse valor, por isso a média do serviço pode ser maior.
+        Dividido por {num(eq)} horas equivalentes: jornada de {num(h.jornada)} h no ciclo de 26 a 25{h.faltas ? ` menos ${num(h.faltas)} h de faltas` : ""}{h.extra ? `, extras ${num(h.extra)} h (já com 60% e 100%)` : ""}{h.noturno ? `, noturno ${num(h.noturno)} h` : ""}. Na obra, a hora extra custa 1,6 ou 2 vezes esse valor, por isso a média do serviço pode ser maior. Na coluna "Parte na hora", cada verba está dividida por essas horas equivalentes; não é o salário-hora. Na tabela de mão de obra do serviço, o valor hora é o custo ÷ as horas do período e junta as folhas de todos os meses vistos; mês sem folha lida usa hora provisória.
       </p>
     </section>
   );
