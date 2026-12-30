@@ -64,14 +64,14 @@ export function CashFlowBody({ pct, cash, realized, billed, shift = 0, note, dar
   return (
     <div className={cn(dark && "invert-scope", "grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-4")}>
       <BandGauge pct={pct} alert />
-      <div className="min-w-0 space-y-1.5">
+      <div className="min-w-0 space-y-1">
         <div>
           <p className={cn("text-3xl font-medium leading-none tabular-nums", pct != null && pct < MARGIN_GOAL && "text-destructive")}>{pct == null ? "—" : <CountUp value={`${pct.toLocaleString("pt-BR", { maximumFractionDigits: 1, minimumFractionDigits: 1 })}%`} />}</p>
           <p className={cn("mt-1 text-sm font-medium tabular-nums", cash < 0 && "text-destructive")} title={FIN_TIP.fluxoCaixa}>{brlK(cash)}</p>
           <p className="text-[11px] text-muted-foreground">{note}</p>
         </div>
         {/* Uma linha por valor (rótulo à esquerda, valor à direita): cabe sem quebrar com a Barlow normal. */}
-        <div className="max-w-56 space-y-0.5 text-[11px] leading-4 text-muted-foreground [&>p]:gap-2">
+        <div className="max-w-64 text-sm leading-5 text-muted-foreground [&>p]:gap-3">
           <p className="flex justify-between" title={FIN_TIP.realizado}><span>Realizado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(realized)}</span></p>
           <p className="flex justify-between" title={FIN_TIP.faturado}><span>Faturado</span><span className="whitespace-nowrap font-medium tabular-nums text-foreground">{brlK(billed)}</span></p>
           <p className="flex justify-between" title={FIN_TIP.aFaturar}><span className="whitespace-nowrap">A faturar</span><span className={cn("whitespace-nowrap font-medium tabular-nums", toBill < 0 ? "text-muted-foreground" : "text-foreground")}>{brlK(toBill)}</span></p>
