@@ -22,7 +22,7 @@ import { buildFinanceGroupsAsync, FIN_TAX, financeBatches, financeList, financeU
 import { MARGIN_GOAL } from "@/lib/director-overview";
 import { marginPercent } from "@/lib/result-labor";
 import { cn } from "@/lib/utils";
-import { FinanceNotesList, NotesMark, LineDetailDialog } from "@/components/finance-notes";
+import { NotesMark, LineDetailDialog } from "@/components/finance-notes";
 import { FIN_TIP, FIN_LINE_TIP } from "@/lib/finance-glossary";
 
 export const Route = createFileRoute("/_authenticated/financeiro")({
@@ -337,7 +337,6 @@ function Overview() {
                     })}
                   </tbody>
                 </table>
-                <FinanceNotesList groups={shown.filter((g) => g.key !== PAYROLL_GROUP)} className="mt-6 max-w-5xl px-3" />
               </div>
             </div>
           </div>
