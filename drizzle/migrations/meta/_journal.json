@@ -2892,6 +2892,13 @@
       "when": 1798574282217,
       "tag": "0412_demanda_suzano_contrato_andaimes_05_08_jan",
       "breakpoints": true
+    },
+    {
+      "idx": 413,
+      "version": "7",
+      "when": 1798599329758,
+      "tag": "0413_rikelme_retira_salario",
+      "breakpoints": true
     }
   ]
 }
