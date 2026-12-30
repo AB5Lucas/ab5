@@ -2934,6 +2934,13 @@
       "when": 1798634509119,
       "tag": "0418_pedido_pelo_faturamento",
       "breakpoints": true
+    },
+    {
+      "idx": 419,
+      "version": "7",
+      "when": 1798634604915,
+      "tag": "0419_pedido_pelo_faturamento_total",
+      "breakpoints": true
     }
   ]
 }
