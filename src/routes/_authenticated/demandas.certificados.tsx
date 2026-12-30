@@ -797,7 +797,8 @@ const DATA_FIELDS: { k: keyof CertData; label: string; area?: boolean; hint?: st
 function TrainingDataTab() {
   const qc = useQueryClient();
   const { trainings, certData } = useBase();
-  const [edit, setEdit] = useState<{ id: string; name: string; form: Partial<CertData> } | null>(null);
+  // id null = treinamento novo: cria em trainings (NR, nome, validade) e grava os dados do certificado juntos.
+  const [edit, setEdit] = useState<{ id: string | null; name: string; form: Partial<CertData>; nr?: string; desc?: string; months?: string } | null>(null);
   const missing = (d?: CertData) =>
     !d ? ["todos"] : (["cert_phrase", "legal_basis", "workload_hours", "program"] as const).filter((k) => !d[k]);
 
@@ -805,8 +806,19 @@ function TrainingDataTab() {
     mutationFn: async () => {
       if (!edit) return;
       const f = edit.form;
+      let trainingId = edit.id;
+      if (!trainingId) {
+        const name = (edit.nr ?? "").trim();
+        if (name.length < 2) throw new Error("Informe a NR do treinamento");
+        const months = Number(edit.months);
+        if (!Number.isInteger(months) || months <= 0) throw new Error("Informe a validade em meses");
+        const { data, error: insError } = await supabase.from("trainings")
+          .insert({ name, description: edit.desc?.trim() || null, validity_months: months }).select("id").single();
+        if (insError) throw insError;
+        trainingId = data.id;
+      }
       const { error } = await supabase.from("training_cert_data").upsert({
-        training_id: edit.id,
+        training_id: trainingId,
         code: f.code || null,
         subject: f.subject || null,
         workload_hours: f.workload_hours ? Number(f.workload_hours) : null,
@@ -824,15 +836,22 @@ function TrainingDataTab() {
       if (error) throw error;
     },
     onSuccess: () => {
-      toast.success("Dados salvos");
+      toast.success(edit?.id ? "Dados salvos" : "Treinamento cadastrado");
       setEdit(null);
       qc.invalidateQueries({ queryKey: ["cert-data"] });
+      qc.invalidateQueries({ queryKey: ["cert-trainings"] });
+      qc.invalidateQueries({ queryKey: ["trainings"] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
   return (
     <div className="rounded-lg border border-border bg-card p-3">
+      <div className="mb-2 flex justify-end">
+        <Button size="sm" onClick={() => setEdit({ id: null, name: "Novo treinamento", form: {}, nr: "", desc: "", months: "12" })}>
+          <Plus className="h-4 w-4" /> Novo treinamento
+        </Button>
+      </div>
       <Table>
         <TableHeader>
           <TableRow>
@@ -867,6 +886,22 @@ function TrainingDataTab() {
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader><DialogTitle>{edit?.name}</DialogTitle></DialogHeader>
           <div className="grid gap-3">
+            {edit && !edit.id && (
+              <div className="grid gap-3 sm:grid-cols-[1fr_2fr_8rem]">
+                <div>
+                  <Label>NR *</Label>
+                  <Input value={edit.nr ?? ""} placeholder="Ex.: NR 33" onChange={(e) => setEdit((s) => s && { ...s, nr: e.target.value })} />
+                </div>
+                <div>
+                  <Label>Treinamento</Label>
+                  <Input value={edit.desc ?? ""} placeholder="Ex.: Espaço confinado - trabalhador" onChange={(e) => setEdit((s) => s && { ...s, desc: e.target.value })} />
+                </div>
+                <div>
+                  <Label>Validade (meses) *</Label>
+                  <Input type="number" min={1} value={edit.months ?? ""} onChange={(e) => setEdit((s) => s && { ...s, months: e.target.value })} />
+                </div>
+              </div>
+            )}
             {DATA_FIELDS.map((f) => (
               <div key={f.k}>
                 <Label>{f.label}</Label>
