@@ -138,7 +138,12 @@ const SPLASH_CSS = `:root{--splash-bg:#f6f6f4;--splash-ink:#141414;--splash-red:
 /** Abertura AB5 → HUB: só no carregamento completo da página (a navegação pelo menu não a mostra de novo).
  *  A animação é só CSS de transform/opacity (roda no compositor, fluida mesmo com o app carregando por baixo;
  *  movimento reduzido = quadro final parado, também por CSS). Sai quando a animação terminou (3,1 s do início
- *  dela) e a rota está pronta; no máximo 10 s. */
+ *  dela) e a rota está pronta; no máximo 10 s.
+ *  Sem piscar (02/01/2027), em `assets/ab5-hub-splash.html`: (1) as animações são declaradas num `<style>` no FIM
+ *  do HTML da abertura, e até ele chegar a caixa fica invisível. Assim todas começam no mesmo relógio, mesmo com o
+ *  HTML chegando da rede em pedaços (antes, cada pedaço começava no seu, e o logo AB5 de baixo voltava a aparecer
+ *  no meio da troca). (2) Cada quadro da troca entra e fica (`both`), nunca some: nenhum atraso expõe o que está
+ *  embaixo. Não voltar as animações para o `<style>` do começo nem fazer quadro sumir. */
 function SplashOverlay() {
   const ready = useRouterState({ select: (s) => s.status === "idle" && !s.isLoading });
   const [phase, setPhase] = useState<"visible" | "leaving" | "gone">("visible");

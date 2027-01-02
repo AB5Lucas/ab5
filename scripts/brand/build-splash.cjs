@@ -14,6 +14,17 @@
  *      entrando por opacidade sobre o anterior: a fusão entre quadros vizinhos deixa o movimento contínuo.
  *      Os furos (vãos do A, o 5, os furos do B) entram em cada quadro com a opacidade daquele instante.
  *
+ * Sem piscar (02/01/2027). Três regras, que valem juntas:
+ *   a. As animações ficam num <style> no FIM do HTML, depois do último quadro; o <style> do começo só tem o que
+ *      é parado e deixa a caixa invisível. O HTML chega da rede em pedaços e o navegador desenha entre um pedaço
+ *      e outro: com as animações no começo, cada pedaço começava no seu relógio, os quadros do pedaço seguinte
+ *      entravam atrasados e o logo AB5 de baixo voltava a aparecer no meio da troca. No fim, todas nascem juntas.
+ *   b. Cada quadro entra e FICA (fill both), nunca some: mesmo com atraso, nada expõe o que está embaixo.
+ *      will-change mantém as camadas estáveis no compositor (sem refazer a pintura a cada quadro que termina).
+ *   c. Como os quadros ficam empilhados, todo pixel meio transparente de um quadro precisa cair em cima do fundo
+ *      opaco do próprio quadro; senão o arredondamento de cada camada escurece a borda aos poucos. Por isso o
+ *      fundo de cada quadro cobre também o que os furos passam da caixa, e o retângulo é crispEdges.
+ *
  * Entradas: JSON de vectorize.py (A, Ah, R, X, X5) e de letters.py (H, U, B, Bc).
  * flubber fica fora do app: instale num diretório à parte e aponte NODE_PATH para ele.
  *   npm i --prefix /tmp/flub flubber@0.4.2
@@ -81,6 +92,29 @@ for (const fr of frames) for (const ring of fr.rings) for (const [x, y] of ring)
 }
 bx0 = Math.floor(bx0 - 2); by0 = Math.floor(by0 - 2); bx1 = Math.ceil(bx1 + 2); by1 = Math.ceil(by1 + 2);
 const bw = bx1 - bx0, bh = by1 - by0;
+
+// Caixa de um caminho de furo (comandos absolutos; os pontos de controle entram na conta, então sobra folga).
+function pathBox(d) {
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const X = (v) => { x0 = Math.min(x0, v); x1 = Math.max(x1, v); }, Y = (v) => { y0 = Math.min(y0, v); y1 = Math.max(y1, v); };
+  for (const [, c, body] of d.matchAll(/([A-Za-z])([^A-Za-z]*)/g)) {
+    const n = (body.match(/-?\d*\.?\d+(?:e-?\d+)?/g) || []).map(Number);
+    if (c === "Z" || c === "z") continue;
+    if (c === "H") n.forEach(X);
+    else if (c === "V") n.forEach(Y);
+    else if ("MLCQST".includes(c)) n.forEach((v, i) => (i % 2 ? Y(v) : X(v)));
+    else throw new Error(`pathBox: comando "${c}" não previsto (só os absolutos M L C Q S T H V Z)`);
+  }
+  return [x0, y0, x1, y1];
+}
+// Fundo de cada quadro (regra c do cabeçalho): a caixa dos quadros mais o que os furos, desenhados na cor do
+// fundo, passam dela (hoje os vãos do A passam 6,9 à esquerda).
+let fx0 = bx0, fy0 = by0, fx1 = bx1, fy1 = by1;
+for (const d of [L.Ah, L.X5, W.Bc]) {
+  const [x0, y0, x1, y1] = pathBox(d);
+  fx0 = Math.min(fx0, Math.floor(x0 - 1)); fy0 = Math.min(fy0, Math.floor(y0 - 1));
+  fx1 = Math.max(fx1, Math.ceil(x1 + 1)); fy1 = Math.max(fy1, Math.ceil(y1 + 1));
+}
 const pct = (v) => `${s3((v / 200) * 100)}%`;
 const frameBox = `left:${pct(bx0)};top:${pct(by0)};width:${pct(bw)};height:${pct(bh)}`;
 
@@ -99,29 +133,35 @@ const frameSvgs = frames.map((fr, k) => {
   const last = k === N - 1;
   const delay = last ? T0 + (N - 2) * D : T0 + (k - 1) * D;
   return `<svg class="ab5s-f${last ? " ab5s-last" : ""}" viewBox="${bx0} ${by0} ${bw} ${bh}" style="${frameBox};animation-delay:${s3(delay)}s">`
-    + `<rect x="${bx0}" y="${by0}" width="${bw}" height="${bh}" fill="${BG}"/>`
+    + `<rect x="${fx0}" y="${fy0}" width="${fx1 - fx0}" height="${fy1 - fy0}" fill="${BG}"/>`
     + `<path fill="var(--splash-ink)" d="${a}"/>${hole("ab5s-ah", out)}`
     + `<path fill="var(--splash-ink)" d="${x}"/>${hole("ab5s-5", out)}${hole("ab5s-bc", bc)}`
     + `<path ${redAttrs} d="${r}"/></svg>`;
 });
 
-const css = `.ab5s{position:relative;width:min(56vw,420px);height:min(56vw,420px);overflow:hidden}`
+// Estilo do começo: só o que é parado; a caixa fica invisível até o estilo do fim chegar (regra a).
+const cssBase = `.ab5s{position:relative;width:min(56vw,420px);height:min(56vw,420px);overflow:hidden;visibility:hidden}`
   + `.ab5s>svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}`
   + `.ab5s>.ab5s-defs{width:0;height:0}`
-  + `.ab5s-cover{position:absolute;inset:0;background:${BG};animation:ab5s-rev .8s ${EASE} .15s both}`
+  + `.ab5s-cover{position:absolute;inset:0;background:${BG}}`
+  + `.ab5s>.ab5s-r{transform-origin:${pct(RX)} 50%}`
+  + `.ab5s>.ab5s-f{opacity:0}`
+  + `.ab5s>.ab5s-f>rect{shape-rendering:crispEdges}`;
+// Estilo do fim, depois do último quadro: mostra a caixa e liga todas as animações no mesmo instante.
+// Os quadros entram em D segundos e ficam (regra b).
+const cssAnim = `.ab5s{visibility:visible}`
+  + `.ab5s-cover{animation:ab5s-rev .8s ${EASE} .15s both}`
   + `@keyframes ab5s-rev{from{transform:translateX(0)}to{transform:translateX(100%)}}`
-  + `.ab5s>.ab5s-r{transform-origin:${pct(RX)} 50%;animation:ab5s-sx .5s ${EASE} .55s both}`
+  + `.ab5s>.ab5s-r{animation:ab5s-sx .5s ${EASE} .55s both}`
   + `@keyframes ab5s-sx{from{transform:scaleX(0)}to{transform:scaleX(1)}}`
   + `.ab5s>.ab5s-x{animation:ab5s-up .4s ${EASE} .85s both}`
   + `@keyframes ab5s-up{from{opacity:0;transform:translateY(3%)}to{opacity:1;transform:translateY(0)}}`
-  + `.ab5s>.ab5s-f{opacity:0;animation:ab5s-fr ${s3(3 * D)}s linear backwards}`
-  + `@keyframes ab5s-fr{0%{opacity:0}33.333%{opacity:1}100%{opacity:1}}`
-  + `.ab5s>.ab5s-last{animation:ab5s-in ${s3(D)}s linear both}`
+  + `.ab5s>.ab5s-f{will-change:opacity;animation:ab5s-in ${s3(D)}s linear both}`
   + `@keyframes ab5s-in{from{opacity:0}to{opacity:1}}`
   // Movimento reduzido: só o quadro final, parado.
-  + `@media (prefers-reduced-motion:reduce){.ab5s>*{animation:none!important;opacity:0}.ab5s>.ab5s-last{opacity:1}}`;
+  + `@media (prefers-reduced-motion:reduce){.ab5s>*{animation:none!important;opacity:0}.ab5s>.ab5s-f{will-change:auto}.ab5s>.ab5s-last{opacity:1}}`;
 
-const html = `<style>${css}</style><div class="ab5s" role="img" aria-label="AB5 HUB">`
+const html = `<style>${cssBase}</style><div class="ab5s" role="img" aria-label="AB5 HUB">`
   + `<svg class="ab5s-defs" aria-hidden="true"><defs>`
   + `<path id="ab5s-ah" fill="${BG}" d="${round1(L.Ah)}"/>`
   + `<path id="ab5s-5" fill="${BG}" d="${round1(L.X5)}"/>`
@@ -131,7 +171,7 @@ const html = `<style>${css}</style><div class="ab5s" role="img" aria-label="AB5 
   + `<svg class="ab5s-r" viewBox="0 0 200 200"><path ${redAttrs} d="${base0[1]}"/></svg>`
   + `<svg class="ab5s-x" viewBox="0 0 200 200"><path fill="var(--splash-ink)" d="${base0[2]}"/><use href="#ab5s-5"/></svg>`
   + frameSvgs.join("")
-  + `</div>\n`;
+  + `</div><style>${cssAnim}</style>\n`;
 
 fs.writeFileSync(outFile, html);
 const gz = require("zlib").gzipSync(html).length;
